@@ -1,0 +1,70 @@
+[
+ {
+  "accession": "P04637",
+  "url": "https://alphafold.ebi.ac.uk/files/AF-P04637-F1-predicted_aligned_error_v6.json",
+  "bytes": 422267,
+  "n": 393,
+  "residuesInModel": 393,
+  "decimalsSeen": [
+   0
+  ],
+  "valueRange": [
+   0,
+   32
+  ],
+  "asymmetricMaxA": 23,
+  "maxPredictedAlignedError": 31.75,
+  "paeDocUrlMatches": true
+ },
+ {
+  "accession": "P69905",
+  "url": "https://alphafold.ebi.ac.uk/files/AF-P69905-F1-predicted_aligned_error_v6.json",
+  "bytes": 40977,
+  "n": 142,
+  "residuesInModel": 142,
+  "decimalsSeen": [
+   0
+  ],
+  "valueRange": [
+   0,
+   28
+  ],
+  "asymmetricMaxA": 24,
+  "maxPredictedAlignedError": 31.75,
+  "paeDocUrlMatches": true
+ },
+ {
+  "accession": "P61626",
+  "url": "https://alphafold.ebi.ac.uk/files/AF-P61626-F1-predicted_aligned_error_v6.json",
+  "bytes": 48377,
+  "n": 148,
+  "residuesInModel": 148,
+  "decimalsSeen": [
+   0
+  ],
+  "valueRange": [
+   0,
+   31
+  ],
+  "asymmetricMaxA": 19,
+  "maxPredictedAlignedError": 31.75,
+  "paeDocUrlMatches": true
+ },
+ {
+  "accession": "P00918",
+  "url": "https://alphafold.ebi.ac.uk/files/AF-P00918-F1-predicted_aligned_error_v6.json",
+  "bytes": 136911,
+  "n": 260,
+  "residuesInModel": 260,
+  "decimalsSeen": [
+   0
+  ],
+  "valueRange": [
+   0,
+   30
+  ],
+  "asymmetricMaxA": 23,
+  "maxPredictedAlignedError": 31.75,
+  "paeDocUrlMatches": true
+ }
+]

@@ -117,6 +117,31 @@ export function startProteinPrediction(accession, signal, {
   return { structure, metadata };
 }
 
+// LOT 51: the predicted aligned error of the same model version (the API's paeDocUrl), requested after the model file
+// at low priority; cached like the model (IndexedDB, alphafold:{acc}:pae:v{version}). Its failure never affects the model.
+export function alphaFoldPaeUrl(accession, version = AF_MODEL_VERSION) {
+  return `${ALPHAFOLD_FILES}AF-${normalizeAccession(accession)}-F1-predicted_aligned_error_v${version}.json`;
+}
+
+/** The PAE file (JSON text) of a model version; publishes the 'alphaPae' runtime status. */
+export function fetchPaeFile(accession, version, signal, { fetchText = fetchTextResource } = {}) {
+  const normalized = normalizeAccession(accession);
+  const url = alphaFoldPaeUrl(normalized, version);
+  return fetchText(`alphafold:${normalized}:pae:v${version}`, url, {
+    ...RESOURCE_POLICY,
+    timeout: 16_000,
+    signal,
+    fetchOptions: { ...TEXT_FETCH_OPTIONS, priority: 'low' },
+    sourceTimeSelector: () => null,
+  }).then((result) => {
+    publishRuntimeStatus('alphaPae', result);
+    return { accession: normalized, version, text: result.data, sourceUrl: url, runtime: result.meta };
+  }, (error) => {
+    publishRuntimeError('alphaPae', error);
+    throw error;
+  });
+}
+
 /** What the API answer means for the model shown: { reported, reload } (no answer = no reload, declared). */
 export function modelVersionDecision(requested, metadata) {
   const reported = metadata?.latestVersion ?? null;

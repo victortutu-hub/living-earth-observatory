@@ -104,6 +104,22 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['Protein trace geometry', 'Per-residue confidence color', 'Protein portal texture'],
     observatories: ['living-protein'],
   }),
+  // LOT 51: the predicted aligned error of the model shown (same version), a model output like pLDDT.
+  alphaPae: defineSource({
+    title: 'AlphaFold DB predicted aligned error',
+    provenance: 'prediction',
+    provenanceNote: "PAE is AlphaFold's expected position error between residue pairs, not experimental evidence",
+    authority: 'EMBL-EBI and AlphaFold DB',
+    endpoint: 'GET /files/AF-P04637-F1-predicted_aligned_error_v6.json (the paeDocUrl of the prediction record)',
+    type: 'JSON N×N matrix of expected position errors (Å), row = aligned residue, column = scored residue',
+    process: 'Requested after the model file at low priority; kept as whole Å in a byte matrix; drawn as the AlphaFold DB map, averaged per UniProt annotation, optionally shown on the structure relative to a region.',
+    scope: 'Requested with the selected protein after its model; its absence leaves the structure and pLDDT shown (secondary reason pae-unavailable).',
+    access: { kind: 'public-api', label: 'Public AlphaFold DB files', requiresProxy: false },
+    license: 'CC BY 4.0; citation and provider attribution retained.',
+    privacyClass: 'public',
+    visuals: ['PAE map', 'Mean PAE per annotation', 'Structure coloured by PAE relative to a region (on demand)'],
+    observatories: ['living-protein'],
+  }),
   uniprot: defineSource({
     title: 'UniProt',
     provenance: 'observed',
@@ -666,6 +682,7 @@ export const INITIAL_SOURCE_STATUS = Object.freeze({
   // LOT 49: no claim before the model is requested; the page writes LOADING, then LIVE (the model file) or FALLBACK
   // (no model file: illustrative trace). On the Atlas landing page the gateway preview writes its own record.
   alpha: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'model-not-requested' },
+  alphaPae: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'pae-not-requested' }, // LOT 51
   uniprot: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'annotations-not-requested' }, // LOT 49
   usgs: { value: 'OBSERVATORY', state: 'declared', updated: null },
   firms: { value: 'OBSERVATORY', state: 'declared', updated: null },

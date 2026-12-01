@@ -9,6 +9,7 @@
 //              API did not answer), version-reload-failed (another version reported, its file unavailable: the
 //              requested one stays shown, declared), uniprot-unavailable, model-stale-cache (an expired cached file
 //              used because the network failed).
+//              LOT 51: pae-unavailable (the PAE file missing or not matching the model) is secondary too.
 //   FALLBACK - no model file: the illustrative fallback trace is on screen (reason model-file-unavailable).
 //   OFFLINE  - only the module lifecycle (module-context.js: stop, destroy, failed start).
 //   STALE    - not used: an expired cached model is still the model, declared as a secondary reason.
@@ -23,6 +24,7 @@ export const PROTEIN_RUNTIME_REASONS = Object.freeze({
   versionReloadFailed: 'version-reload-failed',
   uniprot: 'uniprot-unavailable',
   staleCache: 'model-stale-cache',
+  pae: 'pae-unavailable', // LOT 51
 });
 
 /**
@@ -43,6 +45,7 @@ export function modelSourceOf(result) {
  * @param {'network'|'cache'|'stale-cache'|null} [s.modelSource]
  * @param {'pending'|'confirmed'|'unavailable'|'reloaded'|'reload-failed'} [s.version]
  * @param {'pending'|'loaded'|'unavailable'} [s.uniprot]
+ * @param {'pending'|'loaded'|'unavailable'} [s.pae] LOT 51: the predicted aligned error file (missing or not matching the model)
  * @param {boolean} [s.fallbackTrace] the illustrative trace is drawn
  * @returns {{ state: string, phase: string, reasons: string[], secondary: string[], reason: string }}
  */
@@ -57,6 +60,7 @@ export function proteinRuntimeState(s = {}) {
   if (s.version === 'unavailable') secondary.push(R.versionUnchecked);
   if (s.version === 'reload-failed') secondary.push(R.versionReloadFailed);
   if (s.uniprot === 'unavailable') secondary.push(R.uniprot);
+  if (s.pae === 'unavailable') secondary.push(R.pae);
   const source = s.modelSource === 'network' ? R.network : R.cache;
   return finish(RUNTIME_STATE.LIVE, RUNTIME_PHASE.READY, [], secondary, source);
 }
@@ -65,7 +69,7 @@ function finish(state, phase, reasons, secondary, source = null) {
   return { state, phase, reasons, secondary, reason: [source, ...reasons, ...secondary].filter(Boolean).join('; ') };
 }
 
-export const INITIAL_PROTEIN_SIGNALS = Object.freeze({ model: 'loading', modelSource: null, version: 'pending', uniprot: 'pending', fallbackTrace: false });
+export const INITIAL_PROTEIN_SIGNALS = Object.freeze({ model: 'loading', modelSource: null, version: 'pending', uniprot: 'pending', pae: 'pending', fallbackTrace: false });
 
 /**
  * The page's publisher: keeps the signals, writes through `setRuntime` (the module context) only when the derived

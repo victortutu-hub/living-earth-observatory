@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildCartoonGeometry, createCartoonMaterial, occlusionFactor, residueBurial } from './protein-cartoon.js';
+import { CARTOON_SHAPE, buildCartoonGeometry, createCartoonMaterial, occlusionFactor, residueBurial } from './protein-cartoon.js';
+import { plddtBand } from './protein-geometry.js';
 
 // LOT 48: cartoon of the AlphaFold model (DSSP classes from the mmCIF), lit material with ambient occlusion from residue
 // burial, depth fog only behind the molecule's centre. The camera frames the residues with pLDDT >= 70 (framing atoms
@@ -122,7 +123,9 @@ export function createProteinScene(canvas) {
     for (const atoms of segments) {
       if (atoms.length < 2) continue;
       const geometry = buildCartoonGeometry(THREE, atoms, atoms.map(kindOf), atoms.map((atom) => occlusion.get(atom)), center, neutral ? () => FALLBACK_COLOR : undefined);
-      structure.add(new THREE.Mesh(geometry, material));
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.atoms = atoms; // LOT 51: recolor / pick
+      structure.add(mesh);
     }
     structure.rotation.set(-0.32, -0.48, 0.12);
     root.add(structure);
@@ -194,6 +197,41 @@ export function createProteinScene(canvas) {
     return true;
   }
 
+  // LOT 51: colour without rebuilding the geometry (PAE region highlight, PAE relative mode) and residue picking.
+  const defaultColor = (atom) => plddtBand(atom.plddt).color;
+  /** Rewrites the colour attribute from colorOf(atom) -> 0xRRGGBB (null = the pLDDT palette). Returns the CPU ms. */
+  function recolor(colorOf = null) {
+    const t0 = performance.now();
+    const S = CARTOON_SHAPE.samplesPerResidue; const N = CARTOON_SHAPE.radialSegments; const color = new THREE.Color();
+    for (const mesh of structure?.children || []) {
+      const atoms = mesh.userData.atoms;
+      if (!atoms) continue;
+      const attr = mesh.geometry.getAttribute('color'); const last = atoms.length - 1; const count = last * S + 1;
+      for (let k = 0; k < count; k++) {
+        const fi = k / S; const i0 = Math.min(last, Math.floor(fi)); const nearest = fi - i0 < 0.5 ? i0 : Math.min(last, i0 + 1);
+        color.setHex((colorOf || defaultColor)(atoms[nearest]));
+        for (let j = 0; j < N; j++) attr.setXYZ(k * N + j, color.r, color.g, color.b);
+      }
+      attr.needsUpdate = true;
+    }
+    return performance.now() - t0;
+  }
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  /** The residue (atom record) under a client point of the canvas, or null. */
+  function pick(clientX, clientY) {
+    if (!structure) return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    pointer.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(structure.children.filter((m) => m.userData.atoms), false)[0];
+    if (!hit) return null;
+    const atoms = hit.object.userData.atoms; const S = CARTOON_SHAPE.samplesPerResidue; const N = CARTOON_SHAPE.radialSegments;
+    const fi = Math.floor(hit.face.a / N) / S; const i0 = Math.min(atoms.length - 1, Math.floor(fi));
+    return atoms[fi - i0 < 0.5 ? i0 : Math.min(atoms.length - 1, i0 + 1)];
+  }
+
   function loop() {
     frameId = requestAnimationFrame(loop);
     if (structure && !featureFocus && spin) {
@@ -220,6 +258,8 @@ export function createProteinScene(canvas) {
   loop();
   return {
     renderStructure,
+    recolor,
+    pick,
     clearStructure,
     setInsets,
     focusFeature,

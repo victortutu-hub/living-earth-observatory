@@ -154,7 +154,7 @@ describe('LOT 22 protein: source registry entries (criterion provenance)', () =>
 
   it('Living Protein declares exactly these sources and shows a provenance line', () => {
     const protein = OBSERVATORY_REGISTRY.find((item) => item.id === 'living-protein');
-    expect([...protein.sources]).toEqual(['alpha', 'uniprot']);
+    expect([...protein.sources]).toEqual(['alpha', 'alphaPae', 'uniprot']); // LOT 51: alphaPae
     expect(text('src/protein/protein-app.js')).toContain('`Model prediction: AlphaFold DB / EMBL-EBI · ${prediction.modelId}`'); // LOT 48: "·" separator
     expect(text('living-protein.html')).toContain('id="proteinProvenance"');
   });
