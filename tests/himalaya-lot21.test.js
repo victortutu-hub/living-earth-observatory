@@ -127,7 +127,7 @@ describe('LOT 21: registry, texts and order', () => {
     expect(himalaya.status).toBe('live');
     expect(OBSERVATORY_REGISTRY.slice(0, 3).map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
     expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'live').map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
-    expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'development')).toHaveLength(4);
+    expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'development')).toHaveLength(0); // LOT 52: the 4 scoped ideas are research
     expect(OBSERVATORY_REGISTRY.find((o) => o.id === 'living-earth').gateway.enabled).toBe(true);
     expect(OBSERVATORY_REGISTRY.find((o) => o.id === 'living-protein').gateway.enabled).toBe(true);
     expect(himalaya.gateway).toBeUndefined();

@@ -40,6 +40,9 @@ export function isGtx1650DesktopRun(run) {
   return runUsable(run) && run.role === 'desktop' && /GTX 1650/.test(String(run.device || '')) && !/Mobile/.test(String(run.userAgent || ''));
 }
 
+// LOT 52: status 'development' is honest only for an observatory that has code in src/ (a module, an adapter or a
+// route) or roadmap.progress > 0; a scoped idea without either is 'research' (or 'planned'). Checked by
+// tests/lot52-statuses.test.js against the repository.
 // LOT 28 (prepared for Living Earth; no criterion ticked by it): criterion "mobile" = a real-phone
 // run in the mobile layout (isMobileRun) whose layout checks all passed (report field "layout").
 export const MOBILE_LAYOUT_CRITERION = 'mobile';

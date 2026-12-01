@@ -12,7 +12,7 @@ describe('runtime badge: planned observatories are not "offline"', () => {
             .toEqual({ text: 'PLANNED', state: 'declared', runtimeBound: false });
         expect(observatoryRuntimeBadge(byId('living-ocean'), { value: 'OFFLINE', state: 'offline' }, statusLabel('research')))
             .toEqual({ text: 'RESEARCH', state: 'declared', runtimeBound: false });
-        expect(observatoryRuntimeBadge(byId('living-sun'), null, statusLabel('development')).text).toBe('IN DEVELOPMENT');
+        expect(observatoryRuntimeBadge(byId('living-sun'), null, statusLabel('research')).text).toBe('RESEARCH'); // LOT 52 (was in development)
     });
 
     it('a routed development record shows its status, not a runtime state', () => {

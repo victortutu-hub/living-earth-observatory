@@ -80,9 +80,10 @@ const ROADMAP = Object.freeze({
     ],
   }),
   phase: Object.freeze({ progress: 0, stage: 'Research frame declared', next: 'Bridge perceptual studies to real material records' }),
-  sun: Object.freeze({ progress: 0, stage: 'Development scoped', next: 'Solar activity MVP and Earth coupling' }),
-  materials: Object.freeze({ progress: 0, stage: 'Development scoped', next: 'Crystal viewer with a first traceable dataset' }),
-  dynamics: Object.freeze({ progress: 0, stage: 'Development scoped', next: 'Model registry and phase-space renderer' }),
+  // LOT 52: no code in src/ and no progress yet: research, not development (rule: tests/lot52-statuses.test.js).
+  sun: Object.freeze({ progress: 0, stage: 'Research scoped', next: 'Solar activity MVP and Earth coupling' }),
+  materials: Object.freeze({ progress: 0, stage: 'Research scoped', next: 'Crystal viewer with a first traceable dataset' }),
+  dynamics: Object.freeze({ progress: 0, stage: 'Research scoped', next: 'Model registry and phase-space renderer' }),
   ocean: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Static current field and one documented story' }),
   cell: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Cell frame and Living Protein bridge' }),
   brain: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Atlas and neuron-scale MVP' }),
@@ -234,25 +235,25 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     }),
   }),
   futureObservatory({
-    id: 'perceptual-phase', title: 'Perceptual Phase', subtitle: 'Lab', family: 'matter-fields', scale: 'quantum', status: 'development',
+    id: 'perceptual-phase', title: 'Perceptual Phase', subtitle: 'Lab', family: 'matter-fields', scale: 'quantum', status: 'research', // LOT 52 (was development)
     accent: '251,191,36', secondaryAccent: '232,121,249', provenanceTag: 'phase', roadmap: ROADMAP.phase,
     description: 'A bridge between perceptual studies, fields and material behavior. It remains a research lab until a traceable material record controls the scene.',
     features: ['Perceptual field studies', 'Material bridge', 'Declared research state'], representations: ['physical-model', 'interpretive', 'fallback'],
   }),
   futureObservatory({
-    id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'development',
+    id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'research', // LOT 52 (was development)
     accent: '251,191,36', secondaryAccent: '249,115,22', provenanceTag: 'sun', roadmap: ROADMAP.sun,
     description: 'A solar observatory planned to connect documented solar activity and space weather to the planetary scene below.',
     features: ['Solar activity', 'Space-weather bridge', 'Earth coupling'], representations: ['observed', 'physical-model', 'interpretive', 'fallback'],
   }),
   futureObservatory({
-    id: 'quantum-materials', title: 'Quantum Materials', subtitle: 'Observatory', family: 'matter-fields', scale: 'atomic', status: 'development',
+    id: 'quantum-materials', title: 'Quantum Materials', subtitle: 'Observatory', family: 'matter-fields', scale: 'atomic', status: 'research', // LOT 52 (was development)
     accent: '251,191,36', secondaryAccent: '232,121,249', provenanceTag: 'materials', roadmap: ROADMAP.materials,
     description: 'A material observatory for traceable crystal structure, fields and phase behavior, growing from the Perceptual Phase Lab.',
     features: ['Crystal structure', 'Material phase viewer', 'Traceable records'], representations: ['observed', 'physical-model', 'interpretive', 'fallback'],
   }),
   futureObservatory({
-    id: 'dynamical-systems', title: 'Dynamical Systems', subtitle: 'Observatory', family: 'mathematical', scale: 'abstract', scaleAxis: 'conceptual', conceptualScale: 'state-space', status: 'development',
+    id: 'dynamical-systems', title: 'Dynamical Systems', subtitle: 'Observatory', family: 'mathematical', scale: 'abstract', scaleAxis: 'conceptual', conceptualScale: 'state-space', status: 'research', // LOT 52 (was development)
     accent: '232,121,249', secondaryAccent: '99,102,241', provenanceTag: 'dynamics', roadmap: ROADMAP.dynamics,
     description: 'A model-led observatory for attractors, bifurcations and emergent behavior, clearly separated from observed data.',
     features: ['Model registry', 'Phase-space rendering', 'Declared simulation boundary'], representations: ['physical-model', 'simulation', 'interpretive'],

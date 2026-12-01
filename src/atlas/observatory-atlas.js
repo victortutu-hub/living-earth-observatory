@@ -181,8 +181,11 @@ const familyById = new Map(PLATFORM_TAXONOMY.families.map(item => [item.id,item]
       addOptions(statusSelect,PLATFORM_TAXONOMY.statuses,statusCounts);
       if (summary) {
         const live = statusCounts.get('live') || 0;
+        // LOT 52: "in development" only when an observatory is in development; research and planned are named.
         const development = statusCounts.get('development') || 0;
-        summary.textContent = `${OBSERVATORY_REGISTRY.length} mapped · ${live} live · ${development} in development · ${PLATFORM_TAXONOMY.families.length} families available`;
+        const research = statusCounts.get('research') || 0;
+        const planned = statusCounts.get('planned') || 0;
+        summary.textContent = [`${OBSERVATORY_REGISTRY.length} mapped`, `${live} live`, development ? `${development} in development` : null, `${research} in research`, `${planned} planned`, `${PLATFORM_TAXONOMY.families.length} families available`].filter(Boolean).join(' · ');
       }
 
       platformFilters = {family:'all',scale:'all',status:'all'};
@@ -283,7 +286,7 @@ const familyById = new Map(PLATFORM_TAXONOMY.families.map(item => [item.id,item]
         return result;
       }, {});
       if (summary) {
-        summary.textContent = `${counts.live || 0} live / ${counts.development || 0} in development / ${(counts.research || 0) + (counts.planned || 0)} research-planned`;
+        summary.textContent = [`${counts.live || 0} live`, counts.development ? `${counts.development} in development` : null, `${(counts.research || 0) + (counts.planned || 0)} research-planned`].filter(Boolean).join(' / '); // LOT 52
       }
 
       host.replaceChildren(...OBSERVATORY_REGISTRY.map((item) => {
