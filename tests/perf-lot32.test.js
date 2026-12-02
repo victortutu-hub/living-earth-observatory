@@ -9,6 +9,7 @@ import { gpuHeadline, vsyncWaitSummary } from '../src/core/perf/perf-panel.js';
 import { EARTH_PERF_SCHEMA, EARTH_PERF_SCHEMA_V1, EARTH_PERF_SCHEMA_V2, validateEarthPerfReport } from '../src/earth/perf/earth-perf-schema.js';
 import { PERF_SCHEMA, PERF_SCHEMA_V1, validatePerfReport } from '../src/himalaya/perf/perf-schema.js';
 import { OBSERVATORY_MEASURED } from '../src/config/capability-registry.js';
+import { PROTEIN_PERF_SCHEMA, validateProteinPerfReport } from '../src/protein/perf/protein-perf-schema.js'; // LOT 56
 
 const read = (p) => JSON.parse(fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8'));
 const repeat = (n, v) => Array.from({ length: n }, () => v);
@@ -64,14 +65,17 @@ describe('LOT 32: schema versions /2 (new) and /1 (still valid)', () => {
   };
   // LOT 45 (intentional): + the local /3 verification run of the new instrument.
   const V3_REPORTS = fs.readdirSync(new URL('../docs/perf/', import.meta.url)).filter((f) => /^2026-11-27-earth-.*lot45.*\.json$/.test(f));
-  it('every report in docs/perf/ still validates, Earth and Himalaya (the 8 older ones /1, the 2026-11-25 ones /2, LOT 45 /3)', () => {
+  // LOT 56 (intentional): + the two 2026-12-02 Living Protein production runs (lumi-protein-perf/1, own validator).
+  const PROTEIN_REPORTS = fs.readdirSync(new URL('../docs/perf/', import.meta.url)).filter((f) => /^2026-12-02-protein-.*.json$/.test(f));
+  it('every report in docs/perf/ still validates, Earth and Himalaya (the 8 older ones /1, the 2026-11-25 ones /2, LOT 45 /3) and Protein (LOT 56)', () => {
     const files = fs.readdirSync(new URL('../docs/perf/', import.meta.url)).filter((f) => f.endsWith('.json'));
-    expect(files.length).toBe(10 + V3_REPORTS.length);
+    expect(files.length).toBe(10 + V3_REPORTS.length + PROTEIN_REPORTS.length);
     expect(V3_REPORTS.length).toBe(1);
+    expect(PROTEIN_REPORTS.length).toBe(2);
     for (const f of files) {
       const r = read(`docs/perf/${f}`);
-      const errors = r.schema.startsWith('lumi-earth-perf/') ? validateEarthPerfReport(r) : validatePerfReport(r);
-      const expected = V3_REPORTS.includes(f) ? EARTH_PERF_SCHEMA : V2_REPORTS[f] ? EARTH_PERF_SCHEMA_V2 : r.schema.startsWith('lumi-earth') ? EARTH_PERF_SCHEMA_V1 : PERF_SCHEMA_V1;
+      const errors = r.schema.startsWith('lumi-protein-perf/') ? validateProteinPerfReport(r) : r.schema.startsWith('lumi-earth-perf/') ? validateEarthPerfReport(r) : validatePerfReport(r);
+      const expected = PROTEIN_REPORTS.includes(f) ? PROTEIN_PERF_SCHEMA : V3_REPORTS.includes(f) ? EARTH_PERF_SCHEMA : V2_REPORTS[f] ? EARTH_PERF_SCHEMA_V2 : r.schema.startsWith('lumi-earth') ? EARTH_PERF_SCHEMA_V1 : PERF_SCHEMA_V1;
       expect([f, r.schema, errors]).toEqual([f, expected, []]);
     }
   });

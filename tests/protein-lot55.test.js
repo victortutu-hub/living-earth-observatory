@@ -244,10 +244,12 @@ describe('LOT 55: the registry contract (LOT 28 rule, generic) and the report cr
   const desktop = { role: 'desktop', device: 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 (0x00001F91) Direct3D11 vs_5_0 ps_5_0, D3D11)', browser: 'Chrome 158', date: '2026-12-03', file: 'docs/perf/protein-desktop.json', sha256: sha, headless: false, allScenariosValid: true, userAgent: DESKTOP_UA, viewport: [1528, 698], layoutAllPass: true };
   const phone = { role: 'mobile', device: 'Adreno (TM) 740', browser: 'Chrome 158 Android', date: '2026-12-03', file: 'docs/perf/protein-mobile.json', sha256: sha, headless: false, allScenariosValid: true, userAgent: PHONE_UA, viewport: [384, 832], layoutAllPass: true };
 
-  it('today: Protein declares neither criterion done and has no measured run (nothing ticked by LOT 55)', () => {
-    expect(protein.roadmap.criteria.filter((c) => ['mobile', 'measured-performance'].includes(c.id)).map((c) => c.done)).toEqual([false, false]);
-    expect(OBSERVATORY_MEASURED['living-protein']).toBeUndefined();
-    expect(contract([], OBSERVATORY_REGISTRY)).toEqual([]);
+  // LOT 56 (intentional): was "today: neither criterion done, no measured run (nothing ticked by LOT 55)"; the real runs are in.
+  it('LOT 56: both criteria done with the two real runs; without them the registry is refused', () => {
+    expect(protein.roadmap.criteria.filter((c) => ['mobile', 'measured-performance'].includes(c.id)).map((c) => c.done)).toEqual([true, true]);
+    expect(OBSERVATORY_MEASURED['living-protein'].map((r) => r.role)).toEqual(['desktop', 'mobile']);
+    expect(contract(OBSERVATORY_MEASURED['living-protein'], OBSERVATORY_REGISTRY)).toEqual([]);
+    expect(contract([], OBSERVATORY_REGISTRY)).toEqual(expect.arrayContaining(['measured-performance-without-runs', 'mobile-without-layout-run']));
   });
 
   it('the rule covers Protein: both criteria pass with a real desktop + phone run, and only then', () => {

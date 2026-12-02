@@ -1,0 +1,1601 @@
+{
+ "schema": "lumi-protein-perf/1",
+ "createdAt": "2026-12-02T11:09:51.555Z",
+ "environment": {
+  "headless": false,
+  "pageVisible": true,
+  "pageFocused": true
+ },
+ "device": {
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+  "devicePixelRatio": 1.25,
+  "viewport": [
+   1528,
+   698
+  ],
+  "canvas": [
+   1910,
+   872
+  ],
+  "gpuRenderer": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 (0x00001F91) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "gpuVendor": "Google Inc. (NVIDIA)",
+  "timerQuery": true,
+  "browser": {
+   "name": "Edge",
+   "version": "158.0.0.0"
+  },
+  "angleBackend": "D3D11"
+ },
+ "page": {
+  "url": "/living-protein.html?perf=1",
+  "origin": "https://luminomorphism.ro",
+  "version": {
+   "module": "lot1-single-url",
+   "stylesheet": "lot54protein1"
+  },
+  "assets": []
+ },
+ "pageLoad": {
+  "clock": "ms since the navigation start (performance.now)",
+  "responseEndMs": 79,
+  "domContentLoadedMs": 435,
+  "loadEventMs": 449,
+  "firstModelShownMs": 534,
+  "firstModelSource": "cache",
+  "firstModelAccession": "P04637",
+  "note": "first model shown = the first AlphaFold model drawn by this page load (performance mark lp:model-shown)"
+ },
+ "modelLoad": {
+  "cold": {
+   "accession": "P04637",
+   "shownMs": 534,
+   "source": "cache",
+   "note": "the first model of the page load, ms since the navigation start; source = network or the browser cache of an earlier visit"
+  },
+  "warm": {
+   "accession": "P04637",
+   "shownMs": 39,
+   "source": "cache",
+   "note": "scenario E: p53 loaded again in the same session, ms from the load call to the model shown"
+  }
+ },
+ "timing": {
+  "warmupMs": 3000,
+  "measureMs": 10000
+ },
+ "scenarios": [
+  {
+   "id": "A",
+   "valid": true,
+   "reason": null,
+   "warmupMs": 3000,
+   "measureMs": 10000,
+   "frames": {
+    "count": 600,
+    "meanMs": 16.667,
+    "p50Ms": 16.7,
+    "p95Ms": 16.8,
+    "p99Ms": 16.8,
+    "maxMs": 16.9,
+    "over33Ms": 0,
+    "meanFps": 60
+   },
+   "gpu": {
+    "count": 600,
+    "meanMs": 0.59,
+    "p50Ms": 0.625,
+    "p95Ms": 1.446,
+    "p99Ms": 2.69,
+    "maxMs": 5.146,
+    "vsyncWaitSamples": 0,
+    "meanExclVsyncMs": 0.59
+   },
+   "gpuNote": "GPU TIME_ELAPSED of the WebGL render per frame (0 disjoint samples dropped)",
+   "gpuVsyncNote": "0 GPU timer samples >= 15 ms (0.9 × the 60 Hz interval) counted as vsync waits: the timer then spans the wait for the display, not GPU work; meanExclVsyncMs leaves them out; p50 is the headline value",
+   "vsync": {
+    "likely": true,
+    "refreshHz": 60,
+    "note": "vsync-limited: median ≈ 16.7 ms (60 Hz); frame times show the display refresh, not the rendering cost (GPU time well below the interval)"
+   },
+   "drawCalls": 1,
+   "triangles": 75264,
+   "switch": null,
+   "protein": "P04637",
+   "model": {
+    "shownMs": 31,
+    "readyMs": 69,
+    "source": "cache"
+   },
+   "modes": {
+    "paeRelative": null,
+    "observed": false
+   },
+   "runtime": {
+    "model": "loaded",
+    "modelSource": "cache",
+    "version": "confirmed",
+    "uniprot": "loaded",
+    "pae": "loaded",
+    "experimental": "loaded",
+    "fallbackTrace": false
+   },
+   "gpuModes": {
+    "lowModeP50Ms": 0.625,
+    "lowModeSamples": 598,
+    "phaseCollisionSamples": 2,
+    "phaseCollisionPct": 0.3,
+    "vsyncWaitSamples": 0,
+    "vsyncWaitPct": 0,
+    "otherSamples": 0,
+    "thresholdsMs": {
+     "phaseCollisionMin": 5,
+     "phaseCollisionMax": 12,
+     "vsyncWait": 15
+    },
+    "note": "phase collision, not cost"
+   },
+   "excludedHiddenSamples": 0,
+   "fieldsUpdateMs": null,
+   "controlledRenderMs": {
+    "p50Ms": 0.201,
+    "p90Ms": 0.207,
+    "samples": 15
+   },
+   "totalGpuMs": {
+    "controlledMs": 0.201,
+    "lowModeMs": 0.625,
+    "fieldsMs": null
+   },
+   "memory": {
+    "usedJSHeapSize": 24148629,
+    "totalJSHeapSize": 38417953
+   },
+   "cpuFrameMs": {
+    "count": 603,
+    "meanMs": 0.218,
+    "p50Ms": 0.2,
+    "p95Ms": 0.4,
+    "p99Ms": 0.6,
+    "maxMs": 1.1
+   },
+   "cpuNote": "CPU time of renderer.render per frame (WebGL command submission on the main thread), not GPU time",
+   "sceneMemory": {
+    "geometries": 1,
+    "textures": 1,
+    "attributeBytes": 1505760,
+    "indexBytes": 451584
+   },
+   "memoryNote": "approximate: JavaScript heap where the browser exposes it (memory); scene = three.js geometry / texture counts and the bytes of the structure’s vertex attributes and indices",
+   "pageVisible": true,
+   "pageFocused": true
+  },
+  {
+   "id": "B",
+   "valid": true,
+   "reason": null,
+   "warmupMs": 3000,
+   "measureMs": 10000,
+   "frames": {
+    "count": 600,
+    "meanMs": 16.667,
+    "p50Ms": 16.7,
+    "p95Ms": 16.8,
+    "p99Ms": 16.8,
+    "maxMs": 17.3,
+    "over33Ms": 0,
+    "meanFps": 60
+   },
+   "gpu": {
+    "count": 600,
+    "meanMs": 0.536,
+    "p50Ms": 0.557,
+    "p95Ms": 1.269,
+    "p99Ms": 2.585,
+    "maxMs": 4.989,
+    "vsyncWaitSamples": 0,
+    "meanExclVsyncMs": 0.536
+   },
+   "gpuNote": "GPU TIME_ELAPSED of the WebGL render per frame (0 disjoint samples dropped)",
+   "gpuVsyncNote": "0 GPU timer samples >= 15 ms (0.9 × the 60 Hz interval) counted as vsync waits: the timer then spans the wait for the display, not GPU work; meanExclVsyncMs leaves them out; p50 is the headline value",
+   "vsync": {
+    "likely": true,
+    "refreshHz": 60,
+    "note": "vsync-limited: median ≈ 16.7 ms (60 Hz); frame times show the display refresh, not the rendering cost (GPU time well below the interval)"
+   },
+   "drawCalls": 1,
+   "triangles": 27072,
+   "switch": null,
+   "protein": "P69905",
+   "model": {
+    "shownMs": 23,
+    "readyMs": 442,
+    "source": "cache"
+   },
+   "modes": {
+    "paeRelative": null,
+    "observed": false
+   },
+   "runtime": {
+    "model": "loaded",
+    "modelSource": "cache",
+    "version": "confirmed",
+    "uniprot": "loaded",
+    "pae": "loaded",
+    "experimental": "loaded",
+    "fallbackTrace": false
+   },
+   "gpuModes": {
+    "lowModeP50Ms": 0.557,
+    "lowModeSamples": 600,
+    "phaseCollisionSamples": 0,
+    "phaseCollisionPct": 0,
+    "vsyncWaitSamples": 0,
+    "vsyncWaitPct": 0,
+    "otherSamples": 0,
+    "thresholdsMs": {
+     "phaseCollisionMin": 5,
+     "phaseCollisionMax": 12,
+     "vsyncWait": 15
+    },
+    "note": "phase collision, not cost"
+   },
+   "excludedHiddenSamples": 0,
+   "fieldsUpdateMs": null,
+   "controlledRenderMs": {
+    "p50Ms": 0.515,
+    "p90Ms": 0.561,
+    "samples": 15
+   },
+   "totalGpuMs": {
+    "controlledMs": 0.515,
+    "lowModeMs": 0.557,
+    "fieldsMs": null
+   },
+   "memory": {
+    "usedJSHeapSize": 12395470,
+    "totalJSHeapSize": 13617474
+   },
+   "cpuFrameMs": {
+    "count": 603,
+    "meanMs": 0.18,
+    "p50Ms": 0.2,
+    "p95Ms": 0.3,
+    "p99Ms": 0.4,
+    "maxMs": 0.6
+   },
+   "cpuNote": "CPU time of renderer.render per frame (WebGL command submission on the main thread), not GPU time",
+   "sceneMemory": {
+    "geometries": 1,
+    "textures": 1,
+    "attributeBytes": 541920,
+    "indexBytes": 162432
+   },
+   "memoryNote": "approximate: JavaScript heap where the browser exposes it (memory); scene = three.js geometry / texture counts and the bytes of the structure’s vertex attributes and indices",
+   "pageVisible": true,
+   "pageFocused": true
+  },
+  {
+   "id": "C",
+   "valid": true,
+   "reason": null,
+   "warmupMs": 3000,
+   "measureMs": 10000,
+   "frames": {
+    "count": 600,
+    "meanMs": 16.667,
+    "p50Ms": 16.7,
+    "p95Ms": 16.8,
+    "p99Ms": 16.8,
+    "maxMs": 16.9,
+    "over33Ms": 0,
+    "meanFps": 60
+   },
+   "gpu": {
+    "count": 600,
+    "meanMs": 0.465,
+    "p50Ms": 0.543,
+    "p95Ms": 1.259,
+    "p99Ms": 1.279,
+    "maxMs": 1.321,
+    "vsyncWaitSamples": 0,
+    "meanExclVsyncMs": 0.465
+   },
+   "gpuNote": "GPU TIME_ELAPSED of the WebGL render per frame (0 disjoint samples dropped)",
+   "gpuVsyncNote": "0 GPU timer samples >= 15 ms (0.9 × the 60 Hz interval) counted as vsync waits: the timer then spans the wait for the display, not GPU work; meanExclVsyncMs leaves them out; p50 is the headline value",
+   "vsync": {
+    "likely": true,
+    "refreshHz": 60,
+    "note": "vsync-limited: median ≈ 16.7 ms (60 Hz); frame times show the display refresh, not the rendering cost (GPU time well below the interval)"
+   },
+   "drawCalls": 1,
+   "triangles": 28224,
+   "switch": null,
+   "protein": "P61626",
+   "model": {
+    "shownMs": 26,
+    "readyMs": 179,
+    "source": "cache"
+   },
+   "modes": {
+    "paeRelative": null,
+    "observed": false
+   },
+   "runtime": {
+    "model": "loaded",
+    "modelSource": "cache",
+    "version": "confirmed",
+    "uniprot": "loaded",
+    "pae": "loaded",
+    "experimental": "loaded",
+    "fallbackTrace": false
+   },
+   "gpuModes": {
+    "lowModeP50Ms": 0.543,
+    "lowModeSamples": 600,
+    "phaseCollisionSamples": 0,
+    "phaseCollisionPct": 0,
+    "vsyncWaitSamples": 0,
+    "vsyncWaitPct": 0,
+    "otherSamples": 0,
+    "thresholdsMs": {
+     "phaseCollisionMin": 5,
+     "phaseCollisionMax": 12,
+     "vsyncWait": 15
+    },
+    "note": "phase collision, not cost"
+   },
+   "excludedHiddenSamples": 0,
+   "fieldsUpdateMs": null,
+   "controlledRenderMs": {
+    "p50Ms": 0.172,
+    "p90Ms": 0.729,
+    "samples": 15
+   },
+   "totalGpuMs": {
+    "controlledMs": 0.172,
+    "lowModeMs": 0.543,
+    "fieldsMs": null
+   },
+   "memory": {
+    "usedJSHeapSize": 14412749,
+    "totalJSHeapSize": 17010745
+   },
+   "cpuFrameMs": {
+    "count": 604,
+    "meanMs": 0.158,
+    "p50Ms": 0.1,
+    "p95Ms": 0.3,
+    "p99Ms": 0.4,
+    "maxMs": 0.4
+   },
+   "cpuNote": "CPU time of renderer.render per frame (WebGL command submission on the main thread), not GPU time",
+   "sceneMemory": {
+    "geometries": 1,
+    "textures": 1,
+    "attributeBytes": 564960,
+    "indexBytes": 169344
+   },
+   "memoryNote": "approximate: JavaScript heap where the browser exposes it (memory); scene = three.js geometry / texture counts and the bytes of the structure’s vertex attributes and indices",
+   "pageVisible": true,
+   "pageFocused": true
+  },
+  {
+   "id": "D",
+   "valid": true,
+   "reason": null,
+   "warmupMs": 3000,
+   "measureMs": 10000,
+   "frames": {
+    "count": 600,
+    "meanMs": 16.667,
+    "p50Ms": 16.7,
+    "p95Ms": 16.8,
+    "p99Ms": 16.8,
+    "maxMs": 16.8,
+    "over33Ms": 0,
+    "meanFps": 60
+   },
+   "gpu": {
+    "count": 600,
+    "meanMs": 0.562,
+    "p50Ms": 0.65,
+    "p95Ms": 1.494,
+    "p99Ms": 1.538,
+    "maxMs": 2.661,
+    "vsyncWaitSamples": 0,
+    "meanExclVsyncMs": 0.562
+   },
+   "gpuNote": "GPU TIME_ELAPSED of the WebGL render per frame (0 disjoint samples dropped)",
+   "gpuVsyncNote": "0 GPU timer samples >= 15 ms (0.9 × the 60 Hz interval) counted as vsync waits: the timer then spans the wait for the display, not GPU work; meanExclVsyncMs leaves them out; p50 is the headline value",
+   "vsync": {
+    "likely": true,
+    "refreshHz": 60,
+    "note": "vsync-limited: median ≈ 16.7 ms (60 Hz); frame times show the display refresh, not the rendering cost (GPU time well below the interval)"
+   },
+   "drawCalls": 1,
+   "triangles": 49728,
+   "switch": null,
+   "protein": "P00918",
+   "model": {
+    "shownMs": 31,
+    "readyMs": 498,
+    "source": "cache"
+   },
+   "modes": {
+    "paeRelative": null,
+    "observed": false
+   },
+   "runtime": {
+    "model": "loaded",
+    "modelSource": "cache",
+    "version": "confirmed",
+    "uniprot": "loaded",
+    "pae": "loaded",
+    "experimental": "loaded",
+    "fallbackTrace": false
+   },
+   "gpuModes": {
+    "lowModeP50Ms": 0.65,
+    "lowModeSamples": 600,
+    "phaseCollisionSamples": 0,
+    "phaseCollisionPct": 0,
+    "vsyncWaitSamples": 0,
+    "vsyncWaitPct": 0,
+    "otherSamples": 0,
+    "thresholdsMs": {
+     "phaseCollisionMin": 5,
+     "phaseCollisionMax": 12,
+     "vsyncWait": 15
+    },
+    "note": "phase collision, not cost"
+   },
+   "excludedHiddenSamples": 0,
+   "fieldsUpdateMs": null,
+   "controlledRenderMs": {
+    "p50Ms": 0.625,
+    "p90Ms": 0.686,
+    "samples": 15
+   },
+   "totalGpuMs": {
+    "controlledMs": 0.625,
+    "lowModeMs": 0.65,
+    "fieldsMs": null
+   },
+   "memory": {
+    "usedJSHeapSize": 19743910,
+    "totalJSHeapSize": 27534382
+   },
+   "cpuFrameMs": {
+    "count": 603,
+    "meanMs": 0.162,
+    "p50Ms": 0.2,
+    "p95Ms": 0.3,
+    "p99Ms": 0.4,
+    "maxMs": 0.5
+   },
+   "cpuNote": "CPU time of renderer.render per frame (WebGL command submission on the main thread), not GPU time",
+   "sceneMemory": {
+    "geometries": 1,
+    "textures": 1,
+    "attributeBytes": 995040,
+    "indexBytes": 298368
+   },
+   "memoryNote": "approximate: JavaScript heap where the browser exposes it (memory); scene = three.js geometry / texture counts and the bytes of the structure’s vertex attributes and indices",
+   "pageVisible": true,
+   "pageFocused": true
+  },
+  {
+   "id": "E",
+   "valid": true,
+   "reason": null,
+   "warmupMs": 3000,
+   "measureMs": 10000,
+   "frames": {
+    "count": 600,
+    "meanMs": 16.667,
+    "p50Ms": 16.7,
+    "p95Ms": 16.8,
+    "p99Ms": 16.8,
+    "maxMs": 16.8,
+    "over33Ms": 0,
+    "meanFps": 60
+   },
+   "gpu": {
+    "count": 600,
+    "meanMs": 0.523,
+    "p50Ms": 0.641,
+    "p95Ms": 1.524,
+    "p99Ms": 1.55,
+    "maxMs": 1.633,
+    "vsyncWaitSamples": 0,
+    "meanExclVsyncMs": 0.523
+   },
+   "gpuNote": "GPU TIME_ELAPSED of the WebGL render per frame (0 disjoint samples dropped)",
+   "gpuVsyncNote": "0 GPU timer samples >= 15 ms (0.9 × the 60 Hz interval) counted as vsync waits: the timer then spans the wait for the display, not GPU work; meanExclVsyncMs leaves them out; p50 is the headline value",
+   "vsync": {
+    "likely": true,
+    "refreshHz": 60,
+    "note": "vsync-limited: median ≈ 16.7 ms (60 Hz); frame times show the display refresh, not the rendering cost (GPU time well below the interval)"
+   },
+   "drawCalls": 1,
+   "triangles": 75264,
+   "switch": null,
+   "protein": "P04637",
+   "model": {
+    "shownMs": 39,
+    "readyMs": 71,
+    "source": "cache"
+   },
+   "modes": {
+    "paeRelative": {
+     "label": "DNA binding",
+     "start": 102,
+     "end": 292
+    },
+    "observed": false
+   },
+   "runtime": {
+    "model": "loaded",
+    "modelSource": "cache",
+    "version": "confirmed",
+    "uniprot": "loaded",
+    "pae": "loaded",
+    "experimental": "loaded",
+    "fallbackTrace": false
+   },
+   "gpuModes": {
+    "lowModeP50Ms": 0.641,
+    "lowModeSamples": 600,
+    "phaseCollisionSamples": 0,
+    "phaseCollisionPct": 0,
+    "vsyncWaitSamples": 0,
+    "vsyncWaitPct": 0,
+    "otherSamples": 0,
+    "thresholdsMs": {
+     "phaseCollisionMin": 5,
+     "phaseCollisionMax": 12,
+     "vsyncWait": 15
+    },
+    "note": "phase collision, not cost"
+   },
+   "excludedHiddenSamples": 0,
+   "fieldsUpdateMs": null,
+   "controlledRenderMs": {
+    "p50Ms": 0.6,
+    "p90Ms": 0.613,
+    "samples": 15
+   },
+   "totalGpuMs": {
+    "controlledMs": 0.6,
+    "lowModeMs": 0.641,
+    "fieldsMs": null
+   },
+   "memory": {
+    "usedJSHeapSize": 20808342,
+    "totalJSHeapSize": 32170082
+   },
+   "cpuFrameMs": {
+    "count": 603,
+    "meanMs": 0.149,
+    "p50Ms": 0.1,
+    "p95Ms": 0.3,
+    "p99Ms": 0.4,
+    "maxMs": 0.7
+   },
+   "cpuNote": "CPU time of renderer.render per frame (WebGL command submission on the main thread), not GPU time",
+   "sceneMemory": {
+    "geometries": 1,
+    "textures": 1,
+    "attributeBytes": 1505760,
+    "indexBytes": 451584
+   },
+   "memoryNote": "approximate: JavaScript heap where the browser exposes it (memory); scene = three.js geometry / texture counts and the bytes of the structure’s vertex attributes and indices",
+   "pageVisible": true,
+   "pageFocused": true
+  },
+  {
+   "id": "F",
+   "valid": true,
+   "reason": null,
+   "warmupMs": 3000,
+   "measureMs": 10000,
+   "frames": {
+    "count": 600,
+    "meanMs": 16.667,
+    "p50Ms": 16.7,
+    "p95Ms": 16.8,
+    "p99Ms": 16.8,
+    "maxMs": 16.9,
+    "over33Ms": 0,
+    "meanFps": 60
+   },
+   "gpu": {
+    "count": 600,
+    "meanMs": 0.541,
+    "p50Ms": 0.642,
+    "p95Ms": 1.501,
+    "p99Ms": 1.54,
+    "maxMs": 1.563,
+    "vsyncWaitSamples": 0,
+    "meanExclVsyncMs": 0.541
+   },
+   "gpuNote": "GPU TIME_ELAPSED of the WebGL render per frame (0 disjoint samples dropped)",
+   "gpuVsyncNote": "0 GPU timer samples >= 15 ms (0.9 × the 60 Hz interval) counted as vsync waits: the timer then spans the wait for the display, not GPU work; meanExclVsyncMs leaves them out; p50 is the headline value",
+   "vsync": {
+    "likely": true,
+    "refreshHz": 60,
+    "note": "vsync-limited: median ≈ 16.7 ms (60 Hz); frame times show the display refresh, not the rendering cost (GPU time well below the interval)"
+   },
+   "drawCalls": 1,
+   "triangles": 75264,
+   "switch": null,
+   "protein": "P04637",
+   "model": {
+    "shownMs": 42,
+    "readyMs": 73,
+    "source": "cache"
+   },
+   "modes": {
+    "paeRelative": null,
+    "observed": true
+   },
+   "runtime": {
+    "model": "loaded",
+    "modelSource": "cache",
+    "version": "confirmed",
+    "uniprot": "loaded",
+    "pae": "loaded",
+    "experimental": "loaded",
+    "fallbackTrace": false
+   },
+   "gpuModes": {
+    "lowModeP50Ms": 0.642,
+    "lowModeSamples": 600,
+    "phaseCollisionSamples": 0,
+    "phaseCollisionPct": 0,
+    "vsyncWaitSamples": 0,
+    "vsyncWaitPct": 0,
+    "otherSamples": 0,
+    "thresholdsMs": {
+     "phaseCollisionMin": 5,
+     "phaseCollisionMax": 12,
+     "vsyncWait": 15
+    },
+    "note": "phase collision, not cost"
+   },
+   "excludedHiddenSamples": 0,
+   "fieldsUpdateMs": null,
+   "controlledRenderMs": {
+    "p50Ms": 0.596,
+    "p90Ms": 0.61,
+    "samples": 15
+   },
+   "totalGpuMs": {
+    "controlledMs": 0.596,
+    "lowModeMs": 0.642,
+    "fieldsMs": null
+   },
+   "memory": {
+    "usedJSHeapSize": 20525552,
+    "totalJSHeapSize": 30605996
+   },
+   "cpuFrameMs": {
+    "count": 604,
+    "meanMs": 0.133,
+    "p50Ms": 0.1,
+    "p95Ms": 0.3,
+    "p99Ms": 0.3,
+    "maxMs": 0.4
+   },
+   "cpuNote": "CPU time of renderer.render per frame (WebGL command submission on the main thread), not GPU time",
+   "sceneMemory": {
+    "geometries": 1,
+    "textures": 1,
+    "attributeBytes": 1505760,
+    "indexBytes": 451584
+   },
+   "memoryNote": "approximate: JavaScript heap where the browser exposes it (memory); scene = three.js geometry / texture counts and the bytes of the structure’s vertex attributes and indices",
+   "pageVisible": true,
+   "pageFocused": true
+  }
+ ],
+ "layout": {
+  "viewport": [
+   1528,
+   698
+  ],
+  "mobileLayout": false,
+  "states": [
+   {
+    "id": "default",
+    "label": "as loaded",
+    "checks": [
+     {
+      "id": "panels-no-overlap",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "header-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "molecule-free-area",
+      "pass": true,
+      "value": {
+       "free": {
+        "width": 892,
+        "height": 622.4000015258789
+       },
+       "insets": {
+        "top": 75.5999984741211,
+        "right": 318,
+        "bottom": 0,
+        "left": 318
+       }
+      }
+     },
+     {
+      "id": "no-horizontal-scroll",
+      "pass": true,
+      "value": {
+       "scrollWidth": 1528,
+       "viewport": 1528
+      }
+     },
+     {
+      "id": "obstacles-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0,
+       "obstacles": 0
+      }
+     },
+     {
+      "id": "declarations-visible",
+      "pass": true,
+      "value": {
+       "declarations": 1,
+       "hidden": []
+      }
+     },
+     {
+      "id": "bar-labels-whole",
+      "pass": true,
+      "value": {
+       "labels": 3,
+       "cut": []
+      }
+     },
+     {
+      "id": "bar-contrast",
+      "pass": true,
+      "value": {
+       "applies": false,
+       "min": 2.33,
+       "worst": "Return to Atlas",
+       "items": [
+        {
+         "id": "Luminomorphism · Molecular scale",
+         "ratio": 6.94
+        },
+        {
+         "id": "Living Protein Observatory",
+         "ratio": 3.17
+        },
+        {
+         "id": "p53",
+         "ratio": 3.67
+        },
+        {
+         "id": "Hemoglobin α",
+         "ratio": 4.76
+        },
+        {
+         "id": "Lysozyme C",
+         "ratio": 4.76
+        },
+        {
+         "id": "Carbonic anhydrase 2",
+         "ratio": 4.76
+        },
+        {
+         "id": "Return to Atlas",
+         "ratio": 2.33
+        }
+       ]
+      }
+     }
+    ],
+    "allPass": true
+   },
+   {
+    "id": "subject",
+    "label": "subject card open (model guide open)",
+    "checks": [
+     {
+      "id": "panels-no-overlap",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "header-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "molecule-free-area",
+      "pass": true,
+      "value": {
+       "free": {
+        "width": 892,
+        "height": 622.4000015258789
+       },
+       "insets": {
+        "top": 75.5999984741211,
+        "right": 318,
+        "bottom": 0,
+        "left": 318
+       }
+      }
+     },
+     {
+      "id": "no-horizontal-scroll",
+      "pass": true,
+      "value": {
+       "scrollWidth": 1528,
+       "viewport": 1528
+      }
+     },
+     {
+      "id": "obstacles-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0,
+       "obstacles": 0
+      }
+     },
+     {
+      "id": "declarations-visible",
+      "pass": true,
+      "value": {
+       "declarations": 1,
+       "hidden": []
+      }
+     },
+     {
+      "id": "bar-labels-whole",
+      "pass": true,
+      "value": {
+       "labels": 3,
+       "cut": []
+      }
+     },
+     {
+      "id": "bar-contrast",
+      "pass": true,
+      "value": {
+       "applies": false,
+       "min": 2.33,
+       "worst": "Return to Atlas",
+       "items": [
+        {
+         "id": "Luminomorphism · Molecular scale",
+         "ratio": 6.94
+        },
+        {
+         "id": "Living Protein Observatory",
+         "ratio": 3.17
+        },
+        {
+         "id": "p53",
+         "ratio": 3.67
+        },
+        {
+         "id": "Hemoglobin α",
+         "ratio": 4.76
+        },
+        {
+         "id": "Lysozyme C",
+         "ratio": 4.76
+        },
+        {
+         "id": "Carbonic anhydrase 2",
+         "ratio": 4.76
+        },
+        {
+         "id": "Return to Atlas",
+         "ratio": 2.33
+        }
+       ]
+      }
+     }
+    ],
+    "allPass": true
+   },
+   {
+    "id": "confidence",
+    "label": "confidence card open (pLDDT + experimental context)",
+    "checks": [
+     {
+      "id": "panels-no-overlap",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "header-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "molecule-free-area",
+      "pass": true,
+      "value": {
+       "free": {
+        "width": 892,
+        "height": 622.4000015258789
+       },
+       "insets": {
+        "top": 75.5999984741211,
+        "right": 318,
+        "bottom": 0,
+        "left": 318
+       }
+      }
+     },
+     {
+      "id": "no-horizontal-scroll",
+      "pass": true,
+      "value": {
+       "scrollWidth": 1528,
+       "viewport": 1528
+      }
+     },
+     {
+      "id": "obstacles-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0,
+       "obstacles": 0
+      }
+     },
+     {
+      "id": "declarations-visible",
+      "pass": true,
+      "value": {
+       "declarations": 1,
+       "hidden": []
+      }
+     },
+     {
+      "id": "bar-labels-whole",
+      "pass": true,
+      "value": {
+       "labels": 3,
+       "cut": []
+      }
+     },
+     {
+      "id": "bar-contrast",
+      "pass": true,
+      "value": {
+       "applies": false,
+       "min": 2.33,
+       "worst": "Return to Atlas",
+       "items": [
+        {
+         "id": "Luminomorphism · Molecular scale",
+         "ratio": 6.94
+        },
+        {
+         "id": "Living Protein Observatory",
+         "ratio": 3.17
+        },
+        {
+         "id": "p53",
+         "ratio": 3.67
+        },
+        {
+         "id": "Hemoglobin α",
+         "ratio": 4.76
+        },
+        {
+         "id": "Lysozyme C",
+         "ratio": 4.76
+        },
+        {
+         "id": "Carbonic anhydrase 2",
+         "ratio": 4.76
+        },
+        {
+         "id": "Return to Atlas",
+         "ratio": 2.33
+        }
+       ]
+      }
+     }
+    ],
+    "allPass": true
+   },
+   {
+    "id": "pae",
+    "label": "PAE card open (map)",
+    "checks": [
+     {
+      "id": "panels-no-overlap",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "header-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0
+      }
+     },
+     {
+      "id": "molecule-free-area",
+      "pass": true,
+      "value": {
+       "free": {
+        "width": 892,
+        "height": 622.4000015258789
+       },
+       "insets": {
+        "top": 75.5999984741211,
+        "right": 318,
+        "bottom": 0,
+        "left": 318
+       }
+      }
+     },
+     {
+      "id": "no-horizontal-scroll",
+      "pass": true,
+      "value": {
+       "scrollWidth": 1528,
+       "viewport": 1528
+      }
+     },
+     {
+      "id": "obstacles-clear",
+      "pass": true,
+      "value": {
+       "overlapPx2": 0,
+       "obstacles": 0
+      }
+     },
+     {
+      "id": "declarations-visible",
+      "pass": true,
+      "value": {
+       "declarations": 1,
+       "hidden": []
+      }
+     },
+     {
+      "id": "bar-labels-whole",
+      "pass": true,
+      "value": {
+       "labels": 3,
+       "cut": []
+      }
+     },
+     {
+      "id": "bar-contrast",
+      "pass": true,
+      "value": {
+       "applies": false,
+       "min": 2.33,
+       "worst": "Return to Atlas",
+       "items": [
+        {
+         "id": "Luminomorphism · Molecular scale",
+         "ratio": 6.94
+        },
+        {
+         "id": "Living Protein Observatory",
+         "ratio": 3.17
+        },
+        {
+         "id": "p53",
+         "ratio": 3.67
+        },
+        {
+         "id": "Hemoglobin α",
+         "ratio": 4.76
+        },
+        {
+         "id": "Lysozyme C",
+         "ratio": 4.76
+        },
+        {
+         "id": "Carbonic anhydrase 2",
+         "ratio": 4.76
+        },
+        {
+         "id": "Return to Atlas",
+         "ratio": 2.33
+        }
+       ]
+      }
+     }
+    ],
+    "allPass": true
+   }
+  ],
+  "checks": [
+   {
+    "id": "default/panels-no-overlap",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "default/header-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "default/molecule-free-area",
+    "pass": true,
+    "value": {
+     "free": {
+      "width": 892,
+      "height": 622.4000015258789
+     },
+     "insets": {
+      "top": 75.5999984741211,
+      "right": 318,
+      "bottom": 0,
+      "left": 318
+     }
+    }
+   },
+   {
+    "id": "default/no-horizontal-scroll",
+    "pass": true,
+    "value": {
+     "scrollWidth": 1528,
+     "viewport": 1528
+    }
+   },
+   {
+    "id": "default/obstacles-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0,
+     "obstacles": 0
+    }
+   },
+   {
+    "id": "default/declarations-visible",
+    "pass": true,
+    "value": {
+     "declarations": 1,
+     "hidden": []
+    }
+   },
+   {
+    "id": "default/bar-labels-whole",
+    "pass": true,
+    "value": {
+     "labels": 3,
+     "cut": []
+    }
+   },
+   {
+    "id": "default/bar-contrast",
+    "pass": true,
+    "value": {
+     "applies": false,
+     "min": 2.33,
+     "worst": "Return to Atlas",
+     "items": [
+      {
+       "id": "Luminomorphism · Molecular scale",
+       "ratio": 6.94
+      },
+      {
+       "id": "Living Protein Observatory",
+       "ratio": 3.17
+      },
+      {
+       "id": "p53",
+       "ratio": 3.67
+      },
+      {
+       "id": "Hemoglobin α",
+       "ratio": 4.76
+      },
+      {
+       "id": "Lysozyme C",
+       "ratio": 4.76
+      },
+      {
+       "id": "Carbonic anhydrase 2",
+       "ratio": 4.76
+      },
+      {
+       "id": "Return to Atlas",
+       "ratio": 2.33
+      }
+     ]
+    }
+   },
+   {
+    "id": "subject/panels-no-overlap",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "subject/header-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "subject/molecule-free-area",
+    "pass": true,
+    "value": {
+     "free": {
+      "width": 892,
+      "height": 622.4000015258789
+     },
+     "insets": {
+      "top": 75.5999984741211,
+      "right": 318,
+      "bottom": 0,
+      "left": 318
+     }
+    }
+   },
+   {
+    "id": "subject/no-horizontal-scroll",
+    "pass": true,
+    "value": {
+     "scrollWidth": 1528,
+     "viewport": 1528
+    }
+   },
+   {
+    "id": "subject/obstacles-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0,
+     "obstacles": 0
+    }
+   },
+   {
+    "id": "subject/declarations-visible",
+    "pass": true,
+    "value": {
+     "declarations": 1,
+     "hidden": []
+    }
+   },
+   {
+    "id": "subject/bar-labels-whole",
+    "pass": true,
+    "value": {
+     "labels": 3,
+     "cut": []
+    }
+   },
+   {
+    "id": "subject/bar-contrast",
+    "pass": true,
+    "value": {
+     "applies": false,
+     "min": 2.33,
+     "worst": "Return to Atlas",
+     "items": [
+      {
+       "id": "Luminomorphism · Molecular scale",
+       "ratio": 6.94
+      },
+      {
+       "id": "Living Protein Observatory",
+       "ratio": 3.17
+      },
+      {
+       "id": "p53",
+       "ratio": 3.67
+      },
+      {
+       "id": "Hemoglobin α",
+       "ratio": 4.76
+      },
+      {
+       "id": "Lysozyme C",
+       "ratio": 4.76
+      },
+      {
+       "id": "Carbonic anhydrase 2",
+       "ratio": 4.76
+      },
+      {
+       "id": "Return to Atlas",
+       "ratio": 2.33
+      }
+     ]
+    }
+   },
+   {
+    "id": "confidence/panels-no-overlap",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "confidence/header-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "confidence/molecule-free-area",
+    "pass": true,
+    "value": {
+     "free": {
+      "width": 892,
+      "height": 622.4000015258789
+     },
+     "insets": {
+      "top": 75.5999984741211,
+      "right": 318,
+      "bottom": 0,
+      "left": 318
+     }
+    }
+   },
+   {
+    "id": "confidence/no-horizontal-scroll",
+    "pass": true,
+    "value": {
+     "scrollWidth": 1528,
+     "viewport": 1528
+    }
+   },
+   {
+    "id": "confidence/obstacles-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0,
+     "obstacles": 0
+    }
+   },
+   {
+    "id": "confidence/declarations-visible",
+    "pass": true,
+    "value": {
+     "declarations": 1,
+     "hidden": []
+    }
+   },
+   {
+    "id": "confidence/bar-labels-whole",
+    "pass": true,
+    "value": {
+     "labels": 3,
+     "cut": []
+    }
+   },
+   {
+    "id": "confidence/bar-contrast",
+    "pass": true,
+    "value": {
+     "applies": false,
+     "min": 2.33,
+     "worst": "Return to Atlas",
+     "items": [
+      {
+       "id": "Luminomorphism · Molecular scale",
+       "ratio": 6.94
+      },
+      {
+       "id": "Living Protein Observatory",
+       "ratio": 3.17
+      },
+      {
+       "id": "p53",
+       "ratio": 3.67
+      },
+      {
+       "id": "Hemoglobin α",
+       "ratio": 4.76
+      },
+      {
+       "id": "Lysozyme C",
+       "ratio": 4.76
+      },
+      {
+       "id": "Carbonic anhydrase 2",
+       "ratio": 4.76
+      },
+      {
+       "id": "Return to Atlas",
+       "ratio": 2.33
+      }
+     ]
+    }
+   },
+   {
+    "id": "pae/panels-no-overlap",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "pae/header-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0
+    }
+   },
+   {
+    "id": "pae/molecule-free-area",
+    "pass": true,
+    "value": {
+     "free": {
+      "width": 892,
+      "height": 622.4000015258789
+     },
+     "insets": {
+      "top": 75.5999984741211,
+      "right": 318,
+      "bottom": 0,
+      "left": 318
+     }
+    }
+   },
+   {
+    "id": "pae/no-horizontal-scroll",
+    "pass": true,
+    "value": {
+     "scrollWidth": 1528,
+     "viewport": 1528
+    }
+   },
+   {
+    "id": "pae/obstacles-clear",
+    "pass": true,
+    "value": {
+     "overlapPx2": 0,
+     "obstacles": 0
+    }
+   },
+   {
+    "id": "pae/declarations-visible",
+    "pass": true,
+    "value": {
+     "declarations": 1,
+     "hidden": []
+    }
+   },
+   {
+    "id": "pae/bar-labels-whole",
+    "pass": true,
+    "value": {
+     "labels": 3,
+     "cut": []
+    }
+   },
+   {
+    "id": "pae/bar-contrast",
+    "pass": true,
+    "value": {
+     "applies": false,
+     "min": 2.33,
+     "worst": "Return to Atlas",
+     "items": [
+      {
+       "id": "Luminomorphism · Molecular scale",
+       "ratio": 6.94
+      },
+      {
+       "id": "Living Protein Observatory",
+       "ratio": 3.17
+      },
+      {
+       "id": "p53",
+       "ratio": 3.67
+      },
+      {
+       "id": "Hemoglobin α",
+       "ratio": 4.76
+      },
+      {
+       "id": "Lysozyme C",
+       "ratio": 4.76
+      },
+      {
+       "id": "Carbonic anhydrase 2",
+       "ratio": 4.76
+      },
+      {
+       "id": "Return to Atlas",
+       "ratio": 2.33
+      }
+     ]
+    }
+   }
+  ],
+  "allPass": true
+ },
+ "headline": [
+  {
+   "id": "A",
+   "kind": "controlled",
+   "controlledRenderMs": 0.201,
+   "lowModeP50Ms": 0.625,
+   "totalGpuMs": 0.201,
+   "rawP50Ms": 0.625
+  },
+  {
+   "id": "B",
+   "kind": "controlled",
+   "controlledRenderMs": 0.515,
+   "lowModeP50Ms": 0.557,
+   "totalGpuMs": 0.515,
+   "rawP50Ms": 0.557
+  },
+  {
+   "id": "C",
+   "kind": "controlled",
+   "controlledRenderMs": 0.172,
+   "lowModeP50Ms": 0.543,
+   "totalGpuMs": 0.172,
+   "rawP50Ms": 0.543
+  },
+  {
+   "id": "D",
+   "kind": "controlled",
+   "controlledRenderMs": 0.625,
+   "lowModeP50Ms": 0.65,
+   "totalGpuMs": 0.625,
+   "rawP50Ms": 0.65
+  },
+  {
+   "id": "E",
+   "kind": "controlled",
+   "controlledRenderMs": 0.6,
+   "lowModeP50Ms": 0.641,
+   "totalGpuMs": 0.6,
+   "rawP50Ms": 0.641
+  },
+  {
+   "id": "F",
+   "kind": "controlled",
+   "controlledRenderMs": 0.596,
+   "lowModeP50Ms": 0.642,
+   "totalGpuMs": 0.596,
+   "rawP50Ms": 0.642
+  }
+ ],
+ "validation": []
+}

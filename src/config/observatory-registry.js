@@ -52,12 +52,14 @@ const ROADMAP = Object.freeze({
     ],
   }),
   // LOT 22: was a hand-written 55; now 7 of 12 criteria (1-6 ticked after tests/protein-lot22.test.js). LOT 49: 8 of 12 (runtime-state). LOT 51: 9 of 12 (pae). LOT 53: 10 of 12 (experimental-context).
+  // LOT 56: 12 of 12 (mobile + measured performance from the docs/perf/ runs).
   protein: roadmapFromCriteria({
     stage: 'Live v0.1: AlphaFold structure, pLDDT confidence, UniProt features, 4 curated proteins',
-    // next = the first open criterion (LOT 22 contract). Roadmap note (LOT 53), a separate lot after the open criteria
-    // or beside them: superpose the experimental structure shown on the model (its chain from the PDBe coordinate
-    // server, Kabsch on the observed C-alpha with pLDDT >= 70, RMSD and the aligned region declared, on-demand mode).
-    next: 'Mobile layout checked on a real phone',
+    // LOT 56: every criterion met; next = the cleanup (as Earth, LOT 46). Kabsch (roadmap note of LOT 53): superpose the
+    // experimental structure shown on the model (its chain from the PDBe coordinate server, Kabsch on the observed
+    // C-alpha with pLDDT >= 70, RMSD and the aligned region declared, on-demand mode). Bar contrast: the desktop bar of
+    // the 2026-12-02 run has a worst-case ratio of 2.33 ("Return to Atlas"); the 4.5 rule (LOT 54) covers the phone bar only.
+    next: 'Cleanup (non-blocking: superpose the experimental structure on the model (Kabsch), desktop bar contrast (min 2.33, worst case))',
     criteria: [
       { id: 'alphafold-structure', label: 'AlphaFold structure via the shared broker', done: true,
         evidence: 'src/protein/protein-data.js (data-broker), protein-geometry.js parseAlphaFoldPdb · test protein-lot22 (fixture protein-synthetic.pdb) · live on production' },
@@ -79,8 +81,10 @@ const ROADMAP = Object.freeze({
         evidence: 'src/protein/protein-pae.js, protein-pae-view.js, protein-app.js (map, annotation means, PAE relative mode on demand), protein-data.js fetchPaeFile, source-registry alphaPae · test protein-lot51 · checked in the browser on the 4 proteins, desktop + m360 + m390 (region, relative mode, drawer scrolled, PAE missing / not matching)' },
       { id: 'runtime-state', label: 'Runtime state from own signals', done: true, // LOT 49
         evidence: 'src/protein/protein-runtime-state.js, protein-app.js, living-protein-module.js, living-protein-atlas-module.js (child-runtime-mirror.js) · test protein-lot49 (every transition and secondary reason, the Atlas mirror) · checked in the browser, page and Atlas, desktop and m390: network, cache, expired cache, API down, UniProt down, no model, loading (page = child record = Atlas record = badge)' },
-      { id: 'mobile', label: 'Mobile layout checked on a real phone', done: false },
-      { id: 'measured-performance', label: 'Measured performance', done: false },
+      { id: 'mobile', label: 'Mobile layout checked on a real phone', done: true, // LOT 56: checked by the contract (isMobileLayoutRun)
+        evidence: 'docs/perf/2026-12-02-protein-mobile-adreno740-edgea158-lot55.json (SHA-256 in OBSERVATORY_MEASURED) · Adreno 740, Edge 158 Android, 360×615, mobile layout, 32 of 32 layout checks pass in 4 drawer states · src/protein/protein-layout-checks.js · tests protein-lot56, protein-lot55' },
+      { id: 'measured-performance', label: 'Measured performance', done: true, // LOT 56: checked by the contract
+        evidence: 'docs/perf/2026-12-02-protein-desktop-gtx1650-edge158-lot55.json + 2026-12-02-protein-mobile-adreno740-edgea158-lot55.json (SHA-256 in OBSERVATORY_MEASURED; lumi-protein-perf/1, scenarios A-F valid, not headless, Edge 158, production deploy-himalaya-39) · tests protein-lot56, protein-lot55' },
     ],
   }),
   phase: Object.freeze({ progress: 0, stage: 'Research frame declared', next: 'Bridge perceptual studies to real material records' }),

@@ -15,7 +15,61 @@ of the render call per frame, an approximate memory figure, the page visibility 
 the first model of the page load; warm: p53 again in the same session) and every Living Protein layout check, once per
 drawer section (`layout.states`). The panel shows the SHA-256 of the downloaded file. A report counts for the
 `mobile` criterion only from a real phone in its mobile layout with every check passed; `tools/validate-registry.mjs`
-also checks that each registry entry equals its report (LOT 55). No Living Protein report is in the registry yet.
+also checks that each registry entry equals its report (LOT 55). Since LOT 56 the two 2026-12-02 reports below are in
+the registry (`OBSERVATORY_MEASURED['living-protein']`).
+
+## 2026-12-02 (LOT 56): Living Protein on production, deploy-himalaya-39
+
+Two `lumi-protein-perf/1` reports, owner runs on `https://luminomorphism.ro/living-protein.html?perf=1` (stylesheet
+`lot54protein1`), delivered as the downloaded files and committed byte for byte. Both pass
+`validateProteinPerfReport` (0 errors, embedded `validation: []`), `headless: false`, the page visible and focused,
+0 hidden samples, scenarios A–F all valid, every layout check passed in the 4 drawer states (32 of 32). They tick
+`mobile` and `measured-performance` (Living Protein 12 of 12).
+
+**Desktop** (GTX 1650, ANGLE D3D11, Edge 158 on Windows, 1528 x 698, devicePixelRatio 1.25, canvas 1910 x 872):
+
+| Scenario | Mean FPS | Frames > 33 ms | Longest frame | Controlled render p50 (headline) | Low mode p50 | CPU render call p50 / p95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A p53 | 60 | 0 | 16.9 ms | 0.20 ms | 0.63 ms | 0.2 / 0.4 ms |
+| B hemoglobin α | 60 | 0 | 17.3 ms | 0.52 ms | 0.56 ms | 0.2 / 0.3 ms |
+| C lysozyme C | 60 | 0 | 16.9 ms | 0.17 ms | 0.54 ms | 0.1 / 0.3 ms |
+| D carbonic anhydrase 2 | 60 | 0 | 16.8 ms | 0.63 ms | 0.65 ms | 0.2 / 0.3 ms |
+| E p53, PAE relative | 60 | 0 | 16.8 ms | 0.60 ms | 0.64 ms | 0.1 / 0.3 ms |
+| F p53, observed | 60 | 0 | 16.9 ms | 0.60 ms | 0.64 ms | 0.1 / 0.3 ms |
+
+- Controlled render 0.17 to 0.63 ms: the GPU cost of a frame is well under 1 ms; every scenario is vsync-limited
+  (60 Hz display). Phase collisions: 2 samples of 600 in A (0.3 %), none elsewhere; 0 vsync waits.
+- JavaScript heap (approximate): 11.8 to 23.0 MiB used.
+
+**Phone** (Adreno 740, Edge Android 158, 360 x 615, devicePixelRatio 4, canvas 720 x 1232, mobile layout):
+
+| Scenario | Mean FPS | Frames > 33 ms | Longest frame | CPU render call mean / p95 |
+| --- | --- | --- | --- | --- |
+| A | 60 | 0 | 16.8 ms | 0.30 / 0.4 ms |
+| B | 60 | 0 | 16.8 ms | 0.18 / 0.3 ms |
+| C | 60 | 0 | 16.8 ms | 0.15 / 0.3 ms |
+| D | 60 | 0 | 16.8 ms | 0.20 / 0.3 ms |
+| E | 60 | 0 | 16.8 ms | 0.17 / 0.3 ms |
+| F | 60 | 0 | 16.8 ms | 0.20 / 0.3 ms |
+
+- No GPU timer on this device: `gpu` is null, `gpuNote` "GPU timer unavailable"; the CPU time of the render call
+  (~0.2 to 0.3 ms per frame) is the only cost figure.
+- The JavaScript memory on Android is rounded by the browser (26,000,000 / 39,600,000 bytes in every scenario): not
+  measurable here.
+- The phone bar passes the LOT 54 contrast rule (min 7.51, rule 4.5). On the desktop bar the rule does not apply; its
+  worst case is 2.33 ("Return to Atlas"), left to the cleanup in the roadmap.
+
+**Model load** (first model of the page load, ms since the navigation start; again = p53 reloaded in scenario E):
+
+| Run | First model shown | Source | Again |
+| --- | --- | --- | --- |
+| Desktop | 534 ms | browser cache | 39 ms |
+| Phone | 628 ms | browser cache | 43 ms |
+
+Both first loads came from the browser cache of an earlier visit, not the network: a cold network load is not
+measured (listed under "Not measured" in the registry).
+
+An earlier phone run the same day (11:14, scenarios B, C and E invalid: the tab was hidden) is not used.
 
 ## Reading the GPU figures (LOT 44, LOT 45)
 
@@ -57,6 +111,8 @@ loop.
 | 2026-11-25-earth-desktop-gtx1650-edge158-lot41.json | GTX 1650, Edge 158 | production (deploy-himalaya-31, LOT 41) | `ef2a3efd7d8cbf9b3718b22bd4d605bae7e82761488733663369364f4e7fcff3` |
 | 2026-11-25-earth-mobile-adreno740-edgea158-lot41.json | Adreno 740, Edge Android 158 | production (deploy-himalaya-31, LOT 41) | `ba6a35537ca6f769edfd6a425fb54bb28114bc7c82dfec04e5023cf6974375e1` |
 | 2026-11-27-earth-desktop-gtx1650-chrome158-lot45-local.json | GTX 1650, Chrome 158 (`/3`) | local (LOT 45 verification) | `f6beb1402acac686ab587fea1a53f7e4660244603b193c5cdcbb96e256a815ab` |
+| 2026-12-02-protein-desktop-gtx1650-edge158-lot55.json | GTX 1650, Edge 158 (`lumi-protein-perf/1`) | production (deploy-himalaya-39), in the registry | `509062ce609db26b9b62bb36c46fccaad82f7c1284967fb6acc5486c9e75cb15` |
+| 2026-12-02-protein-mobile-adreno740-edgea158-lot55.json | Adreno 740, Edge Android 158 (`lumi-protein-perf/1`) | production (deploy-himalaya-39), in the registry | `c64d6a539cb090ddf6cee3a6a1437274ff3392d332fd3cddc83575b70985534a` |
 
 The three 2026-11-23 reports reached the repository as text pasted into the chat, not as the downloaded files.
 They pass `validateEarthPerfReport` (0 errors, embedded `validation: []`), but they may not be byte-identical

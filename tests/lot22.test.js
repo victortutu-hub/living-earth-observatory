@@ -44,8 +44,8 @@ const PROTEIN = [
   ['experimental-context', 'Experimental context beside prediction confidence', true], // LOT 53
   ['pae', 'Predicted aligned error (PAE)', true], // LOT 51
   ['runtime-state', 'Runtime state from own signals', true], // LOT 49
-  ['mobile', 'Mobile layout checked on a real phone', false],
-  ['measured-performance', 'Measured performance', false],
+  ['mobile', 'Mobile layout checked on a real phone', true], // LOT 56 (intentional)
+  ['measured-performance', 'Measured performance', true], // LOT 56 (intentional)
 ];
 
 // Test file names quoted in an evidence string ("test a" / "tests a, b (note), c-*").
@@ -59,7 +59,7 @@ function evidenceTests(evidence) {
 describe.each([
   ['living-earth', earth, EARTH, 100, 'Cleanup after Sprint 2.4 (non-blocking: atlas pre-allocation, export detail, coastline leftovers)', // LOT 46: 12 of 12 (LOT 29: 92, LOT 23: 75, LOT 22: 67)
     'Live: real relief & bathymetry, physical Sun direction (artistic fill declared), physical earthshine on the Moon, live event and geophysical layers, 365-day history, real sky, still/video export'], // LOT 31
-  ['living-protein', protein, PROTEIN, 83, 'Mobile layout checked on a real phone', // LOT 53: 10 of 12
+  ['living-protein', protein, PROTEIN, 100, 'Cleanup (non-blocking: superpose the experimental structure on the model (Kabsch), desktop bar contrast (min 2.33, worst case))', // LOT 56 (intentional): 12 of 12 (LOT 53: 83)
     'Live v0.1: AlphaFold structure, pLDDT confidence, UniProt features, 4 curated proteins'],
 ])('LOT 22: %s progress from criteria', (id, item, expected, percent, next, stage) => {
   const { roadmap } = item;
@@ -97,9 +97,9 @@ describe.each([
   });
 
   it('measured-performance only with docs/perf runs: the contract refuses to tick it without them', () => {
-    // LOT 29: Earth has its real-device runs (ticked); Protein has none (open).
+    // LOT 29: Earth has its real-device runs (ticked). LOT 56 (intentional): Protein too.
     const done = roadmap.criteria.find((c) => c.id === 'measured-performance').done;
-    expect(done).toBe(id === 'living-earth');
+    expect(done).toBe(true);
     if (done) expect(OBSERVATORY_MEASURED[id].length).toBe(2); else expect(OBSERVATORY_MEASURED[id]).toBeUndefined();
     const ticked = { ...roadmap, criteria: roadmap.criteria.map((c) => (c.id === 'measured-performance' ? { ...c, done: true } : c)) };
     ticked.progress = progressFromCriteria(ticked.criteria);

@@ -143,6 +143,14 @@ export const OBSERVATORY_UNMEASURED = Object.freeze({
     'Wind and currents of a past day (ERA5 / SMOC through the proxy): scenario B measured the live Open-Meteo fields only',
     'Other GPUs and browsers (only GeForce GTX 1650 with Edge 157 on Windows and Adreno 740 with Edge 157 on Android were measured)',
   ]),
+  // LOT 56: Living Protein measured on the GTX 1650 desktop and the real phone (OBSERVATORY_MEASURED).
+  'living-protein': Object.freeze([
+    'Rendering headroom above 60 FPS: both measured runs were capped by a 60 Hz display (vsync); 120 Hz+ screens not measured',
+    'GPU time per frame on the phone (its browser exposes no GPU timer)',
+    'JavaScript memory on the phone (its browser reports a rounded value)',
+    'A first model load from the network: in both runs the first model came from the browser cache of an earlier visit',
+    'Other GPUs and browsers (only GeForce GTX 1650 with Edge 158 on Windows and Adreno 740 with Edge 158 on Android were measured)',
+  ]),
 });
 
 const deepFreeze = (value) => {
@@ -612,6 +620,551 @@ export const OBSERVATORY_MEASURED = deepFreeze({
     "sha256": "6b208098fb08c7e4c3558ff51fe20aa7463ed4bcba5ef9dedec0fea5db2dc358"
    }
   ],
+  // LOT 56: Living Protein (lumi-protein-perf/1, scenarios A-F, generated from docs/perf/ by tmp/lot56/gen-measured.mjs):
+  // + controlled render per scenario (the GPU headline), CPU time of the render call, model load (first / again), layout states.
+  'living-protein': [
+   {
+    "id": "2026-12-02-protein-desktop-gtx1650-edge158-lot55",
+    "role": "desktop",
+    "primary": true,
+    "device": "ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 (0x00001F91) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "browser": "Edge 158 desktop (Windows)",
+    "date": "2026-12-02",
+    "createdAt": "2026-12-02T11:09:51.555Z",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0",
+    "devicePixelRatio": 1.25,
+    "viewport": [
+     1528,
+     698
+    ],
+    "canvas": [
+     1910,
+     872
+    ],
+    "headless": false,
+    "allScenariosValid": true,
+    "refreshHz": 60,
+    "frames": {
+     "A": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.9,
+      "over33Ms": 0
+     },
+     "B": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 17.3,
+      "over33Ms": 0
+     },
+     "C": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.9,
+      "over33Ms": 0
+     },
+     "D": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "E": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "F": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.9,
+      "over33Ms": 0
+     }
+    },
+    "gpu": {
+     "A": {
+      "p50Ms": 0.625,
+      "p95Ms": 1.446
+     },
+     "B": {
+      "p50Ms": 0.557,
+      "p95Ms": 1.269
+     },
+     "C": {
+      "p50Ms": 0.543,
+      "p95Ms": 1.259
+     },
+     "D": {
+      "p50Ms": 0.65,
+      "p95Ms": 1.494
+     },
+     "E": {
+      "p50Ms": 0.641,
+      "p95Ms": 1.524
+     },
+     "F": {
+      "p50Ms": 0.642,
+      "p95Ms": 1.501
+     }
+    },
+    "controlledRenderMs": {
+     "A": 0.201,
+     "B": 0.515,
+     "C": 0.172,
+     "D": 0.625,
+     "E": 0.6,
+     "F": 0.596
+    },
+    "cpuFrameMs": {
+     "A": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.4,
+      "maxMs": 1.1
+     },
+     "B": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.3,
+      "maxMs": 0.6
+     },
+     "C": {
+      "p50Ms": 0.1,
+      "p95Ms": 0.3,
+      "maxMs": 0.4
+     },
+     "D": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.3,
+      "maxMs": 0.5
+     },
+     "E": {
+      "p50Ms": 0.1,
+      "p95Ms": 0.3,
+      "maxMs": 0.7
+     },
+     "F": {
+      "p50Ms": 0.1,
+      "p95Ms": 0.3,
+      "maxMs": 0.4
+     }
+    },
+    "memory": {
+     "A": {
+      "usedMB": 23
+     },
+     "B": {
+      "usedMB": 11.8
+     },
+     "C": {
+      "usedMB": 13.7
+     },
+     "D": {
+      "usedMB": 18.8
+     },
+     "E": {
+      "usedMB": 19.8
+     },
+     "F": {
+      "usedMB": 19.6
+     }
+    },
+    "load": {
+     "firstModelShownMs": 534,
+     "firstModelSource": "cache",
+     "warmModelShownMs": 39,
+     "warmModelSource": "cache"
+    },
+    "layout": {
+     "mobileLayout": false,
+     "allPass": true,
+     "states": [
+      "default",
+      "subject",
+      "confidence",
+      "pae"
+     ],
+     "checks": [
+      {
+       "id": "default/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "default/header-clear",
+       "pass": true
+      },
+      {
+       "id": "default/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "default/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "default/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "default/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "default/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "default/bar-contrast",
+       "pass": true
+      },
+      {
+       "id": "subject/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "subject/header-clear",
+       "pass": true
+      },
+      {
+       "id": "subject/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "subject/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "subject/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "subject/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "subject/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "subject/bar-contrast",
+       "pass": true
+      },
+      {
+       "id": "confidence/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "confidence/header-clear",
+       "pass": true
+      },
+      {
+       "id": "confidence/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "confidence/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "confidence/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "confidence/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "confidence/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "confidence/bar-contrast",
+       "pass": true
+      },
+      {
+       "id": "pae/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "pae/header-clear",
+       "pass": true
+      },
+      {
+       "id": "pae/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "pae/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "pae/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "pae/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "pae/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "pae/bar-contrast",
+       "pass": true
+      }
+     ]
+    },
+    "layoutAllPass": true,
+    "file": "docs/perf/2026-12-02-protein-desktop-gtx1650-edge158-lot55.json",
+    "sha256": "509062ce609db26b9b62bb36c46fccaad82f7c1284967fb6acc5486c9e75cb15",
+    "note": "Owner run on the production site (deploy-himalaya-39), Windows desktop, 60 Hz display (every scenario vsync-limited: frame times show the refresh). GPU headline = controlled render (16 renders back to back, the first dropped, p50). Model load from the browser cache of an earlier visit, not the network. Bar contrast on the desktop bar: min 2.33 (Return to Atlas), the 4.5 rule applies to the phone bar only."
+   },
+   {
+    "id": "2026-12-02-protein-mobile-adreno740-edgea158-lot55",
+    "role": "mobile",
+    "primary": true,
+    "device": "ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)",
+    "browser": "Edge 158 Android",
+    "date": "2026-12-02",
+    "createdAt": "2026-12-02T11:18:37.591Z",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36 EdgA/158.0.0.0",
+    "devicePixelRatio": 4,
+    "viewport": [
+     360,
+     615
+    ],
+    "canvas": [
+     720,
+     1232
+    ],
+    "headless": false,
+    "allScenariosValid": true,
+    "refreshHz": 60,
+    "frames": {
+     "A": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "B": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "C": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "D": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "E": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     },
+     "F": {
+      "p50Ms": 16.7,
+      "p95Ms": 16.8,
+      "maxMs": 16.8,
+      "over33Ms": 0
+     }
+    },
+    "gpu": "GPU timer unavailable",
+    "controlledRenderMs": null,
+    "cpuFrameMs": {
+     "A": {
+      "p50Ms": 0.3,
+      "p95Ms": 0.4,
+      "maxMs": 0.7
+     },
+     "B": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.3,
+      "maxMs": 0.4
+     },
+     "C": {
+      "p50Ms": 0.1,
+      "p95Ms": 0.3,
+      "maxMs": 0.4
+     },
+     "D": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.3,
+      "maxMs": 1
+     },
+     "E": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.3,
+      "maxMs": 0.4
+     },
+     "F": {
+      "p50Ms": 0.2,
+      "p95Ms": 0.3,
+      "maxMs": 0.5
+     }
+    },
+    "memory": "not measurable (browser reports a rounded value)",
+    "load": {
+     "firstModelShownMs": 628,
+     "firstModelSource": "cache",
+     "warmModelShownMs": 43,
+     "warmModelSource": "cache"
+    },
+    "layout": {
+     "mobileLayout": true,
+     "allPass": true,
+     "states": [
+      "default",
+      "subject",
+      "confidence",
+      "pae"
+     ],
+     "checks": [
+      {
+       "id": "default/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "default/header-clear",
+       "pass": true
+      },
+      {
+       "id": "default/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "default/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "default/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "default/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "default/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "default/bar-contrast",
+       "pass": true
+      },
+      {
+       "id": "subject/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "subject/header-clear",
+       "pass": true
+      },
+      {
+       "id": "subject/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "subject/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "subject/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "subject/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "subject/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "subject/bar-contrast",
+       "pass": true
+      },
+      {
+       "id": "confidence/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "confidence/header-clear",
+       "pass": true
+      },
+      {
+       "id": "confidence/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "confidence/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "confidence/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "confidence/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "confidence/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "confidence/bar-contrast",
+       "pass": true
+      },
+      {
+       "id": "pae/panels-no-overlap",
+       "pass": true
+      },
+      {
+       "id": "pae/header-clear",
+       "pass": true
+      },
+      {
+       "id": "pae/molecule-free-area",
+       "pass": true
+      },
+      {
+       "id": "pae/no-horizontal-scroll",
+       "pass": true
+      },
+      {
+       "id": "pae/obstacles-clear",
+       "pass": true
+      },
+      {
+       "id": "pae/declarations-visible",
+       "pass": true
+      },
+      {
+       "id": "pae/bar-labels-whole",
+       "pass": true
+      },
+      {
+       "id": "pae/bar-contrast",
+       "pass": true
+      }
+     ]
+    },
+    "layoutAllPass": true,
+    "file": "docs/perf/2026-12-02-protein-mobile-adreno740-edgea158-lot55.json",
+    "sha256": "c64d6a539cb090ddf6cee3a6a1437274ff3392d332fd3cddc83575b70985534a",
+    "note": "Owner run on the production site (deploy-himalaya-39), real phone in its normal mobile layout, 60 Hz. The browser exposes no GPU timer; its JS memory figures are rounded by the browser (used / total heap 26,000,000 / 39,600,000 bytes in every scenario), so memory is not measurable here. Model load from the browser cache of an earlier visit, not the network."
+   }
+  ],
 });
 
 export function getCapabilityDefinition(capabilityId) {
@@ -665,7 +1218,16 @@ export function measuredRunView(run) {
   ];
   // Day / night sky keys: Himalaya A / C, Living Earth A / D (LOT 29).
   if (run.skyGpuMs) { const [day, night] = Object.values(run.skyGpuMs); rows.push(['Sky (day / night)', `${num(day)} / ${num(night)} ms`]); }
-  if (run.summitSwitch) {
+  // LOT 56 (Living Protein): the controlled render is the GPU headline; the CPU time of the render call; model loads.
+  if (run.controlledRenderMs) rows.push(['GPU controlled render (p50)', `${span(Object.values(run.controlledRenderMs))} ms`]);
+  if (run.cpuFrameMs) rows.push(['CPU render call (p50 / p95)', `${span(Object.values(run.cpuFrameMs).map((c) => c.p50Ms))} / ≤ ${num(maxOf(Object.values(run.cpuFrameMs).map((c) => c.p95Ms)))} ms`]);
+  if (run.load?.firstModelShownMs !== undefined) {
+    rows.push(
+      ['First model shown', `${fmtMs(run.load.firstModelShownMs)}, ${run.load.firstModelSource}`],
+      ['Same model again', `${fmtMs(run.load.warmModelShownMs)}, ${run.load.warmModelSource}`],
+      ['Layout', `${layoutSummary(run.layout)} (${run.layout.states.length} drawer states)`],
+    );
+  } else if (run.summitSwitch) {
     rows.push(
       ['First frame', fmtMs(run.load.firstFrameMs)],
       ['Relief ready', fmtMs(run.load.reliefReadyMs)],
@@ -699,8 +1261,10 @@ export function describeMeasuredRun(run) {
   const who = run.role === 'desktop' ? 'Desktop' : run.role === 'mobile' ? 'Phone' : 'Phone, Desktop-site mode (secondary)';
   return `${who} · ${gpuName(run.device)} · ${run.browser} · ${run.date} · ${run.viewport.join('×')} CSS px (canvas ${run.canvas.join('×')}): `
     + `frames p50 ${range(scenarios.map((s) => s.p50Ms))} (${run.refreshHz} Hz vsync), p95 ≤ ${fmtMs(Math.max(...scenarios.map((s) => s.p95Ms)))}, max ≤ ${fmtMs(Math.max(...scenarios.map((s) => s.maxMs)))}; ${gpu}${sky}; `
-    + (run.summitSwitch
-      ? `first frame ${fmtMs(run.load.firstFrameMs)}, relief ready ${fmtMs(run.load.reliefReadyMs)}; Everest → K2 ${fmtMs(run.summitSwitch.firstReadyMs)} (${run.summitSwitch.firstSource}), again ${fmtMs(run.summitSwitch.secondReadyMs)} (${run.summitSwitch.secondSource}).`
+    + (run.load?.firstModelShownMs !== undefined // LOT 56: Living Protein
+      ? `${run.controlledRenderMs ? `controlled render ${range(Object.values(run.controlledRenderMs))}; ` : ''}first model ${fmtMs(run.load.firstModelShownMs)} (${run.load.firstModelSource}), again ${fmtMs(run.load.warmModelShownMs)} (${run.load.warmModelSource}); ${layoutSummary(run.layout)}.`
+      : run.summitSwitch
+      ?`first frame ${fmtMs(run.load.firstFrameMs)}, relief ready ${fmtMs(run.load.reliefReadyMs)}; Everest → K2 ${fmtMs(run.summitSwitch.firstReadyMs)} (${run.summitSwitch.firstSource}), again ${fmtMs(run.summitSwitch.secondReadyMs)} (${run.summitSwitch.secondSource}).`
       : `first frame ${fmtMs(run.load.firstFrameMs)}, GIBS surface ${fmtMs(run.load.surfaceShownMs)}, runtime LIVE ${fmtMs(run.load.runtimeLiveMs)}; ${layoutSummary(run.layout)}.`);
 }
 

@@ -122,8 +122,8 @@ describe('LOT 16: Living Himalaya capabilities', () => {
     const earth = OBSERVATORY_REGISTRY.find((item) => item.id === 'living-earth');
     const protein = OBSERVATORY_REGISTRY.find((item) => item.id === 'living-protein');
     expect(earth.roadmap).toMatchObject({ progress: 100, progressSource: 'criteria' }); // LOT 46 (92 in LOT 29, 75 in LOT 23, 67 in LOT 22)
-    expect(protein.roadmap).toMatchObject({ progress: 83, progressSource: 'criteria' });
+    expect(protein.roadmap).toMatchObject({ progress: 100, progressSource: 'criteria' }); // LOT 56 (intentional): 12 of 12 (83 in LOT 53)
     expect(progressFromCriteria(earth.roadmap.criteria)).toBe(100);
-    expect(progressFromCriteria(protein.roadmap.criteria)).toBe(83); // LOT 53: 10 of 12
+    expect(progressFromCriteria(protein.roadmap.criteria)).toBe(100); // LOT 56 (intentional): 12 of 12 (LOT 53: 10 of 12)
   });
 });
