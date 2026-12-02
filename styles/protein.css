@@ -125,6 +125,12 @@ body.app-entered #appFadeOverlay { opacity: 0; pointer-events: none; }
 @media (max-width: 760px) {
   .is-atlas-embedded .protein-brand { margin-left: 136px; }
   .is-atlas-embedded .protein-brand > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* LOT 54: beside the Atlas button the scale label is "Molecular scale" (whole at 360 px; bar-labels-whole). */
+  .is-atlas-embedded .protein-brand-scope { display: none; }
+  /* LOT 54: the molecule stays drawn on the whole screen; on a phone the bar behind the title and the chips is near
+     opaque and fades only in its bottom padding, the chips have their own dark fill (bar-contrast, white backdrop). */
+  .protein-bar { background: linear-gradient(to bottom, rgba(4, 5, 11, 0.96) 0%, rgba(4, 5, 11, 0.92) 86%, rgba(4, 5, 11, 0) 100%); }
+  .protein-chip { background: rgba(10, 13, 24, 0.9); }
 }
 
 /* LOT 51: predicted aligned error (map card, mode banner, annotation values). */
