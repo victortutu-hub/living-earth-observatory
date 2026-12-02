@@ -52,7 +52,7 @@ describe('LOT 49 proteinRuntimeState: secondary reasons never lower LIVE', () =>
   });
 
   it('the reason codes are the published set', () => {
-    expect(R).toEqual({ loading: 'model-loading', noModel: 'model-file-unavailable', network: 'model-network', cache: 'model-cache', versionUnchecked: 'version-check-unavailable', versionReloadFailed: 'version-reload-failed', uniprot: 'uniprot-unavailable', staleCache: 'model-stale-cache', pae: 'pae-unavailable' }); // LOT 51: pae
+    expect(R).toEqual({ loading: 'model-loading', noModel: 'model-file-unavailable', network: 'model-network', cache: 'model-cache', versionUnchecked: 'version-check-unavailable', versionReloadFailed: 'version-reload-failed', uniprot: 'uniprot-unavailable', staleCache: 'model-stale-cache', pae: 'pae-unavailable', experimental: 'experimental-context-unavailable' }); // LOT 51: pae; LOT 53: experimental
   });
 });
 

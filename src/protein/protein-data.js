@@ -8,6 +8,9 @@ import {
 const ALPHAFOLD_BASE = 'https://alphafold.ebi.ac.uk/api/prediction/';
 const ALPHAFOLD_FILES = 'https://alphafold.ebi.ac.uk/files/';
 const UNIPROT_BASE = 'https://rest.uniprot.org/uniprotkb/';
+// LOT 53: PDBe (observed residues of the deposited structures; the release year of the structure shown).
+const PDBE_UNIPDB = 'https://www.ebi.ac.uk/pdbe/graph-api/uniprot/unipdb/';
+const PDBE_SUMMARY = 'https://www.ebi.ac.uk/pdbe/api/pdb/entry/summary/';
 const DAY = 24 * 60 * 60 * 1000;
 const RESOURCE_POLICY = Object.freeze({
   ttl: 7 * DAY,
@@ -140,6 +143,23 @@ export function fetchPaeFile(accession, version, signal, { fetchText = fetchText
     publishRuntimeError('alphaPae', error);
     throw error;
   });
+}
+
+// LOT 53: the experimental context, requested after the model at low priority, cached in IndexedDB like the model.
+const PDBE_FETCH_OPTIONS = Object.freeze({ ...JSON_FETCH_OPTIONS, priority: 'low' });
+/** PDBe graph-api uniprot/unipdb (observed / not observed residues per PDB entry); publishes the 'pdbe' status. */
+export function fetchPdbeUnipdb(accession, signal, { fetchJson = fetchJsonResource } = {}) {
+  const normalized = normalizeAccession(accession);
+  return fetchJson(`pdbe:${normalized}:unipdb`, `${PDBE_UNIPDB}${encodeURIComponent(normalized)}`, {
+    ...RESOURCE_POLICY, retries: 1, timeout: 14_000, signal, fetchOptions: PDBE_FETCH_OPTIONS, sourceTimeSelector: () => null,
+  }).then((result) => { publishRuntimeStatus('pdbe', result); return result.data; }, (error) => { publishRuntimeError('pdbe', error); throw error; });
+}
+/** PDBe entry summary of one PDB id (its release date), only for the structure shown. */
+export function fetchPdbeEntrySummary(pdbId, signal, { fetchJson = fetchJsonResource } = {}) {
+  const id = String(pdbId || '').trim().toLowerCase();
+  return fetchJson(`pdbe:entry:${id}:summary`, `${PDBE_SUMMARY}${encodeURIComponent(id)}`, {
+    ...RESOURCE_POLICY, ttl: 30 * DAY, retries: 1, timeout: 10_000, signal, fetchOptions: PDBE_FETCH_OPTIONS, sourceTimeSelector: () => null,
+  }).then((result) => result.data);
 }
 
 /** What the API answer means for the model shown: { reported, reload } (no answer = no reload, declared). */

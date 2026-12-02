@@ -151,3 +151,21 @@ body.app-entered #appFadeOverlay { opacity: 0; pointer-events: none; }
 .feature-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .protein-pae[data-pae="none"] .pae-tools, .protein-pae[data-pae="none"] .pae-scroll, .protein-pae[data-pae="none"] .pae-legend { display: none; }
 .protein-pae-claim { display: block; margin-top: 3px; font-size: 11px; color: #c9d6f2; }
+
+/* LOT 53: experimental context (after the pLDDT summary of the confidence card). */
+.xp-context { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.xp-head { margin: 0 0 6px; font-size: 10px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan); }
+.protein-tag.is-observed { color: #7dd3a0; }
+.xp-strips { display: block; width: 100%; height: 0; }
+.xp-context[data-state="ready"] .xp-strips { height: auto; }
+.xp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 4px 0 6px; font-size: 10.5px; color: var(--muted); }
+.xp-context:not([data-state="ready"]) .xp-legend { display: none; }
+.xp-legend i { width: 10px; height: 8px; border-radius: 2px; }
+.xp-line, .xp-best, .xp-note, .xp-sub, .xp-mode { margin: 4px 0 0 !important; font-size: 11.5px; }
+.xp-line, .xp-best { color: #d7defa !important; }
+.xp-best strong { font-weight: 500; color: var(--text); }
+.xp-best a { color: #a8ecf7; }
+.xp-sub { color: var(--text) !important; font-weight: 500; margin-top: 8px !important; }
+.xp-cross { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 11.5px; color: var(--muted); }
+.xp-mode-button { margin-top: 8px; border: 1px solid rgba(125, 211, 160, 0.5); border-radius: 6px; background: transparent; color: #c8f0d6; font: inherit; font-size: 11px; padding: 3px 8px; cursor: pointer; }
+.xp-mode { padding: 6px 8px; border: 1px solid rgba(125, 211, 160, 0.4); border-radius: 6px; color: #d6f5e2 !important; }

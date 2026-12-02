@@ -1,4 +1,4 @@
-import { AF_MODEL_VERSION, fetchModelFile, fetchPaeFile, fetchUniProtProfile, modelVersionDecision, startProteinPrediction } from './protein-data.js';
+import { AF_MODEL_VERSION, fetchModelFile, fetchPaeFile, fetchPdbeEntrySummary, fetchPdbeUnipdb, fetchUniProtProfile, modelVersionDecision, startProteinPrediction } from './protein-data.js';
 import { PLDDT_BANDS, plddtBand, framingAtoms, parseAlphaFoldCif, splitContiguousSegments, summarizeConfidence, summarizeSecondaryStructure } from './protein-geometry.js';
 import { crossReferenceFeatures } from './protein-analysis.js';
 import { createProteinScene } from './protein-scene.js';
@@ -6,6 +6,8 @@ import { formatFeature, framingText, residueSummary, secondaryStructureText, ver
 import { PROTEIN_CARD_IDS, freeAreaInsets, proteinDrawerRect } from './protein-layout-checks.js';
 import { PAE_STOPS, PAE_STOPS_3D, paeColor3d, paeGradient, parsePae, regionStats, regionStatsText, relativeToRegion } from './protein-pae.js';
 import { createPaeView } from './protein-pae-view.js';
+import { releaseYear, summarizeUnipdb } from './protein-experimental.js';
+import { EXPERIMENTAL_UNAVAILABLE_TEXT, createExperimentalView } from './protein-experimental-view.js';
 import { prepareObservatoryEntry } from '../portal-continuity.js';
 import { alphaSourceStatus, createProteinRuntimePublisher, modelSourceOf } from './protein-runtime-state.js';
 import { atlasStatus } from '../core/status-store.js';
@@ -153,13 +155,51 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   let paeRelative = null;
   let inspectedFeature = null;
   let shownFeatures = [];
-  const paeView = createPaeView({ onSelect: (selection) => { paeSelection = selection; if (selection) setPaeMode(null, { recolor: false }); applyColours(); } });
+  const paeView = createPaeView({ onSelect: (selection) => { paeSelection = selection; if (selection) { setPaeMode(null, { recolor: false }); setObservedMode(false, { recolor: false }); } applyColours(); } });
   const legendRamp = document.getElementById('paeLegendRamp');
   const modeRamp = document.getElementById('paeModeRamp');
   if (legendRamp) legendRamp.style.background = paeGradient(PAE_STOPS);
   if (modeRamp) modeRamp.style.background = paeGradient(PAE_STOPS_3D);
   const inRange = (r, a, b) => r >= Math.min(a, b) && r <= Math.max(a, b);
+  // LOT 53: the experimental context (PDBe observed residues) and its on-demand 3D mode (never-observed residues
+  // dimmed). Exclusive with the PAE colour modes: switching one on switches the others off.
+  let xpSummary = null;
+  let xpMode = false;
+  const xpView = createExperimentalView({ onToggleMode: (on) => setObservedMode(on), bandColors: PAE_BAND_COLORS });
+  function setObservedMode(on, { recolor = true } = {}) {
+    xpMode = Boolean(on) && Boolean(xpSummary);
+    xpView.setMode(xpMode);
+    if (xpMode) {
+      if (paeMode) setPaeMode(null, { recolor: false });
+      if (paeSelection) { paeSelection = null; paeView.clearSelection(); }
+      scene.clearFeatureFocus();
+    }
+    if (recolor) applyColours();
+  }
+  async function loadExperimental(accession, atoms, isCurrent, signal) {
+    xpSummary = null; xpMode = false;
+    xpView.reset('Loading the PDBe experimental context…', 'loading');
+    let summary;
+    try {
+      const json = await fetchPdbeUnipdb(accession, signal);
+      if (!isCurrent()) return;
+      summary = summarizeUnipdb(json, accession, atoms.length);
+    } catch (error) {
+      if (!isCurrent() || error?.name === 'AbortError') return;
+      console.warn('[Living Protein] PDBe experimental context unavailable; the model stays shown.', error);
+      xpView.reset(EXPERIMENTAL_UNAVAILABLE_TEXT, 'unavailable');
+      updateRuntime({ experimental: 'unavailable' });
+      return;
+    }
+    xpSummary = summary;
+    xpView.render({ atoms, summary, features: shownFeatures });
+    updateRuntime({ experimental: 'loaded' });
+    // The release year of the structure shown only (one small request, cached); without it the year is omitted.
+    fetchPdbeEntrySummary(summary.best.pdb, signal).then((json) => { if (isCurrent() && xpSummary === summary) xpView.setYear(releaseYear(json, summary.best.pdb)); }, () => {});
+  }
+
   function applyColours() {
+    if (xpMode && xpSummary) { const depth = xpSummary.depth; scene.recolor((atom) => (depth[atom.residue] > 0 ? plddtBand(atom.plddt).color : PAE_DIM_COLOR)); return; }
     if (paeMode && paeRelative) { scene.recolor((atom) => paeColor3d(paeRelative[atom.residue - 1])); return; }
     if (paeSelection) {
       const s = paeSelection;
@@ -171,6 +211,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   /** The PAE relative mode (B): a region { label, start, end } or null (back to pLDDT colours). */
   function setPaeMode(region, { recolor = true } = {}) {
     paeMode = region && pae ? region : null;
+    if (paeMode && xpMode) { xpMode = false; xpView.setMode(false); }
     paeRelative = paeMode ? relativeToRegion(pae, paeMode.start, paeMode.end) : null;
     const banner = document.getElementById('paeMode');
     if (banner) banner.hidden = !paeMode;
@@ -272,6 +313,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
     inspectedFeature = null;
     shownFeatures = [];
     resetPae();
+    xpSummary = null; xpMode = false; xpView.reset();
     setFeatureInspector(null);
     document.getElementById('proteinBands').replaceChildren();
     document.getElementById('proteinBandBar')?.replaceChildren();
@@ -285,6 +327,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
     const featureList = document.getElementById('proteinFeatures');
     const features = crossReferenceFeatures(atoms, profile.features).slice(0, 7);
     shownFeatures = features;
+    xpView.setFeatures(features);
     featureList.replaceChildren(...features.map((feature, index) => {
       const formatted = formatFeature(feature);
       const item = document.createElement('li');
@@ -393,6 +436,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
       if (version !== loadVersion || current.signal.aborted) return;
       atoms = renderModel(model, prediction);
       loadPae(model.accession, prediction.version, atoms, () => version === loadVersion && !current.signal.aborted, current.signal);
+      loadExperimental(model.accession, atoms, () => version === loadVersion && !current.signal.aborted, current.signal);
       setLoading('partial', 'Model shown · loading annotations…');
       enter();
       metadata.then(async (meta) => {
@@ -416,6 +460,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
         atoms = renderModel(model, newer);
         if (profile) renderFeatures(atoms, profile);
         loadPae(model.accession, newer.version, atoms, () => version === loadVersion && !current.signal.aborted, current.signal);
+        loadExperimental(model.accession, atoms, () => version === loadVersion && !current.signal.aborted, current.signal);
         text('proteinVersion', versionText({ requested: prediction.version, reported, reloaded: true }));
         updateRuntime({ version: 'reloaded' });
       }).catch((error) => { if (error?.name !== 'AbortError') console.warn('[Living Protein] Version check failed; the model shown stays declared at its version.', error); });
@@ -468,6 +513,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
     modelButtons.forEach((button) => button.removeEventListener('click', onModelClick));
     layoutObserver.disconnect();
     paeView.dispose();
+    xpView.dispose();
     featurePaeButton?.removeEventListener('click', onFeaturePae);
     document.getElementById('paeModeBack')?.removeEventListener('click', onPaeBack);
     stage?.removeEventListener('pointerdown', onStageDown);

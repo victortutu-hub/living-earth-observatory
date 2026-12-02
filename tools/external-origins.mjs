@@ -33,6 +33,8 @@ export const EXTERNAL_ORIGINS = Object.freeze([
   e({ origin: 'https://s3.amazonaws.com', role: 'data', tiles: true, paths: ['/elevation-tiles-prod/terrarium'], pages: ['himalaya', 'earth'], note: 'AWS Terrarium elevation tiles (Himalaya terrain; Earth relief detail near the globe, LOT 42)' }),
   e({ origin: 'https://alphafold.ebi.ac.uk', role: 'data', paths: ['/api/'], pages: ['index', 'protein'], note: 'AlphaFold DB prediction API' }),
   e({ origin: 'https://rest.uniprot.org', role: 'data', pages: ['protein'], note: 'UniProt REST' }),
+  e({ origin: 'https://www.ebi.ac.uk', role: 'data', paths: ['/pdbe/graph-api/', '/pdbe/api/'], pages: ['protein'], note: 'PDBe: observed residues of the deposited structures (graph-api uniprot/unipdb) and the entry summary of the structure shown (LOT 53)' }),
+  e({ origin: 'https://www.ebi.ac.uk', role: 'doc-link', paths: ['/pdbe/entry/'], note: 'PDBe entry pages linked from the experimental context (LOT 53; never requested)' }),
   // --- Proxy (our own).
   e({ origin: 'https://luminomorphism.ro', role: 'proxy', paths: ['/nasaproxy'], pages: ['earth'], note: 'production proxy (FIRMS, GVP, GDACS, ERA5 / SMOC history, H.264 conversion)' }),
   e({ origin: 'http://127.0.0.1:8787', role: 'proxy', pages: ['earth'], note: 'local development proxy (nasa-proxy-server.js)' }),

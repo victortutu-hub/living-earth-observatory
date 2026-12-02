@@ -142,7 +142,7 @@ describe('LOT 51 the PAE colour mode is on demand (B), with a way back', () => {
 
   it('a map selection highlights its residues in 3D and dims the rest; it leaves the PAE mode', () => {
     expect(app).toContain('scene.recolor((atom) => (inRange(atom.residue, s.i0, s.i1) || inRange(atom.residue, s.j0, s.j1) ? plddtBand(atom.plddt).color : PAE_DIM_COLOR));');
-    expect(app).toContain('const paeView = createPaeView({ onSelect: (selection) => { paeSelection = selection; if (selection) setPaeMode(null, { recolor: false }); applyColours(); } });');
+    expect(app).toContain('const paeView = createPaeView({ onSelect: (selection) => { paeSelection = selection; if (selection) { setPaeMode(null, { recolor: false }); setObservedMode(false, { recolor: false }); } applyColours(); } });'); // LOT 53: also ends the observed mode
   });
 
   it('the scene recolours without rebuilding the geometry and picks a residue', () => {

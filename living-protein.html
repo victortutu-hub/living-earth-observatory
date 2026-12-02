@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2322D3EE' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%2322D3EE' fill-opacity='.35'/%3E%3C/svg%3E" />
   <meta name="description" content="A traceable molecular observatory built from AlphaFold model predictions and UniProt annotations.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/protein.css?v=lot51protein1">
+  <link rel="stylesheet" href="./styles/protein.css?v=lot53protein1">
   <script type="importmap">{"imports":{"three":"./lib/three@0.185.1/build/three.module.js","three/addons/":"./lib/three@0.185.1/examples/jsm/"}}</script>
 </head>
 <body>
@@ -64,6 +64,14 @@
         <div class="protein-band-bar" id="proteinBandBar" aria-hidden="true"></div>
         <ul class="protein-bands" id="proteinBands"></ul>
         <p class="protein-note" id="confidenceNote">Awaiting AlphaFold model data.</p>
+        <section class="xp-context" id="xpContext" data-state="awaiting" aria-label="Experimental context">
+          <h3 class="xp-head">Experimental context <span class="protein-tag is-observed">observed</span></h3>
+          <canvas class="xp-strips" id="xpStrips" aria-label="pLDDT, PDB observation and UniProt annotations along the sequence"></canvas>
+          <div class="xp-legend" id="xpLegend"></div>
+          <div id="xpBody"><p class="xp-note">Awaiting the PDBe experimental context.</p></div>
+          <button type="button" class="xp-mode-button" id="xpModeButton" aria-pressed="false" hidden>Dim the residues never observed in a structure</button>
+          <p class="xp-mode" id="xpMode" hidden>Colour: residues never observed in an experimental structure dimmed; the others keep their pLDDT colour. A temporary mode; pLDDT colours are the default.</p>
+        </section>
         <dl class="protein-facts">
           <dt>Secondary structure <span class="protein-tag is-reconstructed" id="proteinSecondaryTag" hidden>reconstructed</span></dt>
           <dd><span id="proteinSecondary">Awaiting the model file.</span> <span id="proteinSecondaryNote" hidden>DSSP from the AlphaFold mmCIF, computed from the predicted coordinates; helix = α (H) + 3₁₀ (G) + π (I).</span></dd>

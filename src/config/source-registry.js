@@ -120,6 +120,22 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['PAE map', 'Mean PAE per annotation', 'Structure coloured by PAE relative to a region (on demand)'],
     observatories: ['living-protein'],
   }),
+  // LOT 53: the experimental context of the model: which residues deposited structures observe.
+  pdbe: defineSource({
+    title: 'PDBe (Protein Data Bank in Europe)',
+    provenance: 'observed',
+    provenanceNote: 'Deposited experimental structures (X-ray, cryo-EM, NMR, neutron); a residue counts as observed only when it is modelled in the coordinates of at least one entry',
+    authority: 'PDBe / EMBL-EBI (wwPDB)',
+    endpoint: 'GET /pdbe/graph-api/uniprot/unipdb/P04637 (observed residues per entry); GET /pdbe/api/pdb/entry/summary/8rci (release year of the structure shown)',
+    type: 'JSON: per PDB entry, the best chain with UniProt residues observed / not observed, experiment, resolution, title, ranking, sequence differences',
+    process: 'Count per residue the entries that observe it (never the mapped range); list the methods; show the best entry without sequence variants (PDBe ranking), declaring a variant top entry; compare with the pLDDT bands.',
+    scope: 'Requested with the selected protein after its model, at low priority; its absence leaves the model shown (secondary reason experimental-context-unavailable).',
+    access: { kind: 'public-api', label: 'Public PDBe API', requiresProxy: false },
+    license: 'PDB data: CC0 1.0; PDBe API terms of use; provider attribution retained.',
+    privacyClass: 'public',
+    visuals: ['Experimental coverage strip', 'Best structure without variants', 'pLDDT versus observation', 'Structure with the never-observed residues dimmed (on demand)'],
+    observatories: ['living-protein'],
+  }),
   uniprot: defineSource({
     title: 'UniProt',
     provenance: 'observed',
@@ -683,6 +699,7 @@ export const INITIAL_SOURCE_STATUS = Object.freeze({
   // (no model file: illustrative trace). On the Atlas landing page the gateway preview writes its own record.
   alpha: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'model-not-requested' },
   alphaPae: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'pae-not-requested' }, // LOT 51
+  pdbe: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'experimental-context-not-requested' }, // LOT 53
   uniprot: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'annotations-not-requested' }, // LOT 49
   usgs: { value: 'OBSERVATORY', state: 'declared', updated: null },
   firms: { value: 'OBSERVATORY', state: 'declared', updated: null },

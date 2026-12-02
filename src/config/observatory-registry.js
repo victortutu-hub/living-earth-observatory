@@ -51,10 +51,13 @@ const ROADMAP = Object.freeze({
         evidence: 'src/earth/gibs-regional-surface.js, terrarium-relief.js, coast-mask.js, surface-material-lod.js (interpretive material off by default, optional, declared) · tests earth-lot41-regional, earth-lot42-terrain, earth-lot43-coast-mask, earth-lot43-coast-field, earth-lot46 · LOT 45 / 46 captures: Aegean and Himalaya at 4.5 and 3.1, desktop and emulated mobile, regional + Terrarium active, LIVE; offline: secondary reasons, "local fallback texture shown"' },
     ],
   }),
-  // LOT 22: was a hand-written 55; now 7 of 12 criteria (1-6 ticked after tests/protein-lot22.test.js). LOT 49: 8 of 12 (runtime-state). LOT 51: 9 of 12 (pae).
+  // LOT 22: was a hand-written 55; now 7 of 12 criteria (1-6 ticked after tests/protein-lot22.test.js). LOT 49: 8 of 12 (runtime-state). LOT 51: 9 of 12 (pae). LOT 53: 10 of 12 (experimental-context).
   protein: roadmapFromCriteria({
     stage: 'Live v0.1: AlphaFold structure, pLDDT confidence, UniProt features, 4 curated proteins',
-    next: 'Experimental context beside prediction confidence',
+    // next = the first open criterion (LOT 22 contract). Roadmap note (LOT 53), a separate lot after the open criteria
+    // or beside them: superpose the experimental structure shown on the model (its chain from the PDBe coordinate
+    // server, Kabsch on the observed C-alpha with pLDDT >= 70, RMSD and the aligned region declared, on-demand mode).
+    next: 'Mobile layout checked on a real phone',
     criteria: [
       { id: 'alphafold-structure', label: 'AlphaFold structure via the shared broker', done: true,
         evidence: 'src/protein/protein-data.js (data-broker), protein-geometry.js parseAlphaFoldPdb · test protein-lot22 (fixture protein-synthetic.pdb) · live on production' },
@@ -70,7 +73,8 @@ const ROADMAP = Object.freeze({
         evidence: 'src/config/source-registry.js (alpha, uniprot), #proteinProvenance · test protein-lot22' },
       { id: 'lifecycle', label: 'Atlas mount / unmount, abort', done: true,
         evidence: 'src/protein/living-protein-atlas-module.js · tests atlas-module-lifecycle, observatory-deep-link' },
-      { id: 'experimental-context', label: 'Experimental context beside prediction confidence', done: false },
+      { id: 'experimental-context', label: 'Experimental context beside prediction confidence', done: true, // LOT 53
+        evidence: 'src/protein/protein-experimental.js, protein-experimental-view.js, protein-app.js (observed residues from PDBe unipdb, best structure without variants, pLDDT x observation, on-demand observed mode exclusive with the PAE modes), protein-data.js fetchPdbeUnipdb / fetchPdbeEntrySummary, source-registry pdbe, external-origins www.ebi.ac.uk · test protein-lot53 · checked in the browser on the 4 proteins, desktop + m360 + m390 (card order, observed mode, PDBe missing)' },
       { id: 'pae', label: 'Predicted aligned error (PAE)', done: true, // LOT 51
         evidence: 'src/protein/protein-pae.js, protein-pae-view.js, protein-app.js (map, annotation means, PAE relative mode on demand), protein-data.js fetchPaeFile, source-registry alphaPae · test protein-lot51 · checked in the browser on the 4 proteins, desktop + m360 + m390 (region, relative mode, drawer scrolled, PAE missing / not matching)' },
       { id: 'runtime-state', label: 'Runtime state from own signals', done: true, // LOT 49
@@ -215,7 +219,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     description: 'A molecular observatory built from AlphaFold model predictions and UniProt annotations, with model confidence explicitly separated from experimental evidence.',
     features: Object.freeze(['AlphaFold model structures', 'pLDDT confidence trace', 'UniProt feature coverage', 'Explicit fallback']),
     representations: Object.freeze(['prediction', 'physical-model', 'interpretive', 'fallback']),
-    sources: Object.freeze(['alpha', 'alphaPae', 'uniprot']), // LOT 51: alphaPae
+    sources: Object.freeze(['alpha', 'alphaPae', 'pdbe', 'uniprot']), // LOT 51: alphaPae; LOT 53: pdbe
     roadmap: ROADMAP.protein,
     gateway: Object.freeze({
       enabled: true,
