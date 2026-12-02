@@ -11,6 +11,7 @@ import { EXPERIMENTAL_UNAVAILABLE_TEXT, createExperimentalView } from './protein
 import { prepareObservatoryEntry } from '../portal-continuity.js';
 import { alphaSourceStatus, createProteinRuntimePublisher, modelSourceOf } from './protein-runtime-state.js';
 import { atlasStatus } from '../core/status-store.js';
+import { startTourAdapter } from '../core/tour-gate.js';
 
 const PROTEIN_MODELS = {
   P04637: {
@@ -121,6 +122,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   let currentAccession = null;
   let firstModelShown = null; // LOT 55: { atMs, accession, source } of the first model drawn by this page (?perf=1 report)
   let perfTeardown = null;
+  const tour = startTourAdapter('living-protein', () => perfApi()); // LOT 58: manifest tour, local host + ?tour=1 only
 
   // LOT 49: runtime state from the page's own signals (protein-runtime-state.js), written through the module context
   // only when it changes. The first write follows the context's own "module-ready" write (a task later).
@@ -544,6 +546,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
     if (disposed) return;
     disposed = true;
     perfTeardown?.();
+    tour.stop();
     controller?.abort();
     if (entryTimer !== null) window.clearTimeout(entryTimer);
     if (revealTimer !== null) window.clearTimeout(revealTimer);

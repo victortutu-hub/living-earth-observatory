@@ -4,6 +4,7 @@ import { createInitialEarthState } from './app-state.js';
 import { createEarthAppServices } from './app-services.js';
 import { prepareObservatoryEntry } from '../portal-continuity.js';
 import { earthRuntimeState } from './earth-runtime-state.js';
+import { startTourAdapter } from '../core/tour-gate.js';
 
 export function createLivingEarthModule({ THREE, earcut }) {
   if (!THREE || typeof earcut !== 'function') {
@@ -78,6 +79,7 @@ export function createLivingEarthModule({ THREE, earcut }) {
       // --- LOT 28: performance run, only with ?perf=1. The measurement code is a separate module
       // loaded dynamically here; without the parameter it is never requested and nothing changes.
       let perfTeardown = null;
+      const tour = startTourAdapter('living-earth', () => perfApi()); // LOT 58: manifest tour, local host + ?tour=1 only
       function perfApi() {
         const { scene, camera, renderer, controls, composer } = sceneRuntime;
         const { timeState, realSky } = appServices;
@@ -133,6 +135,7 @@ export function createLivingEarthModule({ THREE, earcut }) {
       return () => {
         stopped = true;
         perfTeardown?.();
+        tour.stop();
         window.clearTimeout(runtimeStart);
         window.clearInterval(runtimeTimer);
         cancelAnimationFrame(entryFrame);

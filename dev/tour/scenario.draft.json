@@ -1,0 +1,15 @@
+{
+  "status": "draft (LOT 58): the storyboard as data. On-screen texts (EN) and the presets marked null arrive in LOTs 59-62; a non-null preset is an existing one (dev/tour/tour-presets.js).",
+  "audio": { "file": "audio/manifesto-score.wav", "durationSec": 55.833 },
+  "formats": { "main": "9:16", "also": "16:9" },
+  "beats": [
+    { "t0": 0, "t1": 8, "observatory": "living-earth", "preset": null, "needs": "the day / night terminator view", "provenance": ["gibs"] },
+    { "t0": 8, "t1": 16, "observatory": "living-earth", "preset": "globe", "needs": "the living Earth layers (placeholder: the default globe)", "provenance": ["gibs"] },
+    { "t0": 16, "t1": 24, "observatory": "living-earth", "preset": null, "needs": "an EONET event, chosen by editorialSelection (can be pinned), observed", "provenance": ["eonet"] },
+    { "t0": 24, "t1": 32, "observatory": "living-himalaya", "preset": null, "needs": "the descent into the Himalaya", "provenance": ["himalayaTerrainGlo30"] },
+    { "t0": 32, "t1": 40, "observatory": "living-himalaya", "preset": null, "needs": "the honesty layers; sunrise on Everest at 37 s (the latest past sunrise, physical model)", "provenance": ["astronomy", "himalayaSkyTwilight"] },
+    { "t0": 40, "t1": 48, "observatory": "living-protein", "preset": "p53-pae-relative", "needs": null, "provenance": ["alpha", "alphaPae", "uniprot"] },
+    { "t0": 48, "t1": 53.5, "observatory": "atlas", "preset": null, "needs": "the constellation from the registry: the 3 live observatories lit and named, the 9 others as dim points with their status (Research / Planned)", "provenance": [] },
+    { "t0": 53.5, "t1": 55.833, "observatory": "end-card", "preset": null, "needs": "luminomorphism.ro + credits", "provenance": [] }
+  ]
+}

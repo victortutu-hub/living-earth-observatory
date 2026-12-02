@@ -13,6 +13,13 @@ const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const htmlEntries = ['index.html', 'earth-eonet-relief.html', 'living-protein.html'];
 const NO_QUERY = '(no query)';
 
+// LOT 58: dev/ (the manifest tour) is not deployed. The only import from the scanned files into dev/ is this declared,
+// dynamic one (behind the local-host + ?tour=1 gate); any other import that resolves into dev/ - static, or from
+// another file - fails the check.
+const DEV_ONLY_IMPORTS = Object.freeze([
+  Object.freeze({ importer: 'src/core/tour-gate.js', module: 'dev/tour/tour-child.js', dynamic: true }),
+]);
+
 // Tokens that can directly precede a regular expression literal; after any
 // other word, number or closing bracket a slash is a division operator.
 const WORDS_BEFORE_REGEX = new Set([
@@ -165,7 +172,7 @@ function collectSpecifiers(source, lineOffset = 0) {
   const tokens = tokenize(source);
   const specifiers = [];
   let computedDynamicImports = 0;
-  const add = (token) => specifiers.push({ specifier: token.value, line: token.line + lineOffset });
+  const add = (token, dynamic = false) => specifiers.push({ specifier: token.value, line: token.line + lineOffset, dynamic });
 
   tokens.forEach((token, position) => {
     if (token.type !== 'word') return;
@@ -182,7 +189,7 @@ function collectSpecifiers(source, lineOffset = 0) {
       const isLiteral = argument?.type === 'string'
         && afterArgument?.type === 'punct'
         && [')', ','].includes(afterArgument.value);
-      if (isLiteral) add(argument);
+      if (isLiteral) add(argument, true);
       else computedDynamicImports += 1;
     }
   });
@@ -247,6 +254,7 @@ const modules = new Map();
 const failures = [];
 let relativeImports = 0;
 let computedDynamicImports = 0;
+const devImports = [];
 
 for (const file of files) {
   const label = repositoryPath(file);
@@ -259,11 +267,17 @@ for (const file of files) {
     continue;
   }
   computedDynamicImports += found.computedDynamicImports;
-  for (const { specifier, line } of found.specifiers) {
+  for (const { specifier, line, dynamic } of found.specifiers) {
     if (!/^\.{1,2}\//.test(specifier)) continue;
     relativeImports += 1;
     const [, modulePath, query] = /^([^?#]*)(.*)$/.exec(specifier);
     const resolved = repositoryPath(path.resolve(path.dirname(file), modulePath));
+    if (resolved.startsWith('dev/')) {
+      const declared = DEV_ONLY_IMPORTS.some((d) => d.importer === label && d.module === resolved && d.dynamic === dynamic);
+      devImports.push({ label, line, resolved, dynamic, declared });
+      if (!declared) failures.push(`${label}:${line}: ${dynamic ? 'dynamic' : 'static'} import of ${resolved} (dev/ is not deployed; only DEV_ONLY_IMPORTS may reach it)`);
+      continue;
+    }
     if (!modules.has(resolved)) modules.set(resolved, new Map());
     const variants = modules.get(resolved);
     const variant = query || NO_QUERY;
@@ -283,7 +297,8 @@ for (const [modulePath, variants] of duplicated) {
     importers.forEach((importer) => console.error(`    ${importer}`));
   }
 }
-failures.forEach((failure) => console.error(`cannot scan ${failure}`));
+failures.forEach((failure) => console.error(failure.includes('dev/ is not deployed') ? failure : `cannot scan ${failure}`));
+const devDeclared = devImports.filter((d) => d.declared).map((d) => `${d.label}:${d.line} -> ${d.resolved} (dynamic, declared)`);
 
-console.log(`import urls files=${files.length} relative imports=${relativeImports} modules=${modules.size} computed dynamic imports skipped=${computedDynamicImports} modules with multiple URLs=${duplicated.length} scan failures=${failures.length}`);
+console.log(`import urls files=${files.length} relative imports=${relativeImports} modules=${modules.size} computed dynamic imports skipped=${computedDynamicImports} modules with multiple URLs=${duplicated.length} scan failures=${failures.length} dev-only imports=${devDeclared.length} [${devDeclared.join('; ')}]`);
 process.exitCode = duplicated.length || failures.length ? 1 : 0;

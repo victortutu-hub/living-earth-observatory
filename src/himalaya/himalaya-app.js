@@ -24,6 +24,7 @@ import { computeMoon, nightMessage } from './moon-position.js';
 import { HIMALAYA_SKY_NOTES, isBrightSky, skyAttribution, skyBarSegment } from './himalaya-sky.js';
 import { SKY_MODEL } from '../core/sky/sky-atmosphere.js';
 import { himalayaRuntimeState } from './himalaya-runtime-state.js';
+import { startTourAdapter } from '../core/tour-gate.js';
 import { createSentinelClient } from './sentinel-client.js';
 import {
   LEVEL_20M, LEVEL_40M, STRETCH_LABEL, imageBarSegment, lightingLabel, selectionSummary, sentinelAttribution, shouldLoad20m,
@@ -762,6 +763,7 @@ export function startHimalayaApp({
   // --- LOT 19: performance run, only with ?perf=1. The measurement code is a separate module
   // loaded dynamically here; without the parameter it is never requested and nothing changes.
   let perfTeardown = null;
+  const tour = startTourAdapter('living-himalaya', () => perfApi()); // LOT 58: manifest tour, local host + ?tour=1 only
   function perfApi() {
     return Object.freeze({
       scene,
@@ -837,6 +839,7 @@ export function startHimalayaApp({
 
   return () => {
     perfTeardown?.();
+    tour.stop();
     listeners.abort();
     clearInterval(ticker);
     clearInterval(upgradeTimer);
