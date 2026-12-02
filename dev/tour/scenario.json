@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "status": "LOT 59: the storyboard with the existing presets (the terminator, EONET focus, descent and Everest sunrise presets arrive in LOTs 60-61; the constellation and end beats are plain cards until LOT 62).",
+  "audio": { "file": "audio/manifesto-score.wav", "durationSec": 55.833, "sha256": "602a71ea7c4c99b203b35330d60d24c70ee3bafbac5d2483e59ece5fbb99a5a5" },
+  "formats": { "main": "16:9 (1920x1080)", "variant": "9:16 (cropped)" },
+  "credits": { "score": "Original score: Mihai Victor" },
+  "beats": [
+    { "t0": 0, "t1": 8, "module": "living-earth", "preset": "night-sky", "transition": "none",
+      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Earth, night side" }, "sources": ["astronomy", "realSky"] },
+    { "t0": 8, "t1": 16, "module": "living-earth", "preset": "globe", "transition": "dip",
+      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Earth, whole disc" }, "sources": ["gibs", "etopo"] },
+    { "t0": 16, "t1": 24, "module": "living-earth", "preset": "globe", "transition": "none",
+      "caption": { "en": "{sceneDate} · {sceneTime} UTC · {eonetEvent}" }, "sources": ["eonet"] },
+    { "t0": 24, "t1": 32, "module": "living-himalaya", "preset": "overview", "transition": "crossfade",
+      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Himalaya, terrain overview" }, "sources": ["terrariumTiles", "astronomy"] },
+    { "t0": 32, "t1": 40, "module": "living-himalaya", "preset": "everest-day", "transition": "dip",
+      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Mount Everest, 8,849 m" }, "sources": ["himalayaTerrainGlo30", "astronomy"] },
+    { "t0": 40, "t1": 48, "module": "living-protein", "preset": "p53-pae-relative", "transition": "crossfade",
+      "caption": { "en": "Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain" }, "sources": ["alpha", "alphaPae", "uniprot"] },
+    { "t0": 48, "t1": 53.5, "module": "card:constellation", "preset": null, "transition": "crossfade",
+      "caption": { "en": "{constellation}" }, "sources": [] },
+    { "t0": 53.5, "t1": 55.833, "module": "card:end", "preset": null, "transition": "crossfade",
+      "caption": { "en": "Observed, not invented." }, "signature": "luminomorphism.ro", "sources": [] }
+  ]
+}

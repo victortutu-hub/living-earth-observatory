@@ -1,0 +1,277 @@
+// LOT 59: the tour director. Driven by tick(): the page calls it every animation frame with nothing else; the time is
+// the score's position (clock.now(), dev/tour/audio-clock.js), never a frame count. Dependencies are injected
+// (clock, slot factory, ui) so the timing rules are tested with a manual clock (tests/tour-lot59.test.js).
+//
+// Rules (owner, LOT 59):
+//   - crossfade mode (desktop): the next module starts hidden ~3.5 s before its cut (prepare), crossfades in over
+//     >= 1.5 s, then the old one is destroyed. At most 2 observatory slots exist, and 2 only around a crossfade.
+//   - card mode (phone): no overlap - a neutral card covers the cut, the old module is destroyed, then the next one
+//     starts; the card lifts when it is ready.
+//   - the same module with another preset: a dip (fade out, goTo, fade in when ready).
+//   - a module not ready at its cut: a neutral "loading" card says so, the music goes on, the beat is logged as
+//     missed; the module fades in when it becomes ready (logged late).
+//   - captions: composed from the scenario and the frame state of each cited source (dev/tour/captions.js), refreshed
+//     every 2 s while the beat is on screen.
+import { OBSERVATORY_MODULES } from './scenario.js';
+import { composeCaption, creditLines } from './captions.js';
+
+export const TOUR_TIMING = Object.freeze({ leadSec: 3.5, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 2, destroyGraceSec: 0.2 });
+export const MAX_LIVE_SLOTS = 2;
+export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein' });
+
+const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
+const EPS = 1e-6;
+
+export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', timing = {}, recordedAt = new Date(), observatories = undefined, onEvent = () => {} }) {
+  const T = { ...TOUR_TIMING, ...timing };
+  const beats = scenario.beats;
+  const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null }));
+  const live = new Set();
+  const destroyed = new WeakSet();
+  const slotLimit = mode === 'card' ? 1 : MAX_LIVE_SLOTS; // phone: never two modules at once
+  const pendingDestroy = [];
+  const events = [];
+  let current = -1;
+  let phase = 'idle';
+  let maxLive = 0;
+  let budgetDeferrals = 0;
+
+  const log = (type, data = {}) => { const e = { t: clock.now(), type, ...data }; events.push(e); onEvent(e); return e; };
+  const titleOf = (beat) => OBSERVATORY_TITLES[beat.module] || beat.module;
+
+  // Which beats start a new slot: an observatory beat whose previous beat is another module.
+  const needsNewSlot = (i) => isObservatory(beats[i]) && beats[i - 1]?.module !== beats[i].module;
+  beats.forEach((b, i) => {
+    if (needsNewSlot(i)) states[i].prepareAt = i === 0 ? -Infinity : mode === 'crossfade' ? Math.max(0, b.t0 - T.leadSec) : b.t0;
+  });
+
+  function trackLive() { maxLive = Math.max(maxLive, live.size); }
+
+  function setCaptionFor(i, frame) {
+    const beat = beats[i];
+    states[i].frame = frame || states[i].frame;
+    ui.setCaption(composeCaption({ beat, frame: states[i].frame, recordedAt, observatories }));
+  }
+
+  function prepare(i) {
+    const st = states[i];
+    if (st.preparing) return true;
+    if (live.size >= slotLimit) {
+      if (!st.budgetLogged) { st.budgetLogged = true; budgetDeferrals += 1; log('budget-defer', { beat: i, live: live.size }); }
+      return false;
+    }
+    st.preparing = true;
+    const slot = slots.create(beats[i].module, beats[i]);
+    st.slot = slot;
+    live.add(slot);
+    trackLive();
+    log('prepare', { beat: i, module: beats[i].module, preset: beats[i].preset, live: live.size });
+    Promise.resolve()
+      .then(() => slot.start())
+      .then(() => slot.goTo(beats[i].preset))
+      .then((result) => onReady(i, result), (error) => onReady(i, { ok: false, error: String(error?.message || error), frame: null }));
+    return true;
+  }
+
+  function onReady(i, result) {
+    const st = states[i];
+    if (phase === 'ended' || phase === 'stopped') return;
+    st.ready = result;
+    st.readyAt = clock.now();
+    st.frame = result.frame || null;
+    if (!result.ok) st.error = result.error;
+    log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
+    if (st.waitingReveal && i === current) reveal(i, { late: true });
+  }
+
+  function scheduleDestroy(slot, at) {
+    if (!slot || destroyed.has(slot) || pendingDestroy.some((d) => d.slot === slot)) return;
+    pendingDestroy.push({ slot, at });
+  }
+
+  function destroyDue(now) {
+    for (let k = pendingDestroy.length - 1; k >= 0; k--) {
+      if (now + EPS < pendingDestroy[k].at) continue;
+      const { slot } = pendingDestroy.splice(k, 1)[0];
+      destroyed.add(slot);
+      live.delete(slot);
+      log('destroy', { module: slot.module, live: live.size });
+      Promise.resolve(slot.destroy()).catch((error) => log('destroy-failed', { module: slot.module, error: String(error?.message || error) }));
+    }
+  }
+
+  function previousSlot(i) {
+    for (let k = i - 1; k >= 0; k--) if (states[k].slot) return destroyed.has(states[k].slot) ? null : states[k].slot;
+    return null;
+  }
+
+  /** The beat's module on screen (its frame ready): fade it in, caption it. */
+  function reveal(i, { late = false } = {}) {
+    const st = states[i];
+    st.waitingReveal = false;
+    if (!st.ready.ok) {
+      ui.showCard({ kind: 'unavailable', lines: [titleOf(beats[i]), `not shown: ${st.ready.error}`] }, T.cardFadeSec);
+      log('unavailable', { beat: i, error: st.ready.error });
+      return;
+    }
+    const fade = mode === 'card' ? T.cardFadeSec : T.crossfadeSec;
+    st.slot.setVisible(1, mode === 'card' ? 0 : fade);
+    if (ui.cardShown()) ui.hideCard(fade);
+    st.shownAt = clock.now();
+    if (late) { st.lateMs = Math.round((st.shownAt - beats[i].t0) * 1000); log('late-ready', { beat: i, lateMs: st.lateMs }); }
+    setCaptionFor(i, st.ready.frame);
+    st.nextRefresh = st.shownAt + T.refreshSec;
+  }
+
+  function cut(i, now) {
+    const beat = beats[i];
+    const st = states[i];
+    const prev = states[i - 1];
+    st.cutAt = now;
+    log('cut', { beat: i, module: beat.module, preset: beat.preset, transition: beat.transition, t0: beat.t0, deviationMs: Math.round((now - beat.t0) * 1000) });
+
+    if (i === 0) {
+      if (isObservatory(beat)) { if (st.ready) reveal(0); else { st.missed = true; st.waitingReveal = true; ui.showCard({ kind: 'loading', lines: [titleOf(beat), 'loading — not ready at 0.0 s'] }, 0); log('missed', { beat: 0 }); } }
+      else ui.showCard(cardFor(i), 0);
+      return;
+    }
+
+    if (beat.transition === 'none') {
+      st.slot = prev.slot; st.ready = prev.ready; st.frame = prev.frame; st.shownAt = now;
+      if (st.slot && st.ready?.ok) { setCaptionFor(i, prev.frame); st.nextRefresh = now; }
+      return;
+    }
+
+    if (beat.transition === 'dip') {
+      st.slot = prev.slot;
+      ui.setCaption(null);
+      st.slot?.setVisible(0, T.dipSec);
+      st.dipAt = now + T.dipSec;
+      return;
+    }
+
+    // crossfade: another module or a card.
+    ui.setCaption(null);
+    const old = previousSlot(i);
+    if (!isObservatory(beat)) {
+      ui.showCard(cardFor(i), mode === 'card' ? T.cardFadeSec : T.crossfadeSec);
+      if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
+      st.shownAt = now;
+      return;
+    }
+    if (mode === 'card') {
+      ui.showCard({ kind: 'neutral', lines: [titleOf(beat)] }, T.cardFadeSec);
+      if (old) scheduleDestroy(old, now + T.cardFadeSec + T.destroyGraceSec);
+      st.waitingReveal = true; // prepare() starts once the old slot is gone; reveal on ready
+      return;
+    }
+    if (st.ready?.ok) {
+      reveal(i);
+      if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
+      return;
+    }
+    // Not ready at the cut: declared loading card, the music goes on.
+    st.missed = !st.ready; // a ready-but-failed module is "unavailable", not "missed"
+    if (st.ready && !st.ready.ok) { reveal(i); }
+    else {
+      st.waitingReveal = true;
+      ui.showCard({ kind: 'loading', lines: [titleOf(beat), `loading — not ready at ${beat.t0.toFixed(1)} s`] }, T.cardFadeSec);
+      log('missed', { beat: i });
+    }
+    if (old) { old.setVisible(0, T.cardFadeSec); scheduleDestroy(old, now + T.cardFadeSec + T.destroyGraceSec); }
+  }
+
+  function shownBeats() {
+    return beats.map((beat, i) => ({ beat, frame: states[i].frame, shown: states[i].shownAt !== null && isObservatory(beat) }))
+      .filter((x) => x.shown);
+  }
+
+  function cardFor(i) {
+    const beat = beats[i];
+    const { line } = composeCaption({ beat, recordedAt, observatories });
+    if (beat.module === 'card:end') {
+      return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt }) };
+    }
+    return { kind: 'constellation', lines: [line] };
+  }
+
+  function refresh(i, now) {
+    const st = states[i];
+    if (!st.slot || st.nextRefresh === null || now < st.nextRefresh || !st.ready?.ok) return;
+    st.nextRefresh = now + T.refreshSec;
+    Promise.resolve(st.slot.frameState()).then((frame) => {
+      if (current !== i || phase !== 'playing' || !frame) return;
+      const before = JSON.stringify(composeCaption({ beat: beats[i], frame: st.frame, recordedAt, observatories }).sources);
+      setCaptionFor(i, frame);
+      const after = JSON.stringify(composeCaption({ beat: beats[i], frame, recordedAt, observatories }).sources);
+      if (before !== after) log('source-change', { beat: i, sources: JSON.parse(after).map((s) => s.text) });
+    }, (error) => log('refresh-failed', { beat: i, error: String(error?.message || error) }));
+  }
+
+  function tick() {
+    if (phase !== 'playing') return;
+    const now = clock.now();
+    if (now === null) return;
+    destroyDue(now);
+    beats.forEach((b, i) => {
+      const st = states[i];
+      if (st.prepareAt !== null && !st.preparing && now + EPS >= st.prepareAt && (mode === 'crossfade' || i <= current)) prepare(i);
+      if (st.dipAt !== null && now + EPS >= st.dipAt && !st.dipStarted) {
+        st.dipStarted = true;
+        Promise.resolve(st.slot.goTo(b.preset)).then((result) => {
+          st.ready = result; st.readyAt = clock.now(); st.frame = result.frame || null;
+          log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
+          if (current !== i || phase !== 'playing') return;
+          if (!result.ok) { ui.showCard({ kind: 'unavailable', lines: [titleOf(b), `not shown: ${result.error}`] }, T.cardFadeSec); return; }
+          st.slot.setVisible(1, T.dipSec); st.shownAt = clock.now(); setCaptionFor(i, result.frame); st.nextRefresh = st.shownAt + T.refreshSec;
+        }, (error) => log('not-ready', { beat: i, error: String(error?.message || error) }));
+      }
+    });
+    while (current + 1 < beats.length && now + EPS >= beats[current + 1].t0) { current += 1; cut(current, now); }
+    if (current >= 0) refresh(current, now);
+    const last = beats.at(-1);
+    if (now + EPS >= last.t1) end('completed');
+  }
+
+  function end(reason) {
+    if (phase === 'ended' || phase === 'stopped') return;
+    phase = reason === 'completed' ? 'ended' : 'stopped';
+    ui.setCaption(null);
+    for (const slot of [...live]) { live.delete(slot); destroyed.add(slot); Promise.resolve(slot.destroy()).catch(() => {}); }
+    pendingDestroy.length = 0;
+    log('end', { reason });
+  }
+
+  return Object.freeze({
+    /** Before the music: the first beat's module is started and shown, so t = 0 has a frame. */
+    async preroll() {
+      phase = 'preroll';
+      if (!isObservatory(beats[0])) return { ok: true };
+      prepare(0);
+      const st = states[0];
+      for (let k = 0; k < 2400 && !st.ready; k++) await new Promise((r) => setTimeout(r, 50));
+      if (st.ready?.ok) st.slot.setVisible(1, 0);
+      return st.ready || { ok: false, error: 'first module not ready within 120 s' };
+    },
+    start() { phase = 'playing'; log('start'); },
+    tick,
+    async pause() { await clock.pause(); for (const slot of live) await slot.pause?.(); log('pause'); },
+    async resume() { for (const slot of live) await slot.resume?.(); await clock.resume(); log('resume'); },
+    stop: () => end('stopped'),
+    get phase() { return phase; },
+    get current() { return current; },
+    get liveSlots() { return live.size; },
+    /** Per-beat timing and the run's figures. */
+    report() {
+      const rows = beats.map((b, i) => {
+        const s = states[i];
+        return { beat: i, module: b.module, preset: b.preset, transition: b.transition, t0: b.t0, t1: b.t1,
+          prepareAt: s.prepareAt === -Infinity ? 'preroll' : s.prepareAt, readyAt: s.readyAt, cutAt: s.cutAt,
+          deviationMs: s.cutAt === null ? null : Math.round((s.cutAt - b.t0) * 1000), shownAt: s.shownAt,
+          missed: s.missed, lateMs: s.lateMs, error: s.error };
+      });
+      const devs = rows.filter((r) => r.deviationMs !== null).map((r) => Math.abs(r.deviationMs));
+      return { mode, timing: T, rows, maxAbsCutDeviationMs: devs.length ? Math.max(...devs) : null, maxLiveSlots: maxLive, budgetDeferrals, missedBeats: rows.filter((r) => r.missed).map((r) => r.beat), events: [...events] };
+    },
+  });
+}

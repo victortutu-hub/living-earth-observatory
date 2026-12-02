@@ -764,6 +764,7 @@ export function startHimalayaApp({
   // loaded dynamically here; without the parameter it is never requested and nothing changes.
   let perfTeardown = null;
   const tour = startTourAdapter('living-himalaya', () => perfApi()); // LOT 58: manifest tour, local host + ?tour=1 only
+  let pausedTime = null; // LOT 59: the clock held by a tour pause (perfApi pauseClock / resumeClock)
   function perfApi() {
     return Object.freeze({
       scene,
@@ -779,6 +780,15 @@ export function startHimalayaApp({
       glaciersReady: () => glaciers.status === 'ready',
       routesReady: () => routes.status === 'ready',
       setTime: (iso) => { const d = new Date(iso); Object.assign(time, { mode: 'manual', baseDay: d, minutes: utcMinutesOfDay(d), fromEarth: null }); updateSun(); },
+      // LOT 59: tour pause / resume. The live clock (Sun, sky, the minute ticker) stops at the minute shown, then the
+      // clock is restored as it was (live again, or the same manual time). Nothing else changes.
+      pauseClock: () => {
+        if (pausedTime) return;
+        pausedTime = { ...time };
+        if (time.mode !== 'manual') { const d = currentDate(); Object.assign(time, { mode: 'manual', baseDay: d, minutes: utcMinutesOfDay(d), fromEarth: null }); updateSun(); }
+      },
+      resumeClock: () => { if (!pausedTime) return; Object.assign(time, pausedTime); pausedTime = null; updateSun(); },
+      clockPaused: () => pausedTime !== null,
       restore: (saved) => {
         setTerrainMode(saved.terrainMode);
         routes.showRoutes = saved.showRoutes; routes.showCamps = saved.showCamps;

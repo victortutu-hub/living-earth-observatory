@@ -1,10 +1,11 @@
 // LOT 58: Living Himalaya tour adapter, on the page's perfApi() (src/himalaya/himalaya-app.js, LOT 19).
 // Presets = the lumi-himalaya-perf scenarios A, B, C, E, prepared with the same steps as createPerfRunner()
-// (prepareSummit / the overview scenario).
-import { PERF_TIMES } from '../../../src/himalaya/perf/perf-run.js';
+// (prepareSummit / the overview scenario). LOT 59: scene times from the run (dev/tour/tour-times.js), not the perf
+// dates; pause / resume through the perfApi clock hooks (pauseClock / resumeClock).
+import { tourSceneTimes } from '../tour-times.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
-export function createTourAdapter(api) {
+export function createTourAdapter(api, { win = window } = {}) {
   const { scene } = api;
   const reliefReady = (id) => { const s = scene.patchStatus(); return s.id === id && s.visible && !s.fading && !s.flying; };
 
@@ -21,12 +22,12 @@ export function createTourAdapter(api) {
   }
 
   const scenarios = {
-    A: (signal) => summit('everest', { time: PERF_TIMES.day }, signal),
-    B: (signal) => summit('everest', { time: PERF_TIMES.day, routes: true }, signal),
-    C: (signal) => summit('everest', { time: PERF_TIMES.night }, signal),
+    A: (signal) => summit('everest', { time: tourSceneTimes().himalayaDay }, signal),
+    B: (signal) => summit('everest', { time: tourSceneTimes().himalayaDay, routes: true }, signal),
+    C: (signal) => summit('everest', { time: tourSceneTimes().himalayaNight }, signal),
     E: async (signal) => {
       api.setRoutes({ showRoutes: false, showCamps: false });
-      api.setTime(PERF_TIMES.day);
+      api.setTime(tourSceneTimes().himalayaDay);
       api.overview();
       if (!(await waitUntil(() => scene.snapshot().overviewIdle === true, 30000, signal))) return { ok: false, error: 'overview not idle within 30 s' };
       await settle(10, signal);
@@ -40,10 +41,16 @@ export function createTourAdapter(api) {
     scene: () => {
       const s = api.state();
       const sky = scene?.skySnapshot?.() || null;
-      return { activeId: s.activeId, terrainMode: s.terrainMode, routes: { showRoutes: s.showRoutes, showCamps: s.showCamps }, time: s.time, view: s.view, sky: sky ? { status: sky.status, regime: sky.regime ?? null } : null };
+      const debug = win.__livingHimalayaDebug?.snapshot?.() || null; // always present on the page (LOT 21)
+      return {
+        sceneTime: debug?.time?.date ?? null, activeId: s.activeId, terrainMode: s.terrainMode,
+        routes: { showRoutes: s.showRoutes, showCamps: s.showCamps }, time: s.time, view: s.view,
+        sky: sky ? { status: sky.status, regime: sky.regime ?? null } : null,
+        runtime: debug?.runtime ?? null, provenance: debug?.provenance ?? null, clockPaused: api.clockPaused(),
+      };
     },
-    // No hook in perfApi() for the live clock (Sun, sky) or the camera flights; LOT 58 adds no API: nothing paused.
-    pause: () => ({ ok: false, error: 'Living Himalaya exposes no pause hook (live clock, camera flights); nothing paused', effect: [] }),
-    resume: () => ({ ok: false, error: 'Living Himalaya exposes no pause hook; nothing to resume', effect: [] }),
+    // LOT 59: the live clock (Sun, sky, minute ticker) is the page's autonomous change; no camera motion on its own.
+    pause() { api.pauseClock(); return { ok: true, effect: ['scene-clock'] }; },
+    resume() { api.resumeClock(); return { ok: true, effect: ['scene-clock'] }; },
   });
 }

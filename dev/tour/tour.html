@@ -4,99 +4,149 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Tour Contract Probe</title>
+  <title>Manifest Tour Director</title>
+  <link rel="stylesheet" href="../../styles/inter.css?v=lot30inter1">
   <style>
-    :root { color-scheme: dark; --bg: #05070d; --fg: #d8e2f0; --muted: #8494aa; --line: #1d2738; --accent: #7fd6ff; }
-    body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: 100vh; }
-    #stage { position: relative; border-right: 1px solid var(--line); }
-    #stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
-    aside { padding: 12px 16px; overflow: auto; }
-    h1 { font-size: 14px; margin: 0 0 4px; }
-    p { color: var(--muted); margin: 0 0 12px; }
-    select, button { font: inherit; background: #0c1220; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; margin: 0 4px 6px 0; }
-    pre { white-space: pre-wrap; word-break: break-word; font: 11px/1.4 ui-monospace, monospace; color: var(--muted); }
-    @media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: 55vh auto; } #stage { border-right: 0; border-bottom: 1px solid var(--line); } }
+    :root { color-scheme: dark; --bg: #000; --fg: #e9eef6; --muted: #a7b3c4; --dim: #6f7b8e; --warn: #e9c46a; --line: rgba(255, 255, 255, 0.14); }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
+    /* 16:9 stage, contained in the window (1920x1080 when recording). */
+    #stage { position: absolute; inset: 0; margin: auto; width: min(100vw, calc(100vh * 16 / 9)); height: min(100vh, calc(100vw * 9 / 16)); overflow: hidden; background: #000; container-type: size; }
+    .tour-slot { position: absolute; inset: 0; z-index: 1; }
+    .tour-slot iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+    .tour-card { position: absolute; inset: 0; z-index: 2; opacity: 0; background: #05060a; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; padding: 0 12cqw; }
+    .tour-card-title { font-weight: 300; font-size: 3.1cqh; letter-spacing: 0.01em; margin: 0 0 1.6cqh; color: var(--fg); }
+    .tour-card-line { font-size: 1.8cqh; color: var(--muted); margin: 0.4cqh 0; }
+    .tour-card[data-kind="loading"] .tour-card-title, .tour-card[data-kind="neutral"] .tour-card-title, .tour-card[data-kind="unavailable"] .tour-card-title { font-size: 2.2cqh; color: var(--muted); }
+    .tour-card[data-kind="unavailable"] .tour-card-line { color: var(--warn); }
+    .tour-card-signature { font-size: 1.7cqh; color: var(--dim); letter-spacing: 0.06em; margin: 3.2cqh 0 0; }
+    .tour-card-credits { list-style: none; margin: 4cqh 0 0; padding: 0; font-size: 1.25cqh; line-height: 1.6; color: var(--dim); max-width: 70cqw; }
+    /* Lower third: discreet, fixed position. */
+    .tour-caption { position: absolute; z-index: 3; left: 5cqw; bottom: 6.5cqh; max-width: 62cqw; opacity: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 18px rgba(0, 0, 0, 0.6); }
+    .tour-caption-line { margin: 0 0 0.9cqh; font-size: 2.05cqh; font-weight: 400; letter-spacing: 0.005em; color: var(--fg); }
+    .tour-caption-sources { list-style: none; margin: 0; padding: 0; font-size: 1.45cqh; line-height: 1.55; color: var(--muted); }
+    .tour-caption-sources li[data-state="fallback"], .tour-caption-sources li[data-state="stale"], .tour-caption-sources li[data-state="offline"], .tour-caption-sources li[data-state="pending"] { color: var(--warn); }
+    /* Controls: outside the recording (hidden while playing). */
+    #panel { position: fixed; top: 12px; right: 12px; z-index: 10; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(8, 11, 18, 0.94); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 12px; }
+    body.is-playing #panel { display: none; }
+    #panel h1 { font-size: 13px; margin: 0 0 6px; }
+    #panel p { color: var(--muted); margin: 0 0 8px; }
+    #panel button, #panel select, #panel input { font: inherit; background: #0d1320; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; margin: 0 4px 6px 0; }
+    #panel pre { white-space: pre-wrap; word-break: break-word; font: 11px/1.4 ui-monospace, monospace; color: var(--muted); }
   </style>
 </head>
 <body>
   <div id="stage"></div>
-  <aside>
-    <h1>Tour contract probe (LOT 58)</h1>
-    <p>Development only. Mounts one observatory with <code>?tour=1</code> and talks to it through <code>lumi:tour/*</code>.</p>
+  <aside id="panel">
+    <h1>Manifest tour — director (LOT 59)</h1>
+    <p>Development only (dev/tour/, local host). Score: audio/manifesto-score.wav. Space: pause / resume while playing.</p>
     <div>
-      <select id="observatory"></select>
-      <button id="mount" type="button">Mount</button>
+      <label>Mode <select id="mode"><option value="auto">auto</option><option value="crossfade">crossfade (desktop)</option><option value="card">card (phone)</option></select></label>
+      <label>Pin EONET id <input id="pin" size="16" placeholder="EONET_..."></label>
     </div>
     <div>
-      <select id="preset"></select>
-      <button id="goTo" type="button">goTo</button>
-      <button id="pause" type="button">pause</button>
-      <button id="resume" type="button">resume</button>
-      <button id="frameState" type="button">frameState</button>
+      <button id="preflight" type="button">Pre-flight</button>
+      <button id="play" type="button">Play</button>
     </div>
-    <pre id="log"></pre>
+    <pre id="out"></pre>
   </aside>
   <script type="module">
-    import { TOUR_PRESETS } from './tour-presets.js';
-    import { createTourClient } from './tour-client.js';
+    import { validateScenario } from './scenario.js';
+    import { createAudioClock } from './audio-clock.js';
+    import { createDirector, TOUR_TIMING } from './director.js';
+    import { createSlotFactory } from './slots.js';
+    import { createStageUi } from './stage-ui.js';
+    import { runPreflight } from './preflight.js';
 
-    const ROUTES = Object.freeze({
-      'living-earth': '../../earth-eonet-relief.html',
-      'living-himalaya': '../../living-himalaya.html',
-      'living-protein': '../../living-protein.html',
-    });
     const stage = document.getElementById('stage');
-    const observatorySelect = document.getElementById('observatory');
-    const presetSelect = document.getElementById('preset');
-    const logEl = document.getElementById('log');
-    let client = null;
-    let frame = null;
-    let current = null;
+    const out = document.getElementById('out');
+    const ui = createStageUi({ root: stage });
+    const print = (label, value) => { out.textContent = `${label}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}\n\n${out.textContent}`.slice(0, 60000); };
+    const params = new URLSearchParams(location.search);
+    if (params.get('pin')) document.getElementById('pin').value = params.get('pin');
+    if (params.get('mode')) document.getElementById('mode').value = params.get('mode');
 
-    const log = (label, value) => { logEl.textContent = `${new Date().toISOString().slice(11, 23)} ${label}\n${value === undefined ? '' : JSON.stringify(value, null, 1)}\n\n${logEl.textContent}`.slice(0, 40000); };
-    for (const id of Object.keys(ROUTES)) observatorySelect.append(new Option(id, id));
-    const fillPresets = () => { presetSelect.replaceChildren(...Object.keys(TOUR_PRESETS[observatorySelect.value]).map((p) => new Option(p, p))); };
-    observatorySelect.addEventListener('change', fillPresets);
-    fillPresets();
-
-    function unmount() {
-      client?.dispose();
-      client = null;
-      if (frame) { frame.src = 'about:blank'; frame.remove(); }
-      frame = null;
-      current = null;
+    function chosenMode() {
+      const m = document.getElementById('mode').value;
+      if (m !== 'auto') return m;
+      const phone = matchMedia('(max-width: 760px)').matches || (navigator.deviceMemory && navigator.deviceMemory < 4);
+      return phone ? 'card' : 'crossfade';
     }
 
-    /** Mounts an observatory page with ?tour=1 (extra query optional) and resolves when its tour listener answers. */
-    async function mount(id, { query = '', timeoutMs = 60000 } = {}) {
-      unmount();
-      frame = document.createElement('iframe');
-      frame.title = id;
-      const url = new URL(ROUTES[id], location.href);
-      url.searchParams.set('tour', '1');
-      for (const [k, v] of new URLSearchParams(query)) url.searchParams.set(k, v);
-      frame.src = url.href;
-      stage.replaceChildren(frame);
-      current = id;
-      client = createTourClient({ frame, observatory: id });
-      const start = performance.now();
-      for (;;) {
-        try { const answer = await client.frameState(); log(`${id} listening`, { ms: Math.round(performance.now() - start) }); return answer; } catch (error) {
-          if (performance.now() - start > timeoutMs) throw new Error(`${id}: the tour listener did not answer within ${timeoutMs / 1000} s (${error.message})`);
-        }
-      }
+    async function loadScenario() {
+      const scenario = await (await fetch('./scenario.json', { cache: 'no-store' })).json();
+      const problems = validateScenario(scenario);
+      if (problems.length) throw new Error(`scenario invalid:\n${problems.join('\n')}`);
+      return scenario;
     }
 
-    async function call(name, ...args) {
-      try { const result = await client[name](...args); log(`${current} ${name} ${args.join(' ')}`, result); return result; } catch (error) { log(`${current} ${name} failed`, String(error.message || error)); throw error; }
+    let director = null;
+    let clock = null;
+    const state = { phase: 'idle', preflight: null, report: null, error: null };
+
+    async function preflight() {
+      const scenario = await loadScenario();
+      const slots = createSlotFactory({ stage, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      state.phase = 'preflight';
+      const report = await runPreflight({ scenario, slots, onStep: (s) => print('pre-flight', s) });
+      state.preflight = report;
+      state.phase = 'idle';
+      print('pre-flight report', report);
+      return report;
     }
 
-    document.getElementById('mount').addEventListener('click', () => { mount(observatorySelect.value).catch((e) => log('mount failed', e.message)); });
-    for (const name of ['pause', 'resume', 'frameState']) document.getElementById(name).addEventListener('click', () => { call(name).catch(() => {}); });
-    document.getElementById('goTo').addEventListener('click', () => { call('goTo', presetSelect.value).catch(() => {}); });
+    async function play() {
+      const scenario = await loadScenario();
+      clock = createAudioClock({ url: new URL(scenario.audio.file, location.href).href });
+      const audio = await clock.load();
+      if (Math.abs(audio.durationSec - scenario.audio.durationSec) > 0.01) throw new Error(`score duration ${audio.durationSec} s, scenario ${scenario.audio.durationSec} s`);
+      const slots = createSlotFactory({ stage, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      const mode = chosenMode();
+      const recordedAt = new Date();
+      director = createDirector({
+        scenario, clock, slots, ui, mode, recordedAt,
+        // For automated captures: once the picture of a beat has settled (after a crossfade; after the dip's fade-in).
+        onEvent: (e) => {
+          const dip = scenario.beats[e.beat]?.transition === 'dip';
+          const settle = (e.type === 'cut' && !dip) ? TOUR_TIMING.crossfadeSec + 0.3 : (e.type === 'ready' && dip && e.t !== null) ? TOUR_TIMING.dipSec + 0.3 : (e.type === 'late-ready' || e.type === 'missed') ? 0.3 : null;
+          if (settle !== null) setTimeout(() => window.tourShot?.(JSON.stringify({ ...e, module: scenario.beats[e.beat]?.module, preset: scenario.beats[e.beat]?.preset, clockAtShot: clock.now() })), settle * 1000);
+        },
+      });
+      state.phase = 'preroll';
+      const first = await director.preroll();
+      if (!first.ok) print('preroll', first);
+      document.body.classList.add('is-playing');
+      state.phase = 'playing';
+      // The loop runs before the score starts: the first cut falls on the first frame at t >= 0 (the clock reads
+      // null, then negative, until the scheduled start).
+      director.start();
+      const finished = new Promise((resolve) => {
+        const loop = () => { director.tick(); if (director.phase === 'playing') requestAnimationFrame(loop); else resolve(); };
+        requestAnimationFrame(loop);
+      });
+      await clock.start(0.25);
+      await finished;
+      await clock.ended;
+      state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec };
+      state.phase = 'ended';
+      await clock.stop();
+      document.body.classList.remove('is-playing');
+      print('run report', { ...state.report, events: state.report.events.length });
+      return state.report;
+    }
 
-    // For automated checks (CDP): the same calls, returning the replies.
-    window.__tourProbe = Object.freeze({ mount, call, sendRaw: (data) => client.sendRaw(data), unmount, frame: () => frame });
+    const guard = (fn) => () => fn().catch((error) => { state.error = String(error?.message || error); state.phase = 'error'; document.body.classList.remove('is-playing'); print('error', state.error); });
+    document.getElementById('preflight').addEventListener('click', guard(preflight));
+    document.getElementById('play').addEventListener('click', guard(play));
+    let paused = false;
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'Space' || !director || director.phase !== 'playing') return;
+      e.preventDefault();
+      paused = !paused;
+      void (paused ? director.pause() : director.resume());
+    });
+
+    // For automated runs (CDP).
+    window.__tour = Object.freeze({ preflight: guard(preflight), play: guard(play), state, report: () => state.report });
   </script>
 </body>
 </html>

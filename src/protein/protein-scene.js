@@ -287,6 +287,9 @@ export function createProteinScene(canvas) {
         return { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, attributeBytes, indexBytes };
       },
       hasStructure: () => Boolean(structure),
+      // LOT 59: the manifest tour pause / resume: the slow spin off / on.
+      setSpin(on) { spin = Boolean(on); },
+      spinning: () => spin,
     }),
     dispose() { cancelAnimationFrame(frameId); observer.disconnect(); controls.dispose(); renderer.dispose(); if (structure) dispose(structure); },
   };

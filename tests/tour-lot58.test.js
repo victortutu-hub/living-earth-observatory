@@ -360,15 +360,18 @@ describe('LOT 58: the score and the storyboard draft', () => {
     expect(text('dev/tour/README.md')).toContain('5cb3d833c8cf60d4433c1a81a5376b6bba7ed2ff5f5ac628e34b8660605b5177');
   });
 
-  it('the draft storyboard: contiguous beats 0 -> 55.833 s, presets null or existing, provenance from the observatory sources', () => {
-    const s = JSON.parse(text('dev/tour/scenario.draft.json'));
+  it('the storyboard (dev/tour/scenario.json since LOT 59): contiguous beats 0 -> 55.833 s, existing presets, sources of the observatory', () => {
+    // LOT 59 (intentional): the draft became dev/tour/scenario.json (module / sources fields), checked by its validator
+    // (tests/tour-lot59.test.js); the LOT 58 rules hold: contiguous 0 -> audio end, existing presets, registry sources.
+    const s = JSON.parse(text('dev/tour/scenario.json'));
+    expect(fs.existsSync(path.join(ROOT, 'dev/tour/scenario.draft.json'))).toBe(false);
     expect(s.beats[0].t0).toBe(0);
     expect(s.beats.at(-1).t1).toBe(s.audio.durationSec);
     s.beats.forEach((b, i) => { if (i) expect(b.t0).toBe(s.beats[i - 1].t1); expect(b.t1).toBeGreaterThan(b.t0); });
     for (const b of s.beats) {
-      if (b.preset !== null) expect(tourPreset(b.observatory, b.preset), `${b.t0}`).not.toBe(null);
-      const sources = platformRegistry.getObservatory(b.observatory)?.sources || [];
-      for (const id of b.provenance) expect(sources, `${b.t0} ${id}`).toContain(id);
+      if (b.preset !== null) expect(tourPreset(b.module, b.preset), `${b.t0}`).not.toBe(null);
+      const sources = platformRegistry.getObservatory(b.module)?.sources || [];
+      for (const id of b.sources) expect(sources, `${b.t0} ${id}`).toContain(id);
     }
   });
 });

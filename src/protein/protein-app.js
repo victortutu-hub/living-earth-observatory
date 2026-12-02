@@ -531,6 +531,8 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
       paeRegion: () => { const f = shownFeatures[0]; return f && pae ? { label: formatFeature(f).title, start: f.start, end: f.end } : null; },
       setPaeRegion: (region) => setPaeMode(region),
       setObservedMode: (on) => setObservedMode(on),
+      setSpin: (on) => perf.setSpin(on), // LOT 59: tour pause / resume
+      spinning: () => perf.spinning(),
       modes: () => ({ paeRelative: paeMode ? { label: paeMode.label, start: paeMode.start, end: paeMode.end } : null, observed: xpMode }),
       state: () => ({ accession: currentAccession, open: Object.fromEntries(DETAILS_IDS.map((id) => [id, Boolean(document.getElementById(id)?.open)])) }),
       async restore(saved) {

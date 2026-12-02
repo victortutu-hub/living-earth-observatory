@@ -1,0 +1,128 @@
+// LOT 59: the tour scenario - schema and validator. Style (owner, LOTs 59-63): an observational documentary, not an
+// advertisement. On-screen text is a field note: date, UTC time, place, source, provenance. No slogans, no sales
+// adjectives, no calls to action (the forbidden list below is enforced, case-insensitive, whole words).
+//
+// { version: 1,
+//   audio: { file, durationSec, sha256 },
+//   formats: { main: '16:9', variant: '9:16 (cropped)' },
+//   credits: { score },
+//   beats: [{ t0, t1, module, preset, caption: { en }, sources: [ids], transition, signature? }] }
+// module: an observatory (living-earth | living-himalaya | living-protein) or a card (card:constellation | card:end).
+// transition: 'none' (the first beat, or the same module and preset), 'dip' (the same module, another preset),
+// 'crossfade' (another module or a card). Beats are contiguous from 0 to the audio duration, with no overlap.
+// Caption placeholders: {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
+// scene time: Earth, Himalaya), {eonetEvent} (Earth), {constellation} (card:constellation).
+import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
+import { platformRegistry } from '../../src/core/platform-registry.js';
+import { tourPreset } from './tour-presets.js';
+
+export const SCENARIO_VERSION = 1;
+export const OBSERVATORY_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'living-protein']);
+export const CARD_MODULES = Object.freeze(['card:constellation', 'card:end']);
+export const TRANSITIONS = Object.freeze(['none', 'dip', 'crossfade']);
+const SCENE_TIME_MODULES = Object.freeze(['living-earth', 'living-himalaya']);
+const PLACEHOLDERS = Object.freeze({
+  recDate: () => true,
+  recTime: () => true,
+  sceneDate: (m) => SCENE_TIME_MODULES.includes(m),
+  sceneTime: (m) => SCENE_TIME_MODULES.includes(m),
+  eonetEvent: (m) => m === 'living-earth',
+  constellation: (m) => m === 'card:constellation',
+});
+
+// Sales language and calls to action (owner decision, LOT 59). Whole words / phrases, case-insensitive.
+export const FORBIDDEN_WORDS = Object.freeze([
+  'visit', 'follow', 'discover', 'explore', 'subscribe', 'click', 'join', 'buy', 'shop', 'sign up', 'learn more',
+  'check out', "don't miss", 'do not miss', 'amazing', 'stunning', 'breathtaking', 'incredible', 'unbelievable',
+  'revolutionary', 'ultimate', 'epic', 'awesome', 'mind-blowing', 'world-class', 'cutting-edge', 'game-changing',
+  'unprecedented', 'best', 'magical', 'spectacular', 'beautiful', 'experience',
+]);
+
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const FORBIDDEN_RE = new RegExp(`(?<![\\w-])(${FORBIDDEN_WORDS.map(escape).join('|')})(?![\\w-])`, 'i');
+
+/** The first forbidden word / phrase in `text`, or null. */
+export function forbiddenWordIn(text) {
+  const match = FORBIDDEN_RE.exec(String(text || ''));
+  return match ? match[1].toLowerCase() : null;
+}
+
+export function placeholdersIn(text) {
+  return [...String(text || '').matchAll(/\{([A-Za-z]+)\}/g)].map((m) => m[1]);
+}
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const EPS = 1e-6;
+
+/** Returns the problems of a scenario (empty = valid). Each problem: "<where>: <what>". */
+export function validateScenario(scenario) {
+  const problems = [];
+  const add = (where, what) => problems.push(`${where}: ${what}`);
+  if (!scenario || typeof scenario !== 'object') return ['scenario: not an object'];
+  if (scenario.version !== SCENARIO_VERSION) add('version', `must be ${SCENARIO_VERSION}`);
+  const duration = scenario.audio?.durationSec;
+  if (!isNum(duration) || duration <= 0) add('audio.durationSec', 'must be a positive number');
+  if (typeof scenario.audio?.file !== 'string' || !scenario.audio.file) add('audio.file', 'required');
+  if (!/^[0-9a-f]{64}$/.test(scenario.audio?.sha256 || '')) add('audio.sha256', 'must be a SHA-256');
+  for (const [where, text] of [['credits.score', scenario.credits?.score]]) {
+    if (typeof text !== 'string' || !text) add(where, 'required');
+    else if (forbiddenWordIn(text)) add(where, `forbidden word "${forbiddenWordIn(text)}"`);
+  }
+  const beats = Array.isArray(scenario.beats) ? scenario.beats : [];
+  if (!beats.length) add('beats', 'at least one beat');
+  beats.forEach((b, i) => {
+    const at = `beats[${i}]`;
+    if (!isNum(b.t0) || !isNum(b.t1) || b.t1 <= b.t0) { add(at, 't0 < t1 required'); return; }
+    if (b.t0 < -EPS) add(at, 't0 before 0');
+    if (isNum(duration) && b.t1 > duration + EPS) add(at, `t1 ${b.t1} after the audio end ${duration}`);
+    if (i === 0 && Math.abs(b.t0) > EPS) add(at, 'the first beat starts at 0');
+    if (i > 0 && isNum(beats[i - 1].t1)) {
+      if (b.t0 < beats[i - 1].t1 - EPS) add(at, `overlaps the previous beat (${b.t0} < ${beats[i - 1].t1})`);
+      else if (b.t0 > beats[i - 1].t1 + EPS) add(at, `gap after the previous beat (${beats[i - 1].t1} -> ${b.t0})`);
+    }
+    const isObservatory = OBSERVATORY_MODULES.includes(b.module);
+    const isCard = CARD_MODULES.includes(b.module);
+    if (!isObservatory && !isCard) add(at, `unknown module ${b.module}`);
+    if (isObservatory && !tourPreset(b.module, b.preset)) add(at, `unknown preset ${b.preset} for ${b.module}`);
+    if (isCard && b.preset !== null) add(at, 'a card has no preset (null)');
+    if (!TRANSITIONS.includes(b.transition)) add(at, `unknown transition ${b.transition}`);
+    else {
+      const prev = beats[i - 1];
+      if (i === 0 && b.transition !== 'none') add(at, 'the first beat has no transition (none)');
+      if (prev && prev.module !== b.module && b.transition !== 'crossfade') add(at, 'a change of module needs a crossfade');
+      if (prev && prev.module === b.module && b.transition === 'crossfade') add(at, 'the same module cannot crossfade to itself (dip)');
+      if (prev && prev.module === b.module && prev.preset !== b.preset && b.transition === 'none') add(at, 'a change of preset needs a dip');
+    }
+    const text = b.caption?.en;
+    if (typeof text !== 'string' || !text.trim()) add(at, 'caption.en required');
+    else {
+      const word = forbiddenWordIn(text);
+      if (word) add(at, `forbidden word "${word}" in the caption`);
+      for (const p of placeholdersIn(text)) {
+        if (!PLACEHOLDERS[p]) add(at, `unknown placeholder {${p}}`);
+        else if (!PLACEHOLDERS[p](b.module)) add(at, `placeholder {${p}} not available for ${b.module}`);
+      }
+    }
+    if (b.signature !== undefined && (b.module !== 'card:end' || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end, plain text');
+    if (!Array.isArray(b.sources)) add(at, 'sources must be a list');
+    else {
+      if (isCard && b.sources.length) add(at, 'a card cites no source');
+      const declared = isObservatory ? platformRegistry.getObservatory(b.module)?.sources || [] : [];
+      for (const id of b.sources) {
+        if (!SOURCE_DEFINITIONS[id]) add(at, `source ${id} is not in the source registry`);
+        else if (isObservatory && !declared.includes(id)) add(at, `source ${id} is not declared by ${b.module}`);
+      }
+    }
+  });
+  const endIndex = beats.findIndex((b) => b.module === 'card:end');
+  if (endIndex >= 0 && endIndex !== beats.length - 1) add(`beats[${endIndex}]`, 'card:end must be the last beat');
+  if (beats.length && isNum(duration) && isNum(beats.at(-1).t1) && Math.abs(beats.at(-1).t1 - duration) > EPS) add('beats', `the last beat ends at ${beats.at(-1).t1}, not at the audio end ${duration}`);
+  return problems;
+}
+
+// "3 observed · 8 in research · 1 planned": the platform registry, not written by hand (owner wording for live).
+const STATUS_WORDS = Object.freeze([['live', 'observed'], ['development', 'in development'], ['research', 'in research'], ['planned', 'planned'], ['archived', 'archived']]);
+export function constellationLine(observatories = platformRegistry.observatories) {
+  const counts = Object.fromEntries(STATUS_WORDS.map(([s]) => [s, observatories.filter((o) => o.status === s).length]));
+  return STATUS_WORDS.filter(([s]) => counts[s] > 0).map(([s, word]) => `${counts[s]} ${word}`).join(' · ');
+}

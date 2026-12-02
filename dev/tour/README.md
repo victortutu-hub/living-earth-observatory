@@ -15,15 +15,47 @@ recorded from the same run for a 9:16 (main) and a 16:9 clip. **Development only
 
 | Path | What |
 | --- | --- |
-| `tour.html` | LOT 58: the contract probe (mount an observatory with `?tour=1`, send commands, read the replies). The director arrives in LOT 59. |
-| `scenario.draft.json` | The storyboard as data (beats, times, observatory, preset). Draft: texts and the new presets come in LOTs 59-62. |
+| `tour.html` | LOT 59: the director page (16:9 stage, pre-flight, Play; Space pauses / resumes). |
+| `probe.html` | LOT 58: the contract probe (mount one observatory with `?tour=1`, send commands, read the replies). |
+| `scenario.json` | The tour as data; `scenario.js` is its schema and validator. |
+| `director.js` | Timing rules on the score clock: prepare, crossfade / dip / card, missed beats, captions, timing log. |
+| `audio-clock.js` | The clock: the score position in an AudioContext. |
+| `slots.js` | Observatory slots on the platform module host and the Atlas adapters (`?tour=1` routes). |
+| `stage-ui.js` | The caption (lower third) and card layers above the iframes. |
+| `captions.js` | Caption text from the scenario and each cited source's frame state; the closing credits. |
+| `preflight.js` | The pass before Play: every preset, every cited source, the EONET event, the Everest sunrise. |
+| `tour-times.js` | Scene times from the run (not the perf dates); the latest past Everest sunrise. |
 | `tour-messages.js` | The `lumi:tour/*` message contract and its validator. |
-| `tour-presets.js` | The presets a tour may ask for: the existing `?perf=1` scenarios (no new preset in LOT 58). |
+| `tour-presets.js` | The presets a tour may ask for: the existing `?perf=1` scenarios. |
 | `tour-child.js` | The observatory side (loaded by the gate): commands, confirmations, `ready` after the first frame drawn. |
 | `tour-client.js` | The director side for one observatory iframe. |
 | `frame-state.js` | What an observatory reports about the frame on screen (runtime, sources with provenance and status, scene). |
 | `adapters/` | One adapter per observatory, on the page's existing `perfApi()`. |
 | `audio/` | The score. |
+
+## Style (owner, LOTs 59-63)
+
+An observational documentary, not an advertisement. Main format 16:9 (1920x1080), 9:16 as a cropped variant.
+On-screen text in English, as field notes: date, UTC time, place, source, provenance. No slogans, no sales adjectives,
+no calls to action (`FORBIDDEN_WORDS` in `scenario.js`, enforced by the validator). Closing line: "Observed, not
+invented.", then "luminomorphism.ro" as a quiet signature. Constellation: counts from the registry
+("3 observed · 8 in research · 1 planned"). Credits: the sources the recording actually cited (registry titles), the
+score, the recording date.
+
+## Director rules (LOT 59)
+
+- Clock: `ctx.currentTime - start` of the score in an AudioContext (not an audio element, not a frame count).
+- Desktop: the next module starts hidden 3.5 s before its cut, crossfades in over 1.6 s, then the old one is
+  destroyed; at most 2 observatory iframes, and 2 only around a crossfade. Same module, other preset: a dip.
+- Phone (or `mode=card`): no overlap; a neutral card covers the cut while the next module starts.
+- A module not ready at its cut: a neutral card says "loading", the music goes on, the beat is logged missed (late
+  when it arrives). A preset that cannot be shown: an "unavailable" card with the reason.
+- Captions: one line per cited source, with its declared provenance and its own status. Living Earth publishes LIVE
+  ("core-signals-ok") while EONET or the GIBS surface is still pending inside its grace (30 s / 60 s,
+  `src/earth/earth-runtime-state.js`); the tour shows such a source as "loading (not yet received)", never LIVE.
+- Scene times are taken from the run (`tour-times.js`), never the fixed `?perf=1` dates.
+- The WAV and `scenario.json` are read with `fetch` by the dev page: local development assets, not data feeds (the
+  documented exception to the shared request runtime).
 
 ## Message contract (`lumi:tour/*`, version 1)
 
@@ -42,8 +74,9 @@ Every message: `{ type, v: 1, id, observatory }`, exact keys, same origin, the e
 provenance, provenanceLabel, status }], scene }`. The runtime is the observatory's own published record (LIVE only when
 the module said so); each source carries its declared provenance (`SOURCE_DEFINITIONS`) and its status as stored.
 
-`pause` / `resume` (LOT 58): Living Earth stops and restores its auto-rotation and data-rhythm camera. Living Himalaya
-and Living Protein expose no pause hook yet: they answer `ok: false` with the reason (nothing paused, nothing hidden).
+`pause` / `resume`: Living Earth stops and restores its auto-rotation and data-rhythm camera; Living Himalaya freezes and
+restores its scene clock (perfApi `pauseClock` / `resumeClock`, LOT 59); Living Protein stops and restores its slow spin
+(perfApi `setSpin` / `spinning`, LOT 59).
 
 ## Audio
 
