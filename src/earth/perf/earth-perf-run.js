@@ -8,7 +8,7 @@ import { EARTH_PERF_SCHEMA, EARTH_PERF_TIMES, EARTH_RUN_TIMING, EARTH_SCENARIOS,
 import { runLayoutChecks } from './earth-layout-checks.js';
 import { measureControlledRender, measureToggleGpuCost } from '../../core/perf/perf-gpu.js';
 import { angleBackend, browserInfo, createScenarioHarness, deviceInfo, isHeadlessEnvironment, nextFrame } from '../../core/perf/perf-harness.js';
-import { mountPerfPanel } from '../../core/perf/perf-panel.js';
+import { EARTH_GPU_FIELDS_NOTE, mountPerfPanel } from '../../core/perf/perf-panel.js';
 import { SKY_MAP_ASSET } from '../../config/sky-map.js';
 import { SKY_STARS_ASSET } from '../../config/sky-stars.js';
 
@@ -163,7 +163,7 @@ export function layoutNotes(report) {
 
 export function mountEarthPerfRun({ api }) {
   return mountPerfPanel({
-    schema: EARTH_PERF_SCHEMA, scenarios: EARTH_SCENARIOS, timing: EARTH_RUN_TIMING, filePrefix: 'lumi-earth-perf',
+    schema: EARTH_PERF_SCHEMA, scenarios: EARTH_SCENARIOS, timing: EARTH_RUN_TIMING, filePrefix: 'lumi-earth-perf', gpuFieldsNote: EARTH_GPU_FIELDS_NOTE, // LOT 55
     intro: `Four fixed scenarios (A–D), each ${EARTH_RUN_TIMING.warmupMs / 1000} s warm-up + ${EARTH_RUN_TIMING.measureMs / 1000} s measurement, plus the page-load times and the layout checks; about 1 minute. Results stay on this page; nothing is sent.`,
     createRunner: (onProgress) => createEarthPerfRunner({ api, onProgress }),
     extraNotes: layoutNotes,

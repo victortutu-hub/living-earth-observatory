@@ -10,6 +10,7 @@ import { PHASE_COLLISION_NOTE, frameStats, gpuModes, summarize, totalGpuMs, vsyn
 
 export const HEADLESS_NOTE = 'headless — not a real-device measurement';
 export { PHASE_COLLISION_NOTE }; // LOT 45: for the Earth schema (no static import of perf-stats elsewhere, LOT 19 rule)
+export { summarize }; // LOT 55: the CPU-per-frame statistics of the Living Protein run (same rule)
 
 /**
  * LOT 32: the GPU part of a frames scenario, as a pure function.
@@ -181,6 +182,31 @@ export function createScenarioHarness({ gl, setFrameProbe, setView, timing, orbi
 // --- validator (shared part) --------------------------------------------------------------------
 export const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 export const isStats = (s) => s && ['count', 'meanMs', 'p50Ms', 'p95Ms', 'p99Ms', 'maxMs'].every((k) => isNum(s[k]));
+export const isCount = (v) => Number.isInteger(v) && v >= 0;
+const isShort = (x) => x && isNum(x.p50Ms) && isNum(x.p90Ms) && isCount(x.samples);
+
+/**
+ * LOT 45 (moved from src/earth/perf/earth-perf-schema.js in LOT 55, messages unchanged): the checks of the GPU-mode
+ * fields of a valid frames scenario (`reportModes` of the harness): gpuModes, excludedHiddenSamples,
+ * controlledRenderMs, fieldsUpdateMs, totalGpuMs. Used by lumi-earth-perf/3 and lumi-protein-perf/1.
+ */
+export function validateGpuModesScenario(s, need) {
+  const m = s.gpuModes;
+  if (s.gpu) {
+    need(m && (m.lowModeP50Ms === null || isNum(m.lowModeP50Ms)) && isCount(m.lowModeSamples) && isCount(m.phaseCollisionSamples) && isNum(m.phaseCollisionPct)
+      && (m.vsyncWaitSamples === null || isCount(m.vsyncWaitSamples)) && (m.vsyncWaitPct === null || isNum(m.vsyncWaitPct)) && isCount(m.otherSamples)
+      && m.note === PHASE_COLLISION_NOTE && m.thresholdsMs && isNum(m.thresholdsMs.phaseCollisionMin) && isNum(m.thresholdsMs.phaseCollisionMax),
+    `${s.id}: gpuModes (lowModeP50Ms, phaseCollisionPct, vsyncWaitPct, thresholds, note "${PHASE_COLLISION_NOTE}") required with GPU figures`);
+    if (m) need(m.lowModeSamples + m.phaseCollisionSamples + (m.vsyncWaitSamples ?? 0) + m.otherSamples === s.gpu.count, `${s.id}: the modes must add up to gpu.count`);
+  } else {
+    need(m === null || m === undefined, `${s.id}: gpuModes must be null without GPU figures`);
+  }
+  need(isCount(s.excludedHiddenSamples), `${s.id}: excludedHiddenSamples must be a count`);
+  need(s.controlledRenderMs === null || isShort(s.controlledRenderMs), `${s.id}: controlledRenderMs must be { p50Ms, p90Ms, samples } or null`);
+  need(s.fieldsUpdateMs === null || isShort(s.fieldsUpdateMs), `${s.id}: fieldsUpdateMs must be { p50Ms, p90Ms, samples } or null`);
+  const t = s.totalGpuMs;
+  need(t && ['controlledMs', 'lowModeMs', 'fieldsMs'].every((k) => t[k] === null || isNum(t[k])), `${s.id}: totalGpuMs must carry controlledMs, lowModeMs and fieldsMs (number or null)`);
+}
 
 /**
  * Checks shared by the perf schemas; `validateOther(s, kind, need)` checks the non-frames

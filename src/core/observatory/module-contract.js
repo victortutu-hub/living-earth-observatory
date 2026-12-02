@@ -50,6 +50,32 @@ export function isMobileLayoutRun(run) {
   return isMobileRun(run) && run.layoutAllPass === true;
 }
 
+/**
+ * LOT 55: the registry entry of a measured run against its report file (read by tools/validate-registry.mjs, which
+ * also checks the SHA-256). The contract above trusts the entry's fields (userAgent, viewport, headless,
+ * allScenariosValid, layoutAllPass); here each one must equal the report, and the report must pass the validator of
+ * its schema (`validators`: schema prefix -> validate(report) -> string[]). A schema without a validator is refused.
+ * Generic: the same rule for every observatory (Himalaya, Earth, Protein). Returns the problems (empty = consistent).
+ */
+export function measuredRunReportErrors(run, report, validators = {}) {
+  const errors = [];
+  const need = (cond, message) => { if (!cond) errors.push(message); };
+  if (!report || typeof report !== 'object') return ['report is not a JSON object'];
+  const prefix = Object.keys(validators).find((p) => String(report.schema || '').startsWith(p));
+  need(Boolean(prefix), `no validator for schema ${report.schema}`);
+  if (prefix) for (const problem of validators[prefix](report)) errors.push(`schema: ${problem}`);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  need(run.userAgent === report.device?.userAgent, 'userAgent differs from device.userAgent');
+  need(same(run.viewport, report.device?.viewport), 'viewport differs from device.viewport');
+  need(run.headless === report.environment?.headless, 'headless differs from environment.headless');
+  need(run.createdAt === report.createdAt, 'createdAt differs from the report');
+  need(run.device === report.device?.gpuRenderer, 'device differs from device.gpuRenderer');
+  const scenarios = Array.isArray(report.scenarios) ? report.scenarios : [];
+  need(run.allScenariosValid === (scenarios.length > 0 && scenarios.every((s) => s.valid === true)), 'allScenariosValid differs from the scenarios of the report');
+  if ('layoutAllPass' in run) need(typeof report.layout?.allPass === 'boolean' && run.layoutAllPass === report.layout.allPass, 'layoutAllPass differs from layout.allPass');
+  return errors;
+}
+
 export function measuredPerformanceStatus(runs = []) {
   const desktop = runs.some(isGtx1650DesktopRun);
   const mobile = runs.some(isMobileRun);

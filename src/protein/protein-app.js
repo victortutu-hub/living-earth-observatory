@@ -118,6 +118,9 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   let entryTimer = null;
   let revealTimer = null;
   let disposed = false;
+  let currentAccession = null;
+  let firstModelShown = null; // LOT 55: { atMs, accession, source } of the first model drawn by this page (?perf=1 report)
+  let perfTeardown = null;
 
   // LOT 49: runtime state from the page's own signals (protein-runtime-state.js), written through the module context
   // only when it changes. The first write follows the context's own "module-ready" write (a task later).
@@ -383,6 +386,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
     scene.renderStructure({ segments, kindOf: (atom) => secondary.get(atom.residue)?.kind || 'coil', framing: framing.atoms });
     performance.mark?.('lp:model-shown');
     setModelPresence('model');
+    if (!firstModelShown) firstModelShown = { atMs: performance.now(), accession: prediction.accession, source: modelSourceOf({ state: prediction.runtimeState, meta: prediction.runtime }) };
     updateRuntime({ model: 'loaded', modelSource: modelSourceOf({ state: prediction.runtimeState, meta: prediction.runtime }), fallbackTrace: false });
     text('proteinAccession', residueSummary(prediction.accession, atoms.length, segments.length));
     text('proteinStatus', `AlphaFold model loaded · mean pLDDT ${confidence.average.toFixed(1)}`);
@@ -408,6 +412,7 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   async function loadModel(accession) {
     const model = PROTEIN_MODELS[accession] || PROTEIN_MODELS.P04637;
     const version = ++loadVersion;
+    currentAccession = model.accession;
     controller?.abort();
     controller = new AbortController();
     const current = controller;
@@ -501,10 +506,44 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
     entryTimer = window.setTimeout(() => document.body.classList.add('app-entered'), portalEntry.fromAtlas ? 1050 : 380);
   }
 
+  // --- LOT 55: performance run, only with ?perf=1. The measurement code is a separate module loaded dynamically
+  // here; without the parameter it is never requested and nothing changes.
+  const DETAILS_IDS = Object.freeze(['proteinSummaryDetails', 'proteinStoryDetails', 'proteinDataDetails', 'paeDetails']);
+  function perfApi() {
+    const { perf } = scene;
+    return Object.freeze({
+      webglContext: perf.webglContext,
+      drawingBufferSize: perf.drawingBufferSize,
+      setFrameProbe: (probe) => perf.setFrameProbe(probe),
+      renderOnce: perf.renderOnce,
+      setView: perf.setView,
+      view: perf.view,
+      sceneMemory: perf.sceneMemory,
+      models: () => Object.keys(PROTEIN_MODELS),
+      accession: () => currentAccession,
+      /** Starts the normal load of a curated protein (the same requests as a click on its chip). */
+      loadProtein: (accession) => loadModel(accession),
+      signals: () => runtime.signals,
+      firstModel: () => (firstModelShown ? { ...firstModelShown } : null),
+      /** The default PAE region of the run: the first UniProt annotation shown, else null. */
+      paeRegion: () => { const f = shownFeatures[0]; return f && pae ? { label: formatFeature(f).title, start: f.start, end: f.end } : null; },
+      setPaeRegion: (region) => setPaeMode(region),
+      setObservedMode: (on) => setObservedMode(on),
+      modes: () => ({ paeRelative: paeMode ? { label: paeMode.label, start: paeMode.start, end: paeMode.end } : null, observed: xpMode }),
+      state: () => ({ accession: currentAccession, open: Object.fromEntries(DETAILS_IDS.map((id) => [id, Boolean(document.getElementById(id)?.open)])) }),
+      async restore(saved) {
+        setPaeMode(null); setObservedMode(false);
+        if (saved.accession && saved.accession !== currentAccession) await loadModel(saved.accession);
+        for (const [id, open] of Object.entries(saved.open || {})) { const node = document.getElementById(id); if (node) node.open = open; }
+      },
+    });
+  }
+
   const onModelClick = (event) => { const accession = event.currentTarget.dataset.accession; if (accession) loadModel(accession); };
   const dispose = () => {
     if (disposed) return;
     disposed = true;
+    perfTeardown?.();
     controller?.abort();
     if (entryTimer !== null) window.clearTimeout(entryTimer);
     if (revealTimer !== null) window.clearTimeout(revealTimer);
@@ -532,6 +571,11 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   // file enters with the loading pill (no geometry until the model file arrives).
   revealTimer = window.setTimeout(enter, 450);
   runtimeStartTimer = window.setTimeout(() => runtime.start(), 0);
+  if (new URLSearchParams(window.location.search).get('perf') === '1') {
+    import('./perf/protein-perf-run.js')
+      .then(({ mountProteinPerfRun }) => { if (!disposed) perfTeardown = mountProteinPerfRun({ api: perfApi() }); })
+      .catch((error) => console.warn('[Living Protein] Performance run unavailable.', error));
+  }
   window.addEventListener('pagehide', dispose, { once: true });
   signal?.addEventListener?.('abort', dispose, { once: true });
   return dispose;

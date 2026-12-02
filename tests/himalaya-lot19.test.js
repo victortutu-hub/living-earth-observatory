@@ -17,7 +17,7 @@ describe('LOT 19: the measurement code loads only with ?perf=1', () => {
     for (const file of listJs('src')) {
       const source = text(file);
       expect(source, file).not.toMatch(/^\s*import\s[^;]*['"][^'"]*perf\/perf-(run|stats|schema)\.js['"]/m);
-      if (!/^src\/(himalaya|earth|core)\/perf\//.test(file)) expect(source, file).not.toMatch(/from\s+['"][^'"]*\/perf\//);
+      if (!/^src\/(himalaya|earth|core|protein)\/perf\//.test(file)) expect(source, file).not.toMatch(/from\s+['"][^'"]*\/perf\//); // LOT 55: + protein
     }
     expect(text('living-himalaya.html')).not.toMatch(/perf-/);
   });

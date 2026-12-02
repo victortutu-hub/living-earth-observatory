@@ -7,6 +7,16 @@ These are reports from the in-page harness (`?perf=1`). The reports in this fold
 The JSON files are kept byte-for-byte: `.gitattributes` sets `docs/perf/*.json -text`, and the reports cited by
 the registry have their SHA-256 there.
 
+## Living Protein: `lumi-protein-perf/1` (LOT 55)
+
+`living-protein.html?perf=1`. Six scenarios (A–D: the four proteins; E: p53 with the PAE map and its relative mode;
+F: p53 in the observed mode), the GPU figures of `/3` below (modes, controlled render as the headline), the CPU time
+of the render call per frame, an approximate memory figure, the page visibility / focus, the model load times (cold:
+the first model of the page load; warm: p53 again in the same session) and every Living Protein layout check, once per
+drawer section (`layout.states`). The panel shows the SHA-256 of the downloaded file. A report counts for the
+`mobile` criterion only from a real phone in its mobile layout with every check passed; `tools/validate-registry.mjs`
+also checks that each registry entry equals its report (LOT 55). No Living Protein report is in the registry yet.
+
 ## Reading the GPU figures (LOT 44, LOT 45)
 
 The GPU timer (`TIME_ELAPSED` around the render, ANGLE D3D11 on the GTX 1650) gives samples in three modes.

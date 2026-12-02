@@ -20,6 +20,7 @@ const STYLE = `
 .lumi-perf th:first-child, .lumi-perf td:first-child { text-align: left; }
 .lumi-perf textarea { width: 100%; box-sizing: border-box; height: 140px; background: #02050b; color: #c4d4e2; border: 1px solid rgba(155, 176, 196, 0.3); font: 11px/1.35 ui-monospace, monospace; }
 .lumi-perf .lumi-perf-warning { color: #fde68a; }
+.lumi-perf .lumi-perf-sha { word-break: break-all; font: 11px/1.35 ui-monospace, monospace; color: #c4d4e2; }
 `;
 
 export const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -49,12 +50,14 @@ export function vsyncWaitSummary(report) {
  */
 export function hasGpuModes(report) { return (report.scenarios || []).some((s) => s.gpuModes !== undefined); }
 const pct = (v) => (v == null ? '—' : `${Number(v).toFixed(1)} %`);
-export function gpuModesSummary(report) {
+/** LOT 55: the Living Earth sentence on its field layers (passed by the Earth panel only; Protein has no fields). */
+export const EARTH_GPU_FIELDS_NOTE = 'fields = the wind / currents GPU work outside the render timer';
+export function gpuModesSummary(report, { fieldsNote = null } = {}) {
   if (!hasGpuModes(report)) return null;
   const rows = (report.scenarios || []).filter((s) => s.valid && s.gpuModes);
   if (!rows.length) return null;
   const parts = rows.map((s) => `${s.id} ${pct(s.gpuModes.phaseCollisionPct)} phase collision, ${pct(s.gpuModes.vsyncWaitPct)} vsync${s.excludedHiddenSamples ? `, ${s.excludedHiddenSamples} hidden / unfocused samples left out` : ''}`);
-  return `GPU timer modes: the low mode is the render; ${rows[0].gpuModes.thresholdsMs.phaseCollisionMin}-${rows[0].gpuModes.thresholdsMs.phaseCollisionMax} ms samples are a phase collision, not cost; vsync waits span the wait for the display. ${parts.join('; ')}. Headline: the controlled render (16 back-to-back renders, the first dropped); fields = the wind / currents GPU work outside the render timer.`;
+  return `GPU timer modes: the low mode is the render; ${rows[0].gpuModes.thresholdsMs.phaseCollisionMin}-${rows[0].gpuModes.thresholdsMs.phaseCollisionMax} ms samples are a phase collision, not cost; vsync waits span the wait for the display. ${parts.join('; ')}. Headline: the controlled render (16 back-to-back renders, the first dropped)${fieldsNote ? `; ${fieldsNote}` : ''}.`;
 }
 
 /** Results table; `customRow(s, row)` may fill the row of a non-frames scenario and return true. */
@@ -101,7 +104,17 @@ function resultsTableV3(report) {
  * Mounts the panel. createRunner(onProgress) -> { run(): Promise<report>, dispose() };
  * extraNotes(report) -> string[] (e.g. the layout checks). Returns the teardown function.
  */
-export function mountPerfPanel({ schema, scenarios, timing, createRunner, filePrefix, intro: introText, customRow, extraNotes = () => [] }) {
+/**
+ * LOT 55: SHA-256 (hex) of the exact JSON text the Download button saves (UTF-8), or null where the browser offers no
+ * SubtleCrypto (not a secure context).
+ */
+export async function jsonSha256(json, subtle = globalThis.crypto?.subtle) {
+  if (!subtle?.digest) return null;
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(json));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function mountPerfPanel({ schema, scenarios, timing, createRunner, filePrefix, intro: introText, customRow, extraNotes = () => [], showSha256 = false, gpuFieldsNote = null }) {
   const style = el('style'); style.id = 'lumi-perf-style'; style.textContent = STYLE;
   document.head.append(style);
   const panel = el('section', 'lumi-perf');
@@ -151,11 +164,19 @@ export function mountPerfPanel({ schema, scenarios, timing, createRunner, filePr
     const notes = [
       report.environment.headless ? `Note: ${HEADLESS_NOTE}.` : null,
       ...report.scenarios.filter((s) => s.vsync?.likely).map((s) => `${s.id}: ${s.vsync.note}.`),
-      hasGpuModes(report) ? gpuModesSummary(report) : vsyncWaitSummary(report), // LOT 45
+      hasGpuModes(report) ? gpuModesSummary(report, { fieldsNote: gpuFieldsNote }) : vsyncWaitSummary(report), // LOT 45 (LOT 55: fields note per observatory)
       ...extraNotes(report),
       report.validation.length ? `Schema problems: ${report.validation.join('; ')}` : `Report valid (schema ${schema}).`,
     ].filter(Boolean);
     results.replaceChildren(resultsTable(report, customRow), ...notes.map((n) => el('p', null, n)), copy, download, text);
+    if (showSha256) { // LOT 55: the hash of the downloaded file, to compare after a transfer
+      const line = el('p', 'lumi-perf-sha', 'SHA-256 of the JSON file: computing…');
+      results.insertBefore(line, copy);
+      let sha = null;
+      try { sha = await jsonSha256(json); } catch { sha = null; }
+      line.textContent = sha ? `SHA-256 of the JSON file: ${sha}` : 'SHA-256 unavailable in this browser context (no SubtleCrypto); compute it after the transfer.';
+      panel.dataset.perfSha256 = sha || '';
+    }
     start.disabled = false;
     start.textContent = 'Run again';
   });

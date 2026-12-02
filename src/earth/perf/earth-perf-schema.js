@@ -8,7 +8,7 @@
 // /2 reports are still read and validated as before.
 // Same shared checks as Living Himalaya (src/core/perf/perf-harness.js), plus page.origin (missing
 // from the Himalaya reports, noted in LOT 20), the page-load times and the "layout" block.
-import { HEADLESS_NOTE, PHASE_COLLISION_NOTE, isNum, validateBaseReport } from '../../core/perf/perf-harness.js';
+import { HEADLESS_NOTE, isNum, validateBaseReport, validateGpuModesScenario } from '../../core/perf/perf-harness.js';
 
 export const EARTH_PERF_SCHEMA_V1 = 'lumi-earth-perf/1';
 export const EARTH_PERF_SCHEMA_V2 = 'lumi-earth-perf/2';
@@ -30,8 +30,6 @@ export const EARTH_PERF_TIMES = Object.freeze({ historicalDay: '2026-06-21T06:00
 
 const PAGE_LOAD_KEYS = Object.freeze(['firstRenderedFrameMs', 'surfaceShownMs', 'runtimeLiveMs']);
 
-const isCount = (v) => Number.isInteger(v) && v >= 0;
-const isShort = (x) => x && isNum(x.p50Ms) && isNum(x.p90Ms) && isCount(x.samples);
 
 /**
  * LOT 45: the headline of a scenario, for any schema version. /3: the controlled render (and its low mode);
@@ -45,24 +43,8 @@ export function earthGpuHeadline(s) {
   return s.gpu ? { kind: 'raw-p50', controlledRenderMs: null, lowModeP50Ms: null, totalGpuMs: null, rawP50Ms: s.gpu.p50Ms } : null;
 }
 
-/** /3: the checks of the new fields of a valid frames scenario. */
-function validateV3Scenario(s, need) {
-  const m = s.gpuModes;
-  if (s.gpu) {
-    need(m && (m.lowModeP50Ms === null || isNum(m.lowModeP50Ms)) && isCount(m.lowModeSamples) && isCount(m.phaseCollisionSamples) && isNum(m.phaseCollisionPct)
-      && (m.vsyncWaitSamples === null || isCount(m.vsyncWaitSamples)) && (m.vsyncWaitPct === null || isNum(m.vsyncWaitPct)) && isCount(m.otherSamples)
-      && m.note === PHASE_COLLISION_NOTE && m.thresholdsMs && isNum(m.thresholdsMs.phaseCollisionMin) && isNum(m.thresholdsMs.phaseCollisionMax),
-    `${s.id}: gpuModes (lowModeP50Ms, phaseCollisionPct, vsyncWaitPct, thresholds, note "${PHASE_COLLISION_NOTE}") required with GPU figures`);
-    if (m) need(m.lowModeSamples + m.phaseCollisionSamples + (m.vsyncWaitSamples ?? 0) + m.otherSamples === s.gpu.count, `${s.id}: the modes must add up to gpu.count`);
-  } else {
-    need(m === null || m === undefined, `${s.id}: gpuModes must be null without GPU figures`);
-  }
-  need(isCount(s.excludedHiddenSamples), `${s.id}: excludedHiddenSamples must be a count`);
-  need(s.controlledRenderMs === null || isShort(s.controlledRenderMs), `${s.id}: controlledRenderMs must be { p50Ms, p90Ms, samples } or null`);
-  need(s.fieldsUpdateMs === null || isShort(s.fieldsUpdateMs), `${s.id}: fieldsUpdateMs must be { p50Ms, p90Ms, samples } or null`);
-  const t = s.totalGpuMs;
-  need(t && ['controlledMs', 'lowModeMs', 'fieldsMs'].every((k) => t[k] === null || isNum(t[k])), `${s.id}: totalGpuMs must carry controlledMs, lowModeMs and fieldsMs (number or null)`);
-}
+/** /3: the checks of the new fields of a valid frames scenario (LOT 55: shared, src/core/perf/perf-harness.js). */
+const validateV3Scenario = validateGpuModesScenario;
 
 /** @returns {string[]} problems (empty = valid) */
 export function validateEarthPerfReport(report) {

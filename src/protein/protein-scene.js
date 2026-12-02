@@ -44,6 +44,7 @@ export function createProteinScene(canvas) {
   const root = new THREE.Group();
   scene.add(root);
   let frameId = 0;
+  let frameProbe = null; // LOT 55: ?perf=1 only (src/protein/perf/protein-perf-run.js); null = the loop is unchanged
   let structure = null;
   let structureCenter = [0, 0, 0];
   let currentSegments = [];
@@ -250,7 +251,9 @@ export function createProteinScene(canvas) {
       }
     }
     controls.update();
+    if (frameProbe) frameProbe.before(renderer);
     renderer.render(scene, camera);
+    if (frameProbe) frameProbe.after(renderer);
   }
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -264,6 +267,27 @@ export function createProteinScene(canvas) {
     setInsets,
     focusFeature,
     clearFeatureFocus,
+    // LOT 55: hooks of the performance run (?perf=1 only). Nothing calls them in normal use.
+    perf: Object.freeze({
+      setFrameProbe(probe) { frameProbe = probe; },
+      webglContext: () => renderer.getContext(),
+      drawingBufferSize: () => { const size = renderer.getDrawingBufferSize(new THREE.Vector2()); return [size.x, size.y]; },
+      renderOnce: () => renderer.render(scene, camera),
+      setView(target, position) { controls.target.set(...target); camera.position.set(...position); controls.update(); },
+      view: () => ({ target: controls.target.toArray(), camera: camera.position.toArray() }),
+      /** Approximate GPU-side memory of the scene: three.js counters + the bytes of the structure's vertex attributes. */
+      sceneMemory() {
+        let attributeBytes = 0; let indexBytes = 0;
+        structure?.traverse((child) => {
+          const g = child.geometry;
+          if (!g) return;
+          for (const attr of Object.values(g.attributes)) attributeBytes += attr.array?.byteLength || 0;
+          indexBytes += g.index?.array?.byteLength || 0;
+        });
+        return { geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, attributeBytes, indexBytes };
+      },
+      hasStructure: () => Boolean(structure),
+    }),
     dispose() { cancelAnimationFrame(frameId); observer.disconnect(); controls.dispose(); renderer.dispose(); if (structure) dispose(structure); },
   };
 }
