@@ -528,7 +528,15 @@ export function createMarkerSystem({
         }
     }
 
+    // LOT 61: the manifest tour (state.tourMarkers, null in normal use): small markers without the large glow; with an
+    // event named, its marker stays clear and the others are dimmed.
+    function isTourChosen(data) {
+        const id = state.tourMarkers?.eventId;
+        return Boolean(id) && (data.eventId === id || state.clusters.some(c => c.id === data.clusterId && c.events?.some(e => e.id === id)));
+    }
+
     function updateInstancedLayer(layer, t, markerPulseAmp, hasSelection, camera) {
+        const tour = state.tourMarkers || null;
         const isGlowLayer = layer.userData.kind === 'instancedGlowLayer';
         const instances = layer.userData.instances || [];
         instances.forEach((data, i) => {
@@ -547,11 +555,13 @@ export function createMarkerSystem({
                 cameraDistance: camera.position.length(),
                 markerRadius: position.length()
             });
-            instancedScale.setScalar((data.baseScale || 1) * radiusScale * pulse * scaleFactor * horizonWeight);
+            const tourChosen = tour ? isTourChosen(data) : false;
+            const tourScale = !tour ? 1 : isGlowLayer ? (tourChosen ? 0.3 : 0) : (tourChosen ? 0.3 : 0.25);
+            instancedScale.setScalar((data.baseScale || 1) * radiusScale * pulse * scaleFactor * horizonWeight * tourScale);
             instancedMatrix.compose(position, instancedQuaternion, instancedScale);
             layer.setMatrixAt(i, instancedMatrix);
 
-            const dim = downplay ? 0.32 : selected ? 1.16 : 1;
+            const dim = (downplay ? 0.32 : selected ? 1.16 : 1) * (tour?.eventId && !tourChosen ? 0.4 : 1);
             instancedColor.copy(data.color).multiplyScalar(dim * horizonWeight).lerp(white, (selected ? 0.18 : isGlowLayer ? 0.12 : 0) * horizonWeight);
             layer.setColorAt(i, instancedColor);
         });
@@ -596,6 +606,8 @@ export function createMarkerSystem({
                 const ringScale = (marker.userData.baseScale || 1) * (1 + wave * ringWaveAmp);
                 const fade = Math.pow(1 - wave, 1.55);
                 const emphasizedRing = marker.userData.isRecentRing || marker.userData.isTodayHighlight;
+                if (state.tourMarkers) { marker.visible = false; return; } // LOT 61
+                marker.visible = true;
                 const quietScale = downplay ? 0.82 : (emphasizedRing ? 0.94 : 1);
                 marker.scale.setScalar(ringScale * (selected ? 0.78 : quietScale));
                 if (marker.material?.opacity !== undefined) {

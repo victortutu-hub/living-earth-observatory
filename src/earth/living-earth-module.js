@@ -120,6 +120,8 @@ export function createLivingEarthModule({ THREE, earcut }) {
           setChrome: (mode) => { if (!['none', 'default'].includes(mode)) throw new TypeError(`unknown chrome mode: ${mode}`); state.captureMode = mode === 'none'; appServices.tourHooks.updateCaptureMode(); return { mode, labels: false }; },
           chrome: () => ({ mode: state.captureMode ? 'none' : 'default' }),
           focusOnLonLat: (lon, lat, distance, options) => appServices.tourHooks.focusOnLonLat(lon, lat, distance, options),
+          setMarkers: (options) => appServices.tourHooks.setMarkers(options), // LOT 61
+          showHimalayaPeaks: () => appServices.tourHooks.showHimalayaPeaks(), // LOT 61
           setAutoRotate: (on, speed = null) => { controls.autoRotate = Boolean(on); if (Number.isFinite(speed)) controls.autoRotateSpeed = speed; },
           // LOT 45: one update of the field layers (wind, currents), for their controlled GPU timer.
           updateFieldsOnce: () => { const t = performance.now() / 1000; appServices.windParticles?.update?.(t); appServices.oceanCurrents?.update?.(t); },

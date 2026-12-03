@@ -21,6 +21,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const text = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCENARIO = JSON.parse(text('dev/tour/scenario.json'));
 const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// LOT 61 (intentional): the Himalaya beats of scenario.json changed; the director mechanics keep being tested on the LOT 59-60
+// storyboard (a crossfade at 24 s, a dip inside Living Himalaya at 32 s).
+const MECHANICS = clone(SCENARIO);
+MECHANICS.beats[3] = { t0: 24, t1: 32, module: 'living-himalaya', preset: 'overview', transition: 'crossfade', caption: { en: '{sceneDate} · {sceneTime} UTC · Himalaya' }, sources: ['terrariumTiles'] };
+MECHANICS.beats[4] = { t0: 32, t1: 40, module: 'living-himalaya', preset: 'everest-day', transition: 'dip', chrome: { mode: 'none', labels: true }, caption: { en: 'Mount Everest' }, sources: ['himalayaTerrainGlo30'] };
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); }; // microtasks only: a 56 s run in steps
 
 describe('LOT 59: the scenario - schema and validator', () => {
@@ -42,7 +48,7 @@ describe('LOT 59: the scenario - schema and validator', () => {
     ['an unknown preset', (s) => { s.beats[0].preset = 'sunrise-flight'; }, /unknown preset sunrise-flight/], // LOT 60: 'terminator' exists now
     ['an unknown placeholder', (s) => { s.beats[0].caption.en = '{sceneDate} · {mood}'; }, /unknown placeholder \{mood\}/],
     ['a scene time on a structure', (s) => { s.beats[5].caption.en = '{sceneTime} UTC · p53'; }, /\{sceneTime\} not available for living-protein/],
-    ['a module change without crossfade', (s) => { s.beats[3].transition = 'dip'; }, /needs a crossfade/],
+    ['a module change without crossfade', (s) => { s.beats[4].transition = 'dip'; }, /needs a crossfade/],
     ['a crossfade to the same module', (s) => { s.beats[1].transition = 'crossfade'; }, /cannot crossfade to itself/],
     ['a preset change without dip', (s) => { s.beats[1].transition = 'none'; }, /needs a dip/],
     ['a card with a preset', (s) => { s.beats[6].preset = 'globe'; }, /a card has no preset/],
@@ -176,7 +182,7 @@ function fakeWorld({ delays = {}, failures = {}, mode = 'crossfade' } = {}) {
   };
   const ui = { cards: [], captions: [], on: false,
     setCaption(c) { ui.captions.push(c); }, showCard(card) { ui.on = true; ui.cards.push(card); }, hideCard() { ui.on = false; }, cardShown: () => ui.on };
-  const director = createDirector({ scenario: SCENARIO, clock, slots, ui, mode, recordedAt: new Date('2026-12-02T15:00:00Z') });
+  const director = createDirector({ scenario: MECHANICS, clock, slots, ui, mode, recordedAt: new Date('2026-12-02T15:00:00Z') });
   async function runTo(t, step = 0.05) {
     while ((clock.now() ?? 0) < t - 1e-9) {
       clock.set(Math.min(t, +((clock.now() ?? 0) + step).toFixed(4)));
@@ -189,7 +195,7 @@ function fakeWorld({ delays = {}, failures = {}, mode = 'crossfade' } = {}) {
   return { clock, calls, created, ui, director, runTo, live: () => created.filter((s) => !s.destroyed).length };
 }
 
-describe('LOT 59: the director - prepare ~3.5 s early, crossfade >= 1.5 s, destroy, at most 2 slots', { timeout: 30000 }, () => {
+describe('LOT 59: the director - prepare 4 s early, crossfade >= 1.5 s, destroy, at most 2 slots', { timeout: 30000 }, () => {
   it('a full run with every module ready: cuts on the clock, the old module destroyed after the crossfade, captions', async () => {
     const w = fakeWorld();
     await w.director.preroll();
@@ -203,7 +209,7 @@ describe('LOT 59: the director - prepare ~3.5 s early, crossfade >= 1.5 s, destr
     expect(TOUR_TIMING.leadSec).toBeGreaterThanOrEqual(3);
     expect(TOUR_TIMING.leadSec).toBeLessThanOrEqual(4);
     const prepares = r.events.filter((e) => e.type === 'prepare').map((e) => [e.module, e.t === null ? null : +e.t.toFixed(2)]);
-    expect(prepares).toEqual([['living-earth', null], ['living-himalaya', 20.5], ['living-protein', 36.5]]);
+    expect(prepares).toEqual([['living-earth', null], ['living-himalaya', 20], ['living-protein', 36]]);
     expect(r.rows.map((x) => x.deviationMs)).toEqual(r.rows.map(() => expect.any(Number)));
     expect(r.maxAbsCutDeviationMs).toBeLessThanOrEqual(50); // one 50 ms step of the manual clock
     expect(r.missedBeats).toEqual([]);
@@ -224,15 +230,15 @@ describe('LOT 59: the director - prepare ~3.5 s early, crossfade >= 1.5 s, destr
   });
 
   it('a module not ready at its cut: a declared loading card, the run goes on, the beat logged missed then late', async () => {
-    const w = fakeWorld({ delays: { 'living-himalaya': 6 } }); // prepared at 20.5, ready at 26.5
+    const w = fakeWorld({ delays: { 'living-himalaya': 6 } }); // prepared at 20, ready at 26
     await w.director.preroll(); await w.clock.start(); w.director.start();
     await w.runTo(24.2);
     expect(w.ui.cards.at(-1)).toEqual({ kind: 'loading', lines: ['Living Himalaya', 'loading — not ready at 24.0 s'] });
     await w.runTo(27);
     const r = w.director.report();
     expect(r.missedBeats).toEqual([3]);
-    expect(r.rows[3].lateMs).toBeGreaterThanOrEqual(2450);
-    expect(r.rows[3].lateMs).toBeLessThanOrEqual(2600);
+    expect(r.rows[3].lateMs).toBeGreaterThanOrEqual(1950); // LOT 61 (intentional): prepared 4 s early
+    expect(r.rows[3].lateMs).toBeLessThanOrEqual(2100);
     expect(w.ui.on).toBe(false);
     expect(w.clock.now()).toBeCloseTo(27, 6); // the clock (the music) never waited
   });

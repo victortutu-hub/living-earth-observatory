@@ -29,15 +29,19 @@ export const TOUR_PRESETS = Object.freeze({
       ['terminator', 'The day-night terminator at the equator, at the time of the run; camera almost still'],
       ['living-earth', 'The whole disc turning slowly at the time of the run'],
       ['eonet-event', 'A slow camera move to the EONET event of the pre-flight, centred'],
+      ['himalaya-descent', 'A slow descent from the globe to the Himalaya, to the minimum distance (3.1): Blue Marble and Terrarium regional detail'],
     ]),
   }),
   // D (Everest -> K2) is a switch measurement, not a view: not a preset.
-  'living-himalaya': from(HIMALAYA_SCENARIOS, 'lumi-himalaya-perf', [
-    ['everest-day', 'A'],
-    ['everest-day-routes', 'B'],
-    ['everest-night', 'C'],
-    ['overview', 'E'],
-  ]),
+  'living-himalaya': Object.freeze({
+    ...from(HIMALAYA_SCENARIOS, 'lumi-himalaya-perf', [
+      ['everest-day', 'A'],
+      ['everest-day-routes', 'B'],
+      ['everest-night', 'C'],
+      ['overview', 'E'],
+    ]),
+    ...tour([['everest-sunrise', 'The latest past sunrise on the Everest summit, a time-lapse on the score clock; lit GLO-30 terrain from the Kangshung side']]), // LOT 61
+  }),
   'living-protein': from(PROTEIN_SCENARIOS, 'lumi-protein-perf', [
     ['p53', 'A'],
     ['hemoglobin-alpha', 'B'],

@@ -20,12 +20,26 @@ export function sunlitLon(subsolarLon, eventLon) {
 /** The GIBS source status from the page's own surface signal (runtimeSignals().surface). The Earth page never writes
  *  'gibs' in the source-status store: the stored record there is only the gateway's initial FALLBACK. The surface is a
  *  static composite (Blue Marble), so it is never "LIVE". Null without the signal (then: status not reported). */
-export function gibsStatus(surface) {
+export function gibsStatus(surface, regional = null) {
   if (!surface) return null;
   const base = { phase: null, reason: null, updated: null };
-  if (surface.kind === 'preview' || surface.kind === 'settled') return { ...base, state: 'ready', value: 'Blue Marble static reference' };
+  if (surface.kind === 'preview' || surface.kind === 'settled') return { ...base, state: 'ready', value: `Blue Marble static reference${regional && regional.state !== 'off' ? `, regional z${regional.level} (${regional.resident}/${regional.wanted} tiles)` : ''}` };
   if (surface.kind === 'unavailable') return { ...base, state: 'fallback', value: 'FALLBACK', reason: 'surface-fallback' };
   return { ...base, state: 'declared', value: 'loading (not yet received)' };
+}
+
+/** LOT 61: the Terrarium relief on the globe, from the page's own signal; off = not in use at this distance. */
+export function terrainStatus(terrain) {
+  const base = { phase: null, reason: null, updated: null };
+  if (!terrain || terrain.state === 'off') return { ...base, state: 'declared', value: 'not shown at this distance' };
+  if (terrain.state === 'unavailable') return { ...base, state: 'fallback', value: 'FALLBACK', reason: 'relief-detail-fallback (ETOPO shown)' };
+  return { ...base, state: 'ready', value: `z${terrain.level} (${terrain.resident}/${terrain.wanted} tiles)` };
+}
+
+/** Is the Himalaya in daylight (Sun at least 15 deg up) for a subsolar point? */
+export function himalayaSunlit({ lon, lat }, place = { lon: 86.92521, lat: 27.98806 }) {
+  const r = Math.PI / 180;
+  return Math.sin(lat * r) * Math.sin(place.lat * r) + Math.cos(lat * r) * Math.cos(place.lat * r) * Math.cos((lon - place.lon) * r) > Math.sin(15 * r);
 }
 
 /** The EONET event of the tour: the first of editorialSelection over the page's filtered events (the reel's own

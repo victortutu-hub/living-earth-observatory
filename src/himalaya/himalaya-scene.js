@@ -1128,6 +1128,8 @@ export function createHimalayaScene({
       const entry = activePatchId ? patches.peek(activePatchId) : null;
       return entry ? camera.position.distanceTo(entry.center) : null;
     },
+    /** LOT 61 (tour clean frame): the summit dots, drawn over the terrain. */
+    setPeakMarkers(visible) { for (const marker of markers.values()) marker.head.visible = Boolean(visible); },
     /** Debug/verification: place the camera directly ([x,y,z] km). */
     setView: (target, position) => setView(new THREE.Vector3(...target), new THREE.Vector3(...position)),
     terrariumSummit: (id) => terrariumSummits.get(id) || null,

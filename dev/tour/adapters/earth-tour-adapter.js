@@ -6,6 +6,8 @@
 //   terminator   - the camera above the dawn terminator at the equator (the longitude 90 deg west of the subsolar point,
 //                  from the Sun direction the scene renders), almost still;
 //   living-earth - the sunlit disc, turning slowly;
+//   himalaya-descent (LOT 61) - 5.2 -> 3.1 (the minimum distance) above Everest, the peaks layer on; live time when the
+//                  Himalaya is in daylight, else the latest past 06:15 UTC (said by the caption's date and time);
 //   eonet-event  - a 6.5 s camera move to the chosen event (focusOnLonLat), then still, the event centred.
 // setChrome: the page's existing capture mode (panels hidden), the tour's caption carries the provenance.
 import * as THREE from 'three';
@@ -13,12 +15,13 @@ import { DEFAULT_VIEW, nightView } from '../../../src/earth/perf/earth-perf-run.
 import { createEventUtils } from '../../../src/earth/event-utils.js';
 import { createGeoUtils } from '../../../src/earth/geo.js';
 import { categoryColors, fallbackColor, futureDateToleranceMs } from '../../../src/earth/eonet-config.js';
-import { chooseEonetEvent, gibsStatus, sunlitLon, terminatorAtEquator } from './earth-tour-helpers.js';
+import { chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus } from './earth-tour-helpers.js';
 import { tourSceneTimes } from '../tour-times.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
 export const DISC_VIEW = Object.freeze({ lat: 12, distance: 6.6 }); // the whole disc, centred
 export const LIVING_EARTH_ROTATE_SPEED = 0.22; // OrbitControls units; slower than the reel's slowOrbit (0.34)
+export const DESCENT = Object.freeze({ lon: 86.92521, lat: 27.98806, from: { lon: 74, lat: 16, distance: 5.2 }, distance: 3.1, durationSec: 5.2 });
 export const EONET_FLIGHT = Object.freeze({ distance: 3.9, durationSec: 6.5 });
 
 export function createTourAdapter(api, { win = window } = {}) {
@@ -86,24 +89,47 @@ export function createTourAdapter(api, { win = window } = {}) {
       await api.setFields({ wind: false, currents: false });
       api.setTime(null);
       api.prepare();
+      api.setMarkers({ eventId: choice.chosen.id, lon: choice.chosen.lon, lat: choice.chosen.lat, color: categoryColors[choice.chosen.category] || fallbackColor });
       api.focusOnLonLat(choice.chosen.lon, choice.chosen.lat, EONET_FLIGHT.distance, { durationSec: EONET_FLIGHT.durationSec, centred: true });
       holdAfter(EONET_FLIGHT.durationSec); // still once arrived (the flight's end turns the auto-rotation on)
       await settle(3, signal); // the move itself is the shot: ready as soon as it is under way
       return { ok: true };
     },
+    async 'himalaya-descent'(signal) {
+      api.setTime(null);
+      await settle(5, signal);
+      const t = terminator();
+      const time = himalayaSunlit({ lon: t.subsolarLon, lat: t.subsolarLat }) ? null : tourSceneTimes().himalayaDay;
+      const base = await prepare({ time, view: { target: [0, 0, 0], camera: geo.lonLatToVec3(DESCENT.from.lon, DESCENT.from.lat, DESCENT.from.distance).toArray() } }, signal);
+      if (!base.ok) return base;
+      await api.showHimalayaPeaks();
+      api.focusOnLonLat(DESCENT.lon, DESCENT.lat, DESCENT.distance, { durationSec: DESCENT.durationSec, centred: true });
+      holdAfter(DESCENT.durationSec);
+      await settle(3, signal);
+      return { ok: true };
+    },
   };
 
   return Object.freeze({
-    applyPreset: (preset, { signal } = {}) => { clearAfterFlight(); return preset.scenario ? scenarios[preset.scenario](signal) : tourPresets[preset.id](signal); },
+    applyPreset: (preset, { signal } = {}) => { clearAfterFlight(); api.setMarkers({ eventId: null }); return preset.scenario ? scenarios[preset.scenario](signal) : tourPresets[preset.id](signal); },
     setFrameProbe: (probe) => api.setFrameProbe(probe),
     setChrome: ({ mode, labels }) => api.setChrome(mode, { labels }),
-    sourceStatus: () => ({ gibs: gibsStatus(win.__livingEarthDebug?.appServices?.runtimeSignals?.().surface) }),
+    sourceStatus: () => {
+      const signals = win.__livingEarthDebug?.appServices?.runtimeSignals?.();
+      return {
+        gibs: gibsStatus(signals?.surface, signals?.regional), terrariumTiles: terrainStatus(signals?.terrain),
+        // A past scene time is computed, not live.
+        ...(api.timeSnapshot().mode === 'live' ? {} : { astronomy: { state: 'ready', value: 'computed for the scene time', phase: null, reason: null, updated: null } }),
+      };
+    },
     scene: () => {
       const time = api.timeSnapshot();
       return {
         sceneTime: time.iso, time, fields: api.fieldStatus(), view: api.view(), chrome: api.chrome(),
         runtime: api.runtime(),
         terminator: terminator(),
+        regional: win.__livingEarthDebug?.appServices?.runtimeSignals?.().regional ?? null,
+        terrain: win.__livingEarthDebug?.appServices?.runtimeSignals?.().terrain ?? null,
         eonet: eonet(),
       };
     },

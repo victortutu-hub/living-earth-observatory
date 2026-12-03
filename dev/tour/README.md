@@ -45,7 +45,7 @@ score, the recording date.
 ## Director rules (LOT 59)
 
 - Clock: `ctx.currentTime - start` of the score in an AudioContext (not an audio element, not a frame count).
-- Desktop: the next module starts hidden 3.5 s before its cut, crossfades in over 1.6 s, then the old one is
+- Desktop: the next module starts hidden 4 s before its cut, crossfades in over 1.6 s, then the old one is
   destroyed; at most 2 observatory iframes, and 2 only around a crossfade. Same module, other preset: a dip.
 - Phone (or `mode=card`): no overlap; a neutral card covers the cut while the next module starts.
 - A module not ready at its cut: a neutral card says "loading", the music goes on, the beat is logged missed (late
@@ -58,6 +58,11 @@ score, the recording date.
   labels (Himalaya summits). The caption sits on a band; its contrast is checked (>= 4.5 on white).
 - Earth presets of the tour (LOT 60): `terminator`, `living-earth` (sunlit disc), `eonet-event` (transition `move`: the
   camera flies on screen to the event pinned by the pre-flight, centred).
+- `cue` (LOT 61): the director sends the beat's time on the score clock to the module (at the reveal, then every second);
+  `everest-sunrise` plays its time-lapse from it: the latest past sunrise falls at 37 s, with its date and span on screen.
+  Lit GLO-30 terrain (the page drapes the Sentinel-2 image unlit, so it cannot show a sunrise).
+- `himalaya-descent` (LOT 61): down to the minimum distance (3.1) with the regional Blue Marble and Terrarium tiles warmed
+  by the pre-flight; live time in daylight, else the latest past 06:15 UTC. EONET markers are small, without the large glow.
 - GIBS and Sentinel-2: the pages do not write them in the source-status store (its initial GIBS record is the gateway's
   FALLBACK), so the adapters report them from the page's own signals (`sourceStatus`). The GIBS surface is a static Blue
   Marble composite and the clouds a static image: neither is the Earth at the time of the run.
@@ -73,6 +78,7 @@ Every message: `{ type, v: 1, id, observatory }`, exact keys, same origin, the e
 | --- | --- | --- | --- |
 | director → observatory | `goTo` | `preset` | apply a preset |
 | director → observatory | `pause` / `resume` | — | stop / restart the observatory's own motion |
+| director → observatory | `cue` | `t` | the beat's time (s) on the score clock |
 | director → observatory | `frameState` | — | ask for the frame state |
 | observatory → director | `ack` | `ok`, `error?`, `effect?` | the confirmation of every command (same id); an invalid command from the right window is refused with `ok: false` and the reason |
 | observatory → director | `ready` | `preset`, `ok`, `error?`, `frame` | after the first frame drawn with the preset's data, or `ok: false` with the reason |

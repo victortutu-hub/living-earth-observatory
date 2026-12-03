@@ -3,7 +3,7 @@
 // (clock, slot factory, ui) so the timing rules are tested with a manual clock (tests/tour-lot59.test.js).
 //
 // Rules (owner, LOT 59):
-//   - crossfade mode (desktop): the next module starts hidden ~3.5 s before its cut (prepare), crossfades in over
+//   - crossfade mode (desktop): the next module starts hidden 4 s before its cut (prepare), crossfades in over
 //     >= 1.5 s, then the old one is destroyed. At most 2 observatory slots exist, and 2 only around a crossfade.
 //   - card mode (phone): no overlap - a neutral card covers the cut, the old module is destroyed, then the next one
 //     starts; the card lifts when it is ready.
@@ -11,11 +11,11 @@
 //   - a module not ready at its cut: a neutral "loading" card says so, the music goes on, the beat is logged as
 //     missed; the module fades in when it becomes ready (logged late).
 //   - captions: composed from the scenario and the frame state of each cited source (dev/tour/captions.js), refreshed
-//     every 2 s while the beat is on screen.
+//     every second while the beat is on screen.
 import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
 import { composeCaption, creditLines } from './captions.js';
 
-export const TOUR_TIMING = Object.freeze({ leadSec: 3.5, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 2, destroyGraceSec: 0.2 });
+export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2 });
 export const MAX_LIVE_SLOTS = 2;
 export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein' });
 
@@ -86,6 +86,12 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (st.waitingReveal && i === current) reveal(i, { late: true });
   }
 
+  /** LOT 61: the beat's own time on the score clock, for a preset that plays with the music (sent at the cut, then every
+   *  refresh so it cannot drift). */
+  function cue(i) {
+    Promise.resolve(states[i].slot?.cue?.(clock.now() - beats[i].t0)).catch((error) => log('cue-failed', { beat: i, error: String(error?.message || error) }));
+  }
+
   function scheduleDestroy(slot, at) {
     if (!slot || destroyed.has(slot) || pendingDestroy.some((d) => d.slot === slot)) return;
     pendingDestroy.push({ slot, at });
@@ -123,6 +129,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (late) { st.lateMs = Math.round((st.shownAt - beats[i].t0) * 1000); log('late-ready', { beat: i, lateMs: st.lateMs }); }
     setCaptionFor(i, st.ready.frame);
     st.nextRefresh = st.shownAt + T.refreshSec;
+    cue(i);
   }
 
   function cut(i, now) {
@@ -209,6 +216,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     const st = states[i];
     if (!st.slot || st.nextRefresh === null || now < st.nextRefresh || !st.ready?.ok) return;
     st.nextRefresh = now + T.refreshSec;
+    cue(i);
     Promise.resolve(st.slot.frameState()).then((frame) => {
       if (current !== i || phase !== 'playing' || !frame) return;
       const before = JSON.stringify(composeCaption({ beat: beats[i], frame: st.frame, recordedAt, observatories }).sources);

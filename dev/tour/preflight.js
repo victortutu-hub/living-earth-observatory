@@ -52,7 +52,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), o
         const t0 = performance.now();
         const result = await slot.goTo(preset, chromeOf(beatsOf[0]));
         let frame = result.frame;
-        if (module === 'living-himalaya' && result.ok && preset !== 'overview') {
+        if (module === 'living-himalaya' && result.ok && !['overview', 'everest-sunrise'].includes(preset)) {
           const r = await pollFrame(slot, (f) => f?.scene?.satellite?.shown === true || ['error', 'no-clear'].includes(f?.scene?.satellite?.status), limits.satelliteMs);
           frame = r.frame;
           const s = frame?.scene?.satellite;
@@ -60,6 +60,13 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), o
         }
         if (module === 'living-himalaya' && result.ok && preset === 'overview') {
           warm.push({ module, what: 'Terrarium overview tiles', ok: frame?.scene?.overviewIdle === true, ms: 0, detail: `overviewIdle ${frame?.scene?.overviewIdle}` });
+        }
+        if (preset === 'himalaya-descent' && result.ok) { // LOT 61: the regional tiles of the descent
+          const active = (s) => s?.state === 'active';
+          const r = await pollFrame(slot, (f) => active(f?.scene?.regional) && active(f?.scene?.terrain), limits.satelliteMs);
+          frame = r.frame;
+          const d = (s) => (s ? `${s.state} z${s.level} ${s.resident}/${s.wanted}` : 'no state');
+          warm.push({ module, what: 'Himalaya regional tiles (Blue Marble, Terrarium)', ok: r.ok, ms: r.ms, detail: `Blue Marble ${d(frame?.scene?.regional)}, Terrarium ${d(frame?.scene?.terrain)}` });
         }
         const cited = [...new Set(beatsOf.flatMap((b) => b.sources))];
         const caption = composeCaption({ beat: { ...beatsOf[0], sources: cited }, frame, recordedAt });

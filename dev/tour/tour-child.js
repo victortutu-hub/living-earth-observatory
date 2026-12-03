@@ -108,6 +108,7 @@ export function mountTourChild({ id, api, win = window, loadAdapter = ADAPTERS[i
     const kind = message.type.slice(TOUR_MESSAGE_PREFIX.length);
     if (kind === 'goTo') void goTo(message);
     else if (kind === 'pause' || kind === 'resume') void pauseOrResume(message, kind);
+    else if (kind === 'cue') { if (!paused) adapter?.cue?.(message.t); post('ack', { id: message.id, ok: Boolean(adapter), ...(adapter ? { effect: adapter.cue ? ['cue'] : [] } : { error: 'adapter not loaded' }) }); }
     else if (kind === 'frameState') post('frameState', { id: message.id, frame: frame() });
   }
 

@@ -67,6 +67,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, doc = document })
         return { ok: ready.ok, error: ready.error || null, frame: ready.frame };
       },
       frameState: async () => (await client.frameState()).frame,
+      cue: (t) => client?.cue(t),
       pause: () => client?.pause(),
       resume: () => client?.resume(),
       setVisible(opacity, seconds) {

@@ -559,7 +559,7 @@ export function createCameraMotionRuntime({
         focus.fromPos.copy(camera.position);
         focus.toPos.copy(desiredDir);
         focus.fromTarget.copy(controls.target);
-        focus.toTarget.copy(surface.clone().multiplyScalar(0.32));
+        focus.toTarget.copy(surface.clone().multiplyScalar(centred ? 0 : 0.32)); // LOT 61: centred = the globe centre (3.1 reachable)
         focus.start = getTime();
         focus.runDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : focus.duration;
         controls.autoRotate = false;

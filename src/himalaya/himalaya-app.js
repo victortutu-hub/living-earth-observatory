@@ -795,7 +795,8 @@ export function startHimalayaApp({
       },
       resumeClock: () => { if (!pausedTime) return; Object.assign(time, pausedTime); pausedTime = null; updateSun(); },
       clockPaused: () => pausedTime !== null,
-      setChrome: (mode, options) => chrome.set(mode, options), // LOT 60
+      setChrome: (mode, options) => { const next = chrome.set(mode, options); scene?.setPeakMarkers(next.labels); return next; }, // LOT 60 (LOT 61: + the summit dots)
+      setImageMode, // LOT 61: the sunrise needs the lit terrain (the satellite image is unlit, as captured)
       chrome: () => chrome.state,
       restore: (saved) => {
         setTerrainMode(saved.terrainMode);

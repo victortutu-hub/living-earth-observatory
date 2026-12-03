@@ -41,6 +41,13 @@ export function terminatorText(t) {
   return t && Number.isFinite(t.dawnLon) ? `dawn terminator at the equator: ${lonText(t.dawnLon)}` : 'terminator position unavailable';
 }
 
+/** LOT 61: the sunrise shown, with its date and the span of the time-lapse - never "now". */
+export function sunriseText(s) {
+  if (!s?.iso) return 'sunrise time unavailable';
+  const d = new Date(s.iso);
+  return `sunrise on the summit · ${utcDate(d)} ${utcTime(d)} UTC (computed) · time-lapse ${utcTime(new Date(s.from))}–${utcTime(new Date(s.to))}`;
+}
+
 /**
  * { line, sources: [{ id, text, state }] } for an observatory beat; { line } for a card. `recordedAt`: the run's start.
  */
@@ -52,6 +59,8 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
     sceneDate: scene ? utcDate(scene) : 'scene date unavailable', sceneTime: scene ? utcTime(scene) : '--:--',
     eonetEvent: eonetEventText(frame?.scene?.eonet),
     terminator: terminatorText(frame?.scene?.terminator),
+    sunrise: sunriseText(frame?.scene?.sunrise),
+    skyRegime: frame?.scene?.skyText || 'sky regime unavailable',
     constellation: constellationLine(observatories),
   };
   const line = beat.caption.en.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);

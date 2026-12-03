@@ -86,7 +86,8 @@ describe('LOT 58: the lumi:tour/* messages', () => {
   const valid = (data, direction) => validateTourMessage(data, direction);
 
   it('the kinds: commands goTo / pause / resume / frameState; replies ack / ready / frameState', () => {
-    expect([TOUR_COMMANDS, TOUR_REPLIES]).toEqual([['goTo', 'pause', 'resume', 'frameState'], ['ack', 'ready', 'frameState']]);
+    expect([TOUR_COMMANDS, TOUR_REPLIES]).toEqual([['goTo', 'pause', 'resume', 'frameState', 'cue'], // LOT 61 (intentional): + cue
+      ['ack', 'ready', 'frameState']]);
   });
 
   it('good messages in both directions (with a real frame)', () => {
@@ -151,8 +152,8 @@ describe('LOT 58: the lumi:tour/* messages', () => {
 describe('LOT 58: presets are the existing ?perf=1 scenarios (LOT 60: + the tour presets of Living Earth)', () => {
   it('each preset names an existing scenario of its schema; labels come from the schema', () => {
     expect(Object.fromEntries(Object.entries(TOUR_PRESETS).map(([id, p]) => [id, Object.values(p).map((x) => `${x.id}:${x.scenario}`)]))).toEqual({
-      'living-earth': ['globe:A', 'wind-currents:B', 'historical-day:C', 'night-sky:D', 'terminator:null', 'living-earth:null', 'eonet-event:null'], // LOT 60 (intentional)
-      'living-himalaya': ['everest-day:A', 'everest-day-routes:B', 'everest-night:C', 'overview:E'],
+      'living-earth': ['globe:A', 'wind-currents:B', 'historical-day:C', 'night-sky:D', 'terminator:null', 'living-earth:null', 'eonet-event:null', 'himalaya-descent:null'], // LOT 60, LOT 61 (intentional)
+      'living-himalaya': ['everest-day:A', 'everest-day-routes:B', 'everest-night:C', 'overview:E', 'everest-sunrise:null'],
       'living-protein': ['p53:A', 'hemoglobin-alpha:B', 'lysozyme-c:C', 'carbonic-anhydrase-2:D', 'p53-pae-relative:E', 'p53-observed:F'],
     });
     expect(tourPreset('living-earth', 'night-sky').label).toBe(EARTH_SCENARIOS.find((s) => s.id === 'D').label);

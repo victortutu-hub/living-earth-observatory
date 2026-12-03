@@ -22,6 +22,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const text = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const SCENARIO = JSON.parse(text('dev/tour/scenario.json'));
 const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// LOT 61 (intentional): the Himalaya beats of scenario.json changed; the director mechanics keep being tested on the LOT 59-60
+// storyboard (a crossfade at 24 s, a dip inside Living Himalaya at 32 s).
+const MECHANICS = clone(SCENARIO);
+MECHANICS.beats[3] = { t0: 24, t1: 32, module: 'living-himalaya', preset: 'overview', transition: 'crossfade', caption: { en: '{sceneDate} · {sceneTime} UTC · Himalaya' }, sources: ['terrariumTiles'] };
+MECHANICS.beats[4] = { t0: 32, t1: 40, module: 'living-himalaya', preset: 'everest-day', transition: 'dip', chrome: { mode: 'none', labels: true }, caption: { en: 'Mount Everest' }, sources: ['himalayaTerrainGlo30'] };
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 
 describe('LOT 60: the clean frame - createChromeSwitch', () => {
@@ -45,11 +51,11 @@ describe('LOT 60: the clean frame - createChromeSwitch', () => {
   it('the three pages expose it through perfApi only; Earth uses its existing capture mode', () => {
     const earth = text('src/earth/living-earth-module.js');
     expect(earth).toContain("setChrome: (mode) => { if (!['none', 'default'].includes(mode)) throw new TypeError(`unknown chrome mode: ${mode}`); state.captureMode = mode === 'none'; appServices.tourHooks.updateCaptureMode(); return { mode, labels: false }; },");
-    expect(text('src/earth/app-services.js')).toContain('tourHooks: Object.freeze({ focusOnLonLat, updateCaptureMode }), // LOT 60');
+    expect(text('src/earth/app-services.js')).toContain('tourHooks: Object.freeze({ // LOT 60');
     const himalaya = text('src/himalaya/himalaya-app.js');
     expect(himalaya).toContain("ui: () => [...document.querySelectorAll('.himalaya-header, #himalayaListPanel, #himalayaPanel, #himalayaProvenance, #himalayaNight, #himalayaNotice')],");
     expect(himalaya).toContain("labels: () => [...document.querySelectorAll('#himalayaLabels, .himalaya-label-layer')],");
-    expect(himalaya).toContain('setChrome: (mode, options) => chrome.set(mode, options), // LOT 60');
+    expect(himalaya).toContain('setChrome: (mode, options) => { const next = chrome.set(mode, options); scene?.setPeakMarkers(next.labels); return next; }, // LOT 60');
     const protein = text('src/protein/protein-app.js');
     expect(protein).toContain("const chrome = createChromeSwitch({ ui: () => [bar, panels].filter(Boolean) }, { onChange: () => updateInsets() });");
     expect(protein).toContain("if (chrome.state.mode === 'none') { scene.setInsets(freeAreaInsets({ viewport: [window.innerWidth, window.innerHeight] })); return; }");
@@ -83,7 +89,7 @@ describe('LOT 60: chrome in the contract and the scenario; the move transition',
     expect(SCENARIO.beats.slice(0, 3).map((b) => [b.preset, b.transition])).toEqual([['terminator', 'none'], ['living-earth', 'dip'], ['eonet-event', 'move']]);
     for (const p of ['terminator', 'living-earth', 'eonet-event']) expect(tourPreset('living-earth', p)).toMatchObject({ scenario: null, schema: 'tour' });
     expect(DEFAULT_CHROME).toEqual({ mode: 'none', labels: false });
-    expect(SCENARIO.beats.map((b) => (b.module.startsWith('card:') ? null : chromeOf(b)))).toEqual([DEFAULT_CHROME, DEFAULT_CHROME, DEFAULT_CHROME, DEFAULT_CHROME, { mode: 'none', labels: true }, DEFAULT_CHROME, null, null]);
+    expect(SCENARIO.beats.map((b) => (b.module.startsWith('card:') ? null : chromeOf(b)))).toEqual([DEFAULT_CHROME, DEFAULT_CHROME, DEFAULT_CHROME, DEFAULT_CHROME, DEFAULT_CHROME, DEFAULT_CHROME, null, null]);
     // No fixed perf date in the Earth beats: terminator / living-earth / eonet-event run at the time of the run.
     const adapter = text('dev/tour/adapters/earth-tour-adapter.js');
     expect(adapter).not.toMatch(/EARTH_PERF_TIMES|2026-06-21/);
@@ -91,10 +97,10 @@ describe('LOT 60: chrome in the contract and the scenario; the move transition',
 
   const broken = (mutate) => { const s = clone(SCENARIO); mutate(s); return validateScenario(s).join('\n'); };
   it.each([
-    ['a move to another module', (s) => { s.beats[3].transition = 'move'; }, /a change of module needs a crossfade|a move stays in the same module/],
+    ['a move to another module', (s) => { s.beats[4].transition = 'move'; }, /a change of module needs a crossfade|a move stays in the same module/],
     ['chrome on a card', (s) => { s.beats[6].chrome = { mode: 'none' }; }, /chrome must be/],
     ['an unknown chrome mode', (s) => { s.beats[0].chrome = { mode: 'hidden' }; }, /chrome must be/],
-    ['{terminator} outside Earth', (s) => { s.beats[3].caption.en = '{terminator}'; }, /placeholder \{terminator\} not available/],
+    ['{terminator} outside Earth', (s) => { s.beats[4].caption.en = '{terminator}'; }, /placeholder \{terminator\} not available/],
   ])('refused: %s', (_, mutate, problem) => { expect(broken(mutate)).toMatch(problem); });
 });
 
@@ -182,7 +188,7 @@ describe('LOT 60: the director - chrome on every goTo, the move transition', () 
         frameState: async () => ({ observatory: module, scene: {}, sources: [] }), setVisible: (o) => visible.push([module, o, clock.now()]), destroy: async () => {} };
     } };
     const ui = { setCaption() {}, showCard() {}, hideCard() {}, cardShown: () => false };
-    const d = createDirector({ scenario: SCENARIO, clock, slots, ui, recordedAt: new Date('2026-12-02T15:00:00Z') });
+    const d = createDirector({ scenario: MECHANICS, clock, slots, ui, recordedAt: new Date('2026-12-02T15:00:00Z') });
     await d.preroll(); await clock.start(); d.start();
     for (let t = 0.05; t <= 34; t = +(t + 0.05).toFixed(2)) { clock.set(t); d.tick(); await flush(); }
     expect(goTos.map(([m, p, c]) => [m, p, c])).toEqual([
@@ -212,7 +218,7 @@ describe('LOT 60: the pre-flight warms the images and reports them', () => {
         destroy: async () => order.push(`destroy ${module}`) };
     } };
     const wait = vi.spyOn(globalThis, 'setTimeout');
-    const report = await runPreflight({ scenario: SCENARIO, slots, recordedAt: new Date('2026-12-02T15:20:00Z'), limits: { eonetMs: 5000, surfaceMs: 5000, satelliteMs: 5000 } });
+    const report = await runPreflight({ scenario: MECHANICS, slots, recordedAt: new Date('2026-12-02T15:20:00Z'), limits: { eonetMs: 5000, surfaceMs: 5000, satelliteMs: 5000 } });
     wait.mockRestore();
     expect(order.slice(0, 5)).toEqual(['start living-earth', 'goTo terminator', 'goTo living-earth', 'goTo eonet-event', 'destroy living-earth']);
     expect(report.warm.map((w) => [w.module, w.what, w.ok])).toEqual([

@@ -26,6 +26,7 @@ const SHAPES = Object.freeze({
     pause: { required: BASE, optional: [] },
     resume: { required: BASE, optional: [] },
     frameState: { required: BASE, optional: [] },
+    cue: { required: [...BASE, 't'], optional: [] }, // LOT 61: seconds of the beat on the score clock
   }),
   reply: Object.freeze({
     ack: { required: [...BASE, 'ok'], optional: ['error', 'effect'] },
@@ -71,7 +72,7 @@ export function frameStateProblem(frame, observatory) {
 /**
  * Validates one message for one direction. Returns { ok: true, message } (the same object, frozen copy) or
  * { ok: false, error, detail } with error one of: not-an-object, unknown-type, wrong-direction, bad-version,
- * missing-id, bad-id, unknown-observatory, missing-key, unexpected-key, unknown-preset, bad-chrome, bad-ok, bad-error,
+ * missing-id, bad-id, unknown-observatory, missing-key, unexpected-key, unknown-preset, bad-chrome, bad-time, bad-ok, bad-error,
  * bad-effect, bad-frame.
  */
 export function validateTourMessage(data, direction) {
@@ -95,6 +96,7 @@ export function validateTourMessage(data, direction) {
   if (extra.length) return fail('unexpected-key', extra.join(','));
   if ('preset' in data && !tourPreset(data.observatory, data.preset)) return fail('unknown-preset', data.preset);
   if ('chrome' in data && !chromeValid(data.chrome)) return fail('bad-chrome');
+  if ('t' in data && !(typeof data.t === 'number' && Number.isFinite(data.t))) return fail('bad-time');
   if ('ok' in data && typeof data.ok !== 'boolean') return fail('bad-ok');
   if ('error' in data && !(data.error === null || isText(data.error))) return fail('bad-error');
   if ('effect' in data && !(Array.isArray(data.effect) && data.effect.every(isText))) return fail('bad-effect');

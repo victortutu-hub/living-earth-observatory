@@ -14,7 +14,8 @@
 // chrome (LOT 60, observatory beats, optional): { mode: 'none' | 'default', labels } - default { mode: 'none' }: the
 // page's own interface hidden, the scene alone (labels: keep the scene labels, e.g. Himalaya summit names).
 // Caption placeholders: {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
-// scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {constellation} (card:constellation).
+// scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sunrise} and {skyRegime}
+// (Himalaya), {constellation} (card:constellation).
 import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
@@ -32,6 +33,8 @@ const PLACEHOLDERS = Object.freeze({
   sceneTime: (m) => SCENE_TIME_MODULES.includes(m),
   eonetEvent: (m) => m === 'living-earth',
   terminator: (m) => m === 'living-earth',
+  sunrise: (m) => m === 'living-himalaya',
+  skyRegime: (m) => m === 'living-himalaya',
   constellation: (m) => m === 'card:constellation',
 });
 
