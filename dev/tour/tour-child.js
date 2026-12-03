@@ -1,9 +1,10 @@
 // LOT 58: the observatory side of the tour, loaded only through src/core/tour-gate.js (local host + ?tour=1).
-// Listens for lumi:tour/* commands from the parent window (same origin, the parent as the source), confirms each one
+// Listens for lumi:tour/* commands from the parent window (this origin or its dev peer, the parent as the source), confirms each one
 // at once (ack), applies a preset with the observatory adapter and answers `ready` after the first frame drawn with
 // it - or ready ok:false with the reason (never a silent success). Owns its listener, its pending preset (aborted on
 // a newer goTo and on stop) and its frame probe; nothing it started outlives stop().
 import { acceptTourMessage, tourMessage, TOUR_DIRECTION, TOUR_ID_PATTERN, TOUR_MESSAGE_PREFIX, validateTourMessage } from './tour-messages.js';
+import { tourParentOrigin } from './tour-origins.js';
 import { tourPreset } from './tour-presets.js';
 import { buildFrameState } from './frame-state.js';
 
@@ -40,7 +41,8 @@ export function mountTourChild({ id, api, win = window, loadAdapter = ADAPTERS[i
     console.info(`[Luminomorphism] Tour adapter for ${id}: no parent window or no adapter; inactive.`);
     return () => {};
   }
-  const origin = win.location.origin;
+  const origin = tourParentOrigin(win); // LOT 65: this origin or its dev peer
+  if (!origin) { console.info(`[Luminomorphism] Tour adapter for ${id}: parent origin refused; inactive.`); return () => {}; }
   let stopped = false;
   let preset = null;
   let paused = false;

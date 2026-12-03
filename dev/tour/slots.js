@@ -6,6 +6,8 @@ import { createObservatoryModuleHost } from '../../src/core/observatory/module-h
 import { createLivingEarthAtlasModule } from '../../src/earth/living-earth-atlas-module.js';
 import { createLivingHimalayaAtlasModule } from '../../src/himalaya/living-himalaya-atlas-module.js';
 import { createLivingProteinAtlasModule } from '../../src/protein/living-protein-atlas-module.js';
+import { createIsolatedTourModule } from './isolated-module.js';
+import { devPeerOrigin, ISOLATION, isolationFor } from './tour-origins.js';
 import { createTourClient } from './tour-client.js';
 
 /** Routes relative to dev/tour/. Earth adds ?debug (its existing debug hook exposes the EONET events to the adapter). */
@@ -21,14 +23,19 @@ export function tourRoutes({ pinnedEonet = null } = {}) {
 
 const LISTEN_TIMEOUT_MS = 30000;
 
-export function createSlotFactory({ stage, pinnedEonet = null, doc = document }) {
+export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', doc = document, win = window }) {
   const routes = tourRoutes({ pinnedEonet });
+  const isolated = ISOLATION[isolationFor(isolate, win.location.origin)];
+  const peer = devPeerOrigin(win.location.origin);
+  const originOf = (module) => (isolated.includes(module) ? peer : win.location.origin);
+  const peerUrl = (module) => { const u = new URL(routes[module], win.location.href); return `${peer}${u.pathname}${u.search}`; };
+  const adapterFor = (module, atlas) => (isolated.includes(module) ? createIsolatedTourModule({ id: module, url: peerUrl(module), doc }) : atlas({ route: routes[module] }));
   const host = createObservatoryModuleHost({
     registry: platformRegistry,
     adapters: [
-      createLivingEarthAtlasModule({ route: routes['living-earth'] }),
-      createLivingHimalayaAtlasModule({ route: routes['living-himalaya'] }),
-      createLivingProteinAtlasModule({ route: routes['living-protein'] }),
+      adapterFor('living-earth', createLivingEarthAtlasModule),
+      adapterFor('living-himalaya', createLivingHimalayaAtlasModule),
+      adapterFor('living-protein', createLivingProteinAtlasModule),
     ],
   });
   let mounted = 0;
@@ -38,7 +45,11 @@ export function createSlotFactory({ stage, pinnedEonet = null, doc = document })
     const el = doc.createElement('div');
     el.className = 'tour-slot';
     el.dataset.module = module;
-    el.style.opacity = '0';
+    // LOT 65: Edge gives a frame of another process about 1 frame per second while it is not drawn (opacity 0). Waiting
+    // hidden, it stays drawn: 2 x 2 px of the corner at 1 %.
+    const away = isolated.includes(module);
+    el.style.opacity = away ? '0.01' : '0';
+    if (away) el.style.clipPath = 'inset(0 0 calc(100% - 2px) calc(100% - 2px))';
     stage.append(el);
     let client = null;
     let gone = false;
@@ -52,7 +63,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, doc = document })
         const frame = el.querySelector('iframe');
         if (!frame) throw new Error(`${module}: no iframe mounted`);
         frame.tabIndex = -1;
-        client = createTourClient({ frame, observatory: module, ackTimeoutMs: 1500 });
+        client = createTourClient({ frame, observatory: module, origin: originOf(module), ackTimeoutMs: 1500 });
         const t0 = performance.now();
         for (;;) { // the tour listener arrives one dynamic import after the module is running
           try { await client.frameState(); return; } catch (error) {
@@ -72,7 +83,8 @@ export function createSlotFactory({ stage, pinnedEonet = null, doc = document })
       resume: () => client?.resume(),
       setVisible(opacity, seconds) {
         el.style.transition = seconds > 0 ? `opacity ${seconds}s linear` : 'none';
-        el.style.opacity = String(opacity);
+        if (away && opacity > 0) el.style.clipPath = '';
+        el.style.opacity = String(away ? Math.max(0.01, opacity) : opacity);
       },
       async destroy() {
         if (gone) return;

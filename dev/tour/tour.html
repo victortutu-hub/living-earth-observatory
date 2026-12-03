@@ -86,6 +86,7 @@
     import { validateScenario } from './scenario.js';
     import { createAudioClock } from './audio-clock.js';
     import { createDirector, TOUR_TIMING } from './director.js';
+    import { isolationFor } from './tour-origins.js';
     import { createSlotFactory } from './slots.js';
     import { captionContrast, createStageUi } from './stage-ui.js';
     import { clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
@@ -96,6 +97,7 @@
     const ui = createStageUi({ root: stage });
     const print = (label, value) => { out.textContent = `${label}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}\n\n${out.textContent}`.slice(0, 60000); };
     const params = new URLSearchParams(location.search);
+    const isolate = isolationFor(params.get('isolate'), location.origin); // LOT 65: alternate (default) | modules | off
     if (params.get('pin')) document.getElementById('pin').value = params.get('pin');
     if (params.get('mode')) document.getElementById('mode').value = params.get('mode');
 
@@ -126,7 +128,7 @@
 
     async function preflight() {
       const scenario = await loadScenario();
-      const slots = createSlotFactory({ stage, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      const slots = createSlotFactory({ stage, isolate, pinnedEonet: document.getElementById('pin').value.trim() || null });
       state.phase = 'preflight';
       const report = await runPreflight({ scenario, slots, onStep: (s) => print('pre-flight', s) });
       state.preflight = report;
@@ -160,7 +162,7 @@
       // LOT 60: the run shows the EONET event of the pre-flight (pinned), unless one was pinned by hand.
       const pinnedEonet = document.getElementById('pin').value.trim() || state.preflight?.eonet?.chosen?.id || null;
       state.pinnedEonet = pinnedEonet;
-      const slots = createSlotFactory({ stage, pinnedEonet });
+      const slots = createSlotFactory({ stage, isolate, pinnedEonet });
       const mode = chosenMode();
       const timedShots = (params.get('shots') || '').split(',').map(Number).filter((t) => Number.isFinite(t) && t >= 0).sort((a, b) => a - b);
       const recordedAt = new Date();

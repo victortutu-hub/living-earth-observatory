@@ -1,14 +1,13 @@
 // LOT 58: the director side of the tour contract, for one observatory iframe. Sends commands with a unique id and
 // resolves on the observatory's confirmation (ack) and, for goTo, on its `ready`. Replies are accepted only from the
-// iframe's window and this origin (acceptTourMessage). Owns its listener and its timers; dispose() rejects what is
+// iframe's window and its one exact origin (this one; LOT 65: or its dev peer). Owns its listener and its timers; dispose() rejects what is
 // pending. Used by tour.html (the LOT 58 probe) and by the director (LOT 59).
 import { acceptTourMessage, tourMessage, TOUR_DIRECTION, TOUR_MESSAGE_PREFIX } from './tour-messages.js';
 
 export const ACK_TIMEOUT_MS = 5000;
 export const READY_TIMEOUT_MS = 90000;
 
-export function createTourClient({ frame, observatory, win = window, ackTimeoutMs = ACK_TIMEOUT_MS, readyTimeoutMs = READY_TIMEOUT_MS }) {
-  const origin = win.location.origin;
+export function createTourClient({ frame, observatory, win = window, origin = win.location.origin, ackTimeoutMs = ACK_TIMEOUT_MS, readyTimeoutMs = READY_TIMEOUT_MS }) {
   let sequence = 0;
   let disposed = false;
   const pending = new Map(); // id -> { kind, resolve, reject, timer, ack, waitReady }

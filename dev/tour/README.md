@@ -20,6 +20,7 @@ recorded as a 16:9 clip (main); the 9:16 clip is a second run. **Development onl
 | `scenario.json` | The tour as data; `scenario.js` is its schema and validator. |
 | `director.js` | Timing rules on the score clock: prepare, crossfade / dip / card, missed beats, captions, timing log. |
 | `audio-clock.js` | The clock: the score position in an AudioContext. |
+| `tour-origins.js`, `isolated-module.js` | LOT 65: the accepted pair of local origins; the slot of a module on the other one. |
 | `slots.js` | Observatory slots on the platform module host and the Atlas adapters (`?tour=1` routes). |
 | `stage-ui.js` | The caption (lower third) and card layers above the iframes. |
 | `captions.js` | Caption text from the scenario and each cited source's frame state; the closing credits. |
@@ -47,7 +48,7 @@ score, the recording date.
 ## Director rules (LOT 59)
 
 - Clock: `ctx.currentTime - start` of the score in an AudioContext (not an audio element, not a frame count).
-- Desktop: the next module starts hidden 4 s before its cut (or the beat's `leadSec`), crossfades in over 1.6 s, then the old one is
+- Desktop: the next module starts hidden 4 s before its cut (or the beat's `leadSec`: 13 s for Himalaya), crossfades in over 1.6 s, then the old one is
   destroyed; at most 2 observatory iframes, and 2 only around a crossfade. Same module, other preset: a dip.
 - Phone (or `mode=card`): no overlap; a neutral card covers the cut while the next module starts.
 - A module not ready at its cut: a neutral card says "loading", the music goes on, the beat is logged missed (late
@@ -65,7 +66,7 @@ score, the recording date.
   the acquisition date and hour are on screen and the sky is computed for that time. The camera approaches slowly inside the
   Western Cwm (only the image and the sky in the frame), fastest at 37 s. Ready only with the 20 m image on screen: a late
   image gives the loading card, an error or no clear pass the unavailable card. The pre-flight waits for it: the pass
-  selection (session storage) is then reused; the pixels are read again by the page, so the beat has `leadSec: 10`.
+  selection (session storage) is then reused; the pixels are read again by the page, so the beat has `leadSec: 13`.
 - `p53-confidence` (LOT 62): the model's confident core, a turn of 1.5 degrees per second on the score clock; the colours
   change once (44 s), pLDDT to PAE relative to the DNA-binding domain, named in the caption; PDBe facts in its source line.
 - `constellation.js` (LOT 62): the drawing of the card, only from the registry and taxonomy: families as rows, physical
@@ -133,6 +134,20 @@ ffmpeg -nostdin -hide_banner -nostats -i dev/tour/exports/<clip>-30cfr.mp4 -vf f
 
 freezedetect also reports 0-8 s (the almost still terminator), the black of the dips and the cards: these are the content.
 A freeze during motion is a stall. Repeated frames are left as they are: no motion interpolation, no invented frames.
+
+## Processes (LOT 65)
+
+Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled
+the Earth on screen. Open the tour on `http://localhost:<port>` or `http://127.0.0.1:<port>`: by default (`?isolate=alternate`)
+Himalaya loads from the other of the two, so Edge gives it another process; `?isolate=off` (one origin) and `?isolate=modules`
+(all on the other) are for comparisons. Messages are accepted from that one exact origin only (`tour-origins.js`). The server
+must answer on both names. Himalaya is prepared 13 s ahead (`leadSec`).
+
+Edge draws a frame of another process about once per second while it is not drawn on the page (opacity 0, or covered by an
+opaque card), and its preparation then takes seconds more. So a waiting isolated slot stays drawn: 2 x 2 px of the
+top left corner at 1 % opacity. These 4 pixels of the recording are not exactly the module on screen. Once on screen, an
+isolated slot fades to 1 %, not 0, until it is destroyed. A module late at its cut is covered by the "loading" card and is
+slowed again: hence the lead.
 
 ## Message contract (`lumi:tour/*`, version 1)
 
