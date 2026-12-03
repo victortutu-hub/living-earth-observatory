@@ -14,7 +14,7 @@
 //     every second while the beat is on screen.
 import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
 import { composeCaption, creditLines } from './captions.js';
-import { constellationLayout } from './constellation.js';
+import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js';
 
 export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2 });
 export const MAX_LIVE_SLOTS = 2;
@@ -25,7 +25,7 @@ const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
 export const chromeOf = (beat) => beat.chrome || DEFAULT_CHROME;
 const EPS = 1e-6;
 
-export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', timing = {}, recordedAt = new Date(), observatories = undefined, onEvent = () => {} }) {
+export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, onEvent = () => {} }) {
   const T = { ...TOUR_TIMING, ...timing };
   const beats = scenario.beats;
   const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null }));
@@ -210,7 +210,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (beat.module === 'card:end') {
       return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt }) };
     }
-    return { kind: 'constellation', drawing: constellationLayout(observatories), lines: [line] };
+    return { kind: 'constellation', drawing: constellationLayout(observatories, undefined, portrait ? CONSTELLATION_PORTRAIT : undefined), lines: [line] };
   }
 
   function refresh(i, now) {
@@ -250,7 +250,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     while (current + 1 < beats.length && now + EPS >= beats[current + 1].t0) { current += 1; cut(current, now); }
     if (current >= 0) refresh(current, now);
     const last = beats.at(-1);
-    if (now + EPS >= last.t1) end('completed');
+    if (now + EPS >= last.t1 + (scenario.tailSec || 0)) end('completed'); // LOT 63: the end card is held in silence
   }
 
   function end(reason) {

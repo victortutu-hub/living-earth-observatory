@@ -6,6 +6,7 @@ import { platformRegistry } from '../../src/core/platform-registry.js';
 import { PLATFORM_TAXONOMY } from '../../src/config/platform-taxonomy.js';
 
 export const CONSTELLATION_BOX = Object.freeze({ width: 1600, height: 640, left: 220, right: 60, top: 60, bottom: 90 });
+export const CONSTELLATION_PORTRAIT = Object.freeze({ width: 1000, height: 1250, left: 80, right: 30, top: 40, bottom: 190, portrait: true });
 const STAGGER = 24;
 
 export function constellationLayout(observatories = platformRegistry.observatories, taxonomy = PLATFORM_TAXONOMY, box = CONSTELLATION_BOX) {
@@ -26,7 +27,7 @@ export function constellationLayout(observatories = platformRegistry.observatori
   ];
   const families = taxonomy.families.filter((f) => observatories.some((o) => o.family === f.id));
   const rowStep = (box.height - box.top - box.bottom) / Math.max(1, families.length);
-  const rows = families.map((f, k) => ({ id: f.id, label: f.label, y: box.top + rowStep * (k + 0.5) }));
+  const rows = families.map((f, k) => ({ id: f.id, label: f.label, labelY: box.portrait ? box.top + rowStep * k + 10 : box.top + rowStep * (k + 0.5) + 6, y: box.top + rowStep * (k + 0.5) }));
   const points = [];
   for (const row of rows) {
     const members = observatories.filter((o) => o.family === row.id)
@@ -57,15 +58,18 @@ export function constellationSvg(layout, doc = document) {
     if (text !== null) n.textContent = text;
     return n;
   };
-  const svg = make('svg', { viewBox: `0 0 ${box.width} ${box.height}`, class: 'tour-constellation' });
+  const svg = make('svg', { viewBox: `0 0 ${box.width} ${box.height}`, class: box.portrait ? 'tour-constellation is-portrait' : 'tour-constellation' });
   svg.append(make('line', { x1: layout.axis.x0, x2: layout.axis.x1, y1: layout.axis.y, y2: layout.axis.y, class: 'axis' }));
   if (layout.divider !== null) svg.append(make('line', { x1: layout.divider, x2: layout.divider, y1: box.top, y2: layout.axis.y + 30, class: 'divider' }));
   for (const c of layout.columns) {
     if (c.physical) svg.append(make('line', { x1: c.x, x2: c.x, y1: layout.axis.y, y2: layout.axis.y + 7, class: 'axis' }));
-    const lines = c.label.split(': ');
-    lines.forEach((t, k) => svg.append(make('text', { x: c.x, y: layout.axis.y + 32 + k * 20, class: 'scale' }, t)));
+    if (box.portrait) { // no room side by side: each label turned, its end under its tick
+      svg.append(make('text', { x: c.x, y: layout.axis.y + 24, class: 'scale', transform: `rotate(-55 ${c.x} ${layout.axis.y + 24})` }, c.label.split(': ').at(-1)));
+    } else {
+      c.label.split(': ').forEach((t, k) => svg.append(make('text', { x: c.x, y: layout.axis.y + 32 + k * 20, class: 'scale' }, t)));
+    }
   }
-  for (const r of layout.rows) svg.append(make('text', { x: 8, y: r.y + 6, class: 'family' }, r.label));
+  for (const r of layout.rows) svg.append(make('text', { x: 8, y: r.labelY, class: 'family' }, r.label));
   for (const l of layout.links) svg.append(make('polyline', { points: l.points.map((p) => p.join(',')).join(' '), class: 'link' }));
   for (const p of layout.points) {
     svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: p.live ? 'live' : 'future' }));

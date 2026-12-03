@@ -28,7 +28,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const MECHANICS = clone(SCENARIO);
 MECHANICS.beats[3] = { t0: 24, t1: 32, module: 'living-himalaya', preset: 'overview', transition: 'crossfade', caption: { en: '{sceneDate} · {sceneTime} UTC · Himalaya' }, sources: ['terrariumTiles'] };
 MECHANICS.beats[4] = { t0: 32, t1: 40, module: 'living-himalaya', preset: 'everest-day', transition: 'dip', chrome: { mode: 'none', labels: true }, caption: { en: 'Mount Everest' }, sources: ['himalayaTerrainGlo30'] };
-for (const b of MECHANICS.beats) delete b.leadSec; // LOT 62: the general 4 s rule
+for (const b of MECHANICS.beats) delete b.leadSec; delete MECHANICS.tailSec; // LOT 62: the general 4 s rule
 MECHANICS.beats[5] = { t0: 40, t1: 48, module: 'living-protein', preset: 'p53-pae-relative', transition: 'crossfade', caption: { en: 'Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain' }, sources: ['alpha', 'alphaPae', 'uniprot'] };
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 

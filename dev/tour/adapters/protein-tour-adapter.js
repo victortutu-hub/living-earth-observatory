@@ -29,7 +29,7 @@ export function createTourAdapter(api, { win = globalThis } = {}) {
     dissolve = { node, timer: win.setTimeout(stopDissolve, P53_CONFIDENCE.dissolveSec * 1000 + 100) };
   }
   function stopTurn() { if (turn?.frame) win.cancelAnimationFrame(turn.frame); if (turn) turn.frame = null; }
-  function drawTurn() { const v = turnView(turn.base, turn.t); api.setView(v.target, v.camera); }
+  function drawTurn() { const v = turnView(turn.base, turn.t, { ...P53_CONFIDENCE, distance: win.innerWidth < win.innerHeight ? P53_CONFIDENCE.portraitDistance : P53_CONFIDENCE.distance }); api.setView(v.target, v.camera); }
   function runTurn() {
     if (turn.frame) return;
     const step = () => {

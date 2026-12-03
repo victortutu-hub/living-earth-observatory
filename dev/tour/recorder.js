@@ -1,0 +1,80 @@
+// LOT 63: records one run of the director: this tab's picture (getDisplayMedia, cropped to the stage) and the score
+// taken directly from the AudioContext (not the tab's sound), in a WebM (VP9 + Opus). Owns its tracks and its recorder.
+export const CLIP = Object.freeze({ fps: 30, videoBits: 24_000_000, audioBits: 256_000, mimeType: 'video/webm;codecs=vp9,opus', timesliceMs: 1000 });
+export const CLIP_FORMATS = Object.freeze({ '16x9': Object.freeze({ width: 1920, height: 1080 }), '9x16': Object.freeze({ width: 1080, height: 1920 }) });
+
+/** "luminomorphism-tour-16x9-20261203-0845Z.webm" - the recording time (UTC). */
+export function clipName(format, date, ext = 'webm') {
+  const s = date.toISOString();
+  return `luminomorphism-tour-${format}-${s.slice(0, 10).replace(/-/g, '')}-${s.slice(11, 16).replace(':', '')}Z.${ext}`;
+}
+
+export function createClipRecorder({ stage, format = '16x9', win = window }) {
+  const size = CLIP_FORMATS[format];
+  let display = null;
+  let recorder = null;
+  const chunks = [];
+
+  function release() {
+    display?.getTracks().forEach((t) => t.stop());
+    display = null;
+  }
+  return Object.freeze({
+    /** Must be called from a click (the browser asks for the tab). */
+    async capture() {
+      if (!win.MediaRecorder?.isTypeSupported(CLIP.mimeType)) throw new Error(`recording format not supported: ${CLIP.mimeType}`);
+      display = await win.navigator.mediaDevices.getDisplayMedia({
+        video: { width: { ideal: size.width }, height: { ideal: size.height }, frameRate: { ideal: CLIP.fps, max: CLIP.fps }, cursor: 'never' },
+        audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude',
+      });
+      const [track] = display.getVideoTracks();
+      try {
+        if (track.getSettings().displaySurface && track.getSettings().displaySurface !== 'browser') throw new Error('choose this tab (not a window or a screen)');
+        if (win.CropTarget && track.cropTo) await track.cropTo(await win.CropTarget.fromElement(stage));
+      } catch (error) { release(); throw error; }
+      return track.getSettings();
+    },
+    /** Resolves once the recorder runs. */
+    async start(audioStream) {
+      const [video] = display.getVideoTracks();
+      recorder = new win.MediaRecorder(new win.MediaStream([video, ...audioStream.getAudioTracks()]), { mimeType: CLIP.mimeType, videoBitsPerSecond: CLIP.videoBits, audioBitsPerSecond: CLIP.audioBits });
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const started = new Promise((resolve, reject) => { recorder.onstart = resolve; recorder.onerror = (e) => reject(e.error || new Error('recorder error')); });
+      recorder.start(CLIP.timesliceMs);
+      await started;
+    },
+    /** { blob, settings, stats }: stats = the capture's own frame counters, when the browser reports them. */
+    async stop() {
+      const [video] = display.getVideoTracks();
+      const settings = video.getSettings();
+      const s = video.stats;
+      const stats = s ? { delivered: s.deliveredFrames, discarded: s.discardedFrames, total: s.totalFrames } : null;
+      if (recorder && recorder.state !== 'inactive') {
+        const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
+        recorder.stop();
+        await stopped;
+      }
+      release();
+      return { blob: new win.Blob(chunks, { type: 'video/webm' }), settings, stats };
+    },
+    dispose() { if (recorder && recorder.state !== 'inactive') recorder.stop(); release(); },
+  });
+}
+
+/** The local proxy's existing POST /convert-h264 (a conversion job, not a data feed: no shared request runtime). */
+export async function convertWithProxy(blob, proxyBase, fetchImpl = (...a) => globalThis.fetch(...a)) {
+  const response = await fetchImpl(`${proxyBase.replace(/\/$/, '')}/convert-h264`, { method: 'POST', headers: { 'Content-Type': 'video/webm' }, body: blob });
+  if (!response.ok) {
+    const info = await response.json().catch(() => null);
+    throw new Error(info?.proxyError || `conversion failed (HTTP ${response.status})`);
+  }
+  return response.blob();
+}
+
+export function downloadBlob(blob, name, doc = document, win = window) {
+  const a = doc.createElement('a');
+  const url = win.URL.createObjectURL(blob);
+  a.href = url; a.download = name;
+  doc.body.append(a); a.click(); a.remove();
+  win.setTimeout(() => win.URL.revokeObjectURL(url), 60000);
+}

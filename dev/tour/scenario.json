@@ -1,14 +1,15 @@
 {
   "version": 1,
-  "status": "LOT 62: every beat is final (0-55.833 s).",
+  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all).",
   "audio": {
     "file": "audio/manifesto-score.wav",
     "durationSec": 55.833,
     "sha256": "602a71ea7c4c99b203b35330d60d24c70ee3bafbac5d2483e59ece5fbb99a5a5"
   },
+  "tailSec": 4.167,
   "formats": {
     "main": "16:9 (1920x1080)",
-    "variant": "9:16 (cropped)"
+    "variant": "9:16 (1080x1920, a second run)"
   },
   "credits": {
     "score": "Original score: Mihai Victor"

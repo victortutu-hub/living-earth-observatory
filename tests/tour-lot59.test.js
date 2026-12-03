@@ -27,7 +27,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const MECHANICS = clone(SCENARIO);
 MECHANICS.beats[3] = { t0: 24, t1: 32, module: 'living-himalaya', preset: 'overview', transition: 'crossfade', caption: { en: '{sceneDate} · {sceneTime} UTC · Himalaya' }, sources: ['terrariumTiles'] };
 MECHANICS.beats[4] = { t0: 32, t1: 40, module: 'living-himalaya', preset: 'everest-day', transition: 'dip', chrome: { mode: 'none', labels: true }, caption: { en: 'Mount Everest' }, sources: ['himalayaTerrainGlo30'] };
-for (const b of MECHANICS.beats) delete b.leadSec; // LOT 62: the general 4 s rule
+for (const b of MECHANICS.beats) delete b.leadSec; delete MECHANICS.tailSec; // LOT 62: the general 4 s rule
 MECHANICS.beats[5] = { t0: 40, t1: 48, module: 'living-protein', preset: 'p53-pae-relative', transition: 'crossfade', caption: { en: 'Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain' }, sources: ['alpha', 'alphaPae', 'uniprot'] };
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); }; // microtasks only: a 56 s run in steps
 
@@ -101,9 +101,9 @@ describe('LOT 59: captions - each cited source with its own status (never the mo
     const c = composeCaption({ beat, frame: earthFrame(), recordedAt });
     expect(c.line).toBe('2026-12-02 · 14:59 UTC · Earth, whole disc, surface and clouds'); // LOT 60 (intentional): the new beat text
     expect(c.sources.map((s) => s.text)).toEqual([
-      'NASA GIBS WMTS · Observed · FALLBACK — procedural-texture-active', // the registry title
-      expect.stringMatching(/· Reconstructed · LOCAL ASSET$/),
-      expect.stringMatching(/· Physical model · LIVE$/),
+      'NASA GIBS WMTS · Observed · not available — surface image not loaded, a procedural surface is shown', // the registry title
+      expect.stringMatching(/· Reconstructed · bundled dataset$/),
+      expect.stringMatching(/· Physical model · computed 2026-12-02$/),
       'NASA EONET · Observed · loading (not yet received)',
     ]);
     expect(c.sources.map((s) => s.state)).toEqual(['fallback', 'declared', 'live', 'pending']);
@@ -112,9 +112,9 @@ describe('LOT 59: captions - each cited source with its own status (never the mo
   it('the EONET beat names the chosen event; a source without status says "status not reported"', () => {
     const c = composeCaption({ beat: SCENARIO.beats[2], frame: earthFrame({ pending: [], eonet: { state: 'live', value: 'LIVE', updated: '2026-12-02T14:58:00.000Z' } }), recordedAt });
     expect(c.line).toBe('wildfires · Wildfire X · observed 2026-11-30'); // LOT 60 (intentional): type · name · date of the observation (no label in this fixture)
-    expect(c.sources[0].text).toBe('NASA EONET · Observed · LIVE');
+    expect(c.sources[0].text).toBe('NASA EONET · Observed · retrieved 2026-12-02');
     expect(sourceStatusText({ id: 'x', status: null })).toBe('status not reported');
-    expect(sourceStatusText({ id: 'x', status: { state: 'stale', reason: 'eonet-stale' } })).toBe('STALE — eonet-stale');
+    expect(sourceStatusText({ id: 'x', status: { state: 'stale', reason: 'eonet-stale' } })).toBe('earlier answer — a newer answer was not received');
   });
 
   it('a structure has no scene time: the recording time, said as such; cards read the registry', () => {

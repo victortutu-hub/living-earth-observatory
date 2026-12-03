@@ -1,7 +1,7 @@
 # dev/tour: the manifest tour (development only)
 
 A directed tour through the live observatories, rendered live in the browser on the owner's original score, and
-recorded from the same run for a 9:16 (main) and a 16:9 clip. **Development only:**
+recorded as a 16:9 clip (main); the 9:16 clip is a second run. **Development only:**
 
 - `dev/` is not in the deploy archive (the DEPLOY §0b paths are `src styles index.html earth-eonet-relief.html
   living-protein.html living-himalaya.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib`).
@@ -30,12 +30,14 @@ recorded from the same run for a 9:16 (main) and a 16:9 clip. **Development only
 | `tour-child.js` | The observatory side (loaded by the gate): commands, confirmations, `ready` after the first frame drawn. |
 | `tour-client.js` | The director side for one observatory iframe. |
 | `frame-state.js` | What an observatory reports about the frame on screen (runtime, sources with provenance and status, scene). |
+| `recorder.js`, `export-clip.mjs` | LOT 63: the recording of a run (WebM) and its MP4 at constant 30 fps. |
+| `public-status.js` | LOT 63: source statuses in plain words, for the tour only. |
 | `adapters/` | One adapter per observatory, on the page's existing `perfApi()`; `*-helpers.js` are their pure parts. |
 | `audio/` | The score. |
 
 ## Style (owner, LOTs 59-63)
 
-An observational documentary, not an advertisement. Main format 16:9 (1920x1080), 9:16 as a cropped variant.
+An observational documentary, not an advertisement. Main format 16:9 (1920x1080), 9:16 (1080x1920) as a second run.
 On-screen text in English, as field notes: date, UTC time, place, source, provenance. No slogans, no sales adjectives,
 no calls to action (`FORBIDDEN_WORDS` in `scenario.js`, enforced by the validator). Closing line: "Observed, not
 invented.", then "luminomorphism.ro" as a quiet signature. Constellation: counts from the registry
@@ -76,6 +78,30 @@ score, the recording date.
 - Scene times are taken from the run (`tour-times.js`), never the fixed `?perf=1` dates.
 - The WAV and `scenario.json` are read with `fetch` by the dev page: local development assets, not data feeds (the
   documented exception to the shared request runtime).
+
+## Recording and export (LOT 63)
+
+- The score is 55.833 s; `tailSec` (4.167 s) holds the end card still in silence: 60 s in all.
+- Statuses on screen are in plain words (`public-status.js`): LIVE -> "retrieved <date>" (a physical model: "computed <date>"),
+  LOCAL ASSET -> "bundled dataset", FALLBACK / OFFLINE -> "not available — <reason>". Provenance labels are unchanged, and so
+  is the site.
+- Record: open `dev/tour/tour.html?mode=crossfade` (local host), the stage at 1920x1080 device pixels, run Pre-flight, press
+  Record and choose this tab. The picture is the stage (Region Capture), the sound the score from the AudioContext; WebM,
+  VP9 + Opus, up to 30 fps (variable: the browser sends a frame when the picture changes). The file is downloaded with the
+  UTC recording time in its name; keep it in `dev/tour/exports/` (ignored by git).
+- 9:16: a second run with `?format=9x16` (1080x1920), not a crop: a 9:16 crop of the 16:9 picture keeps 607 of 1920 columns
+  and cuts the captions. Data, times and the event are then those of that run, as its captions say.
+- MP4 for Instagram / Facebook (H.264 High, AAC 48 kHz, constant 30 fps, 60 s, first frame = first instant of the score):
+  `node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm`. It finds the score in the recorded sound (correlation) and
+  runs FFmpeg on PATH; the command it prints, with the offset found, is:
+
+```
+ffmpeg -y -i clip.webm -filter_complex "[0:v]trim=start=OFFSET,setpts=PTS-OFFSET/TB,fps=30:start_time=0,tpad=stop_mode=clone:stop_duration=3,scale=1920:1080:flags=lanczos,setsar=1[v];[0:a]aresample=48000:async=1:first_pts=0,atrim=start=OFFSET,asetpts=PTS-STARTPTS,apad[a]" -map "[v]" -map "[a]" -t 60 -fps_mode cfr -r 30 -c:v libx264 -preset slow -crf 18 -profile:v high -pix_fmt yuv420p -g 60 -c:a aac -b:a 256k -ar 48000 -movflags +faststart clip-30cfr.mp4
+```
+
+- "Convert last clip" posts the WebM to the local proxy's `/convert-h264` (`?proxyBase=`, default `http://127.0.0.1:8787`; needs
+  `H264_ENABLED=1` and the page's origin allowed). Its MP4 keeps the variable frame times and the lead before the score: for
+  publication use the command above on the WebM (one encode less).
 
 ## Message contract (`lumi:tour/*`, version 1)
 

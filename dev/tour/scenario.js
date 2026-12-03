@@ -4,8 +4,9 @@
 //
 // { version: 1,
 //   audio: { file, durationSec, sha256 },
-//   formats: { main: '16:9', variant: '9:16 (cropped)' },
+//   formats: { main: '16:9', variant: '9:16 (a second run)' },
 //   credits: { score },
+//   tailSec?: silence after the score, the end card held still (LOT 63; 0-10, needs card:end as the last beat),
 //   beats: [{ t0, t1, module, preset, caption: { en }, sources: [ids], transition, signature? }] }
 // module: an observatory (living-earth | living-himalaya | living-protein) or a card (card:constellation | card:end).
 // transition: 'none' (the first beat, or the same module and preset), 'dip' (the same module, another preset),
@@ -79,6 +80,7 @@ export function validateScenario(scenario) {
     if (typeof text !== 'string' || !text) add(where, 'required');
     else if (forbiddenWordIn(text)) add(where, `forbidden word "${forbiddenWordIn(text)}"`);
   }
+  if (scenario.tailSec !== undefined && (!isNum(scenario.tailSec) || scenario.tailSec < 0 || scenario.tailSec > 10)) add('tailSec', 'must be 0-10');
   const beats = Array.isArray(scenario.beats) ? scenario.beats : [];
   if (!beats.length) add('beats', 'at least one beat');
   beats.forEach((b, i) => {
@@ -134,6 +136,7 @@ export function validateScenario(scenario) {
   });
   const endIndex = beats.findIndex((b) => b.module === 'card:end');
   if (endIndex >= 0 && endIndex !== beats.length - 1) add(`beats[${endIndex}]`, 'card:end must be the last beat');
+  if (scenario.tailSec > 0 && beats.at(-1)?.module !== 'card:end') add('tailSec', 'needs card:end as the last beat');
   if (beats.length && isNum(duration) && isNum(beats.at(-1).t1) && Math.abs(beats.at(-1).t1 - duration) > EPS) add('beats', `the last beat ends at ${beats.at(-1).t1}, not at the audio end ${duration}`);
   return problems;
 }

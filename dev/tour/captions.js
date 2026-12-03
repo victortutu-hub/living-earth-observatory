@@ -1,9 +1,10 @@
 // LOT 59: the director's caption text, composed from the scenario and the observatory's frame state (pure functions).
 // One observation line (date, UTC time, place - the scenario text with its placeholders filled), then one line per
 // source the beat cites: its title, its declared provenance and ITS status in the page (not the module's overall
-// runtime). A FALLBACK / STALE / OFFLINE source says so with its reason, from the page's own vocabulary; a Living
-// Earth core signal still pending (the runtime can be LIVE meanwhile, within its grace) is "loading", never "LIVE".
+// runtime). A fallback / stale / offline source says so with its reason; a Living
+// Earth core signal still pending (the runtime can be LIVE meanwhile, within its grace) is "loading", never "retrieved".
 import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
+import { publicStatus } from './public-status.js';
 import { constellationLine } from './scenario.js';
 import { acquisitionText } from './adapters/himalaya-tour-helpers.js';
 
@@ -14,14 +15,9 @@ const pad = (n) => String(n).padStart(2, '0');
 export const utcDate = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 export const utcTime = (d) => `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 
-/** "LIVE" | "<value>" | "FALLBACK — <reason>" | "loading (not yet received)" | "status not reported". */
+/** The source's status in plain words (LOT 63: dev/tour/public-status.js). */
 export function sourceStatusText(source, { pendingSources = [] } = {}) {
-  if (pendingSources.includes(source.id)) return 'loading (not yet received)';
-  const st = source.status;
-  if (!st) return 'status not reported';
-  if (st.state === 'live') return 'LIVE';
-  if (['fallback', 'stale', 'offline'].includes(st.state)) return `${st.state.toUpperCase()} — ${st.reason || st.value || 'no reason given'}`;
-  return st.value || st.state;
+  return publicStatus(source, { pending: pendingSources.includes(source.id) });
 }
 
 export function pendingSourcesOf(frame) {
@@ -76,7 +72,7 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
   if (!frame) return { line, sources: [] };
   const pendingSources = pendingSourcesOf(frame);
   const sources = beat.sources.map((id) => {
-    const s = frame.sources.find((x) => x.id === id) || { id, title: SOURCE_DEFINITIONS[id]?.title || id, provenanceLabel: '?', status: null };
+    const s = frame.sources.find((x) => x.id === id) || { id, title: SOURCE_DEFINITIONS[id]?.title || id, provenanceLabel: '?', provenance: null, status: null };
     const status = sourceStatusText(s, { pendingSources });
     return { id, state: pendingSources.includes(id) ? 'pending' : s.status?.state || null, text: `${s.title} · ${s.provenanceLabel} · ${status}` };
   });

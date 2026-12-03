@@ -10,6 +10,8 @@ export function createAudioClock({ url, AudioContextCtor = globalThis.AudioConte
   let source = null;
   let startAt = null;
   let ended = null;
+  let silence = null;
+  let recording = null; // LOT 63: MediaStreamAudioDestinationNode
   let closed = false;
 
   return Object.freeze({
@@ -29,10 +31,26 @@ export function createAudioClock({ url, AudioContextCtor = globalThis.AudioConte
       source = ctx.createBufferSource();
       source.buffer = buffer;
       source.connect(ctx.destination);
+      if (recording) source.connect(recording);
       startAt = ctx.currentTime + leadSec;
       ended = new Promise((resolve) => { source.onended = resolve; });
       source.start(startAt);
       return startAt;
+    },
+    /** LOT 63: the score as a MediaStream for the recording (call before start()). */
+    async recordingStream() {
+      if (!ctx || startAt !== null) throw new Error('recording stream: after load, before start');
+      await ctx.resume(); // a suspended context sends no samples and the recorder would never start
+      if (!recording) {
+        recording = ctx.createMediaStreamDestination();
+        // Digital silence, always on: a destination with no input sends nothing (the recorder would wait before the
+        // score, and the sound track would end with it, before the silent tail).
+        silence = ctx.createConstantSource();
+        silence.offset.value = 0;
+        silence.connect(recording);
+        silence.start();
+      }
+      return recording.stream;
     },
     /** Seconds of score played (null before start). */
     now() {
@@ -50,6 +68,8 @@ export function createAudioClock({ url, AudioContextCtor = globalThis.AudioConte
       closed = true;
       try { source?.stop(); } catch { /* not started */ }
       source?.disconnect();
+      silence?.stop();
+      silence?.disconnect();
       await ctx?.close();
     },
   });

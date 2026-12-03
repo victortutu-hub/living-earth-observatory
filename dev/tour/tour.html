@@ -11,6 +11,8 @@
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
     /* 16:9 stage, contained in the window (1920x1080 when recording). */
     #stage { position: absolute; inset: 0; margin: auto; width: min(100vw, calc(100vh * 16 / 9)); height: min(100vh, calc(100vw * 9 / 16)); overflow: hidden; background: #000; container-type: size; }
+    #stage[data-format="9x16"] { width: min(100vw, calc(100vh * 9 / 16)); height: min(100vh, calc(100vw * 16 / 9)); }
+    body.is-playing { cursor: none; }
     .tour-slot { position: absolute; inset: 0; z-index: 1; }
     .tour-slot iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
     .tour-card { position: absolute; inset: 0; z-index: 2; opacity: 0; background: #05060a; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; padding: 0 12cqw; }
@@ -34,13 +36,25 @@
     .tour-card[data-kind="loading"] .tour-card-title, .tour-card[data-kind="neutral"] .tour-card-title, .tour-card[data-kind="unavailable"] .tour-card-title { font-size: 2.2cqh; color: var(--muted); }
     .tour-card[data-kind="unavailable"] .tour-card-line { color: var(--warn); }
     .tour-card-signature { font-size: 1.7cqh; color: var(--dim); letter-spacing: 0.06em; margin: 3.2cqh 0 0; }
-    .tour-card-credits { list-style: none; margin: 4cqh 0 0; padding: 0; font-size: 1.25cqh; line-height: 1.6; color: var(--dim); max-width: 70cqw; }
+    .tour-card-credits { list-style: none; margin: 4cqh 0 0; padding: 0; font-size: 1.75cqh; line-height: 1.6; color: var(--muted); max-width: 74cqw; }
     /* Lower third: discreet, fixed position. */
     /* LOT 60: on a discreet semi-opaque band (palette and contrast check: stage-ui.js CAPTION_STYLE). */
     .tour-caption { position: absolute; z-index: 3; left: 4.4cqw; bottom: 5.6cqh; max-width: 62cqw; opacity: 0; pointer-events: none; background: var(--cap-band); border-radius: 0.5cqh; padding: 1.15cqh 1.5cqw 1.25cqh; }
     .tour-caption-line { margin: 0 0 0.8cqh; font-size: 2.05cqh; font-weight: 400; letter-spacing: 0.005em; color: var(--cap-line); }
     .tour-caption-sources { list-style: none; margin: 0; padding: 0; font-size: 1.45cqh; line-height: 1.55; color: var(--cap-sources); }
     .tour-caption-sources li[data-state="fallback"], .tour-caption-sources li[data-state="stale"], .tour-caption-sources li[data-state="offline"], .tour-caption-sources li[data-state="pending"] { color: var(--cap-warn); }
+    /* LOT 63: the 9:16 run (1080x1920): whole captions, above the area the phone apps cover. */
+    #stage[data-format="9x16"] .tour-caption { left: 4cqw; right: 4cqw; max-width: none; bottom: 17cqh; padding: 1.8cqw 2.6cqw 2cqw; }
+    #stage[data-format="9x16"] .tour-caption-line { font-size: 3.5cqw; line-height: 1.3; }
+    #stage[data-format="9x16"] .tour-caption-sources { font-size: 2.5cqw; line-height: 1.45; }
+    #stage[data-format="9x16"] .tour-card { padding: 0 6cqw; }
+    #stage[data-format="9x16"] .tour-card[data-kind="end"] .tour-card-title { font-size: 6cqw; }
+    #stage[data-format="9x16"] .tour-card-signature { font-size: 3.4cqw; }
+    #stage[data-format="9x16"] .tour-card-credits { font-size: 2.6cqw; max-width: none; }
+    #stage[data-format="9x16"] .tour-card[data-kind="constellation"] .tour-card-title { font-size: 4cqw; }
+    .tour-constellation.is-portrait text { font-size: 24px; }
+    .tour-constellation.is-portrait text.name { font-size: 28px; }
+    .tour-constellation.is-portrait text.scale { text-anchor: end; }
     /* Controls: outside the recording (hidden while playing). */
     #panel { position: fixed; top: 12px; right: 12px; z-index: 10; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(8, 11, 18, 0.94); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 12px; }
     body.is-playing #panel { display: none; }
@@ -57,11 +71,14 @@
     <p>Development only (dev/tour/, local host). Score: audio/manifesto-score.wav. Space: pause / resume while playing.</p>
     <div>
       <label>Mode <select id="mode"><option value="auto">auto</option><option value="crossfade">crossfade (desktop)</option><option value="card">card (phone)</option></select></label>
+      <label>Format <select id="format"><option value="16x9">16:9 (1920x1080)</option><option value="9x16">9:16 (1080x1920)</option></select></label>
       <label>Pin EONET id <input id="pin" size="16" placeholder="EONET_..."></label>
     </div>
     <div>
       <button id="preflight" type="button">Pre-flight</button>
       <button id="play" type="button">Play</button>
+      <button id="record" type="button">Record</button>
+      <button id="convert" type="button" disabled>Convert last clip (proxy /convert-h264)</button>
     </div>
     <pre id="out"></pre>
   </aside>
@@ -71,6 +88,7 @@
     import { createDirector, TOUR_TIMING } from './director.js';
     import { createSlotFactory } from './slots.js';
     import { captionContrast, createStageUi } from './stage-ui.js';
+    import { clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
     import { runPreflight } from './preflight.js';
 
     const stage = document.getElementById('stage');
@@ -80,6 +98,12 @@
     const params = new URLSearchParams(location.search);
     if (params.get('pin')) document.getElementById('pin').value = params.get('pin');
     if (params.get('mode')) document.getElementById('mode').value = params.get('mode');
+
+    const formatSelect = document.getElementById('format');
+    if (params.get('format')) formatSelect.value = params.get('format');
+    const applyFormat = () => { stage.dataset.format = formatSelect.value; };
+    formatSelect.addEventListener('change', applyFormat);
+    applyFormat();
 
     function chosenMode() {
       const m = document.getElementById('mode').value;
@@ -97,7 +121,8 @@
 
     let director = null;
     let clock = null;
-    const state = { phase: 'idle', preflight: null, report: null, error: null };
+    const state = { phase: 'idle', preflight: null, report: null, error: null, clip: null };
+    let recorder = null;
 
     async function preflight() {
       const scenario = await loadScenario();
@@ -108,6 +133,23 @@
       state.phase = 'idle';
       print('pre-flight report', report);
       return report;
+    }
+
+    /** LOT 63: Play, recorded (a click: the browser asks for the tab). */
+    async function record() {
+      recorder = createClipRecorder({ stage, format: formatSelect.value });
+      try {
+        const settings = await recorder.capture();
+        print('capture', settings);
+        return await play();
+      } finally { recorder?.dispose(); recorder = null; }
+    }
+
+    async function convert() {
+      const base = params.get('proxyBase') || 'http://127.0.0.1:8787';
+      const mp4 = await convertWithProxy(state.clip.blob, base);
+      downloadBlob(mp4, state.clip.name.replace(/\.webm$/, '-proxy.mp4'));
+      print('convert', { bytes: mp4.size });
     }
 
     async function play() {
@@ -123,7 +165,7 @@
       const timedShots = (params.get('shots') || '').split(',').map(Number).filter((t) => Number.isFinite(t) && t >= 0).sort((a, b) => a - b);
       const recordedAt = new Date();
       director = createDirector({
-        scenario, clock, slots, ui, mode, recordedAt,
+        scenario, clock, slots, ui, mode, recordedAt, portrait: formatSelect.value === '9x16',
         // For automated captures: once the picture of a beat has settled (after a crossfade; after the dip's fade-in).
         onEvent: (e) => {
           const dip = scenario.beats[e.beat]?.transition === 'dip';
@@ -148,9 +190,16 @@
         };
         requestAnimationFrame(loop);
       });
-      await clock.start(0.25);
+      if (recorder) { await recorder.start(await clock.recordingStream()); state.recorderStartedAt = performance.now(); }
+      await clock.start(recorder ? 0.5 : 0.25);
       await finished;
       await clock.ended;
+      if (recorder) {
+        const clip = await recorder.stop();
+        state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt), bytes: clip.blob.size };
+        downloadBlob(clip.blob, state.clip.name);
+        document.getElementById('convert').disabled = false;
+      }
       state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec };
       state.phase = 'ended';
       await clock.stop();
@@ -161,6 +210,8 @@
 
     const guard = (fn) => () => fn().catch((error) => { state.error = String(error?.message || error); state.phase = 'error'; document.body.classList.remove('is-playing'); print('error', state.error); });
     document.getElementById('preflight').addEventListener('click', guard(preflight));
+    document.getElementById('record').addEventListener('click', guard(record));
+    document.getElementById('convert').addEventListener('click', guard(convert));
     document.getElementById('play').addEventListener('click', guard(play));
     let paused = false;
     addEventListener('keydown', (e) => {
@@ -184,7 +235,7 @@
       probe.remove();
       return { band: getComputedStyle(cap).backgroundColor, texts, ...captionContrast({ band: getComputedStyle(cap).backgroundColor, texts: Object.fromEntries(Object.entries(texts).filter(([, v]) => v)) }) };
     }
-    window.__tour = Object.freeze({ preflight: guard(preflight), play: guard(play), state, report: () => state.report, captionContrast: measuredCaptionContrast });
+    window.__tour = Object.freeze({ preflight: guard(preflight), play: guard(play), record: guard(record), state, report: () => state.report, captionContrast: measuredCaptionContrast });
   </script>
 </body>
 </html>
