@@ -58,6 +58,19 @@ export function createTourAdapter(api, { win = window } = {}) {
     return { ok: true };
   }
 
+  /** LOT 70: the page's damped controls go on turning for a while after the auto-rotation stops (0.2-0.3 degrees, 5-7 px of sky): the view
+   *  is set again until it stays where it was put. */
+  async function placeStill(view, signal) {
+    for (let i = 0; i < 40; i++) {
+      api.setView(view.target, view.camera);
+      await settle(10, signal);
+      const at = api.view().camera;
+      if (Math.hypot(...at.map((x, k) => x - view.camera[k])) < 5e-5) break;
+    }
+    api.setView(view.target, view.camera);
+    await settle(2, signal);
+  }
+
   const discView = (lon) => ({ target: [0, 0, 0], camera: geo.lonLatToVec3(lon, DISC_VIEW.lat, DISC_VIEW.distance).toArray() });
 
   const scenarios = {
@@ -71,15 +84,47 @@ export function createTourAdapter(api, { win = window } = {}) {
     },
   };
 
+  // LOT 70: the programs of the event marks (MeshBasicMaterial variants) are compiled at their first draw, at 16 s on screen: 50-117 ms
+  // when the driver has not cached them. They are drawn once here, while the page waits behind the Moon; three.js drops a program with
+  // the last material that uses it (the marks are rebuilt at each change), so one material of each kind is kept until dispose().
+  const warmMaterials = [];
+  async function warmMarks(signal) {
+    const e = eonet().chosen;
+    if (warmMaterials.length || !e || !Number.isFinite(e.lon)) return;
+    api.setMarkers({ eventId: e.id, lon: e.lon, lat: e.lat, color: categoryColors[e.category] || fallbackColor });
+    const view = { target: [0, 0, 0], camera: geo.lonLatToVec3(e.lon, e.lat, EONET_FLIGHT.distance).toArray() };
+    api.setView(view.target, view.camera);
+    const copies = [];
+    try {
+      await settle(5, signal);
+      const kinds = new Set(); const found = [];
+      api.scene.traverse((o) => {
+        const m = o.material;
+        if (!o.isMesh || !m?.isMeshBasicMaterial) return;
+        const kind = [o.isInstancedMesh, o.instanceColor !== null, m.transparent, m.side, m.blending, Boolean(m.map), m.vertexColors, m.fog, m.toneMapped, m.alphaTest > 0, Boolean(o.geometry.attributes.uv)].join();
+        if (!kinds.has(kind)) { kinds.add(kind); found.push(o); }
+      });
+      for (const o of found) {
+        const copy = o.clone(false); copy.material = o.material.clone(); copy.visible = true; copy.frustumCulled = false;
+        copy.userData = {}; // outside the marker groups: the page does not update the copy
+        warmMaterials.push(copy.material); copies.push(copy); api.scene.add(copy);
+      }
+      await settle(5, signal);
+    } finally {
+      for (const copy of copies) { copy.removeFromParent(); if (copy.isInstancedMesh) copy.dispose(); }
+      api.setMarkers({ eventId: null });
+    }
+  }
+
   const tourPresets = {
     async terminator(signal) {
       if (runTime && !keptEonet) { await waitUntil(() => Boolean(eonet().chosen), 15000, signal); if (eonet().chosen) keptEonet = eonet(); }
+      await warmMarks(signal);
       const base = await prepare({ time: runTime }, signal); // live time, fields off, still camera
       if (!base.ok) return base;
       await settle(5, signal); // the Sun at the scene time first
       const view = discView(terminator().dawnLon);
-      api.setView(view.target, view.camera);
-      await settle(5, signal);
+      await placeStill(view, signal);
       return { ok: true };
     },
     async 'living-earth'(signal) {
@@ -154,6 +199,6 @@ export function createTourAdapter(api, { win = window } = {}) {
       await api.restore({ ...saved, view: now.view, time: now.time, fields: now.fields });
       return { ok: true, effect: ['auto-rotate', 'data-rhythm'] };
     },
-    dispose: clearAfterFlight,
+    dispose: () => { clearAfterFlight(); for (const m of warmMaterials.splice(0)) m.dispose(); },
   });
 }

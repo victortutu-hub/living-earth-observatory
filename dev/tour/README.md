@@ -222,7 +222,14 @@ beat is gone. `moon.html` loads from the other local origin, and Living Earth is
 - LOT 68: while it waits, the terminator is drawn whole at 0.4 % over the Moon (at most one level of 255). Clipped or at opacity 0,
   Edge rasters its page at the first visible frame, and that held the GPU process for 90-330 ms. Its removal starts 1.5 s after
   the crossfade.
-- No stars in the Moon module: at the exposure of the sunlit ground they would not show.
+- LOT 70: the sky of the Moon beats is the real sky of Living Earth (`createRealSky`: same map, catalogue, orientation, point size and
+  scene values, +19 stops relative to the Earth), divided by the frame's exposure so that its brightness is constant. At the true
+  exposure of the sunlit ground no star would show. The caption row carries its status.
+  The bloom of Living Earth (stars, sunlit clouds) is drawn too, before the Moon.
+- LOT 70: the terminator's camera is set again until the page's damped controls rest: they went on turning it 0.2-0.3 degrees (5-7 px of sky).
+- LOT 70: the recording is H.264 at 60 frames/s in WebM (VP9 at 30 without it); the final file stays at 30.
+- LOT 70: the marks of the EONET beat are drawn once while the terminator waits: their shader programs, compiled at the first draw, held
+  the page for 50-117 ms at 16 s when the driver had not cached them.
 
 **Simulated time (development):** `tour.html?at=2027-01-02T15:00Z` sets the Moon and the terminator; from 16 s the beats keep the real
 time (no EONET event exists at a later date). Every frame carries a SIMULATED TIME badge, every caption and card starts with it,

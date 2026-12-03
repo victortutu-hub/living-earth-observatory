@@ -54,7 +54,7 @@ export const DEV_SOURCES = Object.freeze({
 });
 
 /** Production sources a dev module may cite (it uses the same local assets / the same computation). */
-const DEV_PRODUCTION = Object.freeze({ moon: Object.freeze(['astronomy', 'earthCloudsStatic', 'earthNightLightsLocal']) });
+const DEV_PRODUCTION = Object.freeze({ moon: Object.freeze(['astronomy', 'earthCloudsStatic', 'earthNightLightsLocal', 'realSky']) });
 /** Every source of a dev module (the frame state lists them). */
 export const DEV_MODULE_SOURCES = Object.freeze(Object.fromEntries(DEV_MODULES.map((m) => [m, Object.freeze([...Object.keys(DEV_SOURCES).filter((id) => DEV_SOURCES[id].modules.includes(m)), ...DEV_PRODUCTION[m]])])));
 

@@ -19,7 +19,7 @@
 // match (LOT 67, a crossfade between observatories, optional): true = the two views coincide; the new one appears over the old
 // one in TOUR_TIMING.matchSec, the old one staying whole beneath.
 // caption.rows (LOT 67, observatory beats, optional): the lines under the caption, instead of one line per cited source.
-// Caption placeholders: {sunAlt} and {earthLit} (the Moon: the Sun's height at the site, the Earth's lit fraction), {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
+// Caption placeholders: {sunAlt}, {earthLit} and {realSky} (the Moon: the Sun's height at the site, the Earth's lit fraction, the sky with its status), {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
 // scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
 // (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
 import { sourceProblem } from './dev-sources.js';
@@ -43,6 +43,7 @@ const PLACEHOLDERS = Object.freeze({
   proteinColour: (m) => m === 'living-protein',
   sunAlt: (m) => m === 'moon',
   earthLit: (m) => m === 'moon',
+  realSky: (m) => m === 'moon',
   skyRegime: (m) => m === 'living-himalaya',
   constellation: (m) => m === 'card:constellation',
 });

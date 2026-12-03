@@ -96,7 +96,7 @@ describe('LOT 63: the recording', () => {
     const track = { kind: 'video', stop: vi.fn(), cropTo: vi.fn(async () => {}), getSettings: () => ({ displaySurface: surface, width: 1920, height: 1080 }), stats: { deliveredFrames: 5, discardedFrames: 1, totalFrames: 6 } };
     const asked = [];
     class MediaRecorder {
-      static isTypeSupported() { return supported; }
+      static isTypeSupported(t) { return typeof supported === 'function' ? supported(t) : supported; }
       constructor(stream, options) { this.state = 'inactive'; MediaRecorder.last = this; this.options = options; this.stream = stream; }
       start() { this.state = 'recording'; queueMicrotask(() => this.onstart()); }
       stop() { this.state = 'inactive'; this.ondataavailable({ data: { size: 3 } }); this.onstop?.(); }
@@ -106,20 +106,27 @@ describe('LOT 63: the recording', () => {
     return { win, track, asked, MediaRecorder };
   }
 
-  it('this tab at 1920x1080, 30 fps, cropped to the stage; VP9 + Opus with the score track; tracks released', async () => {
+  it('this tab at 1920x1080, 60 fps (LOT 70), cropped to the stage; H.264 + Opus with the score track; tracks released', async () => {
     const { win, track, asked, MediaRecorder } = fakeWin();
     const r = createClipRecorder({ stage: {}, win });
     await r.capture();
-    expect(asked[0]).toMatchObject({ preferCurrentTab: true, audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { max: 30 } } });
+    expect(asked[0]).toMatchObject({ preferCurrentTab: true, audio: false, video: { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { max: 60 } } });
     expect(track.cropTo).toHaveBeenCalledWith('target');
     await r.start({ getAudioTracks: () => [{ kind: 'audio' }] });
-    expect(MediaRecorder.last.options.mimeType).toBe('video/webm;codecs=vp9,opus');
+    expect(MediaRecorder.last.options.mimeType).toBe('video/webm;codecs=avc1.64002A,opus');
     expect(MediaRecorder.last.stream.tracks.map((t) => t.kind)).toEqual(['video', 'audio']);
     const clip = await r.stop();
     expect(clip.stats).toEqual({ delivered: 5, discarded: 1, total: 6 });
     expect(clip.blob.parts).toHaveLength(1);
     expect(track.stop).toHaveBeenCalled();
-    expect(CLIP.fps).toBe(30);
+    expect(CLIP.fps).toBe(60);
+  });
+
+  it('LOT 70: without H.264, VP9 at 30 fps', async () => {
+    const { win, asked, MediaRecorder } = fakeWin({ supported: (t) => t.includes('vp9') });
+    const r = createClipRecorder({ stage: {}, win });
+    await r.capture(); await r.start({ getAudioTracks: () => [] });
+    expect(asked[0].video.frameRate.max).toBe(30); expect(MediaRecorder.last.options.mimeType).toBe('video/webm;codecs=vp9,opus');
   });
 
   it('a window or a screen is refused and released; an unsupported format is an error', async () => {

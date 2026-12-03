@@ -2,7 +2,11 @@
 // taken directly from the AudioContext (not the tab's sound), in a WebM (VP9 + Opus). Owns its tracks and its recorder.
 import { SIMULATED_SUFFIX } from './simulated-time.js';
 
-export const CLIP = Object.freeze({ fps: 30, videoBits: 24_000_000, audioBits: 256_000, mimeType: 'video/webm;codecs=vp9,opus', timesliceMs: 1000 });
+// LOT 70: captured at 60 frames/s and encoded with H.264 (by the GPU): the 30 frames/s of the final file then always find a frame of their
+// own. With VP9 in software, or at 30, the capture lost 1-12 frames in 5-10 s, seen as repeats.
+export const CLIP = Object.freeze({ fps: 60, videoBits: 24_000_000, audioBits: 256_000, mimeType: 'video/webm;codecs=avc1.64002A,opus', timesliceMs: 1000 });
+/** Without H.264 (no encoder in this browser): as before LOT 70. */
+export const CLIP_FALLBACK = Object.freeze({ ...CLIP, fps: 30, mimeType: 'video/webm;codecs=vp9,opus' });
 export const CLIP_FORMATS = Object.freeze({ '16x9': Object.freeze({ width: 1920, height: 1080 }), '9x16': Object.freeze({ width: 1080, height: 1920 }) });
 
 /** "luminomorphism-tour-16x9-20261203-0845Z.webm" - the recording time (UTC). */
@@ -13,6 +17,7 @@ export function clipName(format, date, ext = 'webm', simulatedAt = null) {
 
 export function createClipRecorder({ stage, format = '16x9', win = window }) {
   const size = CLIP_FORMATS[format];
+  let clip = null;
   let display = null;
   let recorder = null;
   const chunks = [];
@@ -24,9 +29,10 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
   return Object.freeze({
     /** Must be called from a click (the browser asks for the tab). */
     async capture() {
-      if (!win.MediaRecorder?.isTypeSupported(CLIP.mimeType)) throw new Error(`recording format not supported: ${CLIP.mimeType}`);
+      clip = [CLIP, CLIP_FALLBACK].find((c) => win.MediaRecorder?.isTypeSupported(c.mimeType));
+      if (!clip) throw new Error(`recording format not supported: ${CLIP.mimeType}`);
       display = await win.navigator.mediaDevices.getDisplayMedia({
-        video: { width: { ideal: size.width }, height: { ideal: size.height }, frameRate: { ideal: CLIP.fps, max: CLIP.fps }, cursor: 'never' },
+        video: { width: { ideal: size.width }, height: { ideal: size.height }, frameRate: { ideal: clip.fps, max: clip.fps }, cursor: 'never' },
         audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude',
       });
       const [track] = display.getVideoTracks();
@@ -39,7 +45,7 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
     /** Resolves once the recorder runs. */
     async start(audioStream) {
       const [video] = display.getVideoTracks();
-      recorder = new win.MediaRecorder(new win.MediaStream([video, ...audioStream.getAudioTracks()]), { mimeType: CLIP.mimeType, videoBitsPerSecond: CLIP.videoBits, audioBitsPerSecond: CLIP.audioBits });
+      recorder = new win.MediaRecorder(new win.MediaStream([video, ...audioStream.getAudioTracks()]), { mimeType: clip.mimeType, videoBitsPerSecond: CLIP.videoBits, audioBitsPerSecond: CLIP.audioBits });
       recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       const started = new Promise((resolve, reject) => { recorder.onstart = resolve; recorder.onerror = (e) => reject(e.error || new Error('recorder error')); });
       recorder.start(CLIP.timesliceMs);

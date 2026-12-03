@@ -4,6 +4,7 @@
 // Local assets only (documented exception to the shared request runtime: development assets, not data feeds).
 // Owns its renderer, textures, targets and frame loop; dispose() ends them, and a load that ends later mounts nothing.
 import * as THREE from 'three';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ATMOSPHERE, ATMOSPHERE_GLSL } from '../../../src/earth/atmosphere-physics.js';
 import { makeAtmosphereMat, setAtmosphereMode } from '../../../src/earth/atmosphere.js';
 import { createCloudFallbackTexture, makeCloudMat } from '../../../src/earth/cloud-shaders.js';
@@ -12,6 +13,7 @@ import { BUNDLED_BLUE_MARBLE } from '../../../src/earth/earth-textures.js';
 import { EARTH_LOCAL_TEXTURES } from '../../../src/config/earth-local-textures.js';
 import { MOON_COLOR_ASSET } from '../../../src/config/moon-color.js';
 import { MOON_NORMAL_ASSET } from '../../../src/config/moon-normal.js';
+import { createRealSky } from '../../../src/earth/real-sky.js';
 import { loadAstronomyEngine } from '../../../src/earth/astronomy-runtime.js';
 import { drawnHeight, loadMoonData, smooth } from './moon-data.js';
 import { KM_PER_EARTH_UNIT, MOON_RADIUS_KM, moonSite, moonState } from './moon-ephemeris.js';
@@ -24,6 +26,10 @@ const ASSETS = new URL('../assets/moon/', import.meta.url);
 const SUN_INTENSITY = 2.55; // the Living Earth sun light (src/earth/earth-app-bootstrap.js)
 const SUN_COLOR = 0xffe6c9;
 export const EXPOSURE = Object.freeze({ moon: 2.5, earth: 1 }); // one exposure for the whole frame, opened for the low Sun on the Moon
+// The values of src/earth/scene-runtime.js (checked by tests); threshold in the values of the Living Earth frame.
+export const EARTH_BLOOM = Object.freeze({ strength: 0.24, radius: 0.4, threshold: 0.55 });
+export const EARTH_NIGHT_EXPOSURE = 1; // the exposure of Living Earth over the night side; the final pass here has 1.04
+const SKY_GAIN = EARTH_NIGHT_EXPOSURE / 1.04;
 const SHADOW_SIZE = 4096;
 export const MOON_DRAWN_KM = 60000; // farther than this the Moon is out of the frame and not drawn
 export const RELEASE = Object.freeze({ fromT: 7.3, everyDraws: 4 }); // LOT 69
@@ -68,9 +74,10 @@ export async function createMoonScene({ mount, win = window }) {
   const aniso = renderer.capabilities.getMaxAnisotropy();
   const camera = new THREE.PerspectiveCamera(45, 1, 1, 1000);
   const target = own(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+  let bloomOnResize = null;
   function resize() {
     renderer.setSize(win.innerWidth, win.innerHeight);
-    const s = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(s.x, s.y);
+    const s = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(s.x, s.y); bloomOnResize?.(s.x, s.y);
     camera.aspect = win.innerWidth / win.innerHeight;
   }
   let releaseTimer = null;
@@ -78,13 +85,13 @@ export async function createMoonScene({ mount, win = window }) {
   function release() {
     if (disposed || releaseTimer !== null) return;
     win.cancelAnimationFrame(raf); raf = null; playing = null;
-    const left = [...owned]; const steps = 4; const size = Math.ceil(left.length / steps);
+    const left = [...owned]; const steps = 9; const size = Math.ceil(left.length / steps); // LOT 70: smaller steps, the canvas before the context
     const step = (i) => {
       for (const x of left.slice(i * size, (i + 1) * size)) { x.image?.close?.(); x.dispose?.(); }
-      if (i < steps) releaseTimer = win.setTimeout(step, 60, i + 1);
-      else { renderer.dispose(); renderer.forceContextLoss(); }
+      if (i === steps) renderer.setSize(1, 1);
+      if (i > steps) { renderer.dispose(); renderer.forceContextLoss(); } else releaseTimer = win.setTimeout(step, 250, i + 1);
     };
-    releaseTimer = win.setTimeout(step, 60, 0);
+    releaseTimer = win.setTimeout(step, 250, 0);
   }
   const dispose = () => {
     if (disposed) return;
@@ -186,6 +193,20 @@ export async function createMoonScene({ mount, win = window }) {
   nearRay(lightsMat, 'atmoViewTransmittance(vWorldPos, cameraPosition,', 'atmoViewTransmittance(vWorldPos, vWorldPos + normalize(cameraPosition - vWorldPos) * 3.0,');
   setAtmosphereMode(atmosphereMat, 'physical'); sphere(2.075, 128, 80, atmosphereMat);
 
+  // LOT 70: the real sky of Living Earth itself (src/earth/real-sky.js): same Milky Way map, star catalogue, orientation (both scenes
+  // have the same axes), point size and scene values. The exposure of this frame changes; the sky is divided by it, so that its
+  // brightness on screen is that of Living Earth from the first frame to the last (declared there: +19 stops).
+  let skyDate = new Date(0);
+  const sky = own(createRealSky({ THREE, scene: earthScene, getDate: () => skyDate, baseURI: ROOT.href }));
+  // The bloom of Living Earth at night (src/earth/scene-runtime.js: its glow around the bright stars and the sunlit clouds), drawn before the Moon.
+  const bloom = own(new UnrealBloomPass(new THREE.Vector2(target.width, target.height), EARTH_BLOOM.strength, EARTH_BLOOM.radius, EARTH_BLOOM.threshold));
+  bloomOnResize = (w, h) => bloom.setSize(w / 2, h / 2); // half resolution, as there
+  bloomOnResize(target.width, target.height);
+  const skyScale = sky.background.material.uniforms.uScale; const skySceneScale = skyScale.value;
+  const starsBefore = sky.stars.onBeforeRender; let skyExposure = 1;
+  sky.stars.onBeforeRender = (...args) => { starsBefore(...args); sky.stars.material.uniforms.uFluxToPixels.value *= SKY_GAIN / skyExposure; };
+  for (const t0 = win.performance.now(); sky.snapshot().status === 'loading' && win.performance.now() - t0 < 40000;) { await frames(); ended(); }
+
   let state = null; let site = null; let T = 0; let playing = null; let lastDraw = null;
   const matrix = new THREE.Matrix4();
 
@@ -218,6 +239,7 @@ export async function createMoonScene({ mount, win = window }) {
   function draw() {
     const pose = moonPose(state, T, win.innerHeight > win.innerWidth);
     const exposure = Math.exp(lerp(Math.log(EXPOSURE.moon), Math.log(EXPOSURE.earth), smooth(pose.q / 0.85)));
+    skyExposure = exposure; skyScale.value = (skySceneScale * SKY_GAIN) / exposure;
     camera.fov = pose.fov; camera.quaternion.set(...pose.quaternion);
     renderer.setRenderTarget(target); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, false);
     const e = scale(pose.position, 1 / KM_PER_EARTH_UNIT);
@@ -226,6 +248,8 @@ export async function createMoonScene({ mount, win = window }) {
     for (const m of [earthMat, lightsMat, cloudMat, atmosphereMat]) m.uniforms.uSunDir.value.set(...state.earthSunDir);
     atmosphereMat.uniforms.uCamPos.value.set(...e);
     renderer.render(earthScene, camera);
+    bloom.threshold = EARTH_BLOOM.threshold / exposure;
+    bloom.render(renderer, null, target, 0, false); renderer.setRenderTarget(target);
     const rel = add(state.moonKm, pose.position, -1); const away = length(rel);
     if (away < MOON_DRAWN_KM) {
       camera.position.set(0, 0, 0); camera.near = Math.max(2, (away - MOON_RADIUS_KM - 12) * 0.35); camera.far = away + MOON_RADIUS_KM + 20; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
@@ -254,7 +278,7 @@ export async function createMoonScene({ mount, win = window }) {
 
   return Object.freeze({
     /** Sets the instant (a Date): ephemeris and cast shadows. */
-    async setTime(date) { const next = moonState(A, date); state = next; site = moonSite(next); await computeShadows(); draw(); },
+    async setTime(date) { const next = moonState(A, date); state = next; skyDate = date; site = moonSite(next); await computeShadows(); draw(); },
     get date() { return state?.date ?? null; },
     /** Holds the camera at T (seconds of the tour). */
     hold(t) { T = t; playing = null; restore(); },
@@ -264,6 +288,7 @@ export async function createMoonScene({ mount, win = window }) {
     get T() { return T; },
     site: () => site && { sunAlt: site.sun.alt, sunAz: site.sun.az, earthAlt: site.earth.alt, earthAz: site.earth.az, earthLit: site.earthLit, earthDiameterDeg: site.earthDiameterDeg },
     lastDraw: () => lastDraw,
+    sky: () => sky.snapshot(),
     setFrameProbe(p) { probe = p; },
     webglContext: () => renderer.getContext(),
     release,

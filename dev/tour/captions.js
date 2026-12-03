@@ -56,6 +56,12 @@ export function proteinColourText(scene) {
 /** LOT 67: a caption line of a run with simulated time says so first. */
 export const simulatedLine = (line, simulatedAt) => (simulatedAt ? `${SIMULATED_LABEL} · ${line}` : line);
 
+/** LOT 70: one source as a row of text, with its status in the page. */
+function sourceLine(id, frame) {
+  const s = frame?.sources?.find((x) => x.id === id);
+  return s ? `${s.title} · ${s.provenanceLabel} · ${sourceStatusText(s)}` : `${tourSource(id)?.title || id} · status not reported`;
+}
+
 /**
  * { line, sources: [{ id, text, state }] } for an observatory beat; { line } for a card. `recordedAt`: the run's start.
  */
@@ -73,6 +79,7 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
     earthLit: Number.isFinite(frame?.scene?.site?.earthLit) ? String(Math.round(frame.scene.site.earthLit * 100)) : '--',
     skyRegime: frame?.scene?.skyText || 'sky regime unavailable',
     constellation: constellationLine(observatories),
+    realSky: sourceLine('realSky', frame),
   };
   const fill = (text) => text.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);
   const line = simulatedLine(fill(beat.caption.en), simulatedAt);
