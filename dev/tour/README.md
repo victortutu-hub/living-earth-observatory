@@ -211,6 +211,11 @@ beat is gone. `moon.html` loads from the other local origin, and Living Earth is
 - The last frame of the flight has the position, target, up and field of view of the terminator camera
   (`tests/tour-lot67.test.js`). The pictures differ (stars, clouds' drift, GIBS surface, bloom), so the two views meet in a 0.6 s
   crossfade with the Moon module whole beneath (`match` in the scenario).
+- LOT 68: in the flight the logarithm of the Earth's angular diameter is linear in time (0.3 s of ramp at each end); the turn around
+  the Earth and of the frame go with it, over the whole flight. The Moon is behind the camera after the first instants.
+- LOT 68: while it waits, the terminator is drawn whole at 0.4 % over the Moon (at most one level of 255). Clipped or at opacity 0,
+  Edge rasters its page at the first visible frame, and that held the GPU process for 90-330 ms. The Moon page is removed 1.5 s after
+  the crossfade.
 - No stars in the Moon module: at the exposure of the sunlit ground they would not show.
 
 **Simulated time (development):** `tour.html?at=2027-01-02T15:00Z` sets the Moon and the terminator; from 16 s the beats keep the real

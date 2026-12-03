@@ -16,7 +16,7 @@ import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
 import { composeCaption, creditLines } from './captions.js';
 import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js';
 
-export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6 });
+export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6, matchHoldSec: 1.5 });
 export const MAX_LIVE_SLOTS = 2;
 export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein', moon: 'Moon' });
 
@@ -187,7 +187,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     }
     if (st.ready?.ok) {
       reveal(i);
-      if (old && beat.match) scheduleDestroy(old, now + T.matchSec + T.destroyGraceSec); // LOT 67: whole beneath the new view
+      if (old && beat.match) scheduleDestroy(old, now + T.matchSec + T.matchHoldSec); // LOT 67: whole beneath the new view; LOT 68: removed clear of the crossfade
       else if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
       return;
     }

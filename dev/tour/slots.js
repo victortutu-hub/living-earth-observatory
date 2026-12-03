@@ -25,6 +25,7 @@ export function tourRoutes({ pinnedEonet = null, simulatedAt = null } = {}) {
   });
 }
 
+export const MATCH_WAIT_OPACITY = 0.004;
 const LISTEN_TIMEOUT_MS = 30000;
 
 export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', simulatedAt = null, doc = document, win = window }) {
@@ -53,9 +54,11 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
     el.dataset.module = module;
     // LOT 65: Edge gives a frame of another process about 1 frame per second while it is not drawn (opacity 0). Waiting
     // hidden, it stays drawn: 2 x 2 px of the corner at 1 %.
-    // LOT 67: the same for a slot waiting for a match crossfade, so that its first visible frame costs nothing.
-    const away = isolated.includes(module) || Boolean(beat?.match);
-    el.style.opacity = away ? '0.01' : '0';
+    // LOT 68: a slot waiting for a match crossfade is drawn whole, at 0.4 % (at most one level of 255): clipped or at 0, the
+    // browser rasters its page at the first visible frame, and that flush held the GPU process for 90-330 ms.
+    const away = isolated.includes(module);
+    const floor = away ? 0.01 : beat?.match ? MATCH_WAIT_OPACITY : 0;
+    el.style.opacity = String(floor);
     if (away) el.style.clipPath = 'inset(0 0 calc(100% - 2px) calc(100% - 2px))';
     stage.append(el);
     let client = null;
@@ -93,7 +96,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
       setVisible(opacity, seconds) {
         el.style.transition = seconds > 0 ? `opacity ${seconds}s linear` : 'none';
         if (away && opacity > 0) el.style.clipPath = '';
-        el.style.opacity = String(away ? Math.max(0.01, opacity) : opacity);
+        el.style.opacity = String(Math.max(floor, opacity));
       },
       async destroy() {
         if (gone) return;

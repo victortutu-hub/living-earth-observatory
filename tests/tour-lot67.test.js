@@ -14,7 +14,7 @@ import { DEV_MODULE_SOURCES, DEV_SOURCES } from '../dev/tour/dev-sources.js';
 import { createDirector, TOUR_TIMING } from '../dev/tour/director.js';
 import { exportName } from '../dev/tour/export-clip.mjs';
 import { buildFrameState } from '../dev/tour/frame-state.js';
-import { logDistance, MOON_TIMELINE, moonPose, terminatorPosition, TERMINATOR_CAMERA } from '../dev/tour/moon/moon-camera.js';
+import { MOON_TIMELINE, moonPose, terminatorPosition, TERMINATOR_CAMERA } from '../dev/tour/moon/moon-camera.js';
 import { KM_PER_EARTH_UNIT, MOON_RADIUS_KM, moonSite, moonState } from '../dev/tour/moon/moon-ephemeris.js';
 import { decodeRelief } from '../dev/tour/moon/relief-codec.js';
 import * as V from '../dev/tour/moon/vec.js';
@@ -96,13 +96,9 @@ describe('LOT 67: the camera', () => {
     expect(V.rotate(end.quaternion, [0, 1, 0])[1]).toBeGreaterThan(0);
   });
 
-  it('the path is continuous at the cut; the distance is logarithmic at each end', () => {
+  it('the path is continuous at the cut', () => {
     const a = moonPose(state, MOON_TIMELINE.flightAt); const b = moonPose(state, MOON_TIMELINE.flightAt + 1e-6);
     expect(V.length(V.add(a.position, b.position, -1))).toBeLessThan(1); expect(Math.abs(V.dot([...a.quaternion].slice(0, 3), [...b.quaternion].slice(0, 3)) + a.quaternion[3] * b.quaternion[3])).toBeCloseTo(1, 6);
-    const L = 380000; const at = (q) => logDistance(q, L, 350, 21000);
-    expect(at(0)).toBeCloseTo(0, 6); expect(at(1)).toBeCloseTo(L, 3);
-    expect((at(0.1) + 350) / 350).toBeCloseTo((at(0.2) + 350) / (at(0.1) + 350), 1);
-    for (let q = 0; q < 1; q += 0.05) expect(at(q + 0.05)).toBeGreaterThan(at(q));
   });
 });
 
@@ -166,7 +162,7 @@ describe('LOT 67: the beats', () => {
     await d.preroll();
     for (const c of ['start moon', 'goTo schickard', 'start living-earth', 'goTo terminator']) expect(calls).toContain(c);
     await clock.start(); d.start();
-    for (let t = 0.05; t < 9.9; t += 0.05) { clock.set(t); d.tick(); for (let i = 0; i < 12; i++) await Promise.resolve(); }
+    for (let t = 0.05; t < 11.2; t += 0.05) { clock.set(t); d.tick(); for (let i = 0; i < 12; i++) await Promise.resolve(); }
     expect(calls).toContain(`visible living-earth 1 ${TOUR_TIMING.matchSec}`);
     expect(calls.filter((c) => c.startsWith('visible moon 0'))).toEqual([]);
     expect(calls).toContain('destroy moon');

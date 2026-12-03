@@ -31,3 +31,8 @@ export function rotate(q, v) {
   const u = [q[0], q[1], q[2]]; const t = scale(cross(u, v), 2);
   return add(add(v, t, q[3]), cross(u, t));
 }
+export const conjugate = (q) => [-q[0], -q[1], -q[2], q[3]];
+/** The rotation that applies b first, then a. */
+export const multiply = (a, b) => [
+  a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+  a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
