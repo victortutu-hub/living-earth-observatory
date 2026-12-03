@@ -103,6 +103,37 @@ ffmpeg -y -i clip.webm -filter_complex "[0:v]trim=start=OFFSET,setpts=PTS-OFFSET
   `H264_ENABLED=1` and the page's origin allowed). Its MP4 keeps the variable frame times and the lead before the score: for
   publication use the command above on the WebM (one encode less).
 
+### Recording by hand, on the real GPU (LOT 64)
+
+Windows, Microsoft Edge, a 1920x1080 screen. About 2 minutes; the pages request their real sources.
+
+1. Close or minimise what may cover the window or pop up (turn on Do not disturb); mains power, "best performance". Nothing
+   may lie over Edge during the run: a covered or hidden tab is drawn less often, or not at all.
+2. Serve the repository root on this computer (any static server on a loopback address) and open
+   `http://127.0.0.1:<port>/dev/tour/tour.html?mode=crossfade`. One tab, DevTools closed.
+3. Check the GPU in `edge://gpu` (GL_RENDERER: the discrete card, not "SwiftShader" or "Microsoft Basic Render"). If needed:
+   Windows Settings > Display > Graphics > Microsoft Edge > High performance, then restart Edge.
+4. F11 (full screen). One stage pixel = one screen pixel: with Windows scaling at 125 % set the page zoom to 80 % (150 %:
+   67 %, 100 %: 100 %). Check in the console, then close DevTools: `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]`
+   is 1920, 1080 (within a pixel).
+5. Press Pre-flight; wait for "pre-flight report". `ok: true` and every `warm` row `ok: true`, otherwise run it again.
+6. Press Record; in Edge's dialog choose **this tab** (not a window or the screen; a window or screen is refused).
+7. Edge shows a bar ("sharing this tab"). With F11 alone it takes 43 px of the height (measured, Edge 158): the stage becomes
+   1844x1036 and the MP4 is scaled up. In element full screen it takes nothing (measured: 1920x1080): before Record, in an
+   undocked console, run `document.documentElement.requestFullscreen()`, close DevTools and press Record on the page. If
+   the dialog leaves full screen (not tested by hand), the clip is valid but not native: "capture" in the panel gives the
+   recorded width and height.
+8. Hands off for 60 s (Space pauses). The `.webm` is downloaded when the end card is over; move it to `dev/tour/exports/`.
+9. In "run report": `missedBeats` empty, `maxAbsCutDeviationMs` under 34. Then:
+
+```
+node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm
+ffmpeg -nostdin -hide_banner -nostats -i dev/tour/exports/<clip>-30cfr.mp4 -vf freezedetect=n=-60dB:d=0.14 -an -f null -
+```
+
+freezedetect also reports 0-8 s (the almost still terminator), the black of the dips and the cards: these are the content.
+A freeze during motion is a stall. Repeated frames are left as they are: no motion interpolation, no invented frames.
+
 ## Message contract (`lumi:tour/*`, version 1)
 
 Every message: `{ type, v: 1, id, observatory }`, exact keys, same origin, the expected window as the source.
