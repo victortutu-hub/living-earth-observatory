@@ -19,7 +19,7 @@
 // Caption placeholders: {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
 // scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
 // (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
-import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
+import { sourceProblem } from './dev-sources.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
 
@@ -129,8 +129,8 @@ export function validateScenario(scenario) {
       if (isCard && b.sources.length) add(at, 'a card cites no source');
       const declared = isObservatory ? platformRegistry.getObservatory(b.module)?.sources || [] : [];
       for (const id of b.sources) {
-        if (!SOURCE_DEFINITIONS[id]) add(at, `source ${id} is not in the source registry`);
-        else if (isObservatory && !declared.includes(id)) add(at, `source ${id} is not declared by ${b.module}`);
+        const problem = isObservatory ? sourceProblem(id, b.module, declared) : null;
+        if (problem) add(at, problem);
       }
     }
   });

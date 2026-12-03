@@ -3,7 +3,7 @@
 // source the beat cites: its title, its declared provenance and ITS status in the page (not the module's overall
 // runtime). A fallback / stale / offline source says so with its reason; a Living
 // Earth core signal still pending (the runtime can be LIVE meanwhile, within its grace) is "loading", never "retrieved".
-import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
+import { tourSource } from './dev-sources.js';
 import { publicStatus } from './public-status.js';
 import { constellationLine } from './scenario.js';
 import { acquisitionText } from './adapters/himalaya-tour-helpers.js';
@@ -72,7 +72,7 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
   if (!frame) return { line, sources: [] };
   const pendingSources = pendingSourcesOf(frame);
   const sources = beat.sources.map((id) => {
-    const s = frame.sources.find((x) => x.id === id) || { id, title: SOURCE_DEFINITIONS[id]?.title || id, provenanceLabel: '?', provenance: null, status: null };
+    const s = frame.sources.find((x) => x.id === id) || { id, title: tourSource(id)?.title || id, provenanceLabel: '?', provenance: null, status: null };
     const status = sourceStatusText(s, { pendingSources });
     return { id, state: pendingSources.includes(id) ? 'pending' : s.status?.state || null, text: `${s.title} · ${s.provenanceLabel} · ${status}` };
   });
@@ -91,7 +91,7 @@ export function creditLines({ shown, score, recordedAt }) {
       const s = frame?.sources?.find((x) => x.id === id);
       const degraded = pendingSources.includes(id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
       const prev = seen.get(id);
-      seen.set(id, { title: SOURCE_DEFINITIONS[id]?.title || id, degraded: Boolean(prev?.degraded || degraded) });
+      seen.set(id, { title: tourSource(id)?.title || id, degraded: Boolean(prev?.degraded || degraded) });
     }
   }
   const sources = [...seen.values()].map((s) => (s.degraded ? `${s.title} (not fully available during this recording)` : s.title));

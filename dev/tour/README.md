@@ -33,6 +33,9 @@ recorded as a 16:9 clip (main); the 9:16 clip is a second run. **Development onl
 | `frame-state.js` | What an observatory reports about the frame on screen (runtime, sources with provenance and status, scene). |
 | `recorder.js`, `export-clip.mjs` | LOT 63: the recording of a run (WebM) and its MP4 at constant 30 fps. |
 | `public-status.js` | LOT 63: source statuses in plain words, for the tour only. |
+| `dev-sources.js` | LOT 66: sources of the tour only (the Moon patch); production registry first, then this one. The site does not import it. |
+| `tools/build-moon-patch.mjs` | LOT 66: builds `assets/moon/` from the PDS products (Range reads; stops on HTTP 429). |
+| `assets/moon/` | LOT 66: the Schickard patch (albedo JPEG, relief, `manifest.json` with bbox, products, SHA-256). |
 | `adapters/` | One adapter per observatory, on the page's existing `perfApi()`; `*-helpers.js` are their pure parts. |
 | `audio/` | The score. |
 
@@ -186,3 +189,24 @@ samples independently of the metadata chunks.
 
 Score map (owner): drone in A, a breathing cycle of about 8 s, a soft peak at about 20 s, the climax at about 37 s, a
 harmonic shift to F at 40-48 s, fade-out from about 53.5 s.
+
+## Moon patch (LOT 66: data only, no scene yet)
+
+Schickard, 49-40 S, 298.4-311.4 E (273 x 281 km; the crater is wider than 200 km). Rebuild:
+`node dev/tour/tools/build-moon-patch.mjs` (about 330 MB of Range reads the first time, kept in `tmp/lot66/raw`;
+`--offline` uses that cache only).
+
+| Layer | Product | Provenance | Credit |
+| --- | --- | --- | --- |
+| albedo, 99.75 m/px | LRO WAC Empirically Normalized, 643 nm, v1.2 | observed (a composite, not one moment) | NASA/GSFC/Arizona State University |
+| relief, 118.45 m/px | SLDEM2015, 256 px/deg, V2.0 | reconstructed | NASA's LOLA Team and JAXA's SELENE/Kaguya Team |
+
+Terms: both are PDS archive data in the public domain (LROC terms page; PDS Geosciences FAQ). The SLDEM2015 label itself
+states no licence. The sunlight on the patch is computed.
+
+Citations (also in `manifest.json` and `dev-sources.js`):
+
+- Boyd, A. K., Robinson, M. S., Sato, H. (2012), Lunar Reconnaissance Orbiter Wide Angle Camera Photometry: An Empirical
+  Solution, LPSC 43, abstract 2795.
+- Barker, M. K., Mazarico, E., Neumann, G. A., Zuber, M. T., Haruyama, J., Smith, D. E. (2016), A new lunar digital
+  elevation model from the Lunar Orbiter Laser Altimeter and SELENE Terrain Camera, Icarus 273, 346-355.
