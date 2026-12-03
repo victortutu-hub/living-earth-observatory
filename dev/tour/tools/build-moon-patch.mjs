@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
+import { decodeRelief, reliefBytes } from '../moon/relief-codec.js';
 import { DEV_SOURCES } from '../dev-sources.js';
 import { fileURLToPath } from 'node:url';
 import { encodeJpeg } from '../../../tools/lib/jpeg-encode.mjs';
@@ -57,33 +58,9 @@ export function resampleRow(input, x0, width, n, out, at) {
   }
 }
 
-/** u16 grid -> deflate(left delta per row, zigzag, low bytes then high bytes). Inverse: decodeRelief. */
-export function encodeRelief(q, width, height) {
-  const n = width * height; const bytes = Buffer.alloc(n * 2);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x;
-      const left = x ? q[i - 1] : 0; const up = y ? q[i - width] : 0; const upLeft = x && y ? q[i - width - 1] : 0;
-      let d = (q[i] - (x && y ? left + up - upLeft : left + up)) & 0xffff;
-      if (d > 32767) d -= 65536;
-      const z = d >= 0 ? d * 2 : -d * 2 - 1;
-      bytes[i] = z & 255; bytes[n + i] = z >> 8;
-    }
-  }
-  return zlib.deflateSync(bytes, { level: 9 });
-}
-export function decodeRelief(bytes, width, height) { // `bytes`: inflated
-  const n = width * height; const q = new Uint16Array(n);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = y * width + x; const z = bytes[i] | (bytes[n + i] << 8);
-      const d = z & 1 ? -((z + 1) >> 1) : z >> 1;
-      const left = x ? q[i - 1] : 0; const up = y ? q[i - width] : 0; const upLeft = x && y ? q[i - width - 1] : 0;
-      q[i] = (x && y ? left + up - upLeft : left + up) + d;
-    }
-  }
-  return q;
-}
+/** u16 grid -> deflate of its deltas (moon/relief-codec.js). Inverse: decodeRelief of the inflated bytes. */
+export function encodeRelief(q, width, height) { return zlib.deflateSync(reliefBytes(q, width, height), { level: 9 }); }
+export { decodeRelief };
 
 const termsOf = (id) => { const { credit, citation, license } = DEV_SOURCES[id]; return { credit, citation, license }; };
 const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');

@@ -17,6 +17,7 @@ import { createGeoUtils } from '../../../src/earth/geo.js';
 import { categoryColors, fallbackColor, futureDateToleranceMs } from '../../../src/earth/eonet-config.js';
 import { chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus } from './earth-tour-helpers.js';
 import { tourSceneTimes } from '../tour-times.js';
+import { simulatedTime } from '../simulated-time.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
 export const DISC_VIEW = Object.freeze({ lat: 12, distance: 6.6 }); // the whole disc, centred
@@ -30,7 +31,13 @@ export function createTourAdapter(api, { win = window } = {}) {
   const utils = createEventUtils({ THREE, categoryColors, fallbackColor, futureDateToleranceMs });
   const geo = createGeoUtils(THREE);
   const pinnedId = new URLSearchParams(win.location.search).get('tourEonet');
+  // LOT 67: the scene time of the terminator (the Moon's instant): live (null), or the simulated one (development, said on every
+  // frame by the director). The other presets keep the real time: at a later scene time the page has no EONET event to show.
+  const runTime = simulatedTime(win.location.search, 'tourAt')?.toISOString() ?? null;
+  // At the simulated time the page drops its events: the choice made before it, with the real observation date, is kept.
+  let keptEonet = null;
   const eonet = () => {
+    if (keptEonet) return keptEonet;
     const debugState = win.__livingEarthDebug?.state;
     return debugState ? chooseEonetEvent({ events: debugState.filtered, pinnedId, utils }) : { status: 'events-unavailable (load the page with ?debug)', chosen: null, candidates: 0, pinned: pinnedId };
   };
@@ -66,7 +73,8 @@ export function createTourAdapter(api, { win = window } = {}) {
 
   const tourPresets = {
     async terminator(signal) {
-      const base = await prepare({}, signal); // live time, fields off, still camera
+      if (runTime && !keptEonet) { await waitUntil(() => Boolean(eonet().chosen), 15000, signal); if (eonet().chosen) keptEonet = eonet(); }
+      const base = await prepare({ time: runTime }, signal); // live time, fields off, still camera
       if (!base.ok) return base;
       await settle(5, signal); // the Sun at the scene time first
       const view = discView(terminator().dawnLon);
@@ -125,7 +133,7 @@ export function createTourAdapter(api, { win = window } = {}) {
     scene: () => {
       const time = api.timeSnapshot();
       return {
-        sceneTime: time.iso, time, fields: api.fieldStatus(), view: api.view(), chrome: api.chrome(),
+        sceneTime: time.iso, simulated: Boolean(runTime) && time.iso === runTime, time, fields: api.fieldStatus(), view: api.view(), chrome: api.chrome(),
         runtime: api.runtime(),
         terminator: terminator(),
         regional: win.__livingEarthDebug?.appServices?.runtimeSignals?.().regional ?? null,

@@ -3,6 +3,7 @@
 // typography (Inter, styles/inter.css). Plain text only (textContent), no animation beyond opacity.
 // LOT 60: the caption sits on a discreet semi-opaque band; its palette lives here (one source, applied as CSS
 // variables) and its contrast is checked on the worst backdrop - white (Himalaya snow, white clouds) - as bar-contrast.
+import { SIMULATED_LABEL } from './simulated-time.js';
 import { constellationSvg } from './constellation.js';
 import { composite, contrastRatio, parseCssColor } from '../../src/protein/protein-layout-checks.js';
 
@@ -31,7 +32,7 @@ export function captionContrast({ band, texts }, backdrops = CAPTION_BACKDROPS) 
   return { min: worst.ratio, worst, pass: worst.ratio >= CAPTION_MIN_CONTRAST, rows };
 }
 
-export function createStageUi({ root, doc = document }) {
+export function createStageUi({ root, doc = document, simulatedAt = null }) {
   const card = doc.createElement('div');
   card.className = 'tour-card';
   card.setAttribute('aria-live', 'polite');
@@ -39,6 +40,12 @@ export function createStageUi({ root, doc = document }) {
   caption.className = 'tour-caption';
   root.append(card, caption);
   for (const [key, value] of Object.entries(CAPTION_STYLE)) root.style.setProperty(`--cap-${key}`, value);
+  if (simulatedAt) { // LOT 67: on every frame, cards and transitions included
+    const badge = doc.createElement('p');
+    badge.className = 'tour-simulated';
+    badge.textContent = `${SIMULATED_LABEL} · ${simulatedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+    root.append(badge);
+  }
   let cardOn = false;
 
   const fade = (el, opacity, seconds) => {

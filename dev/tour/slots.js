@@ -11,20 +11,24 @@ import { devPeerOrigin, ISOLATION, isolationFor } from './tour-origins.js';
 import { createTourClient } from './tour-client.js';
 
 /** Routes relative to dev/tour/. Earth adds ?debug (its existing debug hook exposes the EONET events to the adapter). */
-export function tourRoutes({ pinnedEonet = null } = {}) {
+/** `simulatedAt` (LOT 67, development): the scene time of the Moon and of Living Earth. */
+export function tourRoutes({ pinnedEonet = null, simulatedAt = null } = {}) {
   const earth = new URLSearchParams({ tour: '1', debug: '1' });
   if (pinnedEonet) earth.set('tourEonet', pinnedEonet);
+  const at = simulatedAt ? `${simulatedAt.toISOString().slice(0, 19)}Z` : null;
+  if (at) earth.set('tourAt', at);
   return Object.freeze({
     'living-earth': `../../earth-eonet-relief.html?${earth}`,
     'living-himalaya': '../../living-himalaya.html?tour=1',
     'living-protein': '../../living-protein.html?tour=1',
+    moon: `./moon.html?tour=1${at ? `&at=${at}` : ''}`, // LOT 67: not a platform observatory
   });
 }
 
 const LISTEN_TIMEOUT_MS = 30000;
 
-export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', doc = document, win = window }) {
-  const routes = tourRoutes({ pinnedEonet });
+export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', simulatedAt = null, doc = document, win = window }) {
+  const routes = tourRoutes({ pinnedEonet, simulatedAt });
   const isolated = ISOLATION[isolationFor(isolate, win.location.origin)];
   const peer = devPeerOrigin(win.location.origin);
   const originOf = (module) => (isolated.includes(module) ? peer : win.location.origin);
@@ -38,20 +42,24 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
       adapterFor('living-protein', createLivingProteinAtlasModule),
     ],
   });
+  // LOT 67: the Moon is not in the platform registry: mounted directly, by the same module as the isolated slots.
+  const moon = createIsolatedTourModule({ id: 'moon', url: isolated.includes('moon') ? peerUrl('moon') : new URL(routes.moon, win.location.href).href, doc });
   let mounted = 0;
   let maxMounted = 0;
 
-  function create(module) {
+  function create(module, beat = null) {
     const el = doc.createElement('div');
     el.className = 'tour-slot';
     el.dataset.module = module;
     // LOT 65: Edge gives a frame of another process about 1 frame per second while it is not drawn (opacity 0). Waiting
     // hidden, it stays drawn: 2 x 2 px of the corner at 1 %.
-    const away = isolated.includes(module);
+    // LOT 67: the same for a slot waiting for a match crossfade, so that its first visible frame costs nothing.
+    const away = isolated.includes(module) || Boolean(beat?.match);
     el.style.opacity = away ? '0.01' : '0';
     if (away) el.style.clipPath = 'inset(0 0 calc(100% - 2px) calc(100% - 2px))';
     stage.append(el);
     let client = null;
+    let stopMoon = null;
     let gone = false;
     mounted += 1;
     maxMounted = Math.max(maxMounted, mounted);
@@ -59,7 +67,8 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
       module,
       el,
       async start() {
-        await host.start(module, { mount: el });
+        if (module === 'moon') stopMoon = await moon.start(null, { mount: el });
+        else await host.start(module, { mount: el });
         const frame = el.querySelector('iframe');
         if (!frame) throw new Error(`${module}: no iframe mounted`);
         frame.tabIndex = -1;
@@ -90,7 +99,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
         if (gone) return;
         gone = true;
         client?.dispose();
-        try { await host.destroy(module, 'tour-cut'); } finally { el.remove(); mounted -= 1; }
+        try { if (module === 'moon') stopMoon?.(); else await host.destroy(module, 'tour-cut'); } finally { el.remove(); mounted -= 1; }
       },
     });
   }

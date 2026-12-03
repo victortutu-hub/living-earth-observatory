@@ -12,6 +12,7 @@ const ADAPTERS = Object.freeze({
   'living-earth': () => import('./adapters/earth-tour-adapter.js'),
   'living-himalaya': () => import('./adapters/himalaya-tour-adapter.js'),
   'living-protein': () => import('./adapters/protein-tour-adapter.js'),
+  moon: () => import('./adapters/moon-tour-adapter.js'), // LOT 67
 });
 
 export const FIRST_FRAME_TIMEOUT_MS = 5000;

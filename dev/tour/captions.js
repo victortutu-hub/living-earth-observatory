@@ -3,7 +3,8 @@
 // source the beat cites: its title, its declared provenance and ITS status in the page (not the module's overall
 // runtime). A fallback / stale / offline source says so with its reason; a Living
 // Earth core signal still pending (the runtime can be LIVE meanwhile, within its grace) is "loading", never "retrieved".
-import { tourSource } from './dev-sources.js';
+import { DEV_SOURCES, tourSource } from './dev-sources.js';
+import { SIMULATED_LABEL } from './simulated-time.js';
 import { publicStatus } from './public-status.js';
 import { constellationLine } from './scenario.js';
 import { acquisitionText } from './adapters/himalaya-tour-helpers.js';
@@ -52,10 +53,13 @@ export function proteinColourText(scene) {
   return scene?.accession ? 'colour: pLDDT, blue (very high) to orange (very low)' : 'colour mode unavailable';
 }
 
+/** LOT 67: a caption line of a run with simulated time says so first. */
+export const simulatedLine = (line, simulatedAt) => (simulatedAt ? `${SIMULATED_LABEL} · ${line}` : line);
+
 /**
  * { line, sources: [{ id, text, state }] } for an observatory beat; { line } for a card. `recordedAt`: the run's start.
  */
-export function composeCaption({ beat, frame = null, recordedAt, observatories } = {}) {
+export function composeCaption({ beat, frame = null, recordedAt, observatories, simulatedAt = null } = {}) {
   const sceneIso = frame?.scene?.sceneTime || null;
   const scene = sceneIso ? new Date(sceneIso) : null;
   const values = {
@@ -65,11 +69,15 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
     terminator: terminatorText(frame?.scene?.terminator),
     sentinelImage: sentinelImageText(frame?.scene?.satellite),
     proteinColour: proteinColourText(frame?.scene),
+    sunAlt: Number.isFinite(frame?.scene?.site?.sunAlt) ? frame.scene.site.sunAlt.toFixed(1) : '--',
+    earthLit: Number.isFinite(frame?.scene?.site?.earthLit) ? String(Math.round(frame.scene.site.earthLit * 100)) : '--',
     skyRegime: frame?.scene?.skyText || 'sky regime unavailable',
     constellation: constellationLine(observatories),
   };
-  const line = beat.caption.en.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);
+  const fill = (text) => text.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);
+  const line = simulatedLine(fill(beat.caption.en), simulatedAt);
   if (!frame) return { line, sources: [] };
+  if (beat.caption.rows) return { line, sources: beat.caption.rows.map((text) => ({ id: null, state: 'ready', text: fill(text) })) };
   const pendingSources = pendingSourcesOf(frame);
   const sources = beat.sources.map((id) => {
     const s = frame.sources.find((x) => x.id === id) || { id, title: tourSource(id)?.title || id, provenanceLabel: '?', provenance: null, status: null };
@@ -79,11 +87,14 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
   return { line, sources };
 }
 
+// LOT 67: the sources of dev/ carry their credit line (the production ones name their authority in the title).
+const creditTitle = (id) => (DEV_SOURCES[id] ? `${DEV_SOURCES[id].title}: ${DEV_SOURCES[id].credit}` : tourSource(id)?.title || id);
+
 /**
  * The closing credits: the sources the shown beats cited (registry titles), each noted when it was not live or
  * available during the recording; the score; the recording date. `shown`: [{ beat, frame }] of the beats on screen.
  */
-export function creditLines({ shown, score, recordedAt }) {
+export function creditLines({ shown, score, recordedAt, simulatedAt = null }) {
   const seen = new Map();
   for (const { beat, frame } of shown) {
     const pendingSources = pendingSourcesOf(frame);
@@ -91,11 +102,12 @@ export function creditLines({ shown, score, recordedAt }) {
       const s = frame?.sources?.find((x) => x.id === id);
       const degraded = pendingSources.includes(id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
       const prev = seen.get(id);
-      seen.set(id, { title: tourSource(id)?.title || id, degraded: Boolean(prev?.degraded || degraded) });
+      seen.set(id, { title: creditTitle(id), degraded: Boolean(prev?.degraded || degraded) });
     }
   }
   const sources = [...seen.values()].map((s) => (s.degraded ? `${s.title} (not fully available during this recording)` : s.title));
   return [
+    ...(simulatedAt ? [`${SIMULATED_LABEL} · scene time set to ${utcDate(simulatedAt)} ${utcTime(simulatedAt)} UTC, not the time of the recording`] : []),
     ...(sources.length ? [`Sources: ${sources.join(' · ')}`] : []),
     score,
     `Recorded ${utcDate(recordedAt)} · ${utcTime(recordedAt)} UTC`,

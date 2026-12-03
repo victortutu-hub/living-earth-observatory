@@ -12,7 +12,8 @@ import { gibsStatus, himalayaSunlit, terrainStatus } from '../dev/tour/adapters/
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const text = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const SCENARIO = JSON.parse(text('dev/tour/scenario.json'));
+// LOT 67 (intentional): the Moon opens scenario.json; these rules keep being tested on the LOT 66 scenario (frozen copy).
+const SCENARIO = JSON.parse(text('tests/fixtures/tour-scenario-lot66.json'));
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 
 describe('LOT 61: cue - the beat time on the score clock', () => {

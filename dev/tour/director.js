@@ -16,16 +16,16 @@ import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
 import { composeCaption, creditLines } from './captions.js';
 import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js';
 
-export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2 });
+export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6 });
 export const MAX_LIVE_SLOTS = 2;
-export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein' });
+export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein', moon: 'Moon' });
 
 const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
 // LOT 60: every observatory beat asks for its frame: the page's interface hidden unless the scenario says otherwise.
 export const chromeOf = (beat) => beat.chrome || DEFAULT_CHROME;
 const EPS = 1e-6;
 
-export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, onEvent = () => {} }) {
+export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, simulatedAt = null, onEvent = () => {} }) {
   const T = { ...TOUR_TIMING, ...timing };
   const beats = scenario.beats;
   const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null }));
@@ -45,7 +45,9 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   // Which beats start a new slot: an observatory beat whose previous beat is another module.
   const needsNewSlot = (i) => isObservatory(beats[i]) && beats[i - 1]?.module !== beats[i].module;
   beats.forEach((b, i) => {
-    if (needsNewSlot(i)) states[i].prepareAt = i === 0 ? -Infinity : mode === 'crossfade' ? Math.max(0, b.t0 - (b.leadSec ?? T.leadSec)) : b.t0;
+    if (!needsNewSlot(i)) return;
+    const at = mode === 'crossfade' ? b.t0 - (b.leadSec ?? T.leadSec) : b.t0;
+    states[i].prepareAt = i === 0 || at <= EPS ? -Infinity : at; // LOT 67: due at the start = in the preroll, before the music
   });
 
   function trackLive() { maxLive = Math.max(maxLive, live.size); }
@@ -53,7 +55,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   function setCaptionFor(i, frame) {
     const beat = beats[i];
     states[i].frame = frame || states[i].frame;
-    ui.setCaption(composeCaption({ beat, frame: states[i].frame, recordedAt, observatories }));
+    ui.setCaption(composeCaption({ beat, frame: states[i].frame, recordedAt, observatories, simulatedAt }));
   }
 
   function prepare(i) {
@@ -123,7 +125,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
       log('unavailable', { beat: i, error: st.ready.error });
       return;
     }
-    const fade = mode === 'card' ? T.cardFadeSec : T.crossfadeSec;
+    const fade = mode === 'card' ? T.cardFadeSec : beats[i].match ? T.matchSec : T.crossfadeSec;
     st.slot.setVisible(1, mode === 'card' ? 0 : fade);
     if (ui.cardShown()) ui.hideCard(fade);
     st.shownAt = clock.now();
@@ -185,7 +187,8 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     }
     if (st.ready?.ok) {
       reveal(i);
-      if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
+      if (old && beat.match) scheduleDestroy(old, now + T.matchSec + T.destroyGraceSec); // LOT 67: whole beneath the new view
+      else if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
       return;
     }
     // Not ready at the cut: declared loading card, the music goes on.
@@ -206,9 +209,9 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
 
   function cardFor(i) {
     const beat = beats[i];
-    const { line } = composeCaption({ beat, recordedAt, observatories });
+    const { line } = composeCaption({ beat, recordedAt, observatories, simulatedAt });
     if (beat.module === 'card:end') {
-      return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt }) };
+      return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt, simulatedAt }) };
     }
     return { kind: 'constellation', drawing: constellationLayout(observatories, undefined, portrait ? CONSTELLATION_PORTRAIT : undefined), lines: [line] };
   }
@@ -242,6 +245,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
           log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
           if (current !== i || phase !== 'playing') return;
           if (!result.ok) { ui.showCard({ kind: 'unavailable', lines: [titleOf(b), `not shown: ${result.error}`] }, T.cardFadeSec); return; }
+          if (ui.cardShown()) ui.hideCard(T.dipSec); // LOT 67: the card of a preset that could not be shown
           if (!st.noFade) st.slot.setVisible(1, T.dipSec);
           st.shownAt = clock.now(); setCaptionFor(i, result.frame); st.nextRefresh = st.shownAt + T.refreshSec;
         }, (error) => log('not-ready', { beat: i, error: String(error?.message || error) }));
@@ -263,13 +267,14 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   }
 
   return Object.freeze({
-    /** Before the music: the first beat's module is started and shown, so t = 0 has a frame. */
+    /** Before the music: the first beat's module is started and shown, so t = 0 has a frame; the modules due at the start too. */
     async preroll() {
       phase = 'preroll';
       if (!isObservatory(beats[0])) return { ok: true };
-      prepare(0);
+      const due = states.map((s, i) => i).filter((i) => states[i].prepareAt === -Infinity);
+      for (const i of due) prepare(i);
       const st = states[0];
-      for (let k = 0; k < 2400 && !st.ready; k++) await new Promise((r) => setTimeout(r, 50));
+      for (let k = 0; k < 2400 && due.some((i) => states[i].preparing && !states[i].ready); k++) await new Promise((r) => setTimeout(r, 50));
       if (st.ready?.ok) st.slot.setVisible(1, 0);
       return st.ready || { ok: false, error: 'first module not ready within 120 s' };
     },

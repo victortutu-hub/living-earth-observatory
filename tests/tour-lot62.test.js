@@ -13,7 +13,8 @@ import { colourModeAt, pdbeStatus, turnView } from '../dev/tour/adapters/protein
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const text = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const SCENARIO = JSON.parse(text('dev/tour/scenario.json'));
+// LOT 67 (intentional): the Moon opens scenario.json; these rules keep being tested on the LOT 66 scenario (frozen copy).
+const SCENARIO = JSON.parse(text('tests/fixtures/tour-scenario-lot66.json'));
 const everest = SCENARIO.beats[4];
 const p53 = SCENARIO.beats[5];
 const PASS = '2026-12-02T05:01:07.414000Z';

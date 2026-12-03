@@ -1,0 +1,66 @@
+// LOT 67: what surrounds the Schickard patch, from the Moon Kit files already here (no network):
+//   - relief: LOLA LDEM 16 px/deg (tmp/lot30/raw/svs/ldem_16_uint.tif, the pinned input of tools/build-moon-normal.mjs)
+//     around the crater, so the horizon and the cast shadows are real outside the patch too (1.9 km per sample);
+//   - tone: the Moon Kit colour map as grey (its SVS colour, "optimized for aesthetics", is not used), fitted on the WAC
+//     643 nm patch where they overlap: reflectance = a + b * linear luminance (least squares, both at the patch's 2.665 km).
+// Output: dev/tour/assets/moon/region-relief-<hash>.bin and region.json. Usage: node dev/tour/tools/build-moon-region.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { fromArrayBuffer } from 'geotiff';
+import { MOON_COLOR_ASSET } from '../../../src/config/moon-color.js';
+import { MOON_NORMAL_ASSET } from '../../../src/config/moon-normal.js';
+import { reliefBytes } from '../moon/relief-codec.js';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const OUT = path.join(ROOT, 'dev/tour/assets/moon');
+const SRC = path.join(ROOT, 'tmp/lot30/raw/svs/ldem_16_uint.tif');
+export const REGION = Object.freeze({ south: -76, north: -10, west: 268, east: 342 });
+const PPD = 16;
+const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
+
+const input = fs.readFileSync(SRC);
+if (sha256(input) !== MOON_NORMAL_ASSET.source.sha256) throw new Error('ldem_16_uint.tif: not the pinned input');
+const image = await (await fromArrayBuffer(input.buffer.slice(input.byteOffset, input.byteOffset + input.length))).getImage(0);
+const [raw] = await image.readRasters(); const SW = image.getWidth();
+const width = (REGION.east - REGION.west) * PPD; const height = (REGION.north - REGION.south) * PPD;
+const c0 = (REGION.west - 360 + 180) * PPD; const r0 = (90 - REGION.north) * PPD;
+const q = new Uint16Array(width * height); let min = 65535; let max = 0;
+for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) { const v = raw[(r0 + y) * SW + c0 + x]; q[y * width + x] = v; min = Math.min(min, v); max = Math.max(max, v); }
+const bin = zlib.deflateSync(reliefBytes(q, width, height), { level: 9 });
+const file = `region-relief-${sha256(bin).slice(0, 10)}.bin`;
+for (const f of fs.readdirSync(OUT)) if (f.startsWith('region-relief-') && f !== file) fs.unlinkSync(path.join(OUT, f));
+fs.writeFileSync(path.join(OUT, file), bin);
+
+// The tone fit.
+const patch = JSON.parse(fs.readFileSync(path.join(OUT, 'manifest.json'), 'utf8'));
+const pixels = (f, vf, fmt) => { const r = spawnSync('ffmpeg', ['-v', 'error', '-i', f, ...(vf ? ['-vf', vf] : []), '-pix_fmt', fmt, '-f', 'rawvideo', '-'], { maxBuffer: 1 << 28 }); if (r.status) throw new Error(String(r.stderr)); return r.stdout; };
+const rgb = pixels(path.join(ROOT, MOON_COLOR_ASSET.file), null, 'rgb24'); const GW = MOON_COLOR_ASSET.width; const GH = MOON_COLOR_ASSET.height;
+const A = patch.layers.albedo; const grey = pixels(path.join(OUT, A.file), null, 'gray');
+const lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const xs = []; const ys = []; const B = patch.bbox; const dLat = 180 / GH; const dLon = 360 / GW;
+for (let r = 0; r < GH; r++) {
+  const n = 90 - r * dLat; const s = n - dLat; if (n > B.north || s < B.south) continue;
+  for (let c = 0; c < GW; c++) {
+    const w = ((-180 + c * dLon) + 360) % 360; const e = w + dLon; if (w < B.west || e > B.east) continue;
+    const x0 = Math.round(((w - B.west) / (B.east - B.west)) * A.width); const x1 = Math.round(((e - B.west) / (B.east - B.west)) * A.width);
+    const y0 = Math.round(((B.north - n) / (B.north - B.south)) * A.height); const y1 = Math.round(((B.north - s) / (B.north - B.south)) * A.height);
+    let t = 0; let k = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { t += A.encoding.white * (grey[y * A.width + x] / 255) ** A.encoding.gamma; k += 1; }
+    const i = (r * GW + c) * 3;
+    xs.push(0.2126 * lin(rgb[i]) + 0.7152 * lin(rgb[i + 1]) + 0.0722 * lin(rgb[i + 2])); ys.push(t / k);
+  }
+}
+const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+const mx = mean(xs); const my = mean(ys); let sxx = 0; let sxy = 0; let syy = 0;
+xs.forEach((x, i) => { sxx += (x - mx) ** 2; sxy += (x - mx) * (ys[i] - my); syy += (ys[i] - my) ** 2; });
+const b = sxy / sxx; const a = my - b * mx; const rms = Math.sqrt(mean(xs.map((x, i) => (a + b * x - ys[i]) ** 2)));
+const tone = { a: +a.toFixed(6), b: +b.toFixed(6), samples: xs.length, r: +(sxy / Math.sqrt(sxx * syy)).toFixed(4), rmsReflectance: +rms.toFixed(5), meanReflectance: +my.toFixed(5), luminanceRange: [Math.min(...xs), Math.max(...xs)].map((v) => +v.toFixed(4)) };
+fs.writeFileSync(path.join(OUT, 'region.json'), `${JSON.stringify({
+  note: 'Generated by dev/tour/tools/build-moon-region.mjs. Development only (dev/tour/).', bbox: REGION,
+  relief: { file, bytes: bin.length, sha256: sha256(bin), width, height, ppd: PPD, offsetM: -10000, quantumM: 0.5, rangeM: [min * 0.5 - 10000, max * 0.5 - 10000], provenance: 'reconstructed', source: MOON_NORMAL_ASSET.source.name, sourceSha256: MOON_NORMAL_ASSET.source.sha256, credit: MOON_NORMAL_ASSET.source.credit },
+  tone: { ...tone, model: 'reflectance (643 nm, i30 e0 g30) = a + b * linear luminance of the Moon Kit colour map', source: MOON_COLOR_ASSET.file, sourceSha256: MOON_COLOR_ASSET.sha256, provenance: 'interpretive', credit: "NASA's Scientific Visualization Studio" },
+}, null, 2)}\n`);
+console.log(file, bin.length, width, height, JSON.stringify(tone));

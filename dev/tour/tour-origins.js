@@ -5,8 +5,8 @@ export const DEV_HOSTS = Object.freeze(['localhost', '127.0.0.1']);
 // Which modules load from the other origin. 'alternate': a module never shares a process with the one before it on stage.
 export const ISOLATION = Object.freeze({
   off: Object.freeze([]),
-  modules: Object.freeze(['living-earth', 'living-himalaya', 'living-protein']),
-  alternate: Object.freeze(['living-himalaya']),
+  modules: Object.freeze(['living-earth', 'living-himalaya', 'living-protein', 'moon']),
+  alternate: Object.freeze(['moon', 'living-himalaya']),
 });
 
 /** The isolation of a run: `?isolate=`, else alternate (off on a host outside the pair, e.g. a phone on the LAN). */

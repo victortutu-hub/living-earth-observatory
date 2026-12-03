@@ -32,7 +32,7 @@ describe('LOT 66: the dev source registry', () => {
     for (const id of ['nasaMagic', 'toString', '__proto__']) { expect(tourSource(id)).toBe(null); expect(sourceProblem(id, 'moon', [id])).toMatch(/not in the source registry/); }
     const s = JSON.parse(read('dev/tour/scenario.json').toString());
     expect(validateScenario(s)).toEqual([]);
-    s.beats[0].sources = ['moonWacEmp643'];
+    s.beats.find((b) => b.module === 'living-earth').sources = ['moonWacEmp643']; // LOT 67 (intentional): beat 0 is the Moon
     expect(validateScenario(s).join()).toMatch(/moonWacEmp643 is not declared by living-earth/);
   });
 

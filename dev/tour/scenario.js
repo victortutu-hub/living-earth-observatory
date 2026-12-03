@@ -16,7 +16,10 @@
 // page's own interface hidden, the scene alone (labels: keep the scene labels, e.g. Himalaya summit names).
 // leadSec (LOT 62, observatory beats entered by a crossfade, optional): seconds before the cut at which the module starts
 // hidden (1-14; default TOUR_TIMING.leadSec).
-// Caption placeholders: {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
+// match (LOT 67, a crossfade between observatories, optional): true = the two views coincide; the new one appears over the old
+// one in TOUR_TIMING.matchSec, the old one staying whole beneath.
+// caption.rows (LOT 67, observatory beats, optional): the lines under the caption, instead of one line per cited source.
+// Caption placeholders: {sunAlt} and {earthLit} (the Moon: the Sun's height at the site, the Earth's lit fraction), {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
 // scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
 // (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
 import { sourceProblem } from './dev-sources.js';
@@ -24,11 +27,11 @@ import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
 
 export const SCENARIO_VERSION = 1;
-export const OBSERVATORY_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'living-protein']);
+export const OBSERVATORY_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'living-protein', 'moon']); // 'moon': LOT 67, dev/ only
 export const CARD_MODULES = Object.freeze(['card:constellation', 'card:end']);
 export const TRANSITIONS = Object.freeze(['none', 'dip', 'move', 'crossfade']);
 export const DEFAULT_CHROME = Object.freeze({ mode: 'none', labels: false });
-const SCENE_TIME_MODULES = Object.freeze(['living-earth', 'living-himalaya']);
+const SCENE_TIME_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'moon']);
 const PLACEHOLDERS = Object.freeze({
   recDate: () => true,
   recTime: () => true,
@@ -38,6 +41,8 @@ const PLACEHOLDERS = Object.freeze({
   terminator: (m) => m === 'living-earth',
   sentinelImage: (m) => m === 'living-himalaya',
   proteinColour: (m) => m === 'living-protein',
+  sunAlt: (m) => m === 'moon',
+  earthLit: (m) => m === 'moon',
   skyRegime: (m) => m === 'living-himalaya',
   constellation: (m) => m === 'card:constellation',
 });
@@ -107,9 +112,10 @@ export function validateScenario(scenario) {
       if (prev && prev.module === b.module && prev.preset !== b.preset && b.transition === 'none') add(at, 'a change of preset needs a dip or a move');
       if (b.transition === 'move' && (!prev || prev.module !== b.module)) add(at, 'a move stays in the same module');
     }
-    const text = b.caption?.en;
-    if (typeof text !== 'string' || !text.trim()) add(at, 'caption.en required');
-    else {
+    const rows = b.caption?.rows ?? [];
+    if (!Array.isArray(rows) || (rows.length && !isObservatory)) add(at, 'caption.rows must be a list, on an observatory beat');
+    for (const text of [b.caption?.en, ...(Array.isArray(rows) ? rows : [])]) {
+      if (typeof text !== 'string' || !text.trim()) { add(at, 'caption.en (and each caption row) required'); continue; }
       const word = forbiddenWordIn(text);
       if (word) add(at, `forbidden word "${word}" in the caption`);
       for (const p of placeholdersIn(text)) {
@@ -123,6 +129,7 @@ export function validateScenario(scenario) {
       if (!valid) add(at, 'chrome must be { mode: none | default, labels? } on an observatory beat');
     }
     if (b.leadSec !== undefined && !(isObservatory && b.transition === 'crossfade' && isNum(b.leadSec) && b.leadSec >= 1 && b.leadSec <= 14)) add(at, 'leadSec must be 1-14 on an observatory beat entered by a crossfade');
+    if (b.match !== undefined && !(b.match === true && b.transition === 'crossfade' && isObservatory && OBSERVATORY_MODULES.includes(beats[i - 1]?.module))) add(at, 'match is true, on a crossfade between observatories');
     if (b.signature !== undefined && (b.module !== 'card:end' || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end, plain text');
     if (!Array.isArray(b.sources)) add(at, 'sources must be a list');
     else {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all).",
+  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all). LOT 67: 0-8.95 s the Moon; unchanged from 16 s.",
   "audio": {
     "file": "audio/manifesto-score.wav",
     "durationSec": 55.833,
@@ -15,8 +15,9 @@
     "score": "Original score: Mihai Victor"
   },
   "beats": [
-    {"t0":0,"t1":8,"module":"living-earth","preset":"terminator","transition":"none","caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, day–night terminator · {terminator}"},"sources":["astronomy","gibs","earthCloudsStatic","eonet","realSky"]},
-    {"t0":8,"t1":16,"module":"living-earth","preset":"living-earth","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, whole disc, surface and clouds"},"sources":["gibs","earthCloudsStatic","etopo","eonet","realSky"]},
+    {"t0":0,"t1":5.1,"module":"moon","preset":"schickard","transition":"none","caption":{"en":"Schickard, Moon · {sceneDate} · {sceneTime} UTC · Sun {sunAlt}°","rows":["LRO WAC 643 nm normalized mosaic · Observed composite","SLDEM2015 · Reconstructed · lighting computed","Earth: {earthLit} % lit · position and phase computed","Beyond the crater patch: CGI Moon Kit, grey · Interpretive"]},"sources":["moonWacEmp643","moonSldem2015","moonKitGrey","earthBlueMarbleLocal","earthCloudsStatic","astronomy"]},
+    {"t0":5.1,"t1":8.95,"module":"moon","preset":"flight","transition":"move","caption":{"en":"Camera flight, time compressed · positions and phases at {sceneDate} · {sceneTime} UTC","rows":["Moon: CGI Moon Kit, grey · Interpretive","Earth: Blue Marble · Observed composite · static clouds, not of this day"]},"sources":["moonKitGrey","earthBlueMarbleLocal","earthCloudsStatic","earthNightLightsLocal","astronomy"]},
+    {"t0":8.95,"t1":16,"module":"living-earth","preset":"terminator","transition":"crossfade","match":true,"leadSec":8.95,"caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, day–night terminator · {terminator}"},"sources":["astronomy","gibs","earthCloudsStatic","eonet","realSky"]},
     {"t0":16,"t1":24,"module":"living-earth","preset":"eonet-event","transition":"move","caption":{"en":"{eonetEvent}"},"sources":["eonet","gibs","earthCloudsStatic"]},
     {"t0":24,"t1":32,"module":"living-earth","preset":"himalaya-descent","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Himalaya · descent · Blue Marble (observed composite) · Terrarium relief (reconstructed)"},"sources":["gibs","terrariumTiles","himalayaPeaks","earthCloudsStatic"]},
     {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","leadSec":13,"caption":{"en":"Mount Everest, 8,849 m · {sentinelImage} · {skyRegime}"},"sources":["sentinel2L2a","himalayaTerrainGlo30","astronomy"]},

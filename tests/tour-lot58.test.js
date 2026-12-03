@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { isTourHost, startTourAdapter, tourRequested } from '../src/core/tour-gate.js';
 import { acceptTourMessage, frameStateProblem, tourMessage, validateTourMessage, TOUR_COMMANDS, TOUR_REPLIES } from '../dev/tour/tour-messages.js';
+import { sourceProblem } from '../dev/tour/dev-sources.js';
 import { TOUR_PRESETS, tourPreset } from '../dev/tour/tour-presets.js';
 import { buildFrameState } from '../dev/tour/frame-state.js';
 import { mountTourChild } from '../dev/tour/tour-child.js';
@@ -155,6 +156,7 @@ describe('LOT 58: presets are the existing ?perf=1 scenarios (LOT 60: + the tour
       'living-earth': ['globe:A', 'wind-currents:B', 'historical-day:C', 'night-sky:D', 'terminator:null', 'living-earth:null', 'eonet-event:null', 'himalaya-descent:null'], // LOT 60, LOT 61 (intentional)
       'living-himalaya': ['everest-day:A', 'everest-day-routes:B', 'everest-night:C', 'overview:E', 'everest-observed:null'],
       'living-protein': ['p53:A', 'hemoglobin-alpha:B', 'lysozyme-c:C', 'carbonic-anhydrase-2:D', 'p53-pae-relative:E', 'p53-observed:F', 'p53-confidence:null'],
+      moon: ['schickard:null', 'flight:null'], // LOT 67 (intentional)
     });
     expect(tourPreset('living-earth', 'night-sky').label).toBe(EARTH_SCENARIOS.find((s) => s.id === 'D').label);
     expect(tourPreset('living-protein', 'p53-pae-relative').label).toBe(PROTEIN_SCENARIOS.find((s) => s.id === 'E').label);
@@ -372,7 +374,7 @@ describe('LOT 58: the score and the storyboard draft', () => {
     for (const b of s.beats) {
       if (b.preset !== null) expect(tourPreset(b.module, b.preset), `${b.t0}`).not.toBe(null);
       const sources = platformRegistry.getObservatory(b.module)?.sources || [];
-      for (const id of b.sources) expect(sources, `${b.t0} ${id}`).toContain(id);
+      for (const id of b.sources) if (b.module === 'moon') expect(sourceProblem(id, 'moon', []), id).toBe(null); else expect(sources, `${b.t0} ${id}`).toContain(id); // LOT 67 (intentional): dev sources
     }
   });
 });

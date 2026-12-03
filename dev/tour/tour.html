@@ -43,6 +43,7 @@
     .tour-caption-line { margin: 0 0 0.8cqh; font-size: 2.05cqh; font-weight: 400; letter-spacing: 0.005em; color: var(--cap-line); }
     .tour-caption-sources { list-style: none; margin: 0; padding: 0; font-size: 1.45cqh; line-height: 1.55; color: var(--cap-sources); }
     .tour-caption-sources li[data-state="fallback"], .tour-caption-sources li[data-state="stale"], .tour-caption-sources li[data-state="offline"], .tour-caption-sources li[data-state="pending"] { color: var(--cap-warn); }
+    .tour-simulated { position: absolute; z-index: 4; right: 2cqw; top: 3cqh; margin: 0; padding: 0.7cqh 1.1cqw; font-size: 2cqh; letter-spacing: 0.06em; color: var(--cap-warn); background: var(--cap-band); border-radius: 0.5cqh; pointer-events: none; }
     /* LOT 63: the 9:16 run (1080x1920): whole captions, above the area the phone apps cover. */
     #stage[data-format="9x16"] .tour-caption { left: 4cqw; right: 4cqw; max-width: none; bottom: 17cqh; padding: 1.8cqw 2.6cqw 2cqw; }
     #stage[data-format="9x16"] .tour-caption-line { font-size: 3.5cqw; line-height: 1.3; }
@@ -91,10 +92,12 @@
     import { captionContrast, createStageUi } from './stage-ui.js';
     import { clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
     import { runPreflight } from './preflight.js';
+    import { markerBytes, simulatedTime } from './simulated-time.js';
 
     const stage = document.getElementById('stage');
     const out = document.getElementById('out');
-    const ui = createStageUi({ root: stage });
+    const simulatedAt = simulatedTime(location.search); // LOT 67: ?at=, development only
+    const ui = createStageUi({ root: stage, simulatedAt });
     const print = (label, value) => { out.textContent = `${label}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}\n\n${out.textContent}`.slice(0, 60000); };
     const params = new URLSearchParams(location.search);
     const isolate = isolationFor(params.get('isolate'), location.origin); // LOT 65: alternate (default) | modules | off
@@ -128,9 +131,9 @@
 
     async function preflight() {
       const scenario = await loadScenario();
-      const slots = createSlotFactory({ stage, isolate, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      const slots = createSlotFactory({ stage, isolate, simulatedAt, pinnedEonet: document.getElementById('pin').value.trim() || null });
       state.phase = 'preflight';
-      const report = await runPreflight({ scenario, slots, onStep: (s) => print('pre-flight', s) });
+      const report = await runPreflight({ scenario, slots, simulatedAt, onStep: (s) => print('pre-flight', s) });
       state.preflight = report;
       state.phase = 'idle';
       print('pre-flight report', report);
@@ -162,12 +165,12 @@
       // LOT 60: the run shows the EONET event of the pre-flight (pinned), unless one was pinned by hand.
       const pinnedEonet = document.getElementById('pin').value.trim() || state.preflight?.eonet?.chosen?.id || null;
       state.pinnedEonet = pinnedEonet;
-      const slots = createSlotFactory({ stage, isolate, pinnedEonet });
+      const slots = createSlotFactory({ stage, isolate, simulatedAt, pinnedEonet });
       const mode = chosenMode();
       const timedShots = (params.get('shots') || '').split(',').map(Number).filter((t) => Number.isFinite(t) && t >= 0).sort((a, b) => a - b);
       const recordedAt = new Date();
       director = createDirector({
-        scenario, clock, slots, ui, mode, recordedAt, portrait: formatSelect.value === '9x16',
+        scenario, clock, slots, ui, mode, recordedAt, simulatedAt, portrait: formatSelect.value === '9x16',
         // For automated captures: once the picture of a beat has settled (after a crossfade; after the dip's fade-in).
         onEvent: (e) => {
           const dip = scenario.beats[e.beat]?.transition === 'dip';
@@ -198,8 +201,9 @@
       await clock.ended;
       if (recorder) {
         const clip = await recorder.stop();
-        state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt), bytes: clip.blob.size };
-        downloadBlob(clip.blob, state.clip.name);
+        state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };
+        state.clip.bytes = state.clip.blob.size;
+        downloadBlob(state.clip.blob, state.clip.name);
         document.getElementById('convert').disabled = false;
       }
       state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec };

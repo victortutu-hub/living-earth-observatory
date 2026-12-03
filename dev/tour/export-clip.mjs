@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { exportPolicy, SIMULATED_SUFFIX } from './simulated-time.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -21,6 +22,18 @@ export function bestLag(rec, ref, maxLag, { from = 0 } = {}) {
     if (r > best.r) best = { lag, r };
   }
   return best;
+}
+
+/** LOT 67: the name of the MP4; refuses (throws) a recording with simulated time whose name does not say so. */
+export function exportName(input, tail) {
+  const { simulated } = exportPolicy(path.basename(input), tail);
+  const base = path.basename(input).replace(/\.(webm|mp4)$/i, '');
+  return simulated ? `${base.replace(/-simulated(?=-|$)/, '')}-30cfr${SIMULATED_SUFFIX}.mp4` : `${base}-30cfr.mp4`;
+}
+/** The last bytes of a file. */
+export function tailOf(file, n = 4096) {
+  const fd = fs.openSync(file, 'r');
+  try { const size = fs.fstatSync(fd).size; const b = Buffer.alloc(Math.min(n, size)); fs.readSync(fd, b, 0, b.length, size - b.length); return b; } finally { fs.closeSync(fd); }
 }
 
 /** The FFmpeg arguments of the final file (also the documented command). */
@@ -57,6 +70,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const [input, ...rest] = process.argv.slice(2);
   if (!input) { console.error('usage: node dev/tour/export-clip.mjs <clip.webm> [--out <dir>]'); process.exit(2); }
   const outDir = rest[0] === '--out' ? rest[1] : path.join(DIR, 'exports');
+  const name = exportName(input, tailOf(input)); // before anything is written
   fs.mkdirSync(outDir, { recursive: true });
   const scenario = JSON.parse(fs.readFileSync(path.join(DIR, 'scenario.json'), 'utf8'));
   const durationSec = Math.round((scenario.audio.durationSec + (scenario.tailSec || 0)) * 30) / 30;
@@ -64,7 +78,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const size = probe.width >= probe.height ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 };
   const found = scoreOffset(input, path.join(DIR, scenario.audio.file));
   if (found.correlation < 0.5) throw new Error(`the score was not found in the recording (correlation ${found.correlation.toFixed(3)})`);
-  const output = path.join(outDir, `${path.basename(input).replace(/\.(webm|mp4)$/i, '')}-30cfr.mp4`);
+  const output = path.join(outDir, name);
   const args = cfrArgs({ input, output, offsetSec: found.offsetSec, durationSec, ...size });
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);

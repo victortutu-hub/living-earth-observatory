@@ -26,7 +26,7 @@ async function pollFrame(slot, until, limitMs) {
   return { frame, ok: until(frame), ms: Math.round(performance.now() - t0) };
 }
 
-export async function runPreflight({ scenario, slots, recordedAt = new Date(), onStep = () => {}, limits = WARM_LIMITS }) {
+export async function runPreflight({ scenario, slots, recordedAt = new Date(), simulatedAt = null, onStep = () => {}, limits = WARM_LIMITS }) {
   const modules = [...new Set(scenario.beats.map((b) => b.module).filter((m) => OBSERVATORY_MODULES.includes(m)))];
   const rows = [];
   const warm = [];
@@ -66,7 +66,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), o
           warm.push({ module, what: 'Himalaya regional tiles (Blue Marble, Terrarium)', ok: r.ok, ms: r.ms, detail: `Blue Marble ${d(frame?.scene?.regional)}, Terrarium ${d(frame?.scene?.terrain)}` });
         }
         const cited = [...new Set(beatsOf.flatMap((b) => b.sources))];
-        const caption = composeCaption({ beat: { ...beatsOf[0], sources: cited }, frame, recordedAt });
+        const caption = composeCaption({ beat: { ...beatsOf[0], sources: cited }, frame, recordedAt, simulatedAt });
         rows.push({ module, preset, ok: result.ok, error: result.error || null, readyMs: Math.round(performance.now() - t0), sceneTime: frame?.scene?.sceneTime ?? null, runtime: frame?.runtime ? `${frame.runtime.state} (${frame.runtime.reason || '-'})` : 'none published', line: caption.line, sources: caption.sources });
       }
       if (module === 'living-earth') {

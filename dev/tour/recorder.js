@@ -1,12 +1,14 @@
 // LOT 63: records one run of the director: this tab's picture (getDisplayMedia, cropped to the stage) and the score
 // taken directly from the AudioContext (not the tab's sound), in a WebM (VP9 + Opus). Owns its tracks and its recorder.
+import { SIMULATED_SUFFIX } from './simulated-time.js';
+
 export const CLIP = Object.freeze({ fps: 30, videoBits: 24_000_000, audioBits: 256_000, mimeType: 'video/webm;codecs=vp9,opus', timesliceMs: 1000 });
 export const CLIP_FORMATS = Object.freeze({ '16x9': Object.freeze({ width: 1920, height: 1080 }), '9x16': Object.freeze({ width: 1080, height: 1920 }) });
 
 /** "luminomorphism-tour-16x9-20261203-0845Z.webm" - the recording time (UTC). */
-export function clipName(format, date, ext = 'webm') {
+export function clipName(format, date, ext = 'webm', simulatedAt = null) {
   const s = date.toISOString();
-  return `luminomorphism-tour-${format}-${s.slice(0, 10).replace(/-/g, '')}-${s.slice(11, 16).replace(':', '')}Z.${ext}`;
+  return `luminomorphism-tour-${format}-${s.slice(0, 10).replace(/-/g, '')}-${s.slice(11, 16).replace(':', '')}Z${simulatedAt ? SIMULATED_SUFFIX : ''}.${ext}`;
 }
 
 export function createClipRecorder({ stage, format = '16x9', win = window }) {

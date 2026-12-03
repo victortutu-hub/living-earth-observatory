@@ -53,6 +53,11 @@ export const TOUR_PRESETS = Object.freeze({
     ]),
     ...tour([['p53-confidence', 'p53, a very slow turn on the confident core; one change of colours: pLDDT, then PAE relative to the DNA-binding domain']]), // LOT 62
   }),
+  // LOT 67: the Moon module of the tour (dev/tour/moon.html), not an observatory of the platform.
+  moon: Object.freeze(tour([
+    ['schickard', 'Schickard in computed light, the camera rising until the Earth is in the sky (0-5.10 s of the tour)'],
+    ['flight', 'The camera flight to the terminator view of Living Earth, distances on a logarithmic scale (5.10-8.95 s)'],
+  ])),
 });
 
 export const TOUR_OBSERVATORIES = Object.freeze(Object.keys(TOUR_PRESETS));

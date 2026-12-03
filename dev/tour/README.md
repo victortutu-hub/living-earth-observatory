@@ -36,6 +36,9 @@ recorded as a 16:9 clip (main); the 9:16 clip is a second run. **Development onl
 | `dev-sources.js` | LOT 66: sources of the tour only (the Moon patch); production registry first, then this one. The site does not import it. |
 | `tools/build-moon-patch.mjs` | LOT 66: builds `assets/moon/` from the PDS products (Range reads; stops on HTTP 429). |
 | `assets/moon/` | LOT 66: the Schickard patch (albedo JPEG, relief, `manifest.json` with bbox, products, SHA-256). |
+| `moon.html`, `moon/` | LOT 67: the Moon module (ephemeris, camera, shaders, scene); `adapters/moon-tour-adapter.js`. |
+| `simulated-time.js` | LOT 67: `?at=` (development): the label, the file name and the marker; the export's refusal. |
+| `tools/build-moon-region.mjs` | LOT 67: builds `assets/moon/region*` from the local CGI Moon Kit files. |
 | `adapters/` | One adapter per observatory, on the page's existing `perfApi()`; `*-helpers.js` are their pure parts. |
 | `audio/` | The score. |
 
@@ -190,7 +193,33 @@ samples independently of the metadata chunks.
 Score map (owner): drone in A, a breathing cycle of about 8 s, a soft peak at about 20 s, the climax at about 37 s, a
 harmonic shift to F at 40-48 s, fade-out from about 53.5 s.
 
-## Moon patch (LOT 66: data only, no scene yet)
+## The Moon (LOT 67)
+
+0-5.10 s Schickard, 5.10-8.95 s the flight, 8.95-16 s the terminator of Living Earth; nothing changes from 16 s. The whole-disc
+beat is gone. `moon.html` loads from the other local origin, and Living Earth is prepared hidden before the music
+(`leadSec` 8.95), so the Moon and the Earth are both ready at 0 s. No external request is made for the Moon.
+
+- One instant: the time of the run, taken when the first Moon preset is applied, for the Sun, the Earth, the phases, the Moon's
+  orientation (libration) and the shadows (Astronomy Engine). Only the camera's time is compressed. The terminator of Living
+  Earth takes its own time a few seconds later in the same preparation.
+- Real kilometres. The Earth has its real place, phase and angular size; the field of view changes (27 to 38 degrees) as a lens does.
+- Inside the patch: WAC 643 nm reflectance, SLDEM2015 relief, lunar-Lambert light computed for the scene (McEwen), shadows cast by the
+  relief with the Sun's real angular radius on heights read through a cubic B-spline (no 118 m steps).
+- Outside: the CGI Moon Kit luminance, colour discarded, mapped to reflectance by a linear fit on the patch (r 0.98, residual
+  about 3 %), LOLA 16 px/deg around it; 22 km of transition at the patch edge. It is much less sharp (2.7 km per pixel).
+  Interpretive, and the caption says so.
+- The last frame of the flight has the position, target, up and field of view of the terminator camera
+  (`tests/tour-lot67.test.js`). The pictures differ (stars, clouds' drift, GIBS surface, bloom), so the two views meet in a 0.6 s
+  crossfade with the Moon module whole beneath (`match` in the scenario).
+- No stars in the Moon module: at the exposure of the sunlit ground they would not show.
+
+**Simulated time (development):** `tour.html?at=2027-01-02T15:00Z` sets the Moon and the terminator; from 16 s the beats keep the real
+time (no EONET event exists at a later date). Every frame carries a SIMULATED TIME badge, every caption and card starts with it,
+the WebM is named `-simulated` and carries a marker, and `export-clip.mjs` refuses a marked recording whose name does not say so
+(its MP4 ends in `-simulated.mp4`). The marker is in the WebM only: a file converted by other means keeps the badge in its picture.
+The final recording is made at the real hour, without `?at=`.
+
+## Moon patch (LOT 66)
 
 Schickard, 49-40 S, 298.4-311.4 E (273 x 281 km; the crater is wider than 200 km). Rebuild:
 `node dev/tour/tools/build-moon-patch.mjs` (about 330 MB of Range reads the first time, kept in `tmp/lot66/raw`;

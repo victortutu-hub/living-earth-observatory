@@ -1,4 +1,5 @@
-// LOT 66: sources of the tour that the site does not use (yet): the local Moon patch (dev/tour/assets/moon/). A registry
+// LOT 66 / 67: sources of the tour that the site does not use (yet): the local Moon patch (dev/tour/assets/moon/), the grey
+// global Moon and the bundled Blue Marble of the Moon module. A registry
 // of its own, in dev/ only: nothing in src/ imports it, so the site, its inspectors and its origin checks do not see it.
 // The tour looks a source up in the production registry first; an id may not exist in both (tests/tour-lot66.test.js).
 import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
@@ -28,7 +29,34 @@ export const DEV_SOURCES = Object.freeze({
     citation: 'Barker, M. K., Mazarico, E., Neumann, G. A., Zuber, M. T., Haruyama, J., Smith, D. E. (2016), A new lunar digital elevation model from the Lunar Orbiter Laser Altimeter and SELENE Terrain Camera, Icarus 273, 346-355.',
     modules: Object.freeze(['moon']),
   }),
+  moonKitGrey: Object.freeze({
+    title: 'CGI Moon Kit, grey (tone fitted to LRO WAC 643 nm)',
+    provenance: 'interpretive',
+    provenanceNote: 'The Moon outside the Schickard patch: the luminance of the Moon Kit colour map (made for appearance, not photometry) mapped to reflectance by a linear fit on the patch (r 0.98 there, residual about 3 %); relief from the Moon Kit normal map and LOLA 16 px/deg. Colour discarded.',
+    endpoint: 'Local assets assets/moon/moon-lroc-color-4k-<hash>.jpg, assets/moon/moon-lola-normal-4k-<hash>.jpg and dev/tour/assets/moon/region-relief-<hash>.bin',
+    product: 'NASA SVS CGI Moon Kit (ID 4720), LROC WAC colour map and LOLA LDEM',
+    license: 'Public domain in the United States (NASA media guidelines: NASA is acknowledged as the source)',
+    credit: "NASA's Scientific Visualization Studio",
+    citation: "NASA's Scientific Visualization Studio, CGI Moon Kit, https://svs.gsfc.nasa.gov/4720",
+    modules: Object.freeze(['moon']),
+  }),
+  earthBlueMarbleLocal: Object.freeze({
+    title: 'NASA Blue Marble (local)',
+    provenance: 'observed',
+    provenanceNote: 'Observed composite (MODIS, cloud-free, not of the scene day): the bundled surface of Living Earth, on the Earth seen from the Moon.',
+    endpoint: 'Local asset: BUNDLED_BLUE_MARBLE (src/earth/earth-textures.js)',
+    product: 'NASA Earth Observatory Blue Marble',
+    license: 'Public domain in the United States (NASA media guidelines: NASA is acknowledged as the source)',
+    credit: 'NASA Earth Observatory',
+    citation: 'NASA Earth Observatory, Blue Marble Next Generation',
+    modules: Object.freeze(['moon']),
+  }),
 });
+
+/** Production sources a dev module may cite (it uses the same local assets / the same computation). */
+const DEV_PRODUCTION = Object.freeze({ moon: Object.freeze(['astronomy', 'earthCloudsStatic', 'earthNightLightsLocal']) });
+/** Every source of a dev module (the frame state lists them). */
+export const DEV_MODULE_SOURCES = Object.freeze(Object.fromEntries(DEV_MODULES.map((m) => [m, Object.freeze([...Object.keys(DEV_SOURCES).filter((id) => DEV_SOURCES[id].modules.includes(m)), ...DEV_PRODUCTION[m]])])));
 
 /** A source the tour may cite: the production registry, then the dev one. */
 export function tourSource(id) {
@@ -39,6 +67,6 @@ export function tourSource(id) {
 /** Why `module` may not cite `id` (null = it may). `declared`: the sources its observatory declares in production. */
 export function sourceProblem(id, module, declared) {
   if (!tourSource(id)) return `source ${id} is not in the source registry (production or dev)`;
-  const ok = Object.hasOwn(SOURCE_DEFINITIONS, id) && !DEV_MODULES.includes(module) ? declared.includes(id) : Boolean(DEV_SOURCES[id]?.modules.includes(module) || (DEV_MODULES.includes(module) && id === 'astronomy'));
+  const ok = DEV_MODULES.includes(module) ? DEV_MODULE_SOURCES[module].includes(id) : Object.hasOwn(SOURCE_DEFINITIONS, id) && declared.includes(id);
   return ok ? null : `source ${id} is not declared by ${module}`;
 }
