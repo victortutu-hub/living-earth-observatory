@@ -39,7 +39,7 @@ describe('LOT 59: the scenario - schema and validator', () => {
     ['a beat after the audio end', (s) => { s.beats.at(-1).t1 = 56; }, /after the audio end/],
     ['a source not in the registry', (s) => { s.beats[0].sources = ['nasaMagic']; }, /not in the source registry/],
     ['a source of another observatory', (s) => { s.beats[0].sources = ['alpha']; }, /not declared by living-earth/],
-    ['an unknown preset', (s) => { s.beats[0].preset = 'terminator'; }, /unknown preset terminator/],
+    ['an unknown preset', (s) => { s.beats[0].preset = 'sunrise-flight'; }, /unknown preset sunrise-flight/], // LOT 60: 'terminator' exists now
     ['an unknown placeholder', (s) => { s.beats[0].caption.en = '{sceneDate} · {mood}'; }, /unknown placeholder \{mood\}/],
     ['a scene time on a structure', (s) => { s.beats[5].caption.en = '{sceneTime} UTC · p53'; }, /\{sceneTime\} not available for living-protein/],
     ['a module change without crossfade', (s) => { s.beats[3].transition = 'dip'; }, /needs a crossfade/],
@@ -91,7 +91,7 @@ describe('LOT 59: captions - each cited source with its own status (never the mo
   it('Earth LIVE runtime with EONET pending and GIBS in fallback: the caption says so', () => {
     const beat = { ...SCENARIO.beats[1], sources: ['gibs', 'etopo', 'astronomy', 'eonet'] };
     const c = composeCaption({ beat, frame: earthFrame(), recordedAt });
-    expect(c.line).toBe('2026-12-02 · 14:59 UTC · Earth, whole disc');
+    expect(c.line).toBe('2026-12-02 · 14:59 UTC · Earth, whole disc, surface and clouds'); // LOT 60 (intentional): the new beat text
     expect(c.sources.map((s) => s.text)).toEqual([
       'NASA GIBS WMTS · Observed · FALLBACK — procedural-texture-active', // the registry title
       expect.stringMatching(/· Reconstructed · LOCAL ASSET$/),
@@ -103,7 +103,7 @@ describe('LOT 59: captions - each cited source with its own status (never the mo
 
   it('the EONET beat names the chosen event; a source without status says "status not reported"', () => {
     const c = composeCaption({ beat: SCENARIO.beats[2], frame: earthFrame({ pending: [], eonet: { state: 'live', value: 'LIVE', updated: '2026-12-02T14:58:00.000Z' } }), recordedAt });
-    expect(c.line).toBe('2026-12-02 · 14:59 UTC · EONET open event: Wildfire X (wildfires, 2026-11-30)');
+    expect(c.line).toBe('wildfires · Wildfire X · observed 2026-11-30'); // LOT 60 (intentional): type · name · date of the observation (no label in this fixture)
     expect(c.sources[0].text).toBe('NASA EONET · Observed · LIVE');
     expect(sourceStatusText({ id: 'x', status: null })).toBe('status not reported');
     expect(sourceStatusText({ id: 'x', status: { state: 'stale', reason: 'eonet-stale' } })).toBe('STALE — eonet-stale');

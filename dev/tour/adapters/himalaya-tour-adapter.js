@@ -3,6 +3,7 @@
 // (prepareSummit / the overview scenario). LOT 59: scene times from the run (dev/tour/tour-times.js), not the perf
 // dates; pause / resume through the perfApi clock hooks (pauseClock / resumeClock).
 import { tourSceneTimes } from '../tour-times.js';
+import { sentinelStatus } from './himalaya-tour-helpers.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
 export function createTourAdapter(api, { win = window } = {}) {
@@ -38,6 +39,8 @@ export function createTourAdapter(api, { win = window } = {}) {
   return Object.freeze({
     applyPreset: async (preset, { signal } = {}) => (scene ? scenarios[preset.scenario](signal) : { ok: false, error: 'Living Himalaya scene unavailable (no WebGL scene)' }),
     setFrameProbe: (probe) => scene?.setFrameProbe(probe),
+    setChrome: ({ mode, labels }) => api.setChrome(mode, { labels }), // LOT 60
+    sourceStatus: () => ({ sentinel2L2a: sentinelStatus(win.__livingHimalayaDebug?.snapshot?.().satellite) }),
     scene: () => {
       const s = api.state();
       const sky = scene?.skySnapshot?.() || null;
@@ -46,7 +49,10 @@ export function createTourAdapter(api, { win = window } = {}) {
         sceneTime: debug?.time?.date ?? null, activeId: s.activeId, terrainMode: s.terrainMode,
         routes: { showRoutes: s.showRoutes, showCamps: s.showCamps }, time: s.time, view: s.view,
         sky: sky ? { status: sky.status, regime: sky.regime ?? null } : null,
-        runtime: debug?.runtime ?? null, provenance: debug?.provenance ?? null, clockPaused: api.clockPaused(),
+        runtime: debug?.runtime ?? null, provenance: debug?.provenance ?? null, clockPaused: api.clockPaused(), chrome: api.chrome(),
+        // LOT 60: the Sentinel-2 image of the summit (shown, or why not) and the Terrarium overview tiles
+        satellite: debug?.satellite ? { status: debug.satellite.status, shown: debug.satellite.shown, level: debug.satellite.level, pass: debug.satellite.selection?.pass?.datetime ?? null, reason: debug.satellite.reason ?? null } : null,
+        imageNote: debug?.imageNote ?? null, overviewIdle: scene?.snapshot?.().overviewIdle ?? null,
       };
     },
     // LOT 59: the live clock (Sun, sky, minute ticker) is the page's autonomous change; no camera motion on its own.

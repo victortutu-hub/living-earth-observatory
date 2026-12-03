@@ -21,10 +21,11 @@
     .tour-card-signature { font-size: 1.7cqh; color: var(--dim); letter-spacing: 0.06em; margin: 3.2cqh 0 0; }
     .tour-card-credits { list-style: none; margin: 4cqh 0 0; padding: 0; font-size: 1.25cqh; line-height: 1.6; color: var(--dim); max-width: 70cqw; }
     /* Lower third: discreet, fixed position. */
-    .tour-caption { position: absolute; z-index: 3; left: 5cqw; bottom: 6.5cqh; max-width: 62cqw; opacity: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85), 0 0 18px rgba(0, 0, 0, 0.6); }
-    .tour-caption-line { margin: 0 0 0.9cqh; font-size: 2.05cqh; font-weight: 400; letter-spacing: 0.005em; color: var(--fg); }
-    .tour-caption-sources { list-style: none; margin: 0; padding: 0; font-size: 1.45cqh; line-height: 1.55; color: var(--muted); }
-    .tour-caption-sources li[data-state="fallback"], .tour-caption-sources li[data-state="stale"], .tour-caption-sources li[data-state="offline"], .tour-caption-sources li[data-state="pending"] { color: var(--warn); }
+    /* LOT 60: on a discreet semi-opaque band (palette and contrast check: stage-ui.js CAPTION_STYLE). */
+    .tour-caption { position: absolute; z-index: 3; left: 4.4cqw; bottom: 5.6cqh; max-width: 62cqw; opacity: 0; pointer-events: none; background: var(--cap-band); border-radius: 0.5cqh; padding: 1.15cqh 1.5cqw 1.25cqh; }
+    .tour-caption-line { margin: 0 0 0.8cqh; font-size: 2.05cqh; font-weight: 400; letter-spacing: 0.005em; color: var(--cap-line); }
+    .tour-caption-sources { list-style: none; margin: 0; padding: 0; font-size: 1.45cqh; line-height: 1.55; color: var(--cap-sources); }
+    .tour-caption-sources li[data-state="fallback"], .tour-caption-sources li[data-state="stale"], .tour-caption-sources li[data-state="offline"], .tour-caption-sources li[data-state="pending"] { color: var(--cap-warn); }
     /* Controls: outside the recording (hidden while playing). */
     #panel { position: fixed; top: 12px; right: 12px; z-index: 10; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(8, 11, 18, 0.94); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 12px; }
     body.is-playing #panel { display: none; }
@@ -54,7 +55,7 @@
     import { createAudioClock } from './audio-clock.js';
     import { createDirector, TOUR_TIMING } from './director.js';
     import { createSlotFactory } from './slots.js';
-    import { createStageUi } from './stage-ui.js';
+    import { captionContrast, createStageUi } from './stage-ui.js';
     import { runPreflight } from './preflight.js';
 
     const stage = document.getElementById('stage');
@@ -99,8 +100,12 @@
       clock = createAudioClock({ url: new URL(scenario.audio.file, location.href).href });
       const audio = await clock.load();
       if (Math.abs(audio.durationSec - scenario.audio.durationSec) > 0.01) throw new Error(`score duration ${audio.durationSec} s, scenario ${scenario.audio.durationSec} s`);
-      const slots = createSlotFactory({ stage, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      // LOT 60: the run shows the EONET event of the pre-flight (pinned), unless one was pinned by hand.
+      const pinnedEonet = document.getElementById('pin').value.trim() || state.preflight?.eonet?.chosen?.id || null;
+      state.pinnedEonet = pinnedEonet;
+      const slots = createSlotFactory({ stage, pinnedEonet });
       const mode = chosenMode();
+      const timedShots = (params.get('shots') || '').split(',').map(Number).filter((t) => Number.isFinite(t) && t >= 0).sort((a, b) => a - b);
       const recordedAt = new Date();
       director = createDirector({
         scenario, clock, slots, ui, mode, recordedAt,
@@ -120,7 +125,12 @@
       // null, then negative, until the scheduled start).
       director.start();
       const finished = new Promise((resolve) => {
-        const loop = () => { director.tick(); if (director.phase === 'playing') requestAnimationFrame(loop); else resolve(); };
+        const loop = () => {
+          director.tick();
+          const now = clock.now();
+          while (timedShots.length && now !== null && now >= timedShots[0]) { const at = timedShots.shift(); window.tourShot?.(JSON.stringify({ type: 'time', at, t: now, beat: director.current })); }
+          if (director.phase === 'playing') requestAnimationFrame(loop); else resolve();
+        };
         requestAnimationFrame(loop);
       });
       await clock.start(0.25);
@@ -146,7 +156,20 @@
     });
 
     // For automated runs (CDP).
-    window.__tour = Object.freeze({ preflight: guard(preflight), play: guard(play), state, report: () => state.report });
+    // LOT 60: the caption contrast on the worst backdrop, from the styles the browser computed.
+    function measuredCaptionContrast() {
+      const cap = stage.querySelector('.tour-caption');
+      const probe = document.createElement('li'); probe.dataset.state = 'fallback';
+      const list = cap.querySelector('.tour-caption-sources') || cap.appendChild(document.createElement('ul'));
+      if (!list.className) list.className = 'tour-caption-sources';
+      list.append(probe);
+      const line = cap.querySelector('.tour-caption-line');
+      const plain = list.querySelector('li:not([data-state="fallback"])');
+      const texts = { line: line ? getComputedStyle(line).color : null, sources: plain ? getComputedStyle(plain).color : getComputedStyle(list).color, warn: getComputedStyle(probe).color };
+      probe.remove();
+      return { band: getComputedStyle(cap).backgroundColor, texts, ...captionContrast({ band: getComputedStyle(cap).backgroundColor, texts: Object.fromEntries(Object.entries(texts).filter(([, v]) => v)) }) };
+    }
+    window.__tour = Object.freeze({ preflight: guard(preflight), play: guard(play), state, report: () => state.report, captionContrast: measuredCaptionContrast });
   </script>
 </body>
 </html>

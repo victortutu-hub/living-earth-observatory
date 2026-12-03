@@ -54,7 +54,7 @@ export function createTourClient({ frame, observatory, win = window, ackTimeoutM
 
   win.addEventListener('message', onMessage);
   return Object.freeze({
-    goTo: (preset) => send('goTo', { preset }),
+    goTo: (preset, chrome = null) => send('goTo', { preset, ...(chrome ? { chrome } : {}) }),
     pause: () => send('pause'),
     resume: () => send('resume'),
     frameState: () => send('frameState'),

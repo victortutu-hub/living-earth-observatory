@@ -9,9 +9,12 @@
 //   beats: [{ t0, t1, module, preset, caption: { en }, sources: [ids], transition, signature? }] }
 // module: an observatory (living-earth | living-himalaya | living-protein) or a card (card:constellation | card:end).
 // transition: 'none' (the first beat, or the same module and preset), 'dip' (the same module, another preset),
-// 'crossfade' (another module or a card). Beats are contiguous from 0 to the audio duration, with no overlap.
+// 'move' (LOT 60: the same module, another preset, no fade - the camera moves on screen), 'crossfade' (another module
+// or a card). Beats are contiguous from 0 to the audio duration, with no overlap.
+// chrome (LOT 60, observatory beats, optional): { mode: 'none' | 'default', labels } - default { mode: 'none' }: the
+// page's own interface hidden, the scene alone (labels: keep the scene labels, e.g. Himalaya summit names).
 // Caption placeholders: {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
-// scene time: Earth, Himalaya), {eonetEvent} (Earth), {constellation} (card:constellation).
+// scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {constellation} (card:constellation).
 import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
@@ -19,7 +22,8 @@ import { tourPreset } from './tour-presets.js';
 export const SCENARIO_VERSION = 1;
 export const OBSERVATORY_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'living-protein']);
 export const CARD_MODULES = Object.freeze(['card:constellation', 'card:end']);
-export const TRANSITIONS = Object.freeze(['none', 'dip', 'crossfade']);
+export const TRANSITIONS = Object.freeze(['none', 'dip', 'move', 'crossfade']);
+export const DEFAULT_CHROME = Object.freeze({ mode: 'none', labels: false });
 const SCENE_TIME_MODULES = Object.freeze(['living-earth', 'living-himalaya']);
 const PLACEHOLDERS = Object.freeze({
   recDate: () => true,
@@ -27,6 +31,7 @@ const PLACEHOLDERS = Object.freeze({
   sceneDate: (m) => SCENE_TIME_MODULES.includes(m),
   sceneTime: (m) => SCENE_TIME_MODULES.includes(m),
   eonetEvent: (m) => m === 'living-earth',
+  terminator: (m) => m === 'living-earth',
   constellation: (m) => m === 'card:constellation',
 });
 
@@ -91,7 +96,8 @@ export function validateScenario(scenario) {
       if (i === 0 && b.transition !== 'none') add(at, 'the first beat has no transition (none)');
       if (prev && prev.module !== b.module && b.transition !== 'crossfade') add(at, 'a change of module needs a crossfade');
       if (prev && prev.module === b.module && b.transition === 'crossfade') add(at, 'the same module cannot crossfade to itself (dip)');
-      if (prev && prev.module === b.module && prev.preset !== b.preset && b.transition === 'none') add(at, 'a change of preset needs a dip');
+      if (prev && prev.module === b.module && prev.preset !== b.preset && b.transition === 'none') add(at, 'a change of preset needs a dip or a move');
+      if (b.transition === 'move' && (!prev || prev.module !== b.module)) add(at, 'a move stays in the same module');
     }
     const text = b.caption?.en;
     if (typeof text !== 'string' || !text.trim()) add(at, 'caption.en required');
@@ -102,6 +108,11 @@ export function validateScenario(scenario) {
         if (!PLACEHOLDERS[p]) add(at, `unknown placeholder {${p}}`);
         else if (!PLACEHOLDERS[p](b.module)) add(at, `placeholder {${p}} not available for ${b.module}`);
       }
+    }
+    if (b.chrome !== undefined) {
+      const c = b.chrome;
+      const valid = isObservatory && c && typeof c === 'object' && ['none', 'default'].includes(c.mode) && Object.keys(c).every((k) => k === 'mode' || k === 'labels') && (c.labels === undefined || typeof c.labels === 'boolean');
+      if (!valid) add(at, 'chrome must be { mode: none | default, labels? } on an observatory beat');
     }
     if (b.signature !== undefined && (b.module !== 'card:end' || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end, plain text');
     if (!Array.isArray(b.sources)) add(at, 'sources must be a list');

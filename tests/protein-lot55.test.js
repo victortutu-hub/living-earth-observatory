@@ -167,8 +167,11 @@ describe('LOT 55: the layout checks in the JSON', () => {
 });
 
 describe('LOT 55: the runner on a synthetic page (GPU timer modes, CPU, model loads, restore)', () => {
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
+  // LOT 60 (intentional): deterministic. The frames (rAF stub, a 60 Hz display), the warm-up / measurement windows and the
+  // model load run on fake timers advanced 1 ms at a time, so every window holds the same frames whatever the machine load
+  // (the assertions are unchanged; under load the real-time version could see too few frames to meet the 8 ms sample).
   it('six valid scenarios; E in the PAE relative mode, F in the observed mode; the page restored', async () => {
     const doc = new EventTarget();
     Object.assign(doc, { hidden: false, visibilityState: 'visible', hasFocus: () => true, getElementById: () => null, querySelectorAll: () => [], querySelector: () => null, documentElement: { scrollWidth: 390 } });
@@ -186,7 +189,9 @@ describe('LOT 55: the runner on a synthetic page (GPU timer modes, CPU, model lo
       getQueryParameter: (q, p) => { if (p === 'avail') return true; if (!results.has(q)) results.set(q, cycle[n++ % cycle.length] * 1e6); return results.get(q); },
       QUERY_RESULT_AVAILABLE: 'avail', QUERY_RESULT: 'result',
     };
-    vi.stubGlobal('requestAnimationFrame', (cb) => setTimeout(() => { if (probe) { probe.before({}); probe.after({ info: { render: { calls: 1, triangles: 75264 } } }); } cb(performance.now()); }, 8));
+    // A 60 Hz display: frames of 17 / 16 / 17 ms (mean 16.67 ms) on the fake clock (LOT 60).
+    const frameMs = [17, 16, 17]; let f = 0;
+    vi.stubGlobal('requestAnimationFrame', (cb) => setTimeout(() => { if (probe) { probe.before({}); probe.after({ info: { render: { calls: 1, triangles: 75264 } } }); } cb(performance.now()); }, frameMs[f++ % frameMs.length]));
     const calls = { loads: [], pae: [], observed: [], restored: null };
     let accession = 'P04637'; let signals = { model: 'loaded', modelSource: 'network', uniprot: 'loaded', pae: 'loaded', experimental: 'loaded' };
     let modes = { paeRelative: null, observed: false };
@@ -204,8 +209,13 @@ describe('LOT 55: the runner on a synthetic page (GPU timer modes, CPU, model lo
     const layout = { viewport: [390, 844], mobileLayout: true, states: PROTEIN_LAYOUT_STATES.map((s) => ({ id: s.id, label: s.label, checks: PROTEIN_LAYOUT_CHECK_IDS.map((id) => ({ id, pass: true, value: null })), allPass: true })), allPass: true };
     layout.checks = layout.states.flatMap((s) => s.checks.map((c) => ({ id: `${s.id}/${c.id}`, pass: true, value: null })));
     const { createProteinPerfRunner } = await import('../src/protein/perf/protein-perf-run.js');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
     const runner = createProteinPerfRunner({ api, timing: { warmupMs: 30, measureMs: 120 }, layoutStates: async () => layout });
-    const report = await runner.run();
+    let finished = false;
+    const running = runner.run().finally(() => { finished = true; });
+    for (let steps = 0; !finished && steps < 400000; steps++) await vi.advanceTimersByTimeAsync(1);
+    expect(finished).toBe(true);
+    const report = await running;
     runner.dispose();
     expect(report.scenarios.map((s) => [s.id, s.valid, s.protein])).toEqual(PROTEIN_SCENARIOS.map((s) => [s.id, true, s.accession]));
     expect(calls.loads).toEqual(['P04637', 'P04637', 'P69905', 'P61626', 'P00918', 'P04637', 'P04637']); // layout first, then A-F

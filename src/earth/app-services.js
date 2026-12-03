@@ -690,6 +690,7 @@ export function createEarthAppServices({
         realSky: visualFoundation.realSky, // LOT 28: sky cost in the ?perf=1 run
         regionalSurfaceDebug: visualFoundation.getRegionalSurfaceDebug, // LOT 41: read-only (diagnostics, probes)
         terrainReliefDebug: visualFoundation.getTerrainReliefDebug, // LOT 42: idem
+        tourHooks: Object.freeze({ focusOnLonLat, updateCaptureMode }), // LOT 60: perfApi of the manifest tour (?tour=1, local)
         dispose
     };
 }

@@ -30,7 +30,7 @@ recorded from the same run for a 9:16 (main) and a 16:9 clip. **Development only
 | `tour-child.js` | The observatory side (loaded by the gate): commands, confirmations, `ready` after the first frame drawn. |
 | `tour-client.js` | The director side for one observatory iframe. |
 | `frame-state.js` | What an observatory reports about the frame on screen (runtime, sources with provenance and status, scene). |
-| `adapters/` | One adapter per observatory, on the page's existing `perfApi()`. |
+| `adapters/` | One adapter per observatory, on the page's existing `perfApi()`; `*-helpers.js` are their pure parts. |
 | `audio/` | The score. |
 
 ## Style (owner, LOTs 59-63)
@@ -53,6 +53,14 @@ score, the recording date.
 - Captions: one line per cited source, with its declared provenance and its own status. Living Earth publishes LIVE
   ("core-signals-ok") while EONET or the GIBS surface is still pending inside its grace (30 s / 60 s,
   `src/earth/earth-runtime-state.js`); the tour shows such a source as "loading (not yet received)", never LIVE.
+- Clean frame (LOT 60): every observatory beat is shown with `chrome: { mode: 'none' }` (perfApi `setChrome`; goTo carries
+  it): the page's interface is hidden, so every source on screen is cited by the caption. `labels: true` keeps the scene
+  labels (Himalaya summits). The caption sits on a band; its contrast is checked (>= 4.5 on white).
+- Earth presets of the tour (LOT 60): `terminator`, `living-earth` (sunlit disc), `eonet-event` (transition `move`: the
+  camera flies on screen to the event pinned by the pre-flight, centred).
+- GIBS and Sentinel-2: the pages do not write them in the source-status store (its initial GIBS record is the gateway's
+  FALLBACK), so the adapters report them from the page's own signals (`sourceStatus`). The GIBS surface is a static Blue
+  Marble composite and the clouds a static image: neither is the Earth at the time of the run.
 - Scene times are taken from the run (`tour-times.js`), never the fixed `?perf=1` dates.
 - The WAV and `scenario.json` are read with `fetch` by the dev page: local development assets, not data feeds (the
   documented exception to the shared request runtime).

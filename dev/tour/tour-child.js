@@ -49,7 +49,7 @@ export function mountTourChild({ id, api, win = window, loadAdapter = ADAPTERS[i
   let adapter = null;
   adapterReady.then((a) => { adapter = a; }, (error) => console.warn(`[Luminomorphism] Tour adapter for ${id} failed to load.`, error));
 
-  const frame = () => buildFrameState({ observatory: id, preset, paused, scene: adapter ? adapter.scene() : {} });
+  const frame = () => buildFrameState({ observatory: id, preset, paused, scene: adapter ? adapter.scene() : {}, sourceStatus: adapter?.sourceStatus?.() ?? null });
   const post = (kind, fields) => { if (!stopped) parentWin.postMessage(tourMessage(TOUR_DIRECTION.REPLY, kind, { observatory: id, ...fields }), origin); };
 
   async function goTo(message) {
@@ -60,6 +60,7 @@ export function mountTourChild({ id, api, win = window, loadAdapter = ADAPTERS[i
     post('ack', { id: message.id, ok: true });
     try {
       const a = await adapterReady;
+      if (message.chrome) a.setChrome(message.chrome); // LOT 60: the clean frame before the preset's first frame
       const result = await a.applyPreset(tourPreset(id, message.preset), { signal });
       if (signal.aborted || stopped) return;
       if (!result.ok) {
@@ -116,6 +117,6 @@ export function mountTourChild({ id, api, win = window, loadAdapter = ADAPTERS[i
     goToController?.abort(new DOMException('tour stopped', 'AbortError'));
     goToController = null;
     win.removeEventListener('message', onMessage);
-    try { adapter?.setFrameProbe(null); } catch { /* the scene may already be disposed */ }
+    try { adapter?.setFrameProbe(null); adapter?.dispose?.(); } catch { /* the scene may already be disposed */ }
   };
 }

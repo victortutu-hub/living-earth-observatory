@@ -1,6 +1,34 @@
 // LOT 59: the director's stage layers above the observatory iframes: a discreet lower-third caption (observation
 // line + one line per cited source) and a neutral card (loading / unavailable / constellation / end). Platform
 // typography (Inter, styles/inter.css). Plain text only (textContent), no animation beyond opacity.
+// LOT 60: the caption sits on a discreet semi-opaque band; its palette lives here (one source, applied as CSS
+// variables) and its contrast is checked on the worst backdrop - white (Himalaya snow, white clouds) - as bar-contrast.
+import { composite, contrastRatio, parseCssColor } from '../../src/protein/protein-layout-checks.js';
+
+export const CAPTION_MIN_CONTRAST = 4.5;
+export const CAPTION_STYLE = Object.freeze({
+  band: 'rgba(6, 8, 13, 0.78)',
+  line: 'rgb(233, 238, 246)',
+  sources: 'rgb(167, 179, 196)',
+  warn: 'rgb(233, 196, 106)',
+});
+export const CAPTION_BACKDROPS = Object.freeze({ 'white (snow, clouds)': [255, 255, 255], 'mid grey': [128, 128, 128], black: [0, 0, 0] });
+
+/** Contrast of each caption text colour on the band over each backdrop -> { min, worst, rows }. Colours: CSS strings. */
+export function captionContrast({ band, texts }, backdrops = CAPTION_BACKDROPS) {
+  const b = parseCssColor(band);
+  const rows = [];
+  for (const [name, under] of Object.entries(backdrops)) {
+    const bg = composite(b.rgb, b.a, under);
+    for (const [id, css] of Object.entries(texts)) {
+      const c = parseCssColor(css);
+      const text = c.a < 1 ? composite(c.rgb, c.a, bg) : c.rgb;
+      rows.push({ text: id, backdrop: name, ratio: Math.round(contrastRatio(text, bg) * 100) / 100 });
+    }
+  }
+  const worst = rows.reduce((w, r) => (r.ratio < w.ratio ? r : w), rows[0]);
+  return { min: worst.ratio, worst, pass: worst.ratio >= CAPTION_MIN_CONTRAST, rows };
+}
 
 export function createStageUi({ root, doc = document }) {
   const card = doc.createElement('div');
@@ -9,6 +37,7 @@ export function createStageUi({ root, doc = document }) {
   const caption = doc.createElement('div');
   caption.className = 'tour-caption';
   root.append(card, caption);
+  for (const [key, value] of Object.entries(CAPTION_STYLE)) root.style.setProperty(`--cap-${key}`, value);
   let cardOn = false;
 
   const fade = (el, opacity, seconds) => {

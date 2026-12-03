@@ -25,6 +25,7 @@ import { HIMALAYA_SKY_NOTES, isBrightSky, skyAttribution, skyBarSegment } from '
 import { SKY_MODEL } from '../core/sky/sky-atmosphere.js';
 import { himalayaRuntimeState } from './himalaya-runtime-state.js';
 import { startTourAdapter } from '../core/tour-gate.js';
+import { createChromeSwitch } from '../core/chrome-switch.js';
 import { createSentinelClient } from './sentinel-client.js';
 import {
   LEVEL_20M, LEVEL_40M, STRETCH_LABEL, imageBarSegment, lightingLabel, selectionSummary, sentinelAttribution, shouldLoad20m,
@@ -765,6 +766,11 @@ export function startHimalayaApp({
   let perfTeardown = null;
   const tour = startTourAdapter('living-himalaya', () => perfApi()); // LOT 58: manifest tour, local host + ?tour=1 only
   let pausedTime = null; // LOT 59: the clock held by a tour pause (perfApi pauseClock / resumeClock)
+  // LOT 60: the tour's clean frame (perfApi setChrome): header, panels, provenance bar, notices; the summit labels apart.
+  const chrome = createChromeSwitch({
+    ui: () => [...document.querySelectorAll('.himalaya-header, #himalayaListPanel, #himalayaPanel, #himalayaProvenance, #himalayaNight, #himalayaNotice')],
+    labels: () => [...document.querySelectorAll('#himalayaLabels, .himalaya-label-layer')],
+  });
   function perfApi() {
     return Object.freeze({
       scene,
@@ -789,6 +795,8 @@ export function startHimalayaApp({
       },
       resumeClock: () => { if (!pausedTime) return; Object.assign(time, pausedTime); pausedTime = null; updateSun(); },
       clockPaused: () => pausedTime !== null,
+      setChrome: (mode, options) => chrome.set(mode, options), // LOT 60
+      chrome: () => chrome.state,
       restore: (saved) => {
         setTerrainMode(saved.terrainMode);
         routes.showRoutes = saved.showRoutes; routes.showCamps = saved.showCamps;

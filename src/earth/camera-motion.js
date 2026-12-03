@@ -528,6 +528,8 @@ export function createCameraMotionRuntime({
         focus.toTarget.copy(controls.target.clone().add(new THREE.Vector3(0, -0.08, 0)));
         focus.start = getTime();
         focus.duration = 1.1;
+        focus.runDuration = focus.duration; // LOT 60: the duration of this flight
+        focus.arc = false;
         controls.autoRotate = false;
     }
 
@@ -542,19 +544,24 @@ export function createCameraMotionRuntime({
         updateMotionPresetUi?.(state.motionPreset);
     }
 
-    function focusOnLonLat(lon, lat, distance = 4.2) {
+    // LOT 60: options for one flight (the manifest tour's slow approach); default unchanged. durationSec: its length;
+    // centred: the point in the middle of the view (no side / up offset), along an arc around the globe.
+    function focusOnLonLat(lon, lat, distance = 4.2, { durationSec = null, centred = false } = {}) {
         useEarthOrbitBounds();
         const surface = lonLatToVec3(lon, lat, 2.0).normalize();
         const side = new THREE.Vector3(0, 1, 0).cross(surface).normalize();
         if (!Number.isFinite(side.x)) side.set(1, 0, 0);
         const upBias = new THREE.Vector3(0, 0.26, 0);
         const desiredDir = surface.clone().multiplyScalar(distance).add(side.multiplyScalar(0.42)).add(upBias);
+        if (centred) desiredDir.copy(surface).multiplyScalar(distance);
+        focus.arc = centred;
         focus.active = true;
         focus.fromPos.copy(camera.position);
         focus.toPos.copy(desiredDir);
         focus.fromTarget.copy(controls.target);
         focus.toTarget.copy(surface.clone().multiplyScalar(0.32));
         focus.start = getTime();
+        focus.runDuration = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : focus.duration;
         controls.autoRotate = false;
     }
 
@@ -581,9 +588,16 @@ export function createCameraMotionRuntime({
 
     function updateFocus(t, onComplete) {
         if (!focus.active) return;
-        const k = Math.min(1, (t - focus.start) / focus.duration);
+        const k = Math.min(1, (t - focus.start) / (focus.runDuration ?? focus.duration));
         const eased = k * k * (3 - 2 * k);
-        camera.position.lerpVectors(focus.fromPos, focus.toPos, eased);
+        if (focus.arc) {
+            const from = focus.fromPos.clone().normalize();
+            const turn = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(from, focus.toPos.clone().normalize()), eased);
+            const radius = THREE.MathUtils.lerp(focus.fromPos.length(), focus.toPos.length(), eased);
+            camera.position.copy(from.applyQuaternion(turn).multiplyScalar(radius));
+        } else {
+            camera.position.lerpVectors(focus.fromPos, focus.toPos, eased);
+        }
         controls.target.lerpVectors(focus.fromTarget, focus.toTarget, eased);
         if (k >= 1) {
             focus.active = false;

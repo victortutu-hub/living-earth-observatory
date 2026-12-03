@@ -12,6 +12,7 @@ import { prepareObservatoryEntry } from '../portal-continuity.js';
 import { alphaSourceStatus, createProteinRuntimePublisher, modelSourceOf } from './protein-runtime-state.js';
 import { atlasStatus } from '../core/status-store.js';
 import { startTourAdapter } from '../core/tour-gate.js';
+import { createChromeSwitch } from '../core/chrome-switch.js';
 
 const PROTEIN_MODELS = {
   P04637: {
@@ -145,8 +146,11 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
   const panels = document.querySelector('.protein-panels');
   const summaryCard = document.getElementById('proteinSummaryCard');
   const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+  // LOT 60: the tour's clean frame (perfApi setChrome): the bar and the cards hidden, the molecule framed on the whole view.
+  const chrome = createChromeSwitch({ ui: () => [bar, panels].filter(Boolean) }, { onChange: () => updateInsets() });
   function updateInsets() {
     if (summaryCard) document.documentElement.style.setProperty('--lp-summary-h', `${Math.round(summaryCard.getBoundingClientRect().height)}px`);
+    if (chrome.state.mode === 'none') { scene.setInsets(freeAreaInsets({ viewport: [window.innerWidth, window.innerHeight] })); return; }
     scene.setInsets(freeAreaInsets({ viewport: [window.innerWidth, window.innerHeight], bar: bar ? rect(bar) : null, cards: cards.map(rect), drawer: proteinDrawerRect(document, window) }));
   }
   const layoutObserver = new ResizeObserver(updateInsets);
@@ -533,6 +537,8 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
       setObservedMode: (on) => setObservedMode(on),
       setSpin: (on) => perf.setSpin(on), // LOT 59: tour pause / resume
       spinning: () => perf.spinning(),
+      setChrome: (mode, options) => chrome.set(mode, options), // LOT 60
+      chrome: () => chrome.state,
       modes: () => ({ paeRelative: paeMode ? { label: paeMode.label, start: paeMode.start, end: paeMode.end } : null, observed: xpMode }),
       state: () => ({ accession: currentAccession, open: Object.fromEntries(DETAILS_IDS.map((id) => [id, Boolean(document.getElementById(id)?.open)])) }),
       async restore(saved) {

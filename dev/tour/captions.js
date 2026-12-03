@@ -28,10 +28,17 @@ export function pendingSourcesOf(frame) {
   return pending.map((key) => EARTH_CORE_SOURCES[key]).filter(Boolean);
 }
 
+// LOT 60: type, name, date of the observation (the event's latest geometry), as a field note.
 export function eonetEventText(eonet) {
   const e = eonet?.chosen;
   if (!e) return `EONET: no event shown (${eonet?.status || 'events unavailable'})`;
-  return `EONET open event: ${e.title} (${e.category}${e.date ? `, ${utcDate(new Date(e.date))}` : ''})`;
+  return `${e.categoryLabel || e.category} · ${e.title}${e.date ? ` · observed ${utcDate(new Date(e.date))}` : ''}`;
+}
+
+const lonText = (lon) => `${Math.abs(lon).toFixed(1)}° ${lon < 0 ? 'W' : 'E'}`;
+/** LOT 60: "dawn terminator at the equator: 30.9° E" (from the scene's Sun direction). */
+export function terminatorText(t) {
+  return t && Number.isFinite(t.dawnLon) ? `dawn terminator at the equator: ${lonText(t.dawnLon)}` : 'terminator position unavailable';
 }
 
 /**
@@ -44,6 +51,7 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
     recDate: utcDate(recordedAt), recTime: utcTime(recordedAt),
     sceneDate: scene ? utcDate(scene) : 'scene date unavailable', sceneTime: scene ? utcTime(scene) : '--:--',
     eonetEvent: eonetEventText(frame?.scene?.eonet),
+    terminator: terminatorText(frame?.scene?.terminator),
     constellation: constellationLine(observatories),
   };
   const line = beat.caption.en.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);

@@ -19,7 +19,8 @@ const pickRuntime = (record) => (record?.state ? {
   updated: record.updated ?? null,
 } : null);
 
-function pickStatus(id, stores) {
+function pickStatus(id, stores, own) {
+  if (own && id in own) return own[id]; // LOT 60: the page's own signal, where the store is not written by the page
   const snapshot = stores.sourceStatus();
   const record = snapshot[id];
   if (!record) return null;
@@ -32,7 +33,7 @@ export const FRAME_STORES = Object.freeze({
   sourceStatus: () => atlasStatus.getRuntimeSnapshot(),
 });
 
-export function buildFrameState({ observatory, preset = null, paused = false, scene = {}, now = new Date(), stores = FRAME_STORES }) {
+export function buildFrameState({ observatory, preset = null, paused = false, scene = {}, sourceStatus = null, now = new Date(), stores = FRAME_STORES }) {
   return {
     observatory,
     at: now.toISOString(),
@@ -46,7 +47,7 @@ export function buildFrameState({ observatory, preset = null, paused = false, sc
         title: definition?.title ?? null,
         provenance: definition?.provenance ?? null,
         provenanceLabel: definition ? PROVENANCE_LABELS[definition.provenance] : null,
-        status: pickStatus(id, stores),
+        status: pickStatus(id, stores, sourceStatus),
       };
     }),
     scene,

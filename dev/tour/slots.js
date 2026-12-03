@@ -61,8 +61,8 @@ export function createSlotFactory({ stage, pinnedEonet = null, doc = document })
           }
         }
       },
-      async goTo(preset) {
-        const { ack, ready } = await client.goTo(preset);
+      async goTo(preset, chrome = null) {
+        const { ack, ready } = await client.goTo(preset, chrome);
         if (!ack.ok) return { ok: false, error: ack.error, frame: null };
         return { ok: ready.ok, error: ready.error || null, frame: ready.frame };
       },

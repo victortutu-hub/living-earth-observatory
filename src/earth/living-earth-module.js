@@ -115,6 +115,12 @@ export function createLivingEarthModule({ THREE, earcut }) {
             };
           },
           renderOnce: () => composer.render(),
+          // LOT 60: the manifest tour (?tour=1 on a local host): the clean frame (the existing capture mode),
+          // a slow flight to a point, and the auto-rotation. Nothing calls them in normal use.
+          setChrome: (mode) => { if (!['none', 'default'].includes(mode)) throw new TypeError(`unknown chrome mode: ${mode}`); state.captureMode = mode === 'none'; appServices.tourHooks.updateCaptureMode(); return { mode, labels: false }; },
+          chrome: () => ({ mode: state.captureMode ? 'none' : 'default' }),
+          focusOnLonLat: (lon, lat, distance, options) => appServices.tourHooks.focusOnLonLat(lon, lat, distance, options),
+          setAutoRotate: (on, speed = null) => { controls.autoRotate = Boolean(on); if (Number.isFinite(speed)) controls.autoRotateSpeed = speed; },
           // LOT 45: one update of the field layers (wind, currents), for their controlled GPU timer.
           updateFieldsOnce: () => { const t = performance.now() / 1000; appServices.windParticles?.update?.(t); appServices.oceanCurrents?.update?.(t); },
           runtime: () => latest && { state: latest.state, reasons: latest.reasons, secondary: latest.secondary, pending: latest.pending },

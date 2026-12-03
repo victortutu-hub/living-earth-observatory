@@ -105,7 +105,7 @@ describe('LOT 58: the lumi:tour/* messages', () => {
     ['empty id', { ...goTo, id: '' }, 'missing-id'],
     ['bad id', { ...goTo, id: 'has space' }, 'bad-id'],
     ['id too long', { ...goTo, id: 'x'.repeat(65) }, 'bad-id'],
-    ['unknown preset', { ...goTo, preset: 'terminator' }, 'unknown-preset'],
+    ['unknown preset', { ...goTo, preset: 'sunrise-flight' }, 'unknown-preset'], // LOT 60 (intentional): 'terminator' became a tour preset
     ['a preset of another observatory', { ...goTo, preset: 'everest-day' }, 'unknown-preset'],
     ['unknown observatory', { ...goTo, observatory: 'living-sun' }, 'unknown-observatory'],
     ['unknown type', { ...goTo, type: 'lumi:tour/jump' }, 'unknown-type'],
@@ -148,10 +148,10 @@ describe('LOT 58: the lumi:tour/* messages', () => {
   });
 });
 
-describe('LOT 58: presets are the existing ?perf=1 scenarios (no new preset)', () => {
+describe('LOT 58: presets are the existing ?perf=1 scenarios (LOT 60: + the tour presets of Living Earth)', () => {
   it('each preset names an existing scenario of its schema; labels come from the schema', () => {
     expect(Object.fromEntries(Object.entries(TOUR_PRESETS).map(([id, p]) => [id, Object.values(p).map((x) => `${x.id}:${x.scenario}`)]))).toEqual({
-      'living-earth': ['globe:A', 'wind-currents:B', 'historical-day:C', 'night-sky:D'],
+      'living-earth': ['globe:A', 'wind-currents:B', 'historical-day:C', 'night-sky:D', 'terminator:null', 'living-earth:null', 'eonet-event:null'], // LOT 60 (intentional)
       'living-himalaya': ['everest-day:A', 'everest-day-routes:B', 'everest-night:C', 'overview:E'],
       'living-protein': ['p53:A', 'hemoglobin-alpha:B', 'lysozyme-c:C', 'carbonic-anhydrase-2:D', 'p53-pae-relative:E', 'p53-observed:F'],
     });
@@ -246,12 +246,12 @@ describe('LOT 58: the observatory side (tour-child) - confirmation, ready after 
     const child = fakeChild();
     const fa = fakeAdapter();
     const stop = mountTourChild({ id: 'living-earth', api: {}, win: child.win, loadAdapter: async () => ({ createTourAdapter: () => fa.adapter }) });
-    child.send({ type: 'lumi:tour/goTo', v: 1, id: 'g3', observatory: 'living-earth', preset: 'terminator' });
+    child.send({ type: 'lumi:tour/goTo', v: 1, id: 'g3', observatory: 'living-earth', preset: 'sunrise-flight' });
     child.send({ type: 'lumi:tour/goTo', v: 1, id: 'g4', observatory: 'living-earth', preset: 'globe' }, { origin: 'https://luminomorphism.ro' });
     child.send({ type: 'lumi:tour/goTo', v: 1, id: 'g5', observatory: 'living-earth', preset: 'globe' }, { source: {} });
     child.send({ type: 'lumi:tour/goTo', v: 1, observatory: 'living-earth', preset: 'globe' });
     await new Promise((r) => setTimeout(r, 10));
-    expect(child.parentPosts.map((p) => p.data)).toEqual([expect.objectContaining({ type: 'lumi:tour/ack', id: 'g3', ok: false, error: 'unknown-preset: terminator' })]);
+    expect(child.parentPosts.map((p) => p.data)).toEqual([expect.objectContaining({ type: 'lumi:tour/ack', id: 'g3', ok: false, error: 'unknown-preset: sunrise-flight' })]);
     expect(fa.adapter.applyPreset).not.toHaveBeenCalled();
     stop();
   });

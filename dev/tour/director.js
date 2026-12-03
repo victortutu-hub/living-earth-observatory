@@ -12,7 +12,7 @@
 //     missed; the module fades in when it becomes ready (logged late).
 //   - captions: composed from the scenario and the frame state of each cited source (dev/tour/captions.js), refreshed
 //     every 2 s while the beat is on screen.
-import { OBSERVATORY_MODULES } from './scenario.js';
+import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
 import { composeCaption, creditLines } from './captions.js';
 
 export const TOUR_TIMING = Object.freeze({ leadSec: 3.5, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 2, destroyGraceSec: 0.2 });
@@ -20,6 +20,8 @@ export const MAX_LIVE_SLOTS = 2;
 export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein' });
 
 const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
+// LOT 60: every observatory beat asks for its frame: the page's interface hidden unless the scenario says otherwise.
+export const chromeOf = (beat) => beat.chrome || DEFAULT_CHROME;
 const EPS = 1e-6;
 
 export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', timing = {}, recordedAt = new Date(), observatories = undefined, onEvent = () => {} }) {
@@ -68,7 +70,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     log('prepare', { beat: i, module: beats[i].module, preset: beats[i].preset, live: live.size });
     Promise.resolve()
       .then(() => slot.start())
-      .then(() => slot.goTo(beats[i].preset))
+      .then(() => slot.goTo(beats[i].preset, chromeOf(beats[i])))
       .then((result) => onReady(i, result), (error) => onReady(i, { ok: false, error: String(error?.message || error), frame: null }));
     return true;
   }
@@ -150,6 +152,14 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
       return;
     }
 
+    if (beat.transition === 'move') { // LOT 60: the same module, the camera moves on screen (no fade)
+      st.slot = prev.slot;
+      ui.setCaption(null);
+      st.dipAt = now;
+      st.noFade = true;
+      return;
+    }
+
     // crossfade: another module or a card.
     ui.setCaption(null);
     const old = previousSlot(i);
@@ -218,12 +228,13 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
       if (st.prepareAt !== null && !st.preparing && now + EPS >= st.prepareAt && (mode === 'crossfade' || i <= current)) prepare(i);
       if (st.dipAt !== null && now + EPS >= st.dipAt && !st.dipStarted) {
         st.dipStarted = true;
-        Promise.resolve(st.slot.goTo(b.preset)).then((result) => {
+        Promise.resolve(st.slot.goTo(b.preset, chromeOf(b))).then((result) => {
           st.ready = result; st.readyAt = clock.now(); st.frame = result.frame || null;
           log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
           if (current !== i || phase !== 'playing') return;
           if (!result.ok) { ui.showCard({ kind: 'unavailable', lines: [titleOf(b), `not shown: ${result.error}`] }, T.cardFadeSec); return; }
-          st.slot.setVisible(1, T.dipSec); st.shownAt = clock.now(); setCaptionFor(i, result.frame); st.nextRefresh = st.shownAt + T.refreshSec;
+          if (!st.noFade) st.slot.setVisible(1, T.dipSec);
+          st.shownAt = clock.now(); setCaptionFor(i, result.frame); st.nextRefresh = st.shownAt + T.refreshSec;
         }, (error) => log('not-ready', { beat: i, error: String(error?.message || error) }));
       }
     });

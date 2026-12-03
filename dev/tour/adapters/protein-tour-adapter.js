@@ -33,8 +33,9 @@ export function createTourAdapter(api) {
   return Object.freeze({
     applyPreset: (preset, { signal } = {}) => apply(PROTEIN_SCENARIOS.find((s) => s.id === preset.scenario), signal),
     setFrameProbe: (probe) => api.setFrameProbe(probe),
+    setChrome: ({ mode, labels }) => api.setChrome(mode, { labels }), // LOT 60
     // A structure has no scene time: the caption uses the recording time, said as such.
-    scene: () => ({ sceneTime: null, accession: api.accession(), modes: api.modes(), signals: api.signals(), view: api.view(), spinning: api.spinning() }),
+    scene: () => ({ sceneTime: null, accession: api.accession(), modes: api.modes(), signals: api.signals(), view: api.view(), spinning: api.spinning(), chrome: api.chrome() }),
     pause() {
       if (spinBeforePause === null) { spinBeforePause = api.spinning(); api.setSpin(false); }
       return { ok: true, effect: ['slow-spin'] };

@@ -22,7 +22,7 @@ const BASE = ['type', 'v', 'id', 'observatory'];
 // kind -> { required, optional } per direction.
 const SHAPES = Object.freeze({
   command: Object.freeze({
-    goTo: { required: [...BASE, 'preset'], optional: [] },
+    goTo: { required: [...BASE, 'preset'], optional: ['chrome'] }, // LOT 60: chrome { mode: 'none' | 'default', labels }
     pause: { required: BASE, optional: [] },
     resume: { required: BASE, optional: [] },
     frameState: { required: BASE, optional: [] },
@@ -42,6 +42,9 @@ const isText = (v) => typeof v === 'string' && v.length > 0;
 const isTextOrNull = (v) => v === null || typeof v === 'string';
 const isIso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && /Z$/.test(v);
 const fail = (error, detail = null) => Object.freeze({ ok: false, error, detail });
+export const CHROME_MODES = Object.freeze(['none', 'default']);
+const chromeValid = (c) => Boolean(c) && typeof c === 'object' && !Array.isArray(c) && CHROME_MODES.includes(c.mode)
+  && Object.keys(c).every((k) => k === 'mode' || k === 'labels') && (c.labels === undefined || typeof c.labels === 'boolean');
 
 /** Shape of the frame an observatory reports (dev/tour/frame-state.js). Returns null when valid, else the problem. */
 export function frameStateProblem(frame, observatory) {
@@ -68,8 +71,8 @@ export function frameStateProblem(frame, observatory) {
 /**
  * Validates one message for one direction. Returns { ok: true, message } (the same object, frozen copy) or
  * { ok: false, error, detail } with error one of: not-an-object, unknown-type, wrong-direction, bad-version,
- * missing-id, bad-id, unknown-observatory, missing-key, unexpected-key, unknown-preset, bad-ok, bad-error, bad-effect,
- * bad-frame.
+ * missing-id, bad-id, unknown-observatory, missing-key, unexpected-key, unknown-preset, bad-chrome, bad-ok, bad-error,
+ * bad-effect, bad-frame.
  */
 export function validateTourMessage(data, direction) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('not-an-object');
@@ -91,6 +94,7 @@ export function validateTourMessage(data, direction) {
   const extra = Object.keys(data).filter((key) => !shape.required.includes(key) && !shape.optional.includes(key));
   if (extra.length) return fail('unexpected-key', extra.join(','));
   if ('preset' in data && !tourPreset(data.observatory, data.preset)) return fail('unknown-preset', data.preset);
+  if ('chrome' in data && !chromeValid(data.chrome)) return fail('bad-chrome');
   if ('ok' in data && typeof data.ok !== 'boolean') return fail('bad-ok');
   if ('error' in data && !(data.error === null || isText(data.error))) return fail('bad-error');
   if ('effect' in data && !(Array.isArray(data.effect) && data.effect.every(isText))) return fail('bad-effect');

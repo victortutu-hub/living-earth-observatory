@@ -1,25 +1,26 @@
 {
   "version": 1,
-  "status": "LOT 59: the storyboard with the existing presets (the terminator, EONET focus, descent and Everest sunrise presets arrive in LOTs 60-61; the constellation and end beats are plain cards until LOT 62).",
-  "audio": { "file": "audio/manifesto-score.wav", "durationSec": 55.833, "sha256": "602a71ea7c4c99b203b35330d60d24c70ee3bafbac5d2483e59ece5fbb99a5a5" },
-  "formats": { "main": "16:9 (1920x1080)", "variant": "9:16 (cropped)" },
-  "credits": { "score": "Original score: Mihai Victor" },
+  "status": "LOT 60: the Earth beats (0-24 s) are final; the Himalaya beats (24-40 s, LOT 61), Protein (LOT 61) and the constellation / end cards (LOT 62) use the existing presets and plain cards, with the clean frame.",
+  "audio": {
+    "file": "audio/manifesto-score.wav",
+    "durationSec": 55.833,
+    "sha256": "602a71ea7c4c99b203b35330d60d24c70ee3bafbac5d2483e59ece5fbb99a5a5"
+  },
+  "formats": {
+    "main": "16:9 (1920x1080)",
+    "variant": "9:16 (cropped)"
+  },
+  "credits": {
+    "score": "Original score: Mihai Victor"
+  },
   "beats": [
-    { "t0": 0, "t1": 8, "module": "living-earth", "preset": "night-sky", "transition": "none",
-      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Earth, night side" }, "sources": ["astronomy", "realSky"] },
-    { "t0": 8, "t1": 16, "module": "living-earth", "preset": "globe", "transition": "dip",
-      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Earth, whole disc" }, "sources": ["gibs", "etopo"] },
-    { "t0": 16, "t1": 24, "module": "living-earth", "preset": "globe", "transition": "none",
-      "caption": { "en": "{sceneDate} · {sceneTime} UTC · {eonetEvent}" }, "sources": ["eonet"] },
-    { "t0": 24, "t1": 32, "module": "living-himalaya", "preset": "overview", "transition": "crossfade",
-      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Himalaya, terrain overview" }, "sources": ["terrariumTiles", "astronomy"] },
-    { "t0": 32, "t1": 40, "module": "living-himalaya", "preset": "everest-day", "transition": "dip",
-      "caption": { "en": "{sceneDate} · {sceneTime} UTC · Mount Everest, 8,849 m" }, "sources": ["himalayaTerrainGlo30", "astronomy"] },
-    { "t0": 40, "t1": 48, "module": "living-protein", "preset": "p53-pae-relative", "transition": "crossfade",
-      "caption": { "en": "Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain" }, "sources": ["alpha", "alphaPae", "uniprot"] },
-    { "t0": 48, "t1": 53.5, "module": "card:constellation", "preset": null, "transition": "crossfade",
-      "caption": { "en": "{constellation}" }, "sources": [] },
-    { "t0": 53.5, "t1": 55.833, "module": "card:end", "preset": null, "transition": "crossfade",
-      "caption": { "en": "Observed, not invented." }, "signature": "luminomorphism.ro", "sources": [] }
+    {"t0":0,"t1":8,"module":"living-earth","preset":"terminator","transition":"none","caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, day–night terminator · {terminator}"},"sources":["astronomy","gibs","earthCloudsStatic","eonet","realSky"]},
+    {"t0":8,"t1":16,"module":"living-earth","preset":"living-earth","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, whole disc, surface and clouds"},"sources":["gibs","earthCloudsStatic","etopo","eonet","realSky"]},
+    {"t0":16,"t1":24,"module":"living-earth","preset":"eonet-event","transition":"move","caption":{"en":"{eonetEvent}"},"sources":["eonet","gibs","earthCloudsStatic"]},
+    {"t0":24,"t1":32,"module":"living-himalaya","preset":"overview","transition":"crossfade","caption":{"en":"{sceneDate} · {sceneTime} UTC · Himalaya, terrain overview"},"sources":["terrariumTiles","astronomy"]},
+    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-day","transition":"dip","chrome":{"mode":"none","labels":true},"caption":{"en":"{sceneDate} · {sceneTime} UTC · Mount Everest, 8,849 m"},"sources":["himalayaTerrainGlo30","sentinel2L2a","astronomy"]},
+    {"t0":40,"t1":48,"module":"living-protein","preset":"p53-pae-relative","transition":"crossfade","caption":{"en":"Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain"},"sources":["alpha","alphaPae","uniprot"]},
+    {"t0":48,"t1":53.5,"module":"card:constellation","preset":null,"transition":"crossfade","caption":{"en":"{constellation}"},"sources":[]},
+    {"t0":53.5,"t1":55.833,"module":"card:end","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[]}
   ]
 }
