@@ -537,6 +537,8 @@ export function startProteinApp({ signal, setRuntime = null } = {}) {
       setObservedMode: (on) => setObservedMode(on),
       setSpin: (on) => perf.setSpin(on), // LOT 59: tour pause / resume
       spinning: () => perf.spinning(),
+      /** LOT 62: the PDBe facts of the section (null until loaded): entry count and the structure shown as best. */
+      experimental: () => (xpSummary ? { entries: xpSummary.entries, best: { pdb: xpSummary.best.pdb, method: xpSummary.best.method, resolution: xpSummary.best.resolution, variants: xpSummary.best.variants } } : null),
       setChrome: (mode, options) => chrome.set(mode, options), // LOT 60
       chrome: () => chrome.state,
       modes: () => ({ paeRelative: paeMode ? { label: paeMode.label, start: paeMode.start, end: paeMode.end } : null, observed: xpMode }),

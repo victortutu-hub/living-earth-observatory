@@ -1,17 +1,14 @@
 // LOT 59: the pre-flight before Play. One pass through every observatory of the scenario, one module at a time:
 // each preset the scenario uses is applied, and the state of every cited source is listed as the captions will
-// show it. Also: the EONET event the tour will name (editorialSelection, or the pinned id), the latest past sunrise
-// on the Everest summit (computed, written on screen as such), and what Living Earth's "LIVE core-signals-ok" means
+// show it. Also: the EONET event the tour will name (editorialSelection, or the pinned id) and what Living Earth's "LIVE core-signals-ok" means
 // when EONET / the GIBS surface are still pending.
 // LOT 60: it also warms the images, so the run starts from the browser cache: the EONET events first (the
 // eonet-event preset needs them), the GIBS surface of Living Earth (until it is no longer pending, within the page's
 // 60 s grace), the Sentinel-2 image of the summit and the Terrarium overview tiles of Living Himalaya. What was
 // warmed (or not, and why) is reported; the pinned EONET event is the one the run will show.
-import { loadAstronomyEngine } from '../../src/earth/astronomy-runtime.js';
 import { OBSERVATORY_MODULES } from './scenario.js';
 import { chromeOf } from './director.js';
 import { composeCaption, eonetEventText } from './captions.js';
-import { latestEverestSunrise } from './tour-times.js';
 
 export const EARTH_LIVE_NOTE = 'Living Earth publishes LIVE ("core-signals-ok") while a core signal is still pending inside its grace '
   + '(EONET 30 s, GIBS surface 60 s; src/earth/earth-runtime-state.js): pending does not lower the state, only a failure or the end of '
@@ -52,7 +49,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), o
         const t0 = performance.now();
         const result = await slot.goTo(preset, chromeOf(beatsOf[0]));
         let frame = result.frame;
-        if (module === 'living-himalaya' && result.ok && !['overview', 'everest-sunrise'].includes(preset)) {
+        if (module === 'living-himalaya' && result.ok && preset !== 'overview') {
           const r = await pollFrame(slot, (f) => f?.scene?.satellite?.shown === true || ['error', 'no-clear'].includes(f?.scene?.satellite?.status), limits.satelliteMs);
           frame = r.frame;
           const s = frame?.scene?.satellite;
@@ -84,14 +81,11 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), o
       await slot.destroy();
     }
   }
-  let sunrise = null;
-  try { sunrise = latestEverestSunrise(await loadAstronomyEngine(), recordedAt); } catch (error) { sunrise = { iso: null, error: String(error?.message || error) }; }
   return {
     recordedAt: recordedAt.toISOString(),
     rows,
     warm,
     eonet: eonet ? { ...eonet, caption: eonetEventText(eonet) } : null,
-    everestSunrise: sunrise ? { ...sunrise, onScreen: sunrise.iso ? `Latest sunrise on the Everest summit before this recording: ${sunrise.iso.slice(0, 16).replace('T', ' ')} UTC (computed, Astronomy Engine)` : null } : null,
     earthLive: { ...earthRuntime, note: EARTH_LIVE_NOTE },
     ok: rows.every((r) => r.ok),
   };

@@ -1,5 +1,5 @@
 // LOT 59: the manifest tour director - scenario schema and validator, captions from the frame state, the audio
-// clock, the director's timing rules (manual clock), scene times from the run, the Everest sunrise, and the pause
+// clock, the director's timing rules (manual clock), scene times from the run, and the pause
 // hooks of Living Himalaya and Living Protein.
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { constellationLine, FORBIDDEN_WORDS, forbiddenWordIn, validateScenario }
 import { composeCaption, creditLines, sourceStatusText } from '../dev/tour/captions.js';
 import { createAudioClock, createManualClock } from '../dev/tour/audio-clock.js';
 import { createDirector, MAX_LIVE_SLOTS, TOUR_TIMING } from '../dev/tour/director.js';
-import { latestEverestSunrise, tourSceneTimes } from '../dev/tour/tour-times.js';
+import { tourSceneTimes } from '../dev/tour/tour-times.js';
 import { createTourAdapter as himalayaAdapter } from '../dev/tour/adapters/himalaya-tour-adapter.js';
 import { createTourAdapter as proteinAdapter } from '../dev/tour/adapters/protein-tour-adapter.js';
 import { buildFrameState } from '../dev/tour/frame-state.js';
@@ -27,6 +27,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const MECHANICS = clone(SCENARIO);
 MECHANICS.beats[3] = { t0: 24, t1: 32, module: 'living-himalaya', preset: 'overview', transition: 'crossfade', caption: { en: '{sceneDate} · {sceneTime} UTC · Himalaya' }, sources: ['terrariumTiles'] };
 MECHANICS.beats[4] = { t0: 32, t1: 40, module: 'living-himalaya', preset: 'everest-day', transition: 'dip', chrome: { mode: 'none', labels: true }, caption: { en: 'Mount Everest' }, sources: ['himalayaTerrainGlo30'] };
+for (const b of MECHANICS.beats) delete b.leadSec; // LOT 62: the general 4 s rule
+MECHANICS.beats[5] = { t0: 40, t1: 48, module: 'living-protein', preset: 'p53-pae-relative', transition: 'crossfade', caption: { en: 'Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain' }, sources: ['alpha', 'alphaPae', 'uniprot'] };
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); }; // microtasks only: a 56 s run in steps
 
 describe('LOT 59: the scenario - schema and validator', () => {
@@ -116,7 +118,7 @@ describe('LOT 59: captions - each cited source with its own status (never the mo
   });
 
   it('a structure has no scene time: the recording time, said as such; cards read the registry', () => {
-    expect(composeCaption({ beat: SCENARIO.beats[5], recordedAt }).line).toBe('Recorded 2026-12-02 · 15:00 UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain');
+    expect(composeCaption({ beat: MECHANICS.beats[5], recordedAt }).line).toBe('Recorded 2026-12-02 · 15:00 UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain');
     expect(composeCaption({ beat: SCENARIO.beats[6], recordedAt }).line).toBe('3 observed · 8 in research · 1 planned');
   });
 
@@ -283,16 +285,6 @@ describe('LOT 59: scene times from the run (not the perf dates of 2026-06-21)', 
     expect(validateObservatoryTime('2026-06-21T10:44:00Z', early)).toBe(null);
     const adapters = ['dev/tour/adapters/earth-tour-adapter.js', 'dev/tour/adapters/himalaya-tour-adapter.js'].map(text).join('\n');
     expect(adapters).not.toMatch(/EARTH_PERF_TIMES|PERF_TIMES/);
-  });
-
-  it('the latest past sunrise on the Everest summit (Astronomy Engine)', () => {
-    const s = latestEverestSunrise(Astronomy, new Date('2026-12-02T15:20:00Z'));
-    expect(s.iso.slice(0, 10)).toBe('2026-12-02');
-    const h = new Date(s.iso).getUTCHours() + new Date(s.iso).getUTCMinutes() / 60;
-    expect(h).toBeGreaterThan(0.5); // about 06:45-07:00 Nepal time in December
-    expect(h).toBeLessThan(1.5);
-    const before = latestEverestSunrise(Astronomy, new Date('2026-12-02T00:20:00Z'));
-    expect(before.iso.slice(0, 10)).toBe('2026-12-01');
   });
 });
 

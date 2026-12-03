@@ -40,16 +40,19 @@ export const TOUR_PRESETS = Object.freeze({
       ['everest-night', 'C'],
       ['overview', 'E'],
     ]),
-    ...tour([['everest-sunrise', 'The latest past sunrise on the Everest summit, a time-lapse on the score clock; lit GLO-30 terrain from the Kangshung side']]), // LOT 61
+    ...tour([['everest-observed', 'Everest from the Western Cwm: the Sentinel-2 L2A image as captured on GLO-30, a slow approach on the score clock']]), // LOT 62
   }),
-  'living-protein': from(PROTEIN_SCENARIOS, 'lumi-protein-perf', [
+  'living-protein': Object.freeze({
+    ...from(PROTEIN_SCENARIOS, 'lumi-protein-perf', [
     ['p53', 'A'],
     ['hemoglobin-alpha', 'B'],
     ['lysozyme-c', 'C'],
     ['carbonic-anhydrase-2', 'D'],
     ['p53-pae-relative', 'E'],
     ['p53-observed', 'F'],
-  ]),
+    ]),
+    ...tour([['p53-confidence', 'p53, a very slow turn on the confident core; one change of colours: pLDDT, then PAE relative to the DNA-binding domain']]), // LOT 62
+  }),
 });
 
 export const TOUR_OBSERVATORIES = Object.freeze(Object.keys(TOUR_PRESETS));

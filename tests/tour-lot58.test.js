@@ -153,8 +153,8 @@ describe('LOT 58: presets are the existing ?perf=1 scenarios (LOT 60: + the tour
   it('each preset names an existing scenario of its schema; labels come from the schema', () => {
     expect(Object.fromEntries(Object.entries(TOUR_PRESETS).map(([id, p]) => [id, Object.values(p).map((x) => `${x.id}:${x.scenario}`)]))).toEqual({
       'living-earth': ['globe:A', 'wind-currents:B', 'historical-day:C', 'night-sky:D', 'terminator:null', 'living-earth:null', 'eonet-event:null', 'himalaya-descent:null'], // LOT 60, LOT 61 (intentional)
-      'living-himalaya': ['everest-day:A', 'everest-day-routes:B', 'everest-night:C', 'overview:E', 'everest-sunrise:null'],
-      'living-protein': ['p53:A', 'hemoglobin-alpha:B', 'lysozyme-c:C', 'carbonic-anhydrase-2:D', 'p53-pae-relative:E', 'p53-observed:F'],
+      'living-himalaya': ['everest-day:A', 'everest-day-routes:B', 'everest-night:C', 'overview:E', 'everest-observed:null'],
+      'living-protein': ['p53:A', 'hemoglobin-alpha:B', 'lysozyme-c:C', 'carbonic-anhydrase-2:D', 'p53-pae-relative:E', 'p53-observed:F', 'p53-confidence:null'],
     });
     expect(tourPreset('living-earth', 'night-sky').label).toBe(EARTH_SCENARIOS.find((s) => s.id === 'D').label);
     expect(tourPreset('living-protein', 'p53-pae-relative').label).toBe(PROTEIN_SCENARIOS.find((s) => s.id === 'E').label);

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "LOT 61: the Earth beats, the Himalaya descent and the Everest sunrise (0-40 s) are final; Protein and the constellation / end cards (LOT 62) use the existing presets and plain cards.",
+  "status": "LOT 62: every beat is final (0-55.833 s).",
   "audio": {
     "file": "audio/manifesto-score.wav",
     "durationSec": 55.833,
@@ -18,8 +18,8 @@
     {"t0":8,"t1":16,"module":"living-earth","preset":"living-earth","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, whole disc, surface and clouds"},"sources":["gibs","earthCloudsStatic","etopo","eonet","realSky"]},
     {"t0":16,"t1":24,"module":"living-earth","preset":"eonet-event","transition":"move","caption":{"en":"{eonetEvent}"},"sources":["eonet","gibs","earthCloudsStatic"]},
     {"t0":24,"t1":32,"module":"living-earth","preset":"himalaya-descent","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Himalaya · descent · Blue Marble (observed composite) · Terrarium relief (reconstructed)"},"sources":["gibs","terrariumTiles","himalayaPeaks","earthCloudsStatic"]},
-    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-sunrise","transition":"crossfade","caption":{"en":"Mount Everest, 8,849 m · {sunrise} · {skyRegime}"},"sources":["himalayaTerrainGlo30","astronomy"]},
-    {"t0":40,"t1":48,"module":"living-protein","preset":"p53-pae-relative","transition":"crossfade","caption":{"en":"Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain"},"sources":["alpha","alphaPae","uniprot"]},
+    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","leadSec":10,"caption":{"en":"Mount Everest, 8,849 m · {sentinelImage} · {skyRegime}"},"sources":["sentinel2L2a","himalayaTerrainGlo30","astronomy"]},
+    {"t0":40,"t1":48,"module":"living-protein","preset":"p53-confidence","transition":"crossfade","leadSec":6,"caption":{"en":"p53 · AlphaFold DB prediction (not experimental) · confident core, uncertain tails · {proteinColour}"},"sources":["alpha","alphaPae","uniprot","pdbe"]},
     {"t0":48,"t1":53.5,"module":"card:constellation","preset":null,"transition":"crossfade","caption":{"en":"{constellation}"},"sources":[]},
     {"t0":53.5,"t1":55.833,"module":"card:end","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[]}
   ]

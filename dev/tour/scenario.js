@@ -13,9 +13,11 @@
 // or a card). Beats are contiguous from 0 to the audio duration, with no overlap.
 // chrome (LOT 60, observatory beats, optional): { mode: 'none' | 'default', labels } - default { mode: 'none' }: the
 // page's own interface hidden, the scene alone (labels: keep the scene labels, e.g. Himalaya summit names).
+// leadSec (LOT 62, observatory beats entered by a crossfade, optional): seconds before the cut at which the module starts
+// hidden (1-14; default TOUR_TIMING.leadSec).
 // Caption placeholders: {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
-// scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sunrise} and {skyRegime}
-// (Himalaya), {constellation} (card:constellation).
+// scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
+// (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
 import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
@@ -33,7 +35,8 @@ const PLACEHOLDERS = Object.freeze({
   sceneTime: (m) => SCENE_TIME_MODULES.includes(m),
   eonetEvent: (m) => m === 'living-earth',
   terminator: (m) => m === 'living-earth',
-  sunrise: (m) => m === 'living-himalaya',
+  sentinelImage: (m) => m === 'living-himalaya',
+  proteinColour: (m) => m === 'living-protein',
   skyRegime: (m) => m === 'living-himalaya',
   constellation: (m) => m === 'card:constellation',
 });
@@ -117,6 +120,7 @@ export function validateScenario(scenario) {
       const valid = isObservatory && c && typeof c === 'object' && ['none', 'default'].includes(c.mode) && Object.keys(c).every((k) => k === 'mode' || k === 'labels') && (c.labels === undefined || typeof c.labels === 'boolean');
       if (!valid) add(at, 'chrome must be { mode: none | default, labels? } on an observatory beat');
     }
+    if (b.leadSec !== undefined && !(isObservatory && b.transition === 'crossfade' && isNum(b.leadSec) && b.leadSec >= 1 && b.leadSec <= 14)) add(at, 'leadSec must be 1-14 on an observatory beat entered by a crossfade');
     if (b.signature !== undefined && (b.module !== 'card:end' || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end, plain text');
     if (!Array.isArray(b.sources)) add(at, 'sources must be a list');
     else {

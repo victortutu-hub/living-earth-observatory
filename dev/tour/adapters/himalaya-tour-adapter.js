@@ -2,54 +2,55 @@
 // Presets = the lumi-himalaya-perf scenarios A, B, C, E, prepared with the same steps as createPerfRunner()
 // (prepareSummit / the overview scenario). LOT 59: scene times from the run (dev/tour/tour-times.js), not the perf
 // dates; pause / resume through the perfApi clock hooks (pauseClock / resumeClock).
-// LOT 61: everest-sunrise - the latest past sunrise (Astronomy Engine), a time-lapse driven by the director's cue (the score
-// clock): the page's own Sun, sky and lit terrain at the scene instant, sub-minute steps. The Sentinel-2 image is not used:
-// the page drapes it unlit (lighting as captured), so it cannot show a sunrise.
-import { loadAstronomyEngine } from '../../../src/earth/astronomy-runtime.js';
-import { computeSun } from '../../../src/himalaya/sun-position.js';
+// LOT 62: everest-observed - the Sentinel-2 L2A image as captured (the page drapes it unlit on GLO-30), no relighting; the
+// scene time (the sky) is the image's own acquisition time. A slow approach on the score clock (cue). Ready only when the
+// image is on screen. It replaces the computed sunrise of LOT 61 (owner decision, variant A).
 import { skyBarSegment } from '../../../src/himalaya/himalaya-sky.js';
-import { EVEREST, latestEverestSunrise, tourSceneTimes } from '../tour-times.js';
-import { lapseMs, lapseSpan, sentinelStatus } from './himalaya-tour-helpers.js';
+import { tourSceneTimes } from '../tour-times.js';
+import { approachView, observedImageState, sentinelStatus } from './himalaya-tour-helpers.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
 export function createTourAdapter(api, { win = window } = {}) {
   const { scene } = api;
-  // From the Kangshung side (east), inside the GLO-30 patch, looking up at the lit face: terrain and sky only in the frame.
-  const SUNRISE_VIEW = { target: [582.1, 6.6, 375.3], camera: [589, 7.05, 374.6] };
-  let lapse = null; // { span, Astronomy, t, at, frame, minute }
+  const debugSnapshot = () => win.__livingHimalayaDebug?.snapshot?.() ?? null; // always present on the page (LOT 21)
+  const IMAGE_POLL_MS = 100; // the page snapshot is not read every frame
+  let approach = null; // { t, at, frame }
 
-  const sceneMs = () => lapseMs(lapse.span.iso, lapse.t);
-  function drawLapse() {
-    const date = new Date(sceneMs());
-    const minute = Math.floor(date.getTime() / 60000);
-    if (minute !== lapse.minute) { lapse.minute = minute; api.setTime(new Date(minute * 60000).toISOString()); } // the page's own clock
-    const sun = computeSun({ date, lat: EVEREST.lat, lon: EVEREST.lon, heightM: EVEREST.elevationM, Astronomy: lapse.Astronomy });
-    scene.setSun({ ...sun, lat: EVEREST.lat, lon: EVEREST.lon });
-    scene.setSky({ date, lat: EVEREST.lat, lon: EVEREST.lon, heightM: EVEREST.elevationM, sun, Astronomy: lapse.Astronomy });
-  }
-  function stopLapse() { if (lapse?.frame) win.cancelAnimationFrame(lapse.frame); if (lapse) lapse.frame = null; }
-  function runLapse() {
-    if (lapse.frame) return;
+  function drawApproach() { const v = approachView(approach.t); scene.setView(v.target, v.camera); }
+  function stopApproach() { if (approach?.frame) win.cancelAnimationFrame(approach.frame); if (approach) approach.frame = null; }
+  function runApproach() {
+    if (approach.frame) return;
     const step = () => {
       const now = win.performance.now();
-      lapse.t += (now - lapse.at) / 1000;
-      lapse.at = now;
-      drawLapse();
-      lapse.frame = win.requestAnimationFrame(step);
+      approach.t += (now - approach.at) / 1000;
+      approach.at = now;
+      drawApproach();
+      approach.frame = win.requestAnimationFrame(step);
     };
-    lapse.frame = win.requestAnimationFrame(step);
+    approach.frame = win.requestAnimationFrame(step);
   }
-  async function sunrise(signal) {
-    const Astronomy = await loadAstronomyEngine();
-    const found = Astronomy ? latestEverestSunrise(Astronomy) : null;
-    if (!found) return { ok: false, error: 'sunrise not computed (Astronomy Engine unavailable)' };
-    const span = lapseSpan(found.iso);
-    const base = await summit('everest', { time: span.from }, signal);
+  async function observed(signal) {
+    api.setImageMode('satellite');
+    const base = await summit('everest', { time: tourSceneTimes().himalayaDay }, signal);
     if (!base.ok) return base;
-    api.setImageMode('lit');
-    scene.setView(SUNRISE_VIEW.target, SUNRISE_VIEW.camera);
-    lapse = { span, Astronomy, t: 0, at: win.performance.now(), frame: null, minute: null };
-    drawLapse(); // held at its first instant until the cue
+    approach = { t: 0, at: win.performance.now(), frame: null };
+    drawApproach(); // held at its first frame until the cue (close enough for the 20 m image)
+    let last = -Infinity;
+    let state = { done: false, ok: false };
+    let pass = null;
+    const settled = await waitUntil(() => {
+      const now = win.performance.now();
+      if (now - last < IMAGE_POLL_MS) return false;
+      last = now;
+      const d = debugSnapshot();
+      state = observedImageState(d?.satellite, d?.upgradeFailed);
+      pass = d?.satellite?.selection?.pass?.datetime ?? null;
+      return state.done;
+    }, READY_TIMEOUT_MS, signal);
+    if (!settled) return { ok: false, error: `Sentinel-2 image not shown within ${READY_TIMEOUT_MS / 1000} s` };
+    if (!state.ok) return { ok: false, error: state.error };
+    if (pass) api.setTime(new Date(Math.floor(Date.parse(pass) / 60000) * 60000).toISOString()); // the sky of the image's own time
+    drawApproach();
     await settle(10, signal);
     return { ok: true };
   }
@@ -82,17 +83,17 @@ export function createTourAdapter(api, { win = window } = {}) {
   };
 
   return Object.freeze({
-    applyPreset: async (preset, { signal } = {}) => (scene ? (stopLapse(), lapse = null, preset.scenario ? scenarios[preset.scenario](signal) : sunrise(signal)) : { ok: false, error: 'Living Himalaya scene unavailable (no WebGL scene)' }),
+    applyPreset: async (preset, { signal } = {}) => (scene ? (stopApproach(), approach = null, preset.scenario ? scenarios[preset.scenario](signal) : observed(signal)) : { ok: false, error: 'Living Himalaya scene unavailable (no WebGL scene)' }),
     setFrameProbe: (probe) => scene?.setFrameProbe(probe),
     setChrome: ({ mode, labels }) => api.setChrome(mode, { labels }), // LOT 60
-    cue(t) { if (lapse) { lapse.t = t; lapse.at = win.performance.now(); runLapse(); } },
-    sourceStatus: () => ({ astronomy: { state: 'ready', value: 'computed for the scene time', phase: null, reason: null, updated: null }, himalayaTerrainGlo30: lapse ? { state: 'ready', value: 'local asset, uniform albedo lit by the computed Sun', phase: null, reason: null, updated: null } : { state: 'declared', value: 'LOCAL ASSET', phase: null, reason: null, updated: null }, sentinel2L2a: sentinelStatus(win.__livingHimalayaDebug?.snapshot?.().satellite) }),
+    cue(t) { if (approach) { approach.t = t; approach.at = win.performance.now(); runApproach(); } },
+    sourceStatus: () => ({ astronomy: { state: 'ready', value: 'computed for the scene time', phase: null, reason: null, updated: null }, himalayaTerrainGlo30: { state: 'declared', value: 'LOCAL ASSET', phase: null, reason: null, updated: null }, sentinel2L2a: sentinelStatus(debugSnapshot()?.satellite) }),
     scene: () => {
       const s = api.state();
       const sky = scene?.skySnapshot?.() || null;
-      const debug = win.__livingHimalayaDebug?.snapshot?.() || null; // always present on the page (LOT 21)
+      const debug = debugSnapshot();
       return {
-        sceneTime: lapse ? new Date(sceneMs()).toISOString() : debug?.time?.date ?? null, sunrise: lapse?.span ?? null,
+        sceneTime: debug?.time?.date ?? null,
         skyText: sky ? skyBarSegment(sky) : null, activeId: s.activeId, terrainMode: s.terrainMode,
         routes: { showRoutes: s.showRoutes, showCamps: s.showCamps }, time: s.time, view: s.view,
         sky: sky ? { status: sky.status, regime: sky.regime ?? null } : null,
@@ -103,8 +104,8 @@ export function createTourAdapter(api, { win = window } = {}) {
       };
     },
     // LOT 59: the live clock (Sun, sky, minute ticker) is the page's autonomous change; no camera motion on its own.
-    pause() { stopLapse(); api.pauseClock(); return { ok: true, effect: ['scene-clock'] }; },
-    resume() { api.resumeClock(); if (lapse) { lapse.at = win.performance.now(); lapse.minute = null; runLapse(); } return { ok: true, effect: ['scene-clock'] }; },
-    dispose: stopLapse,
+    pause() { stopApproach(); api.pauseClock(); return { ok: true, effect: ['scene-clock'] }; },
+    resume() { api.resumeClock(); if (approach) { approach.at = win.performance.now(); runApproach(); } return { ok: true, effect: ['scene-clock'] }; },
+    dispose: stopApproach,
   });
 }

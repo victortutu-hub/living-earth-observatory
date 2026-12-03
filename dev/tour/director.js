@@ -3,7 +3,7 @@
 // (clock, slot factory, ui) so the timing rules are tested with a manual clock (tests/tour-lot59.test.js).
 //
 // Rules (owner, LOT 59):
-//   - crossfade mode (desktop): the next module starts hidden 4 s before its cut (prepare), crossfades in over
+//   - crossfade mode (desktop): the next module starts hidden 4 s before its cut (prepare; a beat's leadSec overrides, LOT 62), crossfades in over
 //     >= 1.5 s, then the old one is destroyed. At most 2 observatory slots exist, and 2 only around a crossfade.
 //   - card mode (phone): no overlap - a neutral card covers the cut, the old module is destroyed, then the next one
 //     starts; the card lifts when it is ready.
@@ -14,6 +14,7 @@
 //     every second while the beat is on screen.
 import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
 import { composeCaption, creditLines } from './captions.js';
+import { constellationLayout } from './constellation.js';
 
 export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2 });
 export const MAX_LIVE_SLOTS = 2;
@@ -44,7 +45,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   // Which beats start a new slot: an observatory beat whose previous beat is another module.
   const needsNewSlot = (i) => isObservatory(beats[i]) && beats[i - 1]?.module !== beats[i].module;
   beats.forEach((b, i) => {
-    if (needsNewSlot(i)) states[i].prepareAt = i === 0 ? -Infinity : mode === 'crossfade' ? Math.max(0, b.t0 - T.leadSec) : b.t0;
+    if (needsNewSlot(i)) states[i].prepareAt = i === 0 ? -Infinity : mode === 'crossfade' ? Math.max(0, b.t0 - (b.leadSec ?? T.leadSec)) : b.t0;
   });
 
   function trackLive() { maxLive = Math.max(maxLive, live.size); }
@@ -209,7 +210,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (beat.module === 'card:end') {
       return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt }) };
     }
-    return { kind: 'constellation', lines: [line] };
+    return { kind: 'constellation', drawing: constellationLayout(observatories), lines: [line] };
   }
 
   function refresh(i, now) {

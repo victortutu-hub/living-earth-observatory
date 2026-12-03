@@ -14,6 +14,21 @@
     .tour-slot { position: absolute; inset: 0; z-index: 1; }
     .tour-slot iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
     .tour-card { position: absolute; inset: 0; z-index: 2; opacity: 0; background: #05060a; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; padding: 0 12cqw; }
+    .tour-card-content { display: flex; flex-direction: column; align-items: center; width: 100%; }
+    @keyframes tour-appear { from { opacity: 0; } to { opacity: 1; } }
+    .tour-card[data-kind="constellation"] { padding: 0 4cqw; }
+    .tour-card[data-kind="constellation"] .tour-card-content { animation: tour-appear 3.2s linear 1.2s both; }
+    .tour-card[data-kind="end"] .tour-card-content { animation: tour-appear 0.6s linear both; }
+    .tour-card[data-kind="constellation"] .tour-card-title { font-size: 2.4cqh; margin: 2cqh 0 0; color: var(--muted); }
+    .tour-constellation { width: 92cqw; height: auto; display: block; }
+    .tour-constellation text { font-family: inherit; text-anchor: middle; fill: var(--dim); font-size: 16px; }
+    .tour-constellation text.family { text-anchor: start; }
+    .tour-constellation text.name { fill: var(--fg); font-size: 20px; }
+    .tour-constellation .axis { stroke: rgba(255, 255, 255, 0.28); stroke-width: 1; }
+    .tour-constellation .divider { stroke: rgba(255, 255, 255, 0.16); stroke-width: 1; stroke-dasharray: 3 6; }
+    .tour-constellation .link { fill: none; stroke: rgba(255, 255, 255, 0.13); stroke-width: 1; }
+    .tour-constellation .live { fill: #f2f6fc; stroke: rgba(242, 246, 252, 0.25); stroke-width: 9; }
+    .tour-constellation .future { fill: #05060a; stroke: #566377; stroke-width: 1.5; }
     .tour-card-title { font-weight: 300; font-size: 3.1cqh; letter-spacing: 0.01em; margin: 0 0 1.6cqh; color: var(--fg); }
     .tour-card-line { font-size: 1.8cqh; color: var(--muted); margin: 0.4cqh 0; }
     .tour-card[data-kind="loading"] .tour-card-title, .tour-card[data-kind="neutral"] .tour-card-title, .tour-card[data-kind="unavailable"] .tour-card-title { font-size: 2.2cqh; color: var(--muted); }

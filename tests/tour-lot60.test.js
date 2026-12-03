@@ -28,6 +28,8 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const MECHANICS = clone(SCENARIO);
 MECHANICS.beats[3] = { t0: 24, t1: 32, module: 'living-himalaya', preset: 'overview', transition: 'crossfade', caption: { en: '{sceneDate} · {sceneTime} UTC · Himalaya' }, sources: ['terrariumTiles'] };
 MECHANICS.beats[4] = { t0: 32, t1: 40, module: 'living-himalaya', preset: 'everest-day', transition: 'dip', chrome: { mode: 'none', labels: true }, caption: { en: 'Mount Everest' }, sources: ['himalayaTerrainGlo30'] };
+for (const b of MECHANICS.beats) delete b.leadSec; // LOT 62: the general 4 s rule
+MECHANICS.beats[5] = { t0: 40, t1: 48, module: 'living-protein', preset: 'p53-pae-relative', transition: 'crossfade', caption: { en: 'Recorded {recDate} · {recTime} UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain' }, sources: ['alpha', 'alphaPae', 'uniprot'] };
 const flush = async (n = 12) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 
 describe('LOT 60: the clean frame - createChromeSwitch', () => {
@@ -139,7 +141,7 @@ describe('LOT 60: Earth beat texts - terminator and EONET as field notes', () =>
   });
 
   it('Sentinel-2: cited with its acquisition date only while the image is on screen', () => {
-    expect(sentinelStatus({ shown: true, status: 'ready', selection: { pass: { datetime: '2026-12-02T05:01:07Z' } } })).toMatchObject({ state: 'ready', value: 'image of 2026-12-02' });
+    expect(sentinelStatus({ shown: true, status: 'ready', selection: { pass: { datetime: '2026-12-02T05:01:07Z' } } })).toMatchObject({ state: 'ready', value: 'acquired 2026-12-02 05:01 UTC' });
     expect(sentinelStatus({ shown: false, status: 'loading' }).value).toBe('not shown (loading)');
     expect(sentinelStatus({ shown: false, status: 'no-clear' }).value).toBe('not shown (no clear pass)');
     expect(sentinelStatus({ shown: false, status: 'error', error: 'x' })).toMatchObject({ state: 'fallback', reason: 'x' });
@@ -226,7 +228,5 @@ describe('LOT 60: the pre-flight warms the images and reports them', () => {
       ['living-himalaya', 'Terrarium overview tiles', true], ['living-himalaya', 'Sentinel-2 image (everest-day)', true],
     ]);
     expect(report.eonet.chosen.id).toBe('EONET_1');
-    // The page's Astronomy Engine loader runs in the browser; here the pre-flight reports why it has no sunrise (never a guess).
-    expect(report.everestSunrise.iso === null ? typeof report.everestSunrise.error : report.everestSunrise.iso.slice(0, 10)).toMatch(/^(string|2026-12-02)$/);
   }, 30000);
 });

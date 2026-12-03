@@ -3,6 +3,7 @@
 // typography (Inter, styles/inter.css). Plain text only (textContent), no animation beyond opacity.
 // LOT 60: the caption sits on a discreet semi-opaque band; its palette lives here (one source, applied as CSS
 // variables) and its contrast is checked on the worst backdrop - white (Himalaya snow, white clouds) - as bar-contrast.
+import { constellationSvg } from './constellation.js';
 import { composite, contrastRatio, parseCssColor } from '../../src/protein/protein-layout-checks.js';
 
 export const CAPTION_MIN_CONTRAST = 4.5;
@@ -62,9 +63,10 @@ export function createStageUi({ root, doc = document }) {
     fade(caption, 1, 0.8);
   }
 
-  function showCard({ kind, lines = [], signature = null, credits = [] }, seconds = 0.5) {
+  function showCard({ kind, drawing = null, lines = [], signature = null, credits = [] }, seconds = 0.5) {
     card.dataset.kind = kind;
     const nodes = lines.map((text, i) => { const p = doc.createElement('p'); p.className = i === 0 ? 'tour-card-title' : 'tour-card-line'; p.textContent = text; return p; });
+    if (drawing) nodes.unshift(constellationSvg(drawing, doc)); // LOT 62
     if (signature) { const p = doc.createElement('p'); p.className = 'tour-card-signature'; p.textContent = signature; nodes.push(p); }
     if (credits.length) {
       const ul = doc.createElement('ul');
@@ -72,7 +74,10 @@ export function createStageUi({ root, doc = document }) {
       for (const text of credits) { const li = doc.createElement('li'); li.textContent = text; ul.append(li); }
       nodes.push(ul);
     }
-    card.replaceChildren(...nodes);
+    const content = doc.createElement('div');
+    content.className = 'tour-card-content';
+    content.append(...nodes);
+    card.replaceChildren(content); // its slow appearance is a CSS animation (tour.html)
     cardOn = true;
     fade(card, 1, seconds);
   }

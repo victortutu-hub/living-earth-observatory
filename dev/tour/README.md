@@ -23,10 +23,10 @@ recorded from the same run for a 9:16 (main) and a 16:9 clip. **Development only
 | `slots.js` | Observatory slots on the platform module host and the Atlas adapters (`?tour=1` routes). |
 | `stage-ui.js` | The caption (lower third) and card layers above the iframes. |
 | `captions.js` | Caption text from the scenario and each cited source's frame state; the closing credits. |
-| `preflight.js` | The pass before Play: every preset, every cited source, the EONET event, the Everest sunrise. |
-| `tour-times.js` | Scene times from the run (not the perf dates); the latest past Everest sunrise. |
+| `preflight.js` | The pass before Play: every preset, every cited source, the EONET event, the warmed images. |
+| `tour-times.js` | Scene times from the run (not the perf dates). |
 | `tour-messages.js` | The `lumi:tour/*` message contract and its validator. |
-| `tour-presets.js` | The presets a tour may ask for: the existing `?perf=1` scenarios. |
+| `tour-presets.js` | The presets a tour may ask for: the existing `?perf=1` scenarios and the tour's own. |
 | `tour-child.js` | The observatory side (loaded by the gate): commands, confirmations, `ready` after the first frame drawn. |
 | `tour-client.js` | The director side for one observatory iframe. |
 | `frame-state.js` | What an observatory reports about the frame on screen (runtime, sources with provenance and status, scene). |
@@ -45,7 +45,7 @@ score, the recording date.
 ## Director rules (LOT 59)
 
 - Clock: `ctx.currentTime - start` of the score in an AudioContext (not an audio element, not a frame count).
-- Desktop: the next module starts hidden 4 s before its cut, crossfades in over 1.6 s, then the old one is
+- Desktop: the next module starts hidden 4 s before its cut (or the beat's `leadSec`), crossfades in over 1.6 s, then the old one is
   destroyed; at most 2 observatory iframes, and 2 only around a crossfade. Same module, other preset: a dip.
 - Phone (or `mode=card`): no overlap; a neutral card covers the cut while the next module starts.
 - A module not ready at its cut: a neutral card says "loading", the music goes on, the beat is logged missed (late
@@ -58,9 +58,16 @@ score, the recording date.
   labels (Himalaya summits). The caption sits on a band; its contrast is checked (>= 4.5 on white).
 - Earth presets of the tour (LOT 60): `terminator`, `living-earth` (sunlit disc), `eonet-event` (transition `move`: the
   camera flies on screen to the event pinned by the pre-flight, centred).
-- `cue` (LOT 61): the director sends the beat's time on the score clock to the module (at the reveal, then every second);
-  `everest-sunrise` plays its time-lapse from it: the latest past sunrise falls at 37 s, with its date and span on screen.
-  Lit GLO-30 terrain (the page drapes the Sentinel-2 image unlit, so it cannot show a sunrise).
+- `cue` (LOT 61): the director sends the beat's time on the score clock to the module (at the reveal, then every second).
+- `everest-observed` (LOT 62, replaces the computed sunrise): the Sentinel-2 L2A image as captured on GLO-30, never relit;
+  the acquisition date and hour are on screen and the sky is computed for that time. The camera approaches slowly inside the
+  Western Cwm (only the image and the sky in the frame), fastest at 37 s. Ready only with the 20 m image on screen: a late
+  image gives the loading card, an error or no clear pass the unavailable card. The pre-flight waits for it: the pass
+  selection (session storage) is then reused; the pixels are read again by the page, so the beat has `leadSec: 10`.
+- `p53-confidence` (LOT 62): the model's confident core, a turn of 1.5 degrees per second on the score clock; the colours
+  change once (44 s), pLDDT to PAE relative to the DNA-binding domain, named in the caption; PDBe facts in its source line.
+- `constellation.js` (LOT 62): the drawing of the card, only from the registry and taxonomy: families as rows, physical
+  scales as columns, conceptual / network scales right of a divider; live lit and named, the others dim and unnamed.
 - `himalaya-descent` (LOT 61): down to the minimum distance (3.1) with the regional Blue Marble and Terrarium tiles warmed
   by the pre-flight; live time in daylight, else the latest past 06:15 UTC. EONET markers are small, without the large glow.
 - GIBS and Sentinel-2: the pages do not write them in the source-status store (its initial GIBS record is the gateway's

@@ -5,6 +5,7 @@
 // Earth core signal still pending (the runtime can be LIVE meanwhile, within its grace) is "loading", never "LIVE".
 import { SOURCE_DEFINITIONS } from '../../src/config/source-registry.js';
 import { constellationLine } from './scenario.js';
+import { acquisitionText } from './adapters/himalaya-tour-helpers.js';
 
 // Living Earth core signals (src/earth/earth-runtime-state.js) -> the source they stand for.
 export const EARTH_CORE_SOURCES = Object.freeze({ relief: 'etopo', surface: 'gibs', sun: 'astronomy', eonet: 'eonet', sky: 'realSky' });
@@ -41,11 +42,18 @@ export function terminatorText(t) {
   return t && Number.isFinite(t.dawnLon) ? `dawn terminator at the equator: ${lonText(t.dawnLon)}` : 'terminator position unavailable';
 }
 
-/** LOT 61: the sunrise shown, with its date and the span of the time-lapse - never "now". */
-export function sunriseText(s) {
-  if (!s?.iso) return 'sunrise time unavailable';
-  const d = new Date(s.iso);
-  return `sunrise on the summit · ${utcDate(d)} ${utcTime(d)} UTC (computed) · time-lapse ${utcTime(new Date(s.from))}–${utcTime(new Date(s.to))}`;
+/** LOT 62: the image on screen with its acquisition date and hour (UTC); its light is the light of that moment. */
+export function sentinelImageText(satellite) {
+  const at = satellite?.shown ? acquisitionText(satellite.pass) : null;
+  return at ? `Sentinel-2 L2A, observed ${at}, lighting as captured` : 'Sentinel-2 image not shown';
+}
+
+/** LOT 62: what the colours of the model mean, from the page's own modes. */
+export function proteinColourText(scene) {
+  const r = scene?.modes?.paeRelative;
+  if (r) return `colour: PAE relative to ${r.label} (${r.start}–${r.end}), green 0 Å to white 30 Å`;
+  if (scene?.modes?.observed) return 'colour: residues observed in PDB structures';
+  return scene?.accession ? 'colour: pLDDT, blue (very high) to orange (very low)' : 'colour mode unavailable';
 }
 
 /**
@@ -59,7 +67,8 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories }
     sceneDate: scene ? utcDate(scene) : 'scene date unavailable', sceneTime: scene ? utcTime(scene) : '--:--',
     eonetEvent: eonetEventText(frame?.scene?.eonet),
     terminator: terminatorText(frame?.scene?.terminator),
-    sunrise: sunriseText(frame?.scene?.sunrise),
+    sentinelImage: sentinelImageText(frame?.scene?.satellite),
+    proteinColour: proteinColourText(frame?.scene),
     skyRegime: frame?.scene?.skyText || 'sky regime unavailable',
     constellation: constellationLine(observatories),
   };
@@ -84,7 +93,7 @@ export function creditLines({ shown, score, recordedAt }) {
     const pendingSources = pendingSourcesOf(frame);
     for (const id of beat.sources) {
       const s = frame?.sources?.find((x) => x.id === id);
-      const degraded = pendingSources.includes(id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status;
+      const degraded = pendingSources.includes(id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
       const prev = seen.get(id);
       seen.set(id, { title: SOURCE_DEFINITIONS[id]?.title || id, degraded: Boolean(prev?.degraded || degraded) });
     }

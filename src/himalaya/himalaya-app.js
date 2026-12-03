@@ -796,7 +796,7 @@ export function startHimalayaApp({
       resumeClock: () => { if (!pausedTime) return; Object.assign(time, pausedTime); pausedTime = null; updateSun(); },
       clockPaused: () => pausedTime !== null,
       setChrome: (mode, options) => { const next = chrome.set(mode, options); scene?.setPeakMarkers(next.labels); return next; }, // LOT 60 (LOT 61: + the summit dots)
-      setImageMode, // LOT 61: the sunrise needs the lit terrain (the satellite image is unlit, as captured)
+      setImageMode, // LOT 61; LOT 62: the tour shows the Sentinel-2 image as captured
       chrome: () => chrome.state,
       restore: (saved) => {
         setTerrainMode(saved.terrainMode);
