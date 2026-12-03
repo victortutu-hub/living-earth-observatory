@@ -211,10 +211,16 @@ beat is gone. `moon.html` loads from the other local origin, and Living Earth is
 - The last frame of the flight has the position, target, up and field of view of the terminator camera
   (`tests/tour-lot67.test.js`). The pictures differ (stars, clouds' drift, GIBS surface, bloom), so the two views meet in a 0.6 s
   crossfade with the Moon module whole beneath (`match` in the scenario).
-- LOT 68: in the flight the logarithm of the Earth's angular diameter is linear in time (0.3 s of ramp at each end); the turn around
-  the Earth and of the frame go with it, over the whole flight. The Moon is behind the camera after the first instants.
+- LOT 69: in the flight u = ln(distance to the Moon / distance to the Earth), centre to centre, is linear in time (ramps of 1 s at the
+  departure and 0.3 s at the arrival): near the Moon the distance to it grows exponentially, near the Earth the distance to it falls
+  exponentially. In between the Earth's diameter barely changes for 2 s (it even shrinks by a few per cent: the path is an arc). The
+  opening move runs on for 0.5 s of the flight, so nothing stops at 5.10 s. The limb stays at the side of the frame for about 1.1 s;
+  the turn of the frame is uniform after 0.4 s (about 55-65 degrees per second), the roll giving way where the sight line swings.
+- LOT 69: from 7.3 s, the Moon out of the frame, what only it needs is released one item every 4 frames, so that removing the page
+  frees little at once. At about 11 s, covered, it is told (a cue far past the flight) to give back the rest in steps and end its
+  WebGL context; the frame is removed 4 s later, at about 15 s.
 - LOT 68: while it waits, the terminator is drawn whole at 0.4 % over the Moon (at most one level of 255). Clipped or at opacity 0,
-  Edge rasters its page at the first visible frame, and that held the GPU process for 90-330 ms. The Moon page is removed 1.5 s after
+  Edge rasters its page at the first visible frame, and that held the GPU process for 90-330 ms. Its removal starts 1.5 s after
   the crossfade.
 - No stars in the Moon module: at the exposure of the sunlit ground they would not show.
 

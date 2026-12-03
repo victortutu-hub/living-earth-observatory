@@ -95,19 +95,19 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     Promise.resolve(states[i].slot?.cue?.(clock.now() - beats[i].t0)).catch((error) => log('cue-failed', { beat: i, error: String(error?.message || error) }));
   }
 
-  function scheduleDestroy(slot, at) {
+  function scheduleDestroy(slot, at, gradual = false) {
     if (!slot || destroyed.has(slot) || pendingDestroy.some((d) => d.slot === slot)) return;
-    pendingDestroy.push({ slot, at });
+    pendingDestroy.push({ slot, at, gradual });
   }
 
   function destroyDue(now) {
     for (let k = pendingDestroy.length - 1; k >= 0; k--) {
       if (now + EPS < pendingDestroy[k].at) continue;
-      const { slot } = pendingDestroy.splice(k, 1)[0];
+      const { slot, gradual } = pendingDestroy.splice(k, 1)[0];
       destroyed.add(slot);
       live.delete(slot);
       log('destroy', { module: slot.module, live: live.size });
-      Promise.resolve(slot.destroy()).catch((error) => log('destroy-failed', { module: slot.module, error: String(error?.message || error) }));
+      Promise.resolve(slot.destroy({ gradual })).catch((error) => log('destroy-failed', { module: slot.module, error: String(error?.message || error) }));
     }
   }
 
@@ -187,7 +187,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     }
     if (st.ready?.ok) {
       reveal(i);
-      if (old && beat.match) scheduleDestroy(old, now + T.matchSec + T.matchHoldSec); // LOT 67: whole beneath the new view; LOT 68: removed clear of the crossfade
+      if (old && beat.match) scheduleDestroy(old, now + T.matchSec + T.matchHoldSec, true); // LOT 67: whole beneath the new view; LOT 68: removed clear of the crossfade
       else if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
       return;
     }

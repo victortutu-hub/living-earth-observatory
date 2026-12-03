@@ -26,6 +26,9 @@ export function tourRoutes({ pinnedEonet = null, simulatedAt = null } = {}) {
 }
 
 export const MATCH_WAIT_OPACITY = 0.004;
+// LOT 69: a covered page (about one frame and one timer per second in Edge) gets this long to give its memory back in steps.
+export const GRADUAL_RELEASE_MS = 4000;
+export const RELEASE_CUE_SEC = 1000; // a cue far past the end of the flight: nothing of this view is shown any more
 const LISTEN_TIMEOUT_MS = 30000;
 
 export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', simulatedAt = null, doc = document, win = window }) {
@@ -98,9 +101,13 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
         if (away && opacity > 0) el.style.clipPath = '';
         el.style.opacity = String(Math.max(floor, opacity));
       },
-      async destroy() {
+      async destroy({ gradual = false } = {}) {
         if (gone) return;
         gone = true;
+        if (gradual && module === 'moon') {
+          await client?.cue(RELEASE_CUE_SEC).catch(() => {}); // not answering: removed at once all the same
+          await new Promise((r) => win.setTimeout(r, GRADUAL_RELEASE_MS));
+        }
         client?.dispose();
         try { if (module === 'moon') stopMoon?.(); else await host.destroy(module, 'tour-cut'); } finally { el.remove(); mounted -= 1; }
       },

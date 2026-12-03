@@ -26,7 +26,7 @@ export function createTourAdapter(api) {
     applyPreset: (p, { signal } = {}) => apply(p, signal),
     setFrameProbe: (probe) => scene?.setFrameProbe(probe),
     setChrome: ({ mode }) => ({ mode, labels: false }), // no interface
-    cue(t) { if (scene && preset) { started = true; scene.play(t + (preset === 'flight' ? MOON_TIMELINE.flightAt : 0)); } },
+    cue(t) { if (t > 100) scene?.release(); else if (scene && preset) { started = true; scene.play(t + (preset === 'flight' ? MOON_TIMELINE.flightAt : 0)); } },
     sourceStatus: () => STATUS,
     scene: () => ({ sceneTime: scene?.date?.toISOString() ?? null, simulated: Boolean(api.simulatedAt), site: scene?.site() ?? null, T: scene?.T ?? null, last: scene?.lastDraw() ?? null }),
     pause() { resumeAfter = started; scene?.pause(); return { ok: true, effect: ['camera'] }; },

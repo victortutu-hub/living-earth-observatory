@@ -25,6 +25,8 @@ const SUN_INTENSITY = 2.55; // the Living Earth sun light (src/earth/earth-app-b
 const SUN_COLOR = 0xffe6c9;
 export const EXPOSURE = Object.freeze({ moon: 2.5, earth: 1 }); // one exposure for the whole frame, opened for the low Sun on the Moon
 const SHADOW_SIZE = 4096;
+export const MOON_DRAWN_KM = 60000; // farther than this the Moon is out of the frame and not drawn
+export const RELEASE = Object.freeze({ fromT: 7.3, everyDraws: 4 }); // LOT 69
 
 const frames = () => new Promise((r) => requestAnimationFrame(r));
 
@@ -71,8 +73,22 @@ export async function createMoonScene({ mount, win = window }) {
     const s = renderer.getDrawingBufferSize(new THREE.Vector2()); target.setSize(s.x, s.y);
     camera.aspect = win.innerWidth / win.innerHeight;
   }
+  let releaseTimer = null;
+  /** LOT 69: the page is covered and will be removed: the frame loop stops and the rest is given back in a few steps. */
+  function release() {
+    if (disposed || releaseTimer !== null) return;
+    win.cancelAnimationFrame(raf); raf = null; playing = null;
+    const left = [...owned]; const steps = 4; const size = Math.ceil(left.length / steps);
+    const step = (i) => {
+      for (const x of left.slice(i * size, (i + 1) * size)) { x.image?.close?.(); x.dispose?.(); }
+      if (i < steps) releaseTimer = win.setTimeout(step, 60, i + 1);
+      else { renderer.dispose(); renderer.forceContextLoss(); }
+    };
+    releaseTimer = win.setTimeout(step, 60, 0);
+  }
   const dispose = () => {
     if (disposed) return;
+    if (releaseTimer !== null) win.clearTimeout(releaseTimer);
     disposed = true;
     if (raf !== null) win.cancelAnimationFrame(raf);
     raf = null;
@@ -173,6 +189,16 @@ export async function createMoonScene({ mount, win = window }) {
   let state = null; let site = null; let T = 0; let playing = null; let lastDraw = null;
   const matrix = new THREE.Matrix4();
 
+  // LOT 69: what only the Moon needs (its relief, textures, shadows) is given back one item at a time while the page still draws at
+  // full rate and the Moon is out of the frame; removing the page then frees little at once. (Covered, Edge gives the page ~1 frame/s.)
+  const moonOnly = [patchShadow, regionShadow, tex.patchHeight, tex.regionHeight, tex.slope, tex.regionSlope, tex.global, tex.normal, tex.albedo, ...moonGroup.children.map((m) => m.geometry)];
+  let released = 0; let draws = 0;
+  function releaseStep() {
+    if (released < moonOnly.length && T >= RELEASE.fromT && playing && ++draws % RELEASE.everyDraws === 0) moonOnly[released++].dispose();
+  }
+  /** Back to a time when the Moon is in the frame: three.js uploads the rest again, the shadows are drawn again. */
+  function restore() { if (!released || T >= RELEASE.fromT) return; released = 0; computeShadows().catch((error) => { if (!disposed) throw error; }); }
+
   async function computeShadows() {
     for (const [p, rt, tiles] of shadows) {
       p.u.uSunB.value.set(...state.moonSunBody);
@@ -201,7 +227,7 @@ export async function createMoonScene({ mount, win = window }) {
     atmosphereMat.uniforms.uCamPos.value.set(...e);
     renderer.render(earthScene, camera);
     const rel = add(state.moonKm, pose.position, -1); const away = length(rel);
-    if (away < 60000) {
+    if (away < MOON_DRAWN_KM) {
       camera.position.set(0, 0, 0); camera.near = Math.max(2, (away - MOON_RADIUS_KM - 12) * 0.35); camera.far = away + MOON_RADIUS_KM + 20; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
       const [x, y, z] = state.body;
       matrix.set(x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, 0, 0, 0, 1);
@@ -222,6 +248,7 @@ export async function createMoonScene({ mount, win = window }) {
     if (playing) { const now = win.performance.now(); T = Math.min(MOON_TIMELINE.end, T + (now - playing.at) / 1000); playing.at = now; }
     if (!state) return;
     probe?.before?.(); draw(); probe?.after?.();
+    releaseStep();
   }
   raf = win.requestAnimationFrame(loop);
 
@@ -230,7 +257,7 @@ export async function createMoonScene({ mount, win = window }) {
     async setTime(date) { const next = moonState(A, date); state = next; site = moonSite(next); await computeShadows(); draw(); },
     get date() { return state?.date ?? null; },
     /** Holds the camera at T (seconds of the tour). */
-    hold(t) { T = t; playing = null; },
+    hold(t) { T = t; playing = null; restore(); },
     /** Plays from T on the score clock: a small difference is absorbed, a larger one is set. */
     play(t) { if (!playing || Math.abs(t - T) > 0.05) T = t; else T += (t - T) * 0.3; playing = { at: win.performance.now() }; },
     pause() { playing = null; },
@@ -239,6 +266,7 @@ export async function createMoonScene({ mount, win = window }) {
     lastDraw: () => lastDraw,
     setFrameProbe(p) { probe = p; },
     webglContext: () => renderer.getContext(),
+    release,
     dispose,
   });
 }
