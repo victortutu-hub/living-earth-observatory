@@ -75,6 +75,8 @@ describe('LOT 69: the flight', () => {
       let previous = moonPose(state, flightAt + 0.5, portrait).quaternion;
       for (let T = flightAt + 0.6; T <= end - 0.35; T += 0.1) {
         const q = moonPose(state, T, portrait).quaternion; const r = rate(previous, q, 0.1); previous = q;
+        // LOT 72: the portrait adds a roll so that the Moon leaves at the top (tour-lot72.test.js): not uniform, within 30-90 degrees/s.
+        if (portrait) { expect(r, `${T}`).toBeGreaterThan(30); expect(r, `${T}`).toBeLessThan(90); continue; }
         expect(r, `${T}`).toBeGreaterThan(45); expect(r, `${T}`).toBeLessThan(68);
       }
     }

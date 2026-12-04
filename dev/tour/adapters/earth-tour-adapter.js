@@ -23,6 +23,10 @@ import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 export const DISC_VIEW = Object.freeze({ lat: 12, distance: 6.6 }); // the whole disc, centred
 export const LIVING_EARTH_ROTATE_SPEED = 0.22; // OrbitControls units; slower than the reel's slowOrbit (0.34)
 export const DESCENT = Object.freeze({ lon: 86.92521, lat: 27.98806, from: { lon: 74, lat: 16, distance: 5.2 }, distance: 3.1, durationSec: 5.2 });
+// LOT 72, 9:16: the narrow frame ends on the whole chain, not on Everest - the 20 peaks of the layer (Nanga Parbat and the Karakoram to
+// Kangchenjunga; their markers stand at 1.07 globe radii) across 0.11-0.80 of the width and in 0.43-0.71 of the height (offline projection,
+// fov 45 degrees, checked on a render). Same start, same length.
+export const DESCENT_PORTRAIT = Object.freeze({ lon: 82.5, lat: 34, distance: 3.46 });
 export const EONET_FLIGHT = Object.freeze({ distance: 3.9, durationSec: 6.5 });
 
 export function createTourAdapter(api, { win = window } = {}) {
@@ -156,7 +160,8 @@ export function createTourAdapter(api, { win = window } = {}) {
       const base = await prepare({ time, view: { target: [0, 0, 0], camera: geo.lonLatToVec3(DESCENT.from.lon, DESCENT.from.lat, DESCENT.from.distance).toArray() } }, signal);
       if (!base.ok) return base;
       await api.showHimalayaPeaks();
-      api.focusOnLonLat(DESCENT.lon, DESCENT.lat, DESCENT.distance, { durationSec: DESCENT.durationSec, centred: true });
+      const end = win.innerWidth < win.innerHeight ? DESCENT_PORTRAIT : DESCENT;
+      api.focusOnLonLat(end.lon, end.lat, end.distance, { durationSec: DESCENT.durationSec, centred: true });
       holdAfter(DESCENT.durationSec);
       await settle(3, signal);
       return { ok: true };

@@ -10,6 +10,21 @@ export const EVEREST_ORBIT = Object.freeze({
   heightKm: 12, radiusKm: 4, fromAzimuth: 180, arcDeg: 110, spanSec: 9.6, targetHeightKm: 7,
   fromTarget: Object.freeze([-1.2, -1]), toTarget: Object.freeze([-0.4, 1]),
 });
+// LOT 72, 9:16: framed on its content, not zoomed. Summit, Camp IV · South Col, Camp III and Camp II fit across the narrow frame with
+// a margin (0.26-0.79 of the width) and in the subject zone (0.42-0.75 of the height): the camera is farther and the target is the
+// middle of the four. The camera looks down more steeply than in landscape (75 degrees below the horizon at the start, 57 in
+// landscape) for a reason: at the landscape tilt the four do not fit in the height of the subject zone and the top of the frame
+// leaves the 10 m image; here the whole frame stays on it (checked down to the lowest valley of the patch, 4.4 km). shiftKm moves
+// the camera and the target along the up axis of the view (no rotation): the subject sits below the caption. Same arc, same span;
+// at most ~15 degrees/s.
+export const EVEREST_ORBIT_PORTRAIT = Object.freeze({
+  heightKm: 21.3, radiusKm: 4.6, fromAzimuth: 180, arcDeg: 110, spanSec: 9.6, targetHeightKm: 7, shiftKm: 1.2,
+  fromTarget: Object.freeze([-1, -1]), toTarget: Object.freeze([-1, -0.4]),
+});
+export const PORTRAIT_LABELS = Object.freeze(['summit', 's4', 's3', 's2']);
+export const PORTRAIT_LABEL_VMIN = 2.4;
+export const isPortrait = ({ width, height }) => height > width;
+export const orbitFor = (frame) => (isPortrait(frame) ? EVEREST_ORBIT_PORTRAIT : EVEREST_ORBIT);
 
 const origin = projectLonLat(SUMMIT.lon, SUMMIT.lat, HIMALAYA_REGION_CENTER);
 const basis = localBasis(SUMMIT.lon, SUMMIT.lat, HIMALAYA_REGION_CENTER);
@@ -21,7 +36,10 @@ export function orbitView(t, o = EVEREST_ORBIT) {
   const az = (o.fromAzimuth + o.arcDeg * u) * RAD;
   const k = (u + u * u * (3 - 2 * u)) / 2;
   const at = (i) => o.fromTarget[i] + (o.toTarget[i] - o.fromTarget[i]) * k;
-  return { camera: placeKm(o.radiusKm * Math.sin(az), o.radiusKm * Math.cos(az), o.heightKm), target: placeKm(at(0), at(1), o.targetHeightKm) };
+  const view = { camera: placeKm(o.radiusKm * Math.sin(az), o.radiusKm * Math.cos(az), o.heightKm), target: placeKm(at(0), at(1), o.targetHeightKm) };
+  if (!o.shiftKm) return view;
+  const { u: up } = viewAxes(view);
+  return { camera: view.camera.map((x, i) => x + up[i] * o.shiftKm), target: view.target.map((x, i) => x + up[i] * o.shiftKm) };
 }
 
 const sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -60,13 +78,23 @@ export const LABEL_MIN_SEC = 1.2;
 const PAD = 5;
 const overlaps = (a, b) => a.left < b.right + PAD && b.left < a.right + PAD && a.top < b.bottom + PAD && b.top < a.bottom + PAD;
 
-/** The caption block (left, below), the badge of simulated time and the attribution: no label there. */
+/**
+ * The caption block (left, below), the badge of simulated time and the attribution: no label there. 9:16 (LOT 72): the safe zones
+ * of Reels/Stories - the app bar, the badge and the caption at the top (to 0.40 of the height), the bottom 24 % (the apps cover 22 %;
+ * the attribution sits just above them) and the band of 10 % on the right.
+ */
 export function keepOut({ width, height }) {
-  const portrait = height > width;
+  if (height > width) {
+    return [
+      { left: 0, right: width, top: 0, bottom: height * 0.4 },
+      { left: 0, right: width, top: height * 0.76, bottom: height },
+      { left: width * 0.9, right: width, top: 0, bottom: height },
+    ];
+  }
   return [
-    portrait ? { left: 0, right: width, top: height * 0.62, bottom: height } : { left: 0, right: width * 0.69, top: height * 0.793, bottom: height },
-    { left: width * (portrait ? 0.3 : 0.705), right: width, top: 0, bottom: height * 0.07 },
-    { left: width * (portrait ? 0.4 : 0.78), right: width, top: height * 0.94, bottom: height },
+    { left: 0, right: width * 0.69, top: height * 0.793, bottom: height },
+    { left: width * 0.705, right: width, top: 0, bottom: height * 0.07 },
+    { left: width * 0.78, right: width, top: height * 0.94, bottom: height },
   ];
 }
 

@@ -9,7 +9,7 @@ import { HIMALAYA_REGION_CENTER } from '../../../src/config/himalaya-peaks.js';
 import { getTerrainPatch } from '../../../src/config/himalaya-terrain-patches.js';
 import { terrainOccludes } from '../../../src/himalaya/label-occlusion.js';
 import { projectLonLat } from '../../../src/himalaya/projection.js';
-import { labelOpacity, layoutLabels, SIDES } from './everest-path.js';
+import { isPortrait, labelOpacity, layoutLabels, orbitFor, orbitView, PORTRAIT_LABEL_VMIN, PORTRAIT_LABELS, SIDES } from './everest-path.js';
 import { ATTRIBUTION, densify, labelList, ROUTE_STYLE, ROUTES_FILE, reliefKm } from './everest-routes.js';
 
 const LIFT_KM = 0.006;
@@ -67,7 +67,10 @@ export async function createEverestOverlay({ grab, win = window, signal = null }
       group.add(line);
     }
   }
-  const labels = labelList(asset).map((l) => ({ ...l, point: onRelief(l.lat, l.lon) })).filter((l) => l.point);
+  // 9:16 (LOT 72): Summit, Camp IV · South Col, Camp III and Camp II only (no north camps, no route names), larger.
+  const frame = { width: win.innerWidth, height: win.innerHeight };
+  const portrait = isPortrait(frame);
+  const labels = labelList(asset).filter((l) => !portrait || PORTRAIT_LABELS.includes(l.id)).map((l) => ({ ...l, point: onRelief(l.lat, l.lon) })).filter((l) => l.point);
   const dotPoints = labels.filter((l) => l.dot).map((l) => l.point);
   const dotGeometry = own(new THREE.BufferGeometry());
   dotGeometry.setAttribute('position', new THREE.Float32BufferAttribute(dotPoints.flat(), 3));
@@ -84,13 +87,14 @@ export async function createEverestOverlay({ grab, win = window, signal = null }
   for (const l of labels) {
     const e = doc.createElement('span');
     e.textContent = l.text;
-    e.style.cssText = `position:absolute;left:0;top:0;opacity:0;will-change:transform;${BAND};font-size:${l.quiet ? 1.45 : 1.6}vmin;${l.quiet ? 'font-style:italic' : 'font-weight:500'}`;
+    e.style.cssText = `position:absolute;left:0;top:0;opacity:0;will-change:transform;${BAND};font-size:${portrait ? PORTRAIT_LABEL_VMIN : l.quiet ? 1.45 : 1.6}vmin;${l.quiet ? 'font-style:italic' : 'font-weight:500'}`;
     layer.append(e);
     elements.set(l.id, e);
   }
   const credit = doc.createElement('span');
   credit.textContent = ATTRIBUTION;
-  credit.style.cssText = `position:absolute;right:2.2vmin;bottom:2vmin;${BAND};font-size:1.5vmin`;
+  // 9:16: above the bottom 22 % and off the right band the apps cover.
+  credit.style.cssText = portrait ? `position:absolute;left:4vw;top:76.4vh;${BAND};font-size:1.5vmin` : `position:absolute;right:2.2vmin;bottom:2vmin;${BAND};font-size:1.5vmin`;
   layer.append(credit);
   const dispose = () => { scene.remove(group); for (const x of owned.splice(0)) x.dispose(); layer.remove(); };
   scene.add(group);
@@ -101,7 +105,7 @@ export async function createEverestOverlay({ grab, win = window, signal = null }
   try {
     const work = layoutLabels({
       labels: labels.map((l) => ({ id: l.id, point: l.point, w: elements.get(l.id).offsetWidth, h: elements.get(l.id).offsetHeight })),
-      dots: dotPoints, frame: { width: win.innerWidth, height: win.innerHeight },
+      dots: dotPoints, frame, view: (x) => orbitView(x, orbitFor(frame)),
       occluded: (p, c) => terrainOccludes(grid, { x: p[0], y: p[1], z: p[2] }, { x: c[0], y: c[1], z: c[2] }),
     });
     let step = work.next();

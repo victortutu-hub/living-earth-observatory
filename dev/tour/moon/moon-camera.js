@@ -12,8 +12,16 @@ export const MOON_TIMELINE = Object.freeze({ flightAt: 5.1, end: 8.95 });
 export const TERMINATOR_CAMERA = Object.freeze({ lat: 12, distanceUnits: 6.6, fov: 45 });
 export const SHOT = Object.freeze({
   landscape: Object.freeze({ from: { distance: 450, elevation: 23, fov: 27, tilt: 2.6 }, to: { distance: 680, elevation: 12, fov: 38, earthAt: 0.8, right: 0.36 } }),
-  portrait: Object.freeze({ from: { distance: 720, elevation: 17, fov: 40, tilt: 8 }, to: { distance: 900, elevation: 14, fov: 48, earthAt: 0.55, right: 0 } }),
+  // LOT 72: Schickard whole in the subject zone of the portrait (0.40-0.76 of the height, under the caption) and the Earth just above it
+  // at 4.5 s: a lower camera and a wider lens than in landscape.
+  portrait: Object.freeze({ from: { distance: 500, elevation: 24, fov: 60, tilt: 0 }, to: { distance: 600, elevation: 7, fov: 70, earthAt: 0.1, right: 0 } }),
 });
+
+// PORTRAIT_EXIT (LOT 72): in the narrow frame the uniform turn alone takes the Moon out sideways, after 24 frames. The portrait adds a
+// roll about the line of sight (`roll` radians, in over `turnSec`, given back after `holdSec`), lets the limb go a little later
+// (`limbPower`) and widens the lens by up to `widen` degrees meanwhile: the Moon rises along the left edge and leaves at the top, as in
+// landscape. Nothing else of the flight changes.
+export const PORTRAIT_EXIT = Object.freeze({ roll: 0.5, turnSec: 2, holdSec: 2.3, limbPower: 2.5, widen: 40 });
 export const FLIGHT = Object.freeze({ rampInSec: 1, rampOutSec: 0.3, limbPower: 1.96, azimuthPower: 1.65, placePower: 3.2, rotInSec: 0.4 });
 const FLIGHT_SEC = MOON_TIMELINE.end - MOON_TIMELINE.flightAt;
 const SHOT_SEC = MOON_TIMELINE.flightAt + 0.5; // the opening move ends 0.5 s into the flight: no stop at the cut
@@ -94,7 +102,7 @@ function flightPlace(state, t, portrait) {
   const a = toBipolar(state, from.position); const b = toBipolar(state, target);
   const u = lerp(a.u, b.u, q);
   // sigma = the angle from the Earth to the Moon's limb + the Moon's apparent radius: the limb moves away slowly, then out of the frame.
-  const limb = lerp(a.sigma - moonRadiusSeen(a.dM), b.sigma - moonRadiusSeen(b.dM), late(t, FLIGHT.limbPower));
+  const limb = lerp(a.sigma - moonRadiusSeen(a.dM), b.sigma - moonRadiusSeen(b.dM), late(t, portrait ? PORTRAIT_EXIT.limbPower : FLIGHT.limbPower));
   const azimuth = a.azimuth + wrap(b.azimuth - a.azimuth) * late(t, FLIGHT.azimuthPower);
   let sigma = limb + moonRadiusSeen(a.dM * Math.exp(u - a.u));
   for (let i = 0; i < 6; i++) sigma = limb + moonRadiusSeen(length(add(fromBipolar(state, { u, sigma, azimuth }), state.moonKm, -1)));
@@ -136,8 +144,16 @@ function rollAt(table, t) { // Catmull-Rom
 export function flightPose(state, t, portrait = false) {
   const { from, q, position } = flightPlace(state, t, portrait);
   const { place } = rollAndPlace(multiply(conjugate(look(from.position)), from.quaternion));
-  const offset = t >= 1 ? [0, 0, 0, 1] : multiply(aroundZ(rollAt(rollTable(state, portrait), t)), slerp(place, [0, 0, 0, 1], late(t, FLIGHT.placePower)));
-  return { position, quaternion: multiply(look(position), offset), fov: lerp(from.fov, TERMINATOR_CAMERA.fov, q), phase: 'flight', q };
+  const placed = slerp(place, [0, 0, 0, 1], late(t, FLIGHT.placePower)); let roll = rollAt(rollTable(state, portrait), t);
+  if (portrait) roll += portraitExit(t);
+  const offset = t >= 1 ? [0, 0, 0, 1] : multiply(aroundZ(roll), placed);
+  const sec = t * FLIGHT_SEC; const widen = portrait ? PORTRAIT_EXIT.widen * smooth(sec / (PORTRAIT_EXIT.turnSec * 0.6)) * (1 - smooth((sec - PORTRAIT_EXIT.holdSec) / 1.2)) : 0;
+  return { position, quaternion: multiply(look(position), offset), fov: lerp(from.fov, TERMINATOR_CAMERA.fov, q) + widen, phase: 'flight', q };
+}
+
+function portraitExit(t) {
+  const sec = t * FLIGHT_SEC; const { roll, turnSec, holdSec } = PORTRAIT_EXIT;
+  return roll * smooth(sec / turnSec) * (1 - smooth((sec - holdSec) / (FLIGHT_SEC - FLIGHT.rampOutSec - holdSec)));
 }
 
 export function moonPose(state, T, portrait = false) {

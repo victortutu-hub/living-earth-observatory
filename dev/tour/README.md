@@ -149,6 +149,28 @@ ffmpeg -nostdin -hide_banner -nostats -i dev/tour/exports/<clip>-30cfr.mp4 -vf f
 freezedetect also reports 0-8 s (the almost still terminator), the black of the dips and the cards: these are the content.
 A freeze during motion is a stall. Repeated frames are left as they are: no motion interpolation, no invented frames.
 
+### 9:16 for Reels / Stories (LOT 72)
+
+Layout: the apps cover the top ~8 %, the bottom ~22 % and a band of ~10 % on the right. In 9:16 the caption sits at the top
+(0.115-0.38 of the height, at most 0.86 of the width), the SIMULATED TIME badge above it at the left, the subject in 0.40-0.76;
+nothing is written in the bottom 22 % or in the right band (cards, labels, the OpenStreetMap attribution included). Each scene is
+framed for the narrow frame (not a crop, not a zoom): Schickard and the Earth (a lower camera, a wider lens), the departure from the
+Moon (it rises along the left edge and leaves at the top; the lens widens up to 40 degrees meanwhile), the descent (it ends on the
+whole chain), the Everest orbit (framed on Summit, South Col, Camp III and Camp II; a steeper look so that the frame stays on the
+10 m image). 16:9 is unchanged.
+
+- Development runs, on the 1920x1080 monitor: `?format=9x16` in element full screen; the stage is 607x1080 CSS pixels, captured
+  at 1062x1890 and scaled x1.78 by the export to 1080x1920. Good enough to check the layout and the motion, not for publication.
+- Final 9:16 clip, native 1080x1920 (by hand):
+  1. Windows Settings > System > Display: select the monitor, Display orientation **Portrait** (1080x1920). Same scaling rule as
+     step 4 above: one stage pixel = one screen pixel.
+  2. Edge on that monitor, `http://127.0.0.1:<port>/dev/tour/tour.html?mode=crossfade&format=9x16`, then steps 2-9 above with
+     1080 and 1920 in place of 1920 and 1080: in the console `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]` is
+     1080, 1920; element full screen before Record; "capture" in the panel gives 1080x1920.
+  3. `node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm` (it keeps the recorded size when it is already 1080x1920), then the
+     freezedetect check above.
+  4. Turn the display back to Landscape.
+
 ## Processes (LOT 65)
 
 Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled

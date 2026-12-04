@@ -10,7 +10,7 @@ import { skyBarSegment } from '../../../src/himalaya/himalaya-sky.js';
 import { tourSceneTimes } from '../tour-times.js';
 import { HIMALAYA_ALL_PEAKS } from '../../../src/config/himalaya-peaks.js';
 import { getTerrainPatch } from '../../../src/config/himalaya-terrain-patches.js';
-import { orbitView } from './everest-path.js';
+import { orbitFor, orbitView } from './everest-path.js';
 import { observedImageState, routesStatus, selectionKey, sentinelStatus } from './himalaya-tour-helpers.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
@@ -71,7 +71,12 @@ export function createTourAdapter(api, { win = window, makeOverlay = defaultOver
     signal?.addEventListener('abort', () => { grabbing = null; syncProbe(); reject(signal.reason); }, { once: true });
   });
 
-  function drawOrbit() { const v = orbitView(orbit.t); scene.setView(v.target, v.camera); overlay?.setTime(orbit.t); }
+  // LOT 72: the 9:16 frame has its own orbit (framed on its content). In a narrow window the page moves the principal point to the band
+  // above its bottom sheet (mobile framing); the tour hides that sheet and frames for the whole frame, so the shift is held at 0 here.
+  function drawOrbit() {
+    if (scene.viewOffsetY?.()) scene.setViewOffsetY(0);
+    const v = orbitView(orbit.t, orbitFor({ width: win.innerWidth, height: win.innerHeight })); scene.setView(v.target, v.camera); overlay?.setTime(orbit.t);
+  }
   function stopOrbit() { if (orbit?.frame) win.cancelAnimationFrame(orbit.frame); if (orbit) orbit.frame = null; }
   function runOrbit() {
     if (orbit.frame) return;

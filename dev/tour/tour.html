@@ -44,11 +44,16 @@
     .tour-caption-sources { list-style: none; margin: 0; padding: 0; font-size: 1.45cqh; line-height: 1.55; color: var(--cap-sources); }
     .tour-caption-sources li[data-state="fallback"], .tour-caption-sources li[data-state="stale"], .tour-caption-sources li[data-state="offline"], .tour-caption-sources li[data-state="pending"] { color: var(--cap-warn); }
     .tour-simulated { position: absolute; z-index: 4; right: 2cqw; top: 3cqh; margin: 0; padding: 0.7cqh 1.1cqw; font-size: 2cqh; letter-spacing: 0.06em; color: var(--cap-warn); background: var(--cap-band); border-radius: 0.5cqh; pointer-events: none; }
-    /* LOT 63: the 9:16 run (1080x1920): whole captions, above the area the phone apps cover. */
-    #stage[data-format="9x16"] .tour-caption { left: 4cqw; right: 4cqw; max-width: none; bottom: 17cqh; padding: 1.8cqw 2.6cqw 2cqw; }
-    #stage[data-format="9x16"] .tour-caption-line { font-size: 3.5cqw; line-height: 1.3; }
-    #stage[data-format="9x16"] .tour-caption-sources { font-size: 2.5cqw; line-height: 1.45; }
-    #stage[data-format="9x16"] .tour-card { padding: 0 6cqw; }
+    /* LOT 63 / LOT 72: the 9:16 run (1080x1920), laid out for the safe zones of Reels/Stories: the apps cover the top ~8 %, the bottom
+       ~22 % and a band of ~10 % on the right. The caption sits at the top (from 0.115 of the height, no lower than 0.38, at most 0.86 of the
+       width), the subject in 0.40-0.76; nothing is written in the bottom 22 % or the right band. The SIMULATED TIME badge sits above the
+       caption, at the left. 16:9 is unchanged. */
+    #stage[data-format="9x16"] .tour-caption { left: 4cqw; right: 10cqw; max-width: none; top: 11.5cqh; bottom: auto; box-sizing: border-box; padding: 1.4cqw 2.4cqw 1.6cqw; }
+    #stage[data-format="9x16"] .tour-caption-line { font-size: 3.3cqw; line-height: 1.28; margin-bottom: 0.6cqh; }
+    #stage[data-format="9x16"] .tour-caption-sources { font-size: 2.3cqw; line-height: 1.36; }
+    #stage[data-format="9x16"] .tour-simulated { left: 4cqw; right: auto; top: 8.3cqh; padding: 0.35cqh 1.6cqw; font-size: 1.4cqh; }
+    #stage[data-format="9x16"] .tour-card { padding: 10cqh 10cqw 22cqh 4cqw; }
+    #stage[data-format="9x16"] .tour-constellation { width: 86cqw; }
     #stage[data-format="9x16"] .tour-card[data-kind="end"] .tour-card-title { font-size: 6cqw; }
     #stage[data-format="9x16"] .tour-card-signature { font-size: 3.4cqw; }
     #stage[data-format="9x16"] .tour-card-credits { font-size: 2.6cqw; max-width: none; }
