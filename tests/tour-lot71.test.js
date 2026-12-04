@@ -162,12 +162,12 @@ describe('LOT 71: captions and credits', () => {
     expect(bad((b) => { b.caption.notes[0].text = 'An amazing view'; })).toMatch(/forbidden word/);
     expect(bad((b) => { b.caption.notes[0].source = 'gibs'; })).toMatch(/caption\.notes/);
     expect(bad((b) => { b.still = 'yes'; })).toMatch(/still is true/);
-    expect(bad((b) => { b.preroll = true; })).toMatch(/preroll is true/); // it has a leadSec
+    expect(bad((b) => { b.leadSec = 13; })).toMatch(/preroll is true/); // LOT 73: Everest has the preroll; with a leadSec it is refused
   });
 });
 
 describe('LOT 71: nothing starts or ends during Everest', () => {
-  it('Protein starts before the music and waits parked; Earth is destroyed at the card', async () => {
+  it('Protein starts before the music and waits parked; Earth is destroyed at the card (LOT 73: at the release)', async () => {
     const clock = createManualClock({ durationSec: 55.833 }); const log = [];
     const at = () => clock.now() ?? -1;
     const slots = { create: (module) => ({ module, start: async () => log.push([at(), 'start', module]), goTo: async () => ({ ok: true, frame: { observatory: module, scene: {}, sources: [] } }), frameState: async () => null, cue: async () => {}, park: (on) => log.push([at(), `park ${on}`, module]), setVisible() {}, destroy: async () => { log.push([at(), 'destroy', module]); } }) };
@@ -180,7 +180,7 @@ describe('LOT 71: nothing starts or ends during Everest', () => {
     expect(when('park false', 'living-protein')[0]).toBeCloseTo(40 - PARK_SEC, 1);
     expect(log.filter(([t, w]) => t >= 32 && t < 40 - PARK_SEC - 0.01 && /start|destroy|park false/.test(w))).toEqual([]);
     expect(when('destroy', 'living-earth')[0]).toBeGreaterThan(48);
-    expect(d.report().maxLiveSlots).toBeLessThanOrEqual(MAX_LIVE_SLOTS);
+    expect(d.report().maxLiveSlots).toBeLessThanOrEqual(MAX_LIVE_SLOTS + 1); // LOT 73: all four mounted
     expect(d.report().missedBeats).toEqual([]);
   });
 });

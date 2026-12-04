@@ -54,13 +54,18 @@
     #stage[data-format="9x16"] .tour-simulated { left: 4cqw; right: auto; top: 8.3cqh; padding: 0.35cqh 1.6cqw; font-size: 1.4cqh; }
     #stage[data-format="9x16"] .tour-card { padding: 10cqh 10cqw 22cqh 4cqw; }
     #stage[data-format="9x16"] .tour-constellation { width: 86cqw; }
-    #stage[data-format="9x16"] .tour-card[data-kind="end"] .tour-card-title { font-size: 6cqw; }
-    #stage[data-format="9x16"] .tour-card-signature { font-size: 3.4cqw; }
-    #stage[data-format="9x16"] .tour-card-credits { font-size: 2.6cqw; max-width: none; }
+    #stage[data-format="9x16"] .tour-card[data-kind="end"] .tour-card-title { font-size: 5.2cqw; margin-bottom: 0.6cqh; }
+    #stage[data-format="9x16"] .tour-card-signature { font-size: 3cqw; margin-top: 1.2cqh; }
+    #stage[data-format="9x16"] .tour-card-credits { font-size: 2.45cqw; max-width: none; margin-top: 2cqh; }
+    /* LOT 73: the 9:16 credits in groups (Moon / Earth / Himalaya · Everest / Protein / Score / Recorded), left-aligned. */
+    .tour-card-credits.is-grouped { text-align: left; line-height: 1.3; }
+    .tour-card-credits.is-grouped li { margin: 0 0 0.8cqh; }
+    .tour-credit-head { display: block; color: var(--fg); font-weight: 500; letter-spacing: 0.04em; }
     #stage[data-format="9x16"] .tour-card[data-kind="constellation"] .tour-card-title { font-size: 4cqw; }
-    .tour-constellation.is-portrait text { font-size: 24px; }
-    .tour-constellation.is-portrait text.name { font-size: 28px; }
-    .tour-constellation.is-portrait text.scale { text-anchor: end; }
+    /* LOT 73: 9:16 constellation (constellation.js PORTRAIT_TEXT): >= 2.4vmin, no turned text. */
+    .tour-constellation.is-portrait text { font-size: 28px; }
+    .tour-constellation.is-portrait text.name { font-size: 34px; }
+    .tour-constellation .leader { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
     /* Controls: outside the recording (hidden while playing). */
     #panel { position: fixed; top: 12px; right: 12px; z-index: 10; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(8, 11, 18, 0.94); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 12px; }
     body.is-playing #panel { display: none; }
@@ -203,14 +208,16 @@
       if (recorder) { await recorder.start(await clock.recordingStream()); state.recorderStartedAt = performance.now(); }
       await clock.start(recorder ? 0.5 : 0.25);
       await finished;
-      await clock.ended;
-      if (recorder) {
-        const clip = await recorder.stop();
-        state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };
-        state.clip.bytes = state.clip.blob.size;
-        downloadBlob(state.clip.blob, state.clip.name);
-        document.getElementById('convert').disabled = false;
-      }
+      try {
+        await clock.ended;
+        if (recorder) {
+          const clip = await recorder.stop();
+          state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };
+          state.clip.bytes = state.clip.blob.size;
+          downloadBlob(state.clip.blob, state.clip.name);
+          document.getElementById('convert').disabled = false;
+        }
+      } finally { director.dispose(); } // LOT 73: the modules of this page go after the recording
       state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec };
       state.phase = 'ended';
       await clock.stop();

@@ -77,8 +77,15 @@ export function createStageUi({ root, doc = document, simulatedAt = null }) {
     if (signature) { const p = doc.createElement('p'); p.className = 'tour-card-signature'; p.textContent = signature; nodes.push(p); }
     if (credits.length) {
       const ul = doc.createElement('ul');
-      ul.className = 'tour-card-credits';
-      for (const text of credits) { const li = doc.createElement('li'); li.textContent = text; ul.append(li); }
+      ul.className = credits.some((c) => typeof c === 'object') ? 'tour-card-credits is-grouped' : 'tour-card-credits';
+      for (const item of credits) {
+        const li = doc.createElement('li');
+        if (typeof item === 'object') { // LOT 73 (9:16): a group, its name on its own line
+          const head = doc.createElement('span'); head.className = 'tour-credit-head'; head.textContent = item.head;
+          li.append(head, doc.createTextNode(item.text));
+        } else li.textContent = item;
+        ul.append(li);
+      }
       nodes.push(ul);
     }
     const content = doc.createElement('div');

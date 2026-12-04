@@ -6,7 +6,10 @@ import { platformRegistry } from '../../src/core/platform-registry.js';
 import { PLATFORM_TAXONOMY } from '../../src/config/platform-taxonomy.js';
 
 export const CONSTELLATION_BOX = Object.freeze({ width: 1600, height: 640, left: 220, right: 60, top: 60, bottom: 90 });
-export const CONSTELLATION_PORTRAIT = Object.freeze({ width: 1000, height: 1250, left: 80, right: 30, top: 40, bottom: 190, portrait: true });
+// LOT 73: 9:16 - text at >= 2.4vmin on the phone (28 / 34 units at 0.86 of the stage width), none turned: the scale labels lie
+// flat on three staggered levels under the axis, each joined to its tick.
+export const CONSTELLATION_PORTRAIT = Object.freeze({ width: 1000, height: 1180, left: 60, right: 30, top: 50, bottom: 200, portrait: true });
+export const PORTRAIT_TEXT = Object.freeze({ small: 28, name: 34, levels: 3, levelStep: 40, charEm: 0.56 });
 const STAGGER = 24;
 
 export function constellationLayout(observatories = platformRegistry.observatories, taxonomy = PLATFORM_TAXONOMY, box = CONSTELLATION_BOX) {
@@ -48,6 +51,12 @@ export function constellationLayout(observatories = platformRegistry.observatori
   return { box, columns, rows, points, links, axis: { x0: columns[0]?.x, x1: lastPhysical?.x, y: box.height - box.bottom }, divider: firstOff && lastPhysical ? (lastPhysical.x + firstOff.x) / 2 : null };
 }
 
+/** LOT 73: where a scale label of the 9:16 drawing sits (its middle and baseline): level k % 3, inside the drawing. */
+export function portraitScaleLabel(x, k, text, layout) {
+  const { box } = layout; const half = (text.length * PORTRAIT_TEXT.charEm * PORTRAIT_TEXT.small) / 2;
+  return { x: Math.min(box.width - half - 4, Math.max(half + 4, x)), y: layout.axis.y + 36 + (k % PORTRAIT_TEXT.levels) * PORTRAIT_TEXT.levelStep, half };
+}
+
 const SVG = 'http://www.w3.org/2000/svg';
 /** The layout as an SVG element (text through textContent only). */
 export function constellationSvg(layout, doc = document) {
@@ -63,8 +72,11 @@ export function constellationSvg(layout, doc = document) {
   if (layout.divider !== null) svg.append(make('line', { x1: layout.divider, x2: layout.divider, y1: box.top, y2: layout.axis.y + 30, class: 'divider' }));
   for (const c of layout.columns) {
     if (c.physical) svg.append(make('line', { x1: c.x, x2: c.x, y1: layout.axis.y, y2: layout.axis.y + 7, class: 'axis' }));
-    if (box.portrait) { // no room side by side: each label turned, its end under its tick
-      svg.append(make('text', { x: c.x, y: layout.axis.y + 24, class: 'scale', transform: `rotate(-55 ${c.x} ${layout.axis.y + 24})` }, c.label.split(': ').at(-1)));
+    if (box.portrait) { // no room side by side: flat labels on staggered levels, kept inside the drawing, a leader to the tick
+      const k = layout.columns.indexOf(c); const text = c.label.split(': ').at(-1);
+      const { x, y } = portraitScaleLabel(c.x, k, text, layout);
+      svg.append(make('line', { x1: c.x, x2: x, y1: layout.axis.y + (c.physical ? 7 : 0), y2: y - PORTRAIT_TEXT.small + 4, class: 'leader' }));
+      svg.append(make('text', { x, y, class: 'scale' }, text));
     } else {
       c.label.split(': ').forEach((t, k) => svg.append(make('text', { x: c.x, y: layout.axis.y + 32 + k * 20, class: 'scale' }, t)));
     }
@@ -73,7 +85,7 @@ export function constellationSvg(layout, doc = document) {
   for (const l of layout.links) svg.append(make('polyline', { points: l.points.map((p) => p.join(',')).join(' '), class: 'link' }));
   for (const p of layout.points) {
     svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: p.live ? 'live' : 'future' }));
-    if (p.label) svg.append(make('text', { x: p.x, y: p.y + (p.label.above ? -20 : 36), class: 'name' }, p.label.text));
+    if (p.label) svg.append(make('text', { x: p.x, y: p.y + (p.label.above ? (box.portrait ? -24 : -20) : box.portrait ? 44 : 36), class: 'name' }, p.label.text));
   }
   return svg;
 }

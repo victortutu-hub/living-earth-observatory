@@ -75,6 +75,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
       module,
       el,
       park, // LOT 71: a page of this process started long before its cut draws nothing until shortly before it
+      inPage: !away, // LOT 73: runs in this page's process (its teardown is paid on this page's main thread)
       async start() {
         if (module === 'moon') stopMoon = await moon.start(null, { mount: el });
         else await host.start(module, { mount: el });
@@ -108,6 +109,8 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
         // LOT 71: faded out, a page of this process does not draw any more (no animation frames without a box).
         else if (!away && seconds > 0) hideTimer = win.setTimeout(() => park(true), seconds * 1000 + 50);
       },
+      /** LOT 73: its beats are over - not drawn any more (no box: no frames, no compositing), still mounted until the release. */
+      retire() { win.clearTimeout(hideTimer); el.style.transition = 'none'; el.style.display = 'none'; },
       async destroy({ gradual = false } = {}) {
         if (gone) return;
         gone = true;

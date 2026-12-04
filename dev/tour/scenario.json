@@ -1,12 +1,13 @@
 {
   "version": 1,
-  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all). LOT 67: 0-8.95 s the Moon; unchanged from 16 s.",
+  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all). LOT 67: 0-8.95 s the Moon; unchanged from 16 s. LOT 73: every module prepared before the music, none released before 49.8 s.",
   "audio": {
     "file": "audio/manifesto-score.wav",
     "durationSec": 55.833,
     "sha256": "602a71ea7c4c99b203b35330d60d24c70ee3bafbac5d2483e59ece5fbb99a5a5"
   },
   "tailSec": 4.167,
+  "release": {"at": 49.8, "stepSec": 0.8},
   "formats": {
     "main": "16:9 (1920x1080)",
     "variant": "9:16 (1080x1920, a second run)"
@@ -20,7 +21,7 @@
     {"t0":8.95,"t1":16,"module":"living-earth","preset":"terminator","transition":"crossfade","match":true,"leadSec":8.95,"caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, day–night terminator · {terminator}"},"sources":["astronomy","gibs","earthCloudsStatic","eonet","realSky"]},
     {"t0":16,"t1":24,"module":"living-earth","preset":"eonet-event","transition":"move","caption":{"en":"{eonetEvent}"},"sources":["eonet","gibs","earthCloudsStatic"]},
     {"t0":24,"t1":32,"module":"living-earth","preset":"himalaya-descent","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Himalaya · descent · Blue Marble (observed composite) · Terrarium relief (reconstructed)"},"sources":["gibs","terrariumTiles","himalayaPeaks","earthCloudsStatic"]},
-    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","leadSec":13,"still":true,"caption":{"en":"Mount Everest, 8,849 m · {sentinelImage}","notes":[{"source":"everestRoutesOsm","text":"Camp elevations: Alan Arnette (Everest FAQ), OpenStreetMap · North Base Camp outside the frame"}]},"sources":["sentinel2L2a","himalayaTerrainGlo30","everestRoutesOsm"]},
+    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","preroll":true,"still":true,"caption":{"en":"Mount Everest, 8,849 m · {sentinelImage}","notes":[{"source":"everestRoutesOsm","text":"Camp elevations: Alan Arnette (Everest FAQ), OpenStreetMap · North Base Camp outside the frame"}]},"sources":["sentinel2L2a","himalayaTerrainGlo30","everestRoutesOsm"]},
     {"t0":40,"t1":48,"module":"living-protein","preset":"p53-confidence","transition":"crossfade","preroll":true,"caption":{"en":"p53 · AlphaFold DB prediction (not experimental) · confident core, uncertain tails · {proteinColour}"},"sources":["alpha","alphaPae","uniprot","pdbe"]},
     {"t0":48,"t1":53.5,"module":"card:constellation","preset":null,"transition":"crossfade","caption":{"en":"{constellation}"},"sources":[]},
     {"t0":53.5,"t1":55.833,"module":"card:end","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[]}

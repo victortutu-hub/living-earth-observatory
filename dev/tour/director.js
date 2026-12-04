@@ -8,6 +8,12 @@
 //   - LOT 71: a beat with preroll starts with the first one, before the music, and is parked (not drawn) until PARK_SEC before
 //     its cut; with `still`, nothing starts or ends in this page during the beat (both stall the GPU process): the module before
 //     it, faded out and parked, is destroyed at the first card after it. At most 3 slots exist then.
+//   - LOT 73: with scenario.release, nothing starts or ends in this page during the clip: every observatory slot is prepared
+//     in the preroll (before the music) and parked until its cut (a match beat waits drawn whole, as before); a module whose
+//     beats are over is retired (not drawn, still mounted); from release.at the slots of another process are destroyed one
+//     every release.stepSec; a slot of this page's process (slot.inPage) stays retired until the end of the clip (its
+//     teardown, 50+ ms on this main thread, measured in LOT 73).
+//     At most HOLD_LIVE_SLOTS slots exist.
 //   - card mode (phone): no overlap - a neutral card covers the cut, the old module is destroyed, then the next one
 //     starts; the card lifts when it is ready.
 //   - the same module with another preset: a dip (fade out, goTo, fade in when ready).
@@ -22,6 +28,7 @@ import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js'
 export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6, matchHoldSec: 1.5 });
 export const MAX_LIVE_SLOTS = 3; // 2 that draw, one parked (LOT 71)
 export const PARK_SEC = 0.7;
+export const HOLD_LIVE_SLOTS = 4; // LOT 73: every module mounted for the whole clip
 export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein', moon: 'Moon' });
 
 const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
@@ -35,7 +42,10 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null }));
   const live = new Set();
   const destroyed = new WeakSet();
-  const slotLimit = mode === 'card' ? 1 : MAX_LIVE_SLOTS; // phone: never two modules at once
+  const hold = mode === 'crossfade' && scenario.release ? scenario.release : null; // LOT 73
+  const slotLimit = mode === 'card' ? 1 : hold ? HOLD_LIVE_SLOTS : MAX_LIVE_SLOTS; // phone: never two modules at once
+  const pendingRetire = [];
+  let released = false;
   const pendingDestroy = [];
   const events = [];
   let current = -1;
@@ -50,7 +60,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   const needsNewSlot = (i) => isObservatory(beats[i]) && beats[i - 1]?.module !== beats[i].module;
   beats.forEach((b, i) => {
     if (!needsNewSlot(i)) return;
-    const at = mode === 'crossfade' ? (b.preroll ? 0 : b.t0 - (b.leadSec ?? T.leadSec)) : b.t0;
+    const at = mode === 'crossfade' ? (b.preroll || hold ? 0 : b.t0 - (b.leadSec ?? T.leadSec)) : b.t0;
     states[i].prepareAt = i === 0 || at <= EPS ? -Infinity : at; // LOT 67: due at the start = in the preroll, before the music
   });
 
@@ -90,7 +100,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     st.frame = result.frame || null;
     if (!result.ok) st.error = result.error;
     log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
-    if (beats[i].preroll && mode === 'crossfade' && current < i && !(st.readyAt > beats[i].t0 - PARK_SEC)) { st.parked = true; st.slot.park?.(true); }
+    if ((beats[i].preroll || (hold && !beats[i].match)) && mode === 'crossfade' && current < i && !(st.readyAt > beats[i].t0 - PARK_SEC)) { st.parked = true; st.slot.park?.(true); }
     if (st.waitingReveal && i === current) reveal(i, { late: true });
   }
 
@@ -102,7 +112,25 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
 
   function scheduleDestroy(slot, at, gradual = false) {
     if (!slot || destroyed.has(slot) || pendingDestroy.some((d) => d.slot === slot)) return;
+    if (hold) { if (!pendingRetire.some((d) => d.slot === slot)) pendingRetire.push({ slot, at }); return; } // LOT 73: retired, not destroyed
     pendingDestroy.push({ slot, at, gradual });
+  }
+
+  /** LOT 73: a module whose beats are over is not drawn any more (still mounted); from release.at the slots go one by one. */
+  function retireAndRelease(now) {
+    for (let k = pendingRetire.length - 1; k >= 0; k--) {
+      if (now + EPS < pendingRetire[k].at) continue;
+      const { slot } = pendingRetire.splice(k, 1)[0];
+      slot.retire?.();
+      log('retire', { module: slot.module });
+    }
+    if (released || now + EPS < hold.at) return;
+    released = true;
+    const done = [...live].filter((s) => !states.some((st, i) => i >= current && st.slot === s && isObservatory(beats[i])));
+    done.forEach((slot) => { pendingRetire.splice(0, pendingRetire.length, ...pendingRetire.filter((d) => d.slot !== slot)); slot.retire?.(); });
+    const order = done.filter((s) => !s.inPage); // this page's own: at end()
+    order.forEach((slot, k) => pendingDestroy.push({ slot, at: hold.at + k * hold.stepSec, gradual: false }));
+    log('release', { slots: order.map((s) => s.module), atEnd: done.filter((s) => s.inPage).map((s) => s.module) });
   }
 
   function destroyDue(now) {
@@ -220,7 +248,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     const beat = beats[i];
     const { line } = composeCaption({ beat, recordedAt, observatories, simulatedAt });
     if (beat.module === 'card:end') {
-      return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt, simulatedAt }) };
+      return { kind: 'end', lines: [line], signature: beat.signature || null, credits: creditLines({ shown: shownBeats(), score: scenario.credits.score, recordedAt, simulatedAt, grouped: portrait }) };
     }
     return { kind: 'constellation', drawing: constellationLayout(observatories, undefined, portrait ? CONSTELLATION_PORTRAIT : undefined), lines: [line] };
   }
@@ -243,6 +271,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (phase !== 'playing') return;
     const now = clock.now();
     if (now === null) return;
+    if (hold) retireAndRelease(now);
     destroyDue(now);
     beats.forEach((b, i) => {
       const st = states[i];
@@ -271,9 +300,16 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (phase === 'ended' || phase === 'stopped') return;
     phase = reason === 'completed' ? 'ended' : 'stopped';
     ui.setCaption(null);
-    for (const slot of [...live]) { live.delete(slot); destroyed.add(slot); Promise.resolve(slot.destroy()).catch(() => {}); }
+    // LOT 73: at the end of the clip the slots of this page's process are kept (retired) until dispose(), after the recording.
+    const keep = hold && reason === 'completed';
+    for (const slot of [...live]) { if (keep && slot.inPage) { slot.retire?.(); continue; } live.delete(slot); destroyed.add(slot); Promise.resolve(slot.destroy()).catch(() => {}); }
     pendingDestroy.length = 0;
-    log('end', { reason });
+    log('end', { reason, kept: [...live].map((s) => s.module) });
+  }
+
+  /** LOT 73: destroys what end() kept; the page calls it once the recording is stopped (and stop() calls it). */
+  function dispose() {
+    for (const slot of [...live]) { live.delete(slot); destroyed.add(slot); Promise.resolve(slot.destroy()).catch(() => {}); }
   }
 
   return Object.freeze({
@@ -292,7 +328,8 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     tick,
     async pause() { await clock.pause(); for (const slot of live) await slot.pause?.(); log('pause'); },
     async resume() { for (const slot of live) await slot.resume?.(); await clock.resume(); log('resume'); },
-    stop: () => end('stopped'),
+    stop: () => { end('stopped'); dispose(); },
+    dispose,
     get phase() { return phase; },
     get current() { return current; },
     get liveSlots() { return live.size; },
@@ -306,7 +343,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
           missed: s.missed, lateMs: s.lateMs, error: s.error };
       });
       const devs = rows.filter((r) => r.deviationMs !== null).map((r) => Math.abs(r.deviationMs));
-      return { mode, timing: T, rows, maxAbsCutDeviationMs: devs.length ? Math.max(...devs) : null, maxLiveSlots: maxLive, budgetDeferrals, missedBeats: rows.filter((r) => r.missed).map((r) => r.beat), events: [...events] };
+      return { mode, timing: T, release: hold, rows, maxAbsCutDeviationMs: devs.length ? Math.max(...devs) : null, maxLiveSlots: maxLive, budgetDeferrals, missedBeats: rows.filter((r) => r.missed).map((r) => r.beat), events: [...events] };
     },
   });
 }

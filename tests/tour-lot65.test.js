@@ -62,9 +62,9 @@ describe('LOT 65: the dev origin pair', () => {
     expect(html.split('createSlotFactory({ stage, isolate,')).toHaveLength(3);
   });
 
-  it('the scenario prepares Living Himalaya 13 s ahead', () => {
+  it('the scenario prepares Living Himalaya ahead (LOT 65: 13 s; LOT 73: before the music)', () => {
     const s = JSON.parse(fs.readFileSync(new URL('../dev/tour/scenario.json', import.meta.url), 'utf8'));
-    expect(s.beats.find((b) => b.module === 'living-himalaya').leadSec).toBe(13);
+    expect(s.beats.find((b) => b.module === 'living-himalaya').preroll).toBe(true);
   });
 
   it('a message from any other origin is refused, in both directions', () => {

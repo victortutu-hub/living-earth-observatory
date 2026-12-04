@@ -99,11 +99,16 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
 // LOT 67: the sources of dev/ carry their credit line (the production ones name their authority in the title).
 const creditTitle = (id) => DEV_SOURCES[id]?.creditLine || (DEV_SOURCES[id] ? `${DEV_SOURCES[id].title}: ${DEV_SOURCES[id].credit}` : tourSource(id)?.title || id);
 
+// LOT 73: the groups of the 9:16 credits, by the module that first cited each source.
+export const CREDIT_GROUPS = Object.freeze({ moon: 'Moon', 'living-earth': 'Earth', 'living-himalaya': 'Himalaya · Everest', 'living-protein': 'Protein' });
+
 /**
  * The closing credits: the sources the shown beats cited (registry titles), each noted when it was not live or
  * available during the recording; the score; the recording date. `shown`: [{ beat, frame }] of the beats on screen.
+ * grouped (LOT 73, 9:16): the same content, one item per module ({ head, text }), then Score and Recorded; a source not fully
+ * available is marked † and the mark explained once (the same words), so that the narrow card holds it all.
  */
-export function creditLines({ shown, score, recordedAt, simulatedAt = null }) {
+export function creditLines({ shown, score, recordedAt, simulatedAt = null, grouped = false }) {
   const seen = new Map();
   for (const { beat, frame } of shown) {
     const pendingSources = pendingSourcesOf(frame);
@@ -114,10 +119,23 @@ export function creditLines({ shown, score, recordedAt, simulatedAt = null }) {
       // LOT 71: the Copernicus notice of an image on screen.
       const year = id === 'sentinel2L2a' && frame?.scene?.satellite?.shown ? String(frame.scene.satellite.pass || '').slice(0, 4) : '';
       const title = `${creditTitle(id)}${/^\d{4}$/.test(year) ? `: contains modified Copernicus Sentinel data ${year}` : ''}`;
-      seen.set(id, { title, degraded: Boolean(prev?.degraded || degraded) });
+      seen.set(id, { title, degraded: Boolean(prev?.degraded || degraded), module: prev?.module ?? beat.module });
     }
   }
-  const sources = [...seen.values()].map((s) => (s.degraded ? `${s.title} (not fully available during this recording)` : s.title));
+  const text = (s) => (s.degraded ? `${s.title} (not fully available during this recording)` : s.title);
+  const sources = [...seen.values()].map(text);
+  if (grouped) {
+    const marked = (s) => (s.degraded ? `${s.title} †` : s.title);
+    const groups = Object.entries(CREDIT_GROUPS).map(([module, head]) => ({ head, text: [...seen.values()].filter((s) => s.module === module).map(marked).join(' · ') })).filter((g) => g.text);
+    const other = [...seen.values()].filter((s) => !CREDIT_GROUPS[s.module]).map(marked);
+    const note = [...seen.values()].some((s) => s.degraded) ? [{ head: '†', text: 'not fully available during this recording' }] : [];
+    return [
+      ...(simulatedAt ? [`${SIMULATED_LABEL} · scene time set to ${utcDate(simulatedAt)} ${utcTime(simulatedAt)} UTC, not the time of the recording`] : []),
+      ...groups, ...(other.length ? [{ head: 'Sources', text: other.join(' · ') }] : []), ...note,
+      { head: 'Score', text: score },
+      { head: 'Recorded', text: `${utcDate(recordedAt)} · ${utcTime(recordedAt)} UTC` },
+    ];
+  }
   return [
     ...(simulatedAt ? [`${SIMULATED_LABEL} · scene time set to ${utcDate(simulatedAt)} ${utcTime(simulatedAt)} UTC, not the time of the recording`] : []),
     ...(sources.length ? [`Sources: ${sources.join(' · ')}`] : []),

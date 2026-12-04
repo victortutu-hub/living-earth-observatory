@@ -132,7 +132,8 @@ describe('LOT 67: the beats', () => {
     expect(SCENARIO.beats.slice(0, 3).map((b) => [b.t0, b.t1, b.module, b.preset, b.transition])).toEqual([[0, 5.1, 'moon', 'schickard', 'none'], [5.1, 8.95, 'moon', 'flight', 'move'], [8.95, 16, 'living-earth', 'terminator', 'crossfade']]);
     expect([SCENARIO.beats[0].t1, SCENARIO.beats[1].t1]).toEqual([MOON_TIMELINE.flightAt, MOON_TIMELINE.end]);
     // LOT 71 (intentional): Everest (caption, sources, still) and the start of p53 (preroll); the cuts and all else are the same.
-    const same = (s) => s.beats.filter((b) => b.t0 >= 16).map((b) => (b.t0 === 32 ? { t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.transition, leadSec: b.leadSec } : b.t0 === 40 ? { ...b, leadSec: undefined, preroll: undefined } : b));
+    // LOT 73 (intentional): Everest prepared before the music (preroll instead of leadSec 13).
+    const same = (s) => s.beats.filter((b) => b.t0 >= 16).map((b) => (b.t0 === 32 ? { t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.transition } : b.t0 === 40 ? { ...b, leadSec: undefined, preroll: undefined } : b));
     expect(same(SCENARIO)).toEqual(same(LOT66));
     for (const k of ['audio', 'tailSec', 'formats', 'credits']) expect(SCENARIO[k]).toEqual(LOT66[k]);
     for (const p of ['schickard', 'flight']) expect(tourPreset('moon', p)).not.toBe(null);
@@ -159,7 +160,7 @@ describe('LOT 67: the beats', () => {
 
   it('the Moon and the Earth are prepared before the music; the match crossfade keeps the old view whole', async () => {
     const clock = { ...createManualClock({ durationSec: 55.833 }) }; const calls = [];
-    const slots = { create: (module) => ({ module, start: async () => { calls.push(`start ${module}`); }, goTo: async (p) => { calls.push(`goTo ${p}`); return { ok: true, frame: { observatory: module, scene: {}, sources: [] } }; }, frameState: async () => null, cue: async () => {}, setVisible: (o, s) => calls.push(`visible ${module} ${o} ${s}`), destroy: async () => { calls.push(`destroy ${module}`); } }) };
+    const slots = { create: (module) => ({ module, start: async () => { calls.push(`start ${module}`); }, goTo: async (p) => { calls.push(`goTo ${p}`); return { ok: true, frame: { observatory: module, scene: {}, sources: [] } }; }, frameState: async () => null, cue: async () => {}, setVisible: (o, s) => calls.push(`visible ${module} ${o} ${s}`), retire: () => calls.push(`retire ${module}`), destroy: async () => { calls.push(`destroy ${module}`); } }) };
     const d = createDirector({ scenario: SCENARIO, clock, slots, ui: { setCaption() {}, showCard() {}, hideCard() {}, cardShown: () => false } });
     await d.preroll();
     for (const c of ['start moon', 'goTo schickard', 'start living-earth', 'goTo terminator']) expect(calls).toContain(c);
@@ -167,9 +168,9 @@ describe('LOT 67: the beats', () => {
     for (let t = 0.05; t < 11.2; t += 0.05) { clock.set(t); d.tick(); for (let i = 0; i < 12; i++) await Promise.resolve(); }
     expect(calls).toContain(`visible living-earth 1 ${TOUR_TIMING.matchSec}`);
     expect(calls.filter((c) => c.startsWith('visible moon 0'))).toEqual([]);
-    expect(calls).toContain('destroy moon');
-    // LOT 71 (intentional): the third is Living Protein, parked
-    expect(d.report().maxLiveSlots).toBe(3); expect(d.report().missedBeats).toEqual([]);
+    // LOT 73 (intentional): the Moon is retired (not drawn), not destroyed, until the release; all four modules are mounted
+    expect(calls).toContain('retire moon'); expect(calls).not.toContain('destroy moon');
+    expect(d.report().maxLiveSlots).toBe(4); expect(d.report().missedBeats).toEqual([]);
   });
 
   it('the Moon loads from the other origin', () => { expect(ISOLATION.alternate).toContain('moon'); expect(ISOLATION.alternate).not.toContain('living-earth'); });

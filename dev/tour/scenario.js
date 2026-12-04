@@ -7,6 +7,8 @@
 //   formats: { main: '16:9', variant: '9:16 (a second run)' },
 //   credits: { score },
 //   tailSec?: silence after the score, the end card held still (LOT 63; 0-10, needs card:end as the last beat),
+//   release?: { at, stepSec } (LOT 73): every module prepared before the music and kept until `at` (on a card, after the last
+//     observatory beat), then destroyed one every stepSec (0.2-3 s); see dev/tour/director.js,
 //   beats: [{ t0, t1, module, preset, caption: { en }, sources: [ids], transition, signature? }] }
 // module: an observatory (living-earth | living-himalaya | living-protein) or a card (card:constellation | card:end).
 // transition: 'none' (the first beat, or the same module and preset), 'dip' (the same module, another preset),
@@ -91,6 +93,11 @@ export function validateScenario(scenario) {
   if (scenario.tailSec !== undefined && (!isNum(scenario.tailSec) || scenario.tailSec < 0 || scenario.tailSec > 10)) add('tailSec', 'must be 0-10');
   const beats = Array.isArray(scenario.beats) ? scenario.beats : [];
   if (!beats.length) add('beats', 'at least one beat');
+  if (scenario.release !== undefined) {
+    const r = scenario.release; const lastObservatory = beats.filter((b) => OBSERVATORY_MODULES.includes(b.module)).at(-1);
+    if (!r || !isNum(r.at) || !isNum(r.stepSec) || r.stepSec < 0.2 || r.stepSec > 3) add('release', '{ at, stepSec } with stepSec 0.2-3');
+    else if (lastObservatory && r.at < lastObservatory.t1 + 1) add('release', 'at: after the last observatory beat has faded out');
+  }
   beats.forEach((b, i) => {
     const at = `beats[${i}]`;
     if (!isNum(b.t0) || !isNum(b.t1) || b.t1 <= b.t0) { add(at, 't0 < t1 required'); return; }
