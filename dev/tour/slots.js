@@ -11,15 +11,15 @@ import { devPeerOrigin, ISOLATION, isolationFor } from './tour-origins.js';
 import { createTourClient } from './tour-client.js';
 
 /** Routes relative to dev/tour/. Earth adds ?debug (its existing debug hook exposes the EONET events to the adapter). */
-/** `simulatedAt` (LOT 67, development): the scene time of the Moon and of Living Earth. */
-export function tourRoutes({ pinnedEonet = null, simulatedAt = null } = {}) {
+/** `warm` (LOT 71): the pre-flight - Living Himalaya downloads the 10 m bands of everest-observed. `simulatedAt` (LOT 67, development): the scene time of the Moon and of Living Earth. */
+export function tourRoutes({ pinnedEonet = null, simulatedAt = null, warm = false } = {}) {
   const earth = new URLSearchParams({ tour: '1', debug: '1' });
   if (pinnedEonet) earth.set('tourEonet', pinnedEonet);
   const at = simulatedAt ? `${simulatedAt.toISOString().slice(0, 19)}Z` : null;
   if (at) earth.set('tourAt', at);
   return Object.freeze({
     'living-earth': `../../earth-eonet-relief.html?${earth}`,
-    'living-himalaya': '../../living-himalaya.html?tour=1',
+    'living-himalaya': `../../living-himalaya.html?tour=1${warm ? '&tourWarm=1' : ''}`,
     'living-protein': '../../living-protein.html?tour=1',
     moon: `./moon.html?tour=1${at ? `&at=${at}` : ''}`, // LOT 67: not a platform observatory
   });
@@ -31,8 +31,8 @@ export const GRADUAL_RELEASE_MS = 4000;
 export const RELEASE_CUE_SEC = 1000; // a cue far past the end of the flight: nothing of this view is shown any more
 const LISTEN_TIMEOUT_MS = 30000;
 
-export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', simulatedAt = null, doc = document, win = window }) {
-  const routes = tourRoutes({ pinnedEonet, simulatedAt });
+export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', simulatedAt = null, warm = false, doc = document, win = window }) {
+  const routes = tourRoutes({ pinnedEonet, simulatedAt, warm });
   const isolated = ISOLATION[isolationFor(isolate, win.location.origin)];
   const peer = devPeerOrigin(win.location.origin);
   const originOf = (module) => (isolated.includes(module) ? peer : win.location.origin);
@@ -67,11 +67,14 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
     let client = null;
     let stopMoon = null;
     let gone = false;
+    let hideTimer = 0;
     mounted += 1;
     maxMounted = Math.max(maxMounted, mounted);
+    const park = (on) => { if (!away) el.style.display = on ? 'none' : ''; };
     return Object.freeze({
       module,
       el,
+      park, // LOT 71: a page of this process started long before its cut draws nothing until shortly before it
       async start() {
         if (module === 'moon') stopMoon = await moon.start(null, { mount: el });
         else await host.start(module, { mount: el });
@@ -100,6 +103,10 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
         el.style.transition = seconds > 0 ? `opacity ${seconds}s linear` : 'none';
         if (away && opacity > 0) el.style.clipPath = '';
         el.style.opacity = String(Math.max(floor, opacity));
+        win.clearTimeout(hideTimer);
+        if (opacity > 0) el.style.display = '';
+        // LOT 71: faded out, a page of this process does not draw any more (no animation frames without a box).
+        else if (!away && seconds > 0) hideTimer = win.setTimeout(() => park(true), seconds * 1000 + 50);
       },
       async destroy({ gradual = false } = {}) {
         if (gone) return;

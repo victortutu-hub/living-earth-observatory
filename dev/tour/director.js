@@ -4,7 +4,10 @@
 //
 // Rules (owner, LOT 59):
 //   - crossfade mode (desktop): the next module starts hidden 4 s before its cut (prepare; a beat's leadSec overrides, LOT 62), crossfades in over
-//     >= 1.5 s, then the old one is destroyed. At most 2 observatory slots exist, and 2 only around a crossfade.
+//     >= 1.5 s, then the old one is destroyed. At most 2 observatory slots draw, and 2 only around a crossfade.
+//   - LOT 71: a beat with preroll starts with the first one, before the music, and is parked (not drawn) until PARK_SEC before
+//     its cut; with `still`, nothing starts or ends in this page during the beat (both stall the GPU process): the module before
+//     it, faded out and parked, is destroyed at the first card after it. At most 3 slots exist then.
 //   - card mode (phone): no overlap - a neutral card covers the cut, the old module is destroyed, then the next one
 //     starts; the card lifts when it is ready.
 //   - the same module with another preset: a dip (fade out, goTo, fade in when ready).
@@ -17,7 +20,8 @@ import { composeCaption, creditLines } from './captions.js';
 import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js';
 
 export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6, matchHoldSec: 1.5 });
-export const MAX_LIVE_SLOTS = 2;
+export const MAX_LIVE_SLOTS = 3; // 2 that draw, one parked (LOT 71)
+export const PARK_SEC = 0.7;
 export const OBSERVATORY_TITLES = Object.freeze({ 'living-earth': 'Living Earth', 'living-himalaya': 'Living Himalaya', 'living-protein': 'Living Protein', moon: 'Moon' });
 
 const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
@@ -46,7 +50,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   const needsNewSlot = (i) => isObservatory(beats[i]) && beats[i - 1]?.module !== beats[i].module;
   beats.forEach((b, i) => {
     if (!needsNewSlot(i)) return;
-    const at = mode === 'crossfade' ? b.t0 - (b.leadSec ?? T.leadSec) : b.t0;
+    const at = mode === 'crossfade' ? (b.preroll ? 0 : b.t0 - (b.leadSec ?? T.leadSec)) : b.t0;
     states[i].prepareAt = i === 0 || at <= EPS ? -Infinity : at; // LOT 67: due at the start = in the preroll, before the music
   });
 
@@ -86,6 +90,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     st.frame = result.frame || null;
     if (!result.ok) st.error = result.error;
     log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
+    if (beats[i].preroll && mode === 'crossfade' && current < i && !(st.readyAt > beats[i].t0 - PARK_SEC)) { st.parked = true; st.slot.park?.(true); }
     if (st.waitingReveal && i === current) reveal(i, { late: true });
   }
 
@@ -188,7 +193,11 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     if (st.ready?.ok) {
       reveal(i);
       if (old && beat.match) scheduleDestroy(old, now + T.matchSec + T.matchHoldSec, true); // LOT 67: whole beneath the new view; LOT 68: removed clear of the crossfade
-      else if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
+      else if (old) {
+        const card = beat.still ? beats.find((b) => b.t0 > beat.t0 && !isObservatory(b)) : null;
+        old.setVisible(0, T.crossfadeSec);
+        scheduleDestroy(old, card ? card.t0 + T.crossfadeSec + 1.5 : now + T.crossfadeSec + T.destroyGraceSec); // LOT 71: clear of the slot that the card itself ends
+      }
       return;
     }
     // Not ready at the cut: declared loading card, the music goes on.
@@ -238,6 +247,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     beats.forEach((b, i) => {
       const st = states[i];
       if (st.prepareAt !== null && !st.preparing && now + EPS >= st.prepareAt && (mode === 'crossfade' || i <= current)) prepare(i);
+      if (st.parked && now + EPS >= b.t0 - PARK_SEC) { st.parked = false; st.slot.park?.(false); }
       if (st.dipAt !== null && now + EPS >= st.dipAt && !st.dipStarted) {
         st.dipStarted = true;
         Promise.resolve(st.slot.goTo(b.preset, chromeOf(b))).then((result) => {

@@ -8,7 +8,7 @@
 //   - scene: the observatory-specific state given by the adapter (time, peak, protein, modes).
 // The stores are imported by the same URLs as the pages import them, so this reads the page's own instances.
 import { PROVENANCE_LABELS } from '../../src/config/source-registry.js';
-import { DEV_MODULE_SOURCES, tourSource } from './dev-sources.js';
+import { DEV_MODULE_SOURCES, extraSources, tourSource } from './dev-sources.js';
 import { observatoryRuntime } from '../../src/core/observatory-runtime-store.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { atlasStatus } from '../../src/core/status-store.js';
@@ -30,7 +30,7 @@ function pickStatus(id, stores, own) {
 
 export const FRAME_STORES = Object.freeze({
   runtime: (id) => observatoryRuntime.get(id),
-  sources: (id) => DEV_MODULE_SOURCES[id] || platformRegistry.getObservatory(id)?.sources || [],
+  sources: (id) => DEV_MODULE_SOURCES[id] || [...(platformRegistry.getObservatory(id)?.sources || []), ...extraSources(id)],
   sourceStatus: () => atlasStatus.getRuntimeSnapshot(),
 });
 

@@ -8,7 +8,7 @@ import { composeCaption, creditLines, proteinColourText, sentinelImageText } fro
 import { constellationLayout } from '../dev/tour/constellation.js';
 import { platformRegistry } from '../src/core/platform-registry.js';
 import { createTourAdapter as himalayaAdapter } from '../dev/tour/adapters/himalaya-tour-adapter.js';
-import { approachFraction, approachView, EVEREST_APPROACH, observedImageState, sentinelStatus } from '../dev/tour/adapters/himalaya-tour-helpers.js';
+import { observedImageState, sentinelStatus } from '../dev/tour/adapters/himalaya-tour-helpers.js';
 import { colourModeAt, pdbeStatus, turnView } from '../dev/tour/adapters/protein-tour-helpers.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -38,23 +38,6 @@ describe('LOT 62: Everest observed', () => {
     expect(sentinelStatus({ shown: true, selection: { pass: { datetime: PASS } } })).toMatchObject({ state: 'ready', value: 'acquired 2026-12-02 05:01 UTC' });
   });
 
-  it('the approach: monotonic, fastest at 37 s of the score, still moving at the end of the crossfade', () => {
-    const speed = (t) => approachFraction(t + 0.05) - approachFraction(t - 0.05);
-    const times = Array.from({ length: 95 }, (_, k) => 0.1 + k * 0.1);
-    const fastest = times.reduce((a, t) => (speed(t) > speed(a) ? t : a));
-    expect(everest.t0 + fastest).toBeCloseTo(37, 1);
-    expect(Math.min(...times.map(speed))).toBeGreaterThan(0);
-    expect(approachFraction(-1)).toBe(0);
-    expect(approachFraction(99)).toBe(1);
-    expect(approachView(0)).toEqual({ target: EVEREST_APPROACH.from.target, camera: EVEREST_APPROACH.from.camera });
-    for (const t of [0, 5, 10]) { // camera above the target (polar limit 0.48 pi), inside the 20 x 20 km patch
-      const { target, camera } = approachView(t);
-      expect(Math.atan2(camera[1] - target[1], Math.hypot(camera[0] - target[0], camera[2] - target[2]))).toBeGreaterThanOrEqual(0.02 * Math.PI - 1e-3);
-      expect(Math.abs(camera[0] - 581.9)).toBeLessThan(10);
-      expect(Math.abs(camera[2] - 375.3)).toBeLessThan(10);
-    }
-  });
-
   it('ready waits for the image on screen at 20 m; an error or no clear pass is a failure, not grey terrain', () => {
     expect(observedImageState({ status: 'loading', shown: false, level: null }).done).toBe(false);
     expect(observedImageState({ status: 'ready', shown: true, level: 2 }).done).toBe(false);
@@ -70,7 +53,7 @@ describe('LOT 62: Everest observed', () => {
       const scene = { patchStatus: () => ({ id: 'everest', visible: true, fading: false, flying: false }), skySnapshot: () => ({ status: 'ready' }), setView: vi.fn(), setFrameProbe() {} };
       const api = { scene, setTerrainMode: vi.fn(), setRoutes: vi.fn(), setTime: vi.fn(), select: vi.fn(), setImageMode: vi.fn() };
       const win = { performance, requestAnimationFrame, cancelAnimationFrame() {}, __livingHimalayaDebug: { snapshot: () => ({ satellite, upgradeFailed: false }) } };
-      const a = himalayaAdapter(api, { win });
+      const a = himalayaAdapter(api, { win, makeOverlay: async () => null, tenMetre: async () => { throw new Error('not prepared'); } }); // LOT 71 (the orbit: tests/tour-lot71.test.js)
       const result = await a.applyPreset({ id: 'everest-observed', scenario: null });
       a.dispose();
       vi.unstubAllGlobals();

@@ -69,10 +69,18 @@ score, the recording date.
   camera flies on screen to the event pinned by the pre-flight, centred).
 - `cue` (LOT 61): the director sends the beat's time on the score clock to the module (at the reveal, then every second).
 - `everest-observed` (LOT 62, replaces the computed sunrise): the Sentinel-2 L2A image as captured on GLO-30, never relit;
-  the acquisition date and hour are on screen and the sky is computed for that time. The camera approaches slowly inside the
-  Western Cwm (only the image and the sky in the frame), fastest at 37 s. Ready only with the 20 m image on screen: a late
-  image gives the loading card, an error or no clear pass the unavailable card. The pre-flight waits for it: the pass
-  selection (session storage) is then reused; the pixels are read again by the page, so the beat has `leadSec: 13`.
+  the acquisition date and hour are on screen. Ready only with the 20 m image on screen: a late image gives the loading card,
+  an error or no clear pass the unavailable card. The pre-flight waits for it: the pass selection (session storage) is then
+  reused; the pixels are read again by the page, so the beat has `leadSec: 13`.
+- `everest-observed` (LOT 71): an orbit of 110 degrees about 12 km high (`adapters/everest-path.js`), on the score clock. The
+  pre-flight (`tourWarm=1` on the Himalaya route) composes the 10 m bands of the same pass in a worker and keeps that one image in
+  Cache Storage (`lumi-tour-everest-10m`, 12 requests, about 53 MB); the run reads it there, or keeps 20 m, and the caption says
+  which. The two routes and the camps (`adapters/everest-overlay.js`) lie on the relief on screen; the labels are placed once for the
+  whole beat. Data: `assets/everest/` (OpenStreetMap, ODbL: `LICENSE-ODbL.md`, `manifest.json`), built by
+  `tools/build-everest-routes.mjs`. No sky is in the frame, so the caption does not name one.
+- `preroll` and `still` (LOT 71): while Everest is on screen no module starts or ends in this page (each stalls the GPU process).
+  Living Protein starts before the music and is parked (`display: none`) until 0.7 s before its cut; Living Earth, faded out and
+  parked, is destroyed at the first card. At most 3 slots exist (phone: still 1).
 - `p53-confidence` (LOT 62): the model's confident core, a turn of 1.5 degrees per second on the score clock; the colours
   change once (44 s), pLDDT to PAE relative to the DNA-binding domain, named in the caption; PDBe facts in its source line.
 - `constellation.js` (LOT 62): the drawing of the card, only from the registry and taxonomy: families as rows, physical

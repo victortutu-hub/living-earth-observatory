@@ -374,7 +374,7 @@ describe('LOT 58: the score and the storyboard draft', () => {
     for (const b of s.beats) {
       if (b.preset !== null) expect(tourPreset(b.module, b.preset), `${b.t0}`).not.toBe(null);
       const sources = platformRegistry.getObservatory(b.module)?.sources || [];
-      for (const id of b.sources) if (b.module === 'moon') expect(sourceProblem(id, 'moon', []), id).toBe(null); else expect(sources, `${b.t0} ${id}`).toContain(id); // LOT 67 (intentional): dev sources
+      for (const id of b.sources) if (b.module === 'moon' || id === 'everestRoutesOsm') expect(sourceProblem(id, b.module, []), id).toBe(null); else expect(sources, `${b.t0} ${id}`).toContain(id); // LOT 67 (intentional): dev sources
     }
   });
 });

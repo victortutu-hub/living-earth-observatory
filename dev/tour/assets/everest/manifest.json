@@ -1,0 +1,150 @@
+{
+  "file": "everest-routes-32cc14f294.json",
+  "sha256": "32cc14f294821a094eb6bf30ce391496232d21d85657ac09fd7265de1da2983f",
+  "bytes": 30325,
+  "license": "ODbL-1.0 (see LICENSE-ODbL.md)",
+  "attribution": "© OpenStreetMap contributors, openstreetmap.org/copyright",
+  "extract": {
+    "osmBase": "2026-12-03T17:10:30Z",
+    "extracted": "2026-12-03 17:10 UTC",
+    "mirror": "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "query": "Overpass, bbox 27.945,86.83,28.06,86.97 (ways, relations) and 28.15 N (camp nodes), out meta geom",
+    "sha256OfExtract": "e8cb26ce2e9df0fa7a288a0d6a7d4e72d9771d5f088130fe56ad37675e4e51bf"
+  },
+  "routes": [
+    {
+      "id": "south",
+      "relation": {
+        "id": 17822898,
+        "version": 11
+      },
+      "ways": [
+        {
+          "id": 1274622141,
+          "version": 5,
+          "note": null,
+          "source": "strava"
+        },
+        {
+          "id": 1380301536,
+          "version": 5,
+          "note": "No 'path'. Main route according to Strava heatmap 2022-2023.",
+          "source": null
+        },
+        {
+          "id": 1576804925,
+          "version": 1,
+          "note": "No 'path'. Main route according to Strava heatmap 2022-2023.",
+          "source": null
+        },
+        {
+          "id": 1576804926,
+          "version": 1,
+          "note": "No 'path'. Main route according to Strava heatmap 2022-2023.",
+          "source": null
+        },
+        {
+          "id": 518618562,
+          "version": 35,
+          "note": "No 'path'. Main route according to Strava heatmap 2022-2023.",
+          "source": null
+        }
+      ]
+    },
+    {
+      "id": "north",
+      "relation": {
+        "id": 17675930,
+        "version": 3
+      },
+      "ways": [
+        {
+          "id": 1289390087,
+          "version": 3,
+          "note": "main path",
+          "source": "2bulu"
+        },
+        {
+          "id": 815160345,
+          "version": 9,
+          "note": "main path",
+          "source": "2bulu"
+        },
+        {
+          "id": 556603351,
+          "version": 12,
+          "note": "Main path according to Strava heatmap",
+          "source": null
+        }
+      ]
+    }
+  ],
+  "camps": [
+    {
+      "id": "s1",
+      "node": 4880806686,
+      "version": 10,
+      "elevationM": 5944,
+      "published": "19,500 ft",
+      "elevationSource": "Alan Arnette, Everest FAQ, https://www.alanarnette.com/everest/everestfaq.php (checked 2026-11-17)"
+    },
+    {
+      "id": "s2",
+      "node": 4880806685,
+      "version": 13,
+      "elevationM": 6400,
+      "published": "6,400 m",
+      "elevationSource": "Alan Arnette, Everest FAQ, https://www.alanarnette.com/everest/everestfaq.php (checked 2026-11-17)"
+    },
+    {
+      "id": "s3",
+      "node": 5058632244,
+      "version": 18,
+      "elevationM": 7163,
+      "published": "23,500 ft",
+      "elevationSource": "Alan Arnette, Everest FAQ, https://www.alanarnette.com/everest/everestfaq.php (checked 2026-11-17)"
+    },
+    {
+      "id": "s4",
+      "node": 576713400,
+      "version": 20,
+      "elevationM": 8000,
+      "published": "8,000 m",
+      "elevationSource": "Alan Arnette, Everest FAQ, https://www.alanarnette.com/everest/everestfaq.php (checked 2026-11-17)"
+    },
+    {
+      "id": "nabc",
+      "node": 1348498380,
+      "version": 8,
+      "elevationM": 6500,
+      "published": "6500",
+      "elevationSource": "OpenStreetMap ele"
+    },
+    {
+      "id": "n1",
+      "node": 1348498379,
+      "version": 11,
+      "elevationM": 7028,
+      "published": "7028",
+      "elevationSource": "OpenStreetMap ele"
+    },
+    {
+      "id": "n2",
+      "node": 1348498378,
+      "version": 8,
+      "elevationM": 7790,
+      "published": "7790",
+      "elevationSource": "OpenStreetMap ele"
+    },
+    {
+      "id": "n3",
+      "node": 11956078759,
+      "version": 2,
+      "elevationM": 8300,
+      "published": "8300",
+      "elevationSource": "OpenStreetMap ele"
+    }
+  ],
+  "joins": "Ways joined at their shared nodes; one 10 m gap (between ways 815160345 and 556603351, short member way 815160344 not in the extract) joined straight.",
+  "notIncluded": "North Base Camp and Intermediate Camp lie north of the GLO-30 patch (the line is cut at its edge). South Base Camp: the published positions disagree, so only the start of the route is labelled, without a point."
+}

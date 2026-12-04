@@ -131,7 +131,9 @@ describe('LOT 67: the beats', () => {
     expect(validateScenario(SCENARIO)).toEqual([]);
     expect(SCENARIO.beats.slice(0, 3).map((b) => [b.t0, b.t1, b.module, b.preset, b.transition])).toEqual([[0, 5.1, 'moon', 'schickard', 'none'], [5.1, 8.95, 'moon', 'flight', 'move'], [8.95, 16, 'living-earth', 'terminator', 'crossfade']]);
     expect([SCENARIO.beats[0].t1, SCENARIO.beats[1].t1]).toEqual([MOON_TIMELINE.flightAt, MOON_TIMELINE.end]);
-    expect(SCENARIO.beats.filter((b) => b.t0 >= 16)).toEqual(LOT66.beats.filter((b) => b.t0 >= 16));
+    // LOT 71 (intentional): Everest (caption, sources, still) and the start of p53 (preroll); the cuts and all else are the same.
+    const same = (s) => s.beats.filter((b) => b.t0 >= 16).map((b) => (b.t0 === 32 ? { t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.transition, leadSec: b.leadSec } : b.t0 === 40 ? { ...b, leadSec: undefined, preroll: undefined } : b));
+    expect(same(SCENARIO)).toEqual(same(LOT66));
     for (const k of ['audio', 'tailSec', 'formats', 'credits']) expect(SCENARIO[k]).toEqual(LOT66[k]);
     for (const p of ['schickard', 'flight']) expect(tourPreset('moon', p)).not.toBe(null);
   });
@@ -166,7 +168,8 @@ describe('LOT 67: the beats', () => {
     expect(calls).toContain(`visible living-earth 1 ${TOUR_TIMING.matchSec}`);
     expect(calls.filter((c) => c.startsWith('visible moon 0'))).toEqual([]);
     expect(calls).toContain('destroy moon');
-    expect(d.report().maxLiveSlots).toBe(2); expect(d.report().missedBeats).toEqual([]);
+    // LOT 71 (intentional): the third is Living Protein, parked
+    expect(d.report().maxLiveSlots).toBe(3); expect(d.report().missedBeats).toEqual([]);
   });
 
   it('the Moon loads from the other origin', () => { expect(ISOLATION.alternate).toContain('moon'); expect(ISOLATION.alternate).not.toContain('living-earth'); });

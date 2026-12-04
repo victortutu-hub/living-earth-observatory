@@ -19,9 +19,10 @@ describe('LOT 66: the dev source registry', () => {
       expect(SOURCE_DEFINITIONS[id]).toBeUndefined();
       expect(PROVENANCE_TYPES).toContain(s.provenance);
       for (const k of ['title', 'provenanceNote', 'endpoint', 'product', 'license', 'credit', 'citation']) expect(s[k]).toBeTruthy();
-      expect(s.license).toMatch(/Public domain/);
-      expect(sourceProblem(id, 'moon', [])).toBe(null);
-      for (const m of ['living-earth', 'living-himalaya', 'living-protein']) expect(sourceProblem(id, m, [])).toMatch(/not declared/);
+      const modules = s.modules || ['moon']; // LOT 71 (intentional): the Everest routes (ODbL), only in living-himalaya
+      expect(s.license).toMatch(id === 'everestRoutesOsm' ? /Open Database License \(ODbL\)/ : /Public domain/);
+      for (const m of modules) expect(sourceProblem(id, m, [])).toBe(null);
+      for (const m of ['moon', 'living-earth', 'living-himalaya', 'living-protein'].filter((x) => !modules.includes(x))) expect(sourceProblem(id, m, [])).toMatch(/not declared/);
     }
   });
 

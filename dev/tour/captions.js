@@ -91,11 +91,13 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
     const status = sourceStatusText(s, { pendingSources });
     return { id, state: pendingSources.includes(id) ? 'pending' : s.status?.state || null, text: `${s.title} · ${s.provenanceLabel} · ${status}` };
   });
+  // LOT 71: scenario lines that go with one source, only while that source is on screen.
+  for (const note of beat.caption.notes || []) if (sources.some((s) => s.id === note.source && s.state === 'ready')) sources.push({ id: null, state: 'ready', text: note.text });
   return { line, sources };
 }
 
 // LOT 67: the sources of dev/ carry their credit line (the production ones name their authority in the title).
-const creditTitle = (id) => (DEV_SOURCES[id] ? `${DEV_SOURCES[id].title}: ${DEV_SOURCES[id].credit}` : tourSource(id)?.title || id);
+const creditTitle = (id) => DEV_SOURCES[id]?.creditLine || (DEV_SOURCES[id] ? `${DEV_SOURCES[id].title}: ${DEV_SOURCES[id].credit}` : tourSource(id)?.title || id);
 
 /**
  * The closing credits: the sources the shown beats cited (registry titles), each noted when it was not live or
@@ -109,7 +111,10 @@ export function creditLines({ shown, score, recordedAt, simulatedAt = null }) {
       const s = frame?.sources?.find((x) => x.id === id);
       const degraded = pendingSources.includes(id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
       const prev = seen.get(id);
-      seen.set(id, { title: creditTitle(id), degraded: Boolean(prev?.degraded || degraded) });
+      // LOT 71: the Copernicus notice of an image on screen.
+      const year = id === 'sentinel2L2a' && frame?.scene?.satellite?.shown ? String(frame.scene.satellite.pass || '').slice(0, 4) : '';
+      const title = `${creditTitle(id)}${/^\d{4}$/.test(year) ? `: contains modified Copernicus Sentinel data ${year}` : ''}`;
+      seen.set(id, { title, degraded: Boolean(prev?.degraded || degraded) });
     }
   }
   const sources = [...seen.values()].map((s) => (s.degraded ? `${s.title} (not fully available during this recording)` : s.title));

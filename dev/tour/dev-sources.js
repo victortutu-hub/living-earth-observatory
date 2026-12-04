@@ -51,7 +51,23 @@ export const DEV_SOURCES = Object.freeze({
     citation: 'NASA Earth Observatory, Blue Marble Next Generation',
     modules: Object.freeze(['moon']),
   }),
+  // LOT 71: drawn by the tour in Living Himalaya (the site has its own routes, himalayaRoutes).
+  everestRoutesOsm: Object.freeze({
+    title: 'Routes and camps: OpenStreetMap',
+    provenance: 'reported',
+    provenanceNote: 'Two OSM route relations (17822898, 17675930; their ways follow Strava heatmap and 2bulu tracks, not surveys) and OSM camp nodes; published elevations. Reference list, approximate, typical spring-season positions; not for navigation.',
+    endpoint: 'Local asset dev/tour/assets/everest/everest-routes-<hash>.json, built by dev/tour/tools/build-everest-routes.mjs',
+    product: 'OpenStreetMap, extract of 2026-12-03 17:10 UTC (Overpass)',
+    license: 'Open Database License (ODbL) 1.0, separate from the repository licence (dev/tour/assets/everest/LICENSE-ODbL.md)',
+    credit: '© OpenStreetMap contributors (ODbL), openstreetmap.org/copyright',
+    creditLine: 'Routes & camps: © OpenStreetMap contributors (ODbL), openstreetmap.org/copyright · Camp elevations: Alan Arnette (Everest FAQ), OpenStreetMap',
+    citation: 'OpenStreetMap contributors (2026), relations 17822898 and 17675930, https://www.openstreetmap.org',
+    modules: Object.freeze(['living-himalaya']),
+  }),
 });
+/** LOT 71: the dev sources that a production module may cite in the tour. */
+const DEV_FOR_PRODUCTION = Object.freeze({ 'living-himalaya': Object.freeze(['everestRoutesOsm']) });
+export const extraSources = (module) => (Object.hasOwn(DEV_FOR_PRODUCTION, module) ? DEV_FOR_PRODUCTION[module] : []);
 
 /** Production sources a dev module may cite (it uses the same local assets / the same computation). */
 const DEV_PRODUCTION = Object.freeze({ moon: Object.freeze(['astronomy', 'earthCloudsStatic', 'earthNightLightsLocal', 'realSky']) });
@@ -67,6 +83,6 @@ export function tourSource(id) {
 /** Why `module` may not cite `id` (null = it may). `declared`: the sources its observatory declares in production. */
 export function sourceProblem(id, module, declared) {
   if (!tourSource(id)) return `source ${id} is not in the source registry (production or dev)`;
-  const ok = DEV_MODULES.includes(module) ? DEV_MODULE_SOURCES[module].includes(id) : Object.hasOwn(SOURCE_DEFINITIONS, id) && declared.includes(id);
+  const ok = DEV_MODULES.includes(module) ? DEV_MODULE_SOURCES[module].includes(id) : extraSources(module).includes(id) || (Object.hasOwn(SOURCE_DEFINITIONS, id) && declared.includes(id));
   return ok ? null : `source ${id} is not declared by ${module}`;
 }

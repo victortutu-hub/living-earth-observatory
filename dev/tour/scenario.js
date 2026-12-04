@@ -16,9 +16,11 @@
 // page's own interface hidden, the scene alone (labels: keep the scene labels, e.g. Himalaya summit names).
 // leadSec (LOT 62, observatory beats entered by a crossfade, optional): seconds before the cut at which the module starts
 // hidden (1-14; default TOUR_TIMING.leadSec).
+// preroll, still (LOT 71, observatory beats entered by a crossfade, optional): see dev/tour/director.js.
 // match (LOT 67, a crossfade between observatories, optional): true = the two views coincide; the new one appears over the old
 // one in TOUR_TIMING.matchSec, the old one staying whole beneath.
 // caption.rows (LOT 67, observatory beats, optional): the lines under the caption, instead of one line per cited source.
+// caption.notes (LOT 71, optional): [{ source, text }], lines about a cited source.
 // Caption placeholders: {sunAlt}, {earthLit} and {realSky} (the Moon: the Sun's height at the site, the Earth's lit fraction, the sky with its status), {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
 // scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
 // (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
@@ -115,7 +117,9 @@ export function validateScenario(scenario) {
     }
     const rows = b.caption?.rows ?? [];
     if (!Array.isArray(rows) || (rows.length && !isObservatory)) add(at, 'caption.rows must be a list, on an observatory beat');
-    for (const text of [b.caption?.en, ...(Array.isArray(rows) ? rows : [])]) {
+    const notes = b.caption?.notes ?? [];
+    if (!Array.isArray(notes) || notes.some((n) => !n || Object.keys(n).sort().join() !== 'source,text' || !b.sources?.includes(n.source))) add(at, 'caption.notes must be a list of { source, text }, of sources the beat cites');
+    for (const text of [b.caption?.en, ...(Array.isArray(rows) ? rows : []), ...(Array.isArray(notes) ? notes.map((n) => n?.text) : [])]) {
       if (typeof text !== 'string' || !text.trim()) { add(at, 'caption.en (and each caption row) required'); continue; }
       const word = forbiddenWordIn(text);
       if (word) add(at, `forbidden word "${word}" in the caption`);
@@ -130,6 +134,7 @@ export function validateScenario(scenario) {
       if (!valid) add(at, 'chrome must be { mode: none | default, labels? } on an observatory beat');
     }
     if (b.leadSec !== undefined && !(isObservatory && b.transition === 'crossfade' && isNum(b.leadSec) && b.leadSec >= 1 && b.leadSec <= 14)) add(at, 'leadSec must be 1-14 on an observatory beat entered by a crossfade');
+    for (const k of ['preroll', 'still']) if (b[k] !== undefined && !(b[k] === true && isObservatory && b.transition === 'crossfade' && (k !== 'preroll' || b.leadSec === undefined))) add(at, `${k} is true, on an observatory beat entered by a crossfade (preroll without leadSec)`);
     if (b.match !== undefined && !(b.match === true && b.transition === 'crossfade' && isObservatory && OBSERVATORY_MODULES.includes(beats[i - 1]?.module))) add(at, 'match is true, on a crossfade between observatories');
     if (b.signature !== undefined && (b.module !== 'card:end' || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end, plain text');
     if (!Array.isArray(b.sources)) add(at, 'sources must be a list');

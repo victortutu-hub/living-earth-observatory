@@ -131,7 +131,7 @@
 
     async function preflight() {
       const scenario = await loadScenario();
-      const slots = createSlotFactory({ stage, isolate, simulatedAt, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      const slots = createSlotFactory({ stage, isolate, simulatedAt, warm: true, pinnedEonet: document.getElementById('pin').value.trim() || null });
       state.phase = 'preflight';
       const report = await runPreflight({ scenario, slots, simulatedAt, onStep: (s) => print('pre-flight', s) });
       state.preflight = report;

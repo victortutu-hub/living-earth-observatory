@@ -55,6 +55,10 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
           const s = frame?.scene?.satellite;
           warm.push({ module, what: `Sentinel-2 image (${preset})`, ok: s?.shown === true, ms: r.ms, detail: s ? `status ${s.status}${s.pass ? `, pass ${s.pass}` : ''}${s.reason ? `, ${s.reason}` : ''}` : 'no satellite state' });
         }
+        if (preset === 'everest-observed' && result.ok) { // LOT 71
+          const image = frame?.scene?.image;
+          warm.push({ module, what: 'Sentinel-2 10 m bands', ok: image?.res === 10, ms: image?.ms ?? null, detail: image?.error || `${image?.res} m shown` });
+        }
         if (module === 'living-himalaya' && result.ok && preset === 'overview') {
           warm.push({ module, what: 'Terrarium overview tiles', ok: frame?.scene?.overviewIdle === true, ms: 0, detail: `overviewIdle ${frame?.scene?.overviewIdle}` });
         }

@@ -40,7 +40,7 @@ export const TOUR_PRESETS = Object.freeze({
       ['everest-night', 'C'],
       ['overview', 'E'],
     ]),
-    ...tour([['everest-observed', 'Everest from the Western Cwm: the Sentinel-2 L2A image as captured on GLO-30, a slow approach on the score clock']]), // LOT 62
+    ...tour([['everest-observed', 'Everest from above: the Sentinel-2 L2A image as captured on GLO-30, the two routes and the camps, an orbit on the score clock']]), // LOT 62, 71
   }),
   'living-protein': Object.freeze({
     ...from(PROTEIN_SCENARIOS, 'lumi-protein-perf', [
