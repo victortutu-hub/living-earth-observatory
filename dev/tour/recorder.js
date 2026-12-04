@@ -66,6 +66,8 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
       return { blob: new win.Blob(chunks, { type: 'video/webm' }), settings, stats };
     },
     dispose() { if (recorder && recorder.state !== 'inactive') recorder.stop(); release(); },
+    /** LOT 74: the frame rate the capture was asked for (60 with H.264, 30 in the fallback); null before capture(). */
+    get fps() { return clip?.fps ?? null; },
   });
 }
 

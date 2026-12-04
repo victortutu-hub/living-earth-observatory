@@ -1,29 +1,65 @@
 {
   "version": 1,
-  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all). LOT 67: 0-8.95 s the Moon; unchanged from 16 s. LOT 73: every module prepared before the music, none released before 49.8 s.",
+  "status": "LOT 62: every beat is final (0-55.833 s). LOT 63: a silent tail of 4.167 s (60 s in all). LOT 67: 0-8.95 s the Moon; unchanged from 16 s. LOT 73: every module prepared before the music, none released before 49.8 s. LOT 74: the documentary form - one typed line per shot; from 48 s the credits roll over the constellation, after the score in silence, then the closing card.",
   "audio": {
     "file": "audio/manifesto-score.wav",
     "durationSec": 55.833,
     "sha256": "602a71ea7c4c99b203b35330d60d24c70ee3bafbac5d2483e59ece5fbb99a5a5"
   },
-  "tailSec": 4.167,
-  "release": {"at": 49.8, "stepSec": 0.8},
+  "release": {
+    "at": 49.8,
+    "stepSec": 0.8
+  },
   "formats": {
     "main": "16:9 (1920x1080)",
     "variant": "9:16 (1080x1920, a second run)"
   },
   "credits": {
-    "score": "Original score: Mihai Victor"
+    "score": "Original score: Mihai Victor",
+    "filmed": [
+      "Rendered in real time in a web browser (WebGL · three.js) by the Living Earth Observatory platform (luminomorphism.ro)",
+      "One continuous take, captured from the browser at {captureFps} fps, delivered at 30 fps · transitions rendered live",
+      "No post-production compositing, no retouching, no AI-generated imagery",
+      "Virtual camera on computed paths · flights time-compressed, distances real",
+      "Lighting: Moon and Earth computed for the scene time · Everest as captured by Sentinel-2",
+      "Shot on: {shotOn}",
+      "Trimmed to the score and encoded with FFmpeg (H.264, constant 30 fps) · no other edits"
+    ],
+    "methods": [
+      "Positions and phases of the Sun, Earth and Moon, the Moon's libration and the sidereal time: Astronomy Engine (Don Cross)",
+      "Schickard: LRO Camera (LROC) WAC 643 nm normalized mosaic on the SLDEM2015 relief (Barker et al., 2016), shaded for the computed Sun with the lunar-Lambert function (McEwen, 1991), with cast shadows",
+      "Beyond the crater: CGI Moon Kit, grey (NASA SVS), its tone fitted to the LROC mosaic · interpretive",
+      "Sky: Hipparcos stars to magnitude 6.5 from the HYG v4.4 catalogue (J2000, precessed to the scene time) · Milky Way: NASA SVS Deep Star Maps 2020 (Gaia DR2)",
+      "Earth: NASA GIBS and Blue Marble imagery (Reto Stöckli, NASA Earth Observatory), static clouds · day–night line from the computed subsolar point",
+      "Event: the NASA EONET record, its category, place and the date of its latest geometry",
+      "Himalaya: Blue Marble on Terrarium elevation tiles (SRTM, GMTED2010, 3DEP, ETOPO1; Mapzen)",
+      "Everest: Sentinel-2 L2A bands B04/B03/B02 at 10 m on the Copernicus DEM GLO-30 · routes and camps: OpenStreetMap · camp elevations: Alan Arnette",
+      "p53 (UniProt P04637): AlphaFold DB model (Jumper et al., 2021; Varadi et al., 2022), coloured by pLDDT, then by the predicted aligned error to its first UniProt-annotated region · secondary structure: DSSP",
+      "Source code: github.com/victortutu-hub/living-earth-observatory"
+    ],
+    "algorithms": [
+      "Camera rotation: spherical linear interpolation of quaternions, slerp (Shoemake, 1985)",
+      "Moon to Earth flight: original method, a path in bipolar coordinates about the two centres, ln(distance to the Moon / distance to the Earth) linear in time",
+      "Roll of the flight: original method, a uniform turn of the frame, interpolated by a Catmull–Rom spline (Catmull & Rom, 1974)",
+      "Easing of the camera moves: smoothstep (cubic Hermite), blended with uniform speed",
+      "Everest orbit: original method, a 110° arc about the summit, kept on the 10 m image",
+      "Lunar shadows: original method, the ray to the Sun across the SLDEM2015 heights, penumbra from the Sun's angular radius",
+      "Earth's atmosphere: Rayleigh and Mie scattering, optical depth by the Chapman function (Schüler's approximation, 2012)",
+      "Depth: two depth ranges, Earth and Moon, in one camera · logarithmic depth buffer on the Himalaya terrain",
+      "Glow and tone: bloom (three.js UnrealBloomPass) · ACES filmic tone mapping",
+      "Stars: original method, point stars at their catalogue magnitude on the photometric scale of the Milky Way map",
+      "Protein cartoon: a tube swept along a centripetal Catmull–Rom spline (Yuksel, Schaefer & Keyser, 2011), shaped by DSSP class (Kabsch & Sander, 1983)",
+      "Timing: crossfades by the browser's compositor · cuts, typing and roll on the Web Audio clock of the score"
+    ]
   },
   "beats": [
-    {"t0":0,"t1":5.1,"module":"moon","preset":"schickard","transition":"none","caption":{"en":"Schickard, Moon · {sceneDate} · {sceneTime} UTC · Sun {sunAlt}°","rows":["LRO WAC 643 nm normalized mosaic · Observed composite","SLDEM2015 · Reconstructed · lighting computed","Earth: {earthLit} % lit · position and phase computed","Beyond the crater patch: CGI Moon Kit, grey · Interpretive","{realSky}"]},"sources":["moonWacEmp643","moonSldem2015","moonKitGrey","earthBlueMarbleLocal","earthCloudsStatic","astronomy","realSky"]},
-    {"t0":5.1,"t1":8.95,"module":"moon","preset":"flight","transition":"move","caption":{"en":"Camera flight, time compressed · positions and phases at {sceneDate} · {sceneTime} UTC","rows":["Moon: CGI Moon Kit, grey · Interpretive","Earth: Blue Marble · Observed composite · static clouds, not of this day","{realSky}"]},"sources":["moonKitGrey","earthBlueMarbleLocal","earthCloudsStatic","earthNightLightsLocal","astronomy","realSky"]},
-    {"t0":8.95,"t1":16,"module":"living-earth","preset":"terminator","transition":"crossfade","match":true,"leadSec":8.95,"caption":{"en":"{sceneDate} · {sceneTime} UTC · Earth, day–night terminator · {terminator}"},"sources":["astronomy","gibs","earthCloudsStatic","eonet","realSky"]},
-    {"t0":16,"t1":24,"module":"living-earth","preset":"eonet-event","transition":"move","caption":{"en":"{eonetEvent}"},"sources":["eonet","gibs","earthCloudsStatic"]},
-    {"t0":24,"t1":32,"module":"living-earth","preset":"himalaya-descent","transition":"dip","caption":{"en":"{sceneDate} · {sceneTime} UTC · Himalaya · descent · Blue Marble (observed composite) · Terrarium relief (reconstructed)"},"sources":["gibs","terrariumTiles","himalayaPeaks","earthCloudsStatic"]},
-    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","preroll":true,"still":true,"caption":{"en":"Mount Everest, 8,849 m · {sentinelImage}","notes":[{"source":"everestRoutesOsm","text":"Camp elevations: Alan Arnette (Everest FAQ), OpenStreetMap · North Base Camp outside the frame"}]},"sources":["sentinel2L2a","himalayaTerrainGlo30","everestRoutesOsm"]},
-    {"t0":40,"t1":48,"module":"living-protein","preset":"p53-confidence","transition":"crossfade","preroll":true,"caption":{"en":"p53 · AlphaFold DB prediction (not experimental) · confident core, uncertain tails · {proteinColour}"},"sources":["alpha","alphaPae","uniprot","pdbe"]},
-    {"t0":48,"t1":53.5,"module":"card:constellation","preset":null,"transition":"crossfade","caption":{"en":"{constellation}"},"sources":[]},
-    {"t0":53.5,"t1":55.833,"module":"card:end","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[]}
+    {"t0":0,"t1":5.1,"module":"moon","preset":"schickard","transition":"none","caption":{"en":"SCHICKARD, MOON · {sceneDate} · {sceneTime} UTC · observed","detail":"Schickard, Moon · {sceneDate} · {sceneTime} UTC · Sun {sunAlt}°","primary":"moonWacEmp643","rows":["LRO WAC 643 nm normalized mosaic · Observed composite","SLDEM2015 · Reconstructed · lighting computed","Earth: {earthLit} % lit · position and phase computed","Beyond the crater patch: CGI Moon Kit, grey · Interpretive","{realSky}"]},"sources":["moonWacEmp643","moonSldem2015","moonKitGrey","earthBlueMarbleLocal","earthCloudsStatic","astronomy","realSky"]},
+    {"t0":5.1,"t1":8.95,"module":"moon","preset":"flight","transition":"move","caption":{"en":"CAMERA FLIGHT · time compressed","detail":"Camera flight, time compressed · positions and phases at {sceneDate} · {sceneTime} UTC","rows":["Moon: CGI Moon Kit, grey · Interpretive","Earth: Blue Marble · Observed composite · static clouds, not of this day","{realSky}"]},"sources":["moonKitGrey","earthBlueMarbleLocal","earthCloudsStatic","earthNightLightsLocal","astronomy","realSky"]},
+    {"t0":8.95,"t1":16,"module":"living-earth","preset":"terminator","transition":"crossfade","match":true,"leadSec":8.95,"caption":{"en":"EARTH, DAY–NIGHT TERMINATOR · {sceneDate} · {sceneTime} UTC · computed","detail":"{sceneDate} · {sceneTime} UTC · Earth, day–night terminator · {terminator}","primary":"astronomy"},"sources":["astronomy","gibs","earthCloudsStatic","eonet","realSky"]},
+    {"t0":16,"t1":24,"module":"living-earth","preset":"eonet-event","transition":"move","caption":{"en":"{eonetObserved}","detail":"{eonetEvent}","primary":"eonet"},"sources":["eonet","gibs","earthCloudsStatic"]},
+    {"t0":24,"t1":32,"module":"living-earth","preset":"himalaya-descent","transition":"dip","caption":{"en":"HIMALAYA · {sceneDate} · {sceneTime} UTC · reconstructed","detail":"{sceneDate} · {sceneTime} UTC · Himalaya · descent · Blue Marble (observed composite) · Terrarium relief (reconstructed)","primary":"terrariumTiles"},"sources":["gibs","terrariumTiles","himalayaPeaks","earthCloudsStatic"]},
+    {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","preroll":true,"still":true,"caption":{"en":"MOUNT EVEREST · {sentinelWhen}","detail":"Mount Everest, 8,849 m · {sentinelImage}","primary":"sentinel2L2a","notes":[{"source":"everestRoutesOsm","text":"Camp elevations: Alan Arnette (Everest FAQ), OpenStreetMap · North Base Camp outside the frame"}]},"sources":["sentinel2L2a","himalayaTerrainGlo30","everestRoutesOsm"]},
+    {"t0":40,"t1":48,"module":"living-protein","preset":"p53-confidence","transition":"crossfade","preroll":true,"caption":{"en":"p53 · ALPHAFOLD DB · predicted","detail":"p53 · AlphaFold DB prediction (not experimental) · confident core, uncertain tails · {proteinColour}","primary":"alpha"},"sources":["alpha","alphaPae","uniprot","pdbe"]},
+    {"t0":48,"t1":55.833,"module":"card:roll","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[],"roll":{"sec":{"16x9":52,"9x16":70},"finalSec":4,"visibleSec":6}}
   ]
 }

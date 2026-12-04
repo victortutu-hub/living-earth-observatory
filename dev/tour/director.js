@@ -21,8 +21,8 @@
 //     missed; the module fades in when it becomes ready (logged late).
 //   - captions: composed from the scenario and the frame state of each cited source (dev/tour/captions.js), refreshed
 //     every second while the beat is on screen.
-import { DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
-import { composeCaption, creditLines } from './captions.js';
+import { clipEndSec, DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
+import { composeCaption, creditLines, rollBlocks, typingPlan } from './captions.js';
 import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js';
 
 export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6, matchHoldSec: 1.5 });
@@ -36,7 +36,11 @@ const isObservatory = (beat) => OBSERVATORY_MODULES.includes(beat?.module);
 export const chromeOf = (beat) => beat.chrome || DEFAULT_CHROME;
 const EPS = 1e-6;
 
-export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, simulatedAt = null, onEvent = () => {} }) {
+//   - LOT 74 (card:roll last): one typed line per shot (captions.js typingPlan: whole 3 s before the next cut); the roll is built
+//     from 3 s before its cut, one block per frame (hidden), shown at the cut; the clip ends at clipEndSec (the roll, then its closing card).
+export const ROLL_PREPARE_SEC = 3;
+
+export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, simulatedAt = null, shotOn = 'not reported', captureFps = 60, onEvent = () => {} }) {
   const T = { ...TOUR_TIMING, ...timing };
   const beats = scenario.beats;
   const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null }));
@@ -52,6 +56,11 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   let phase = 'idle';
   let maxLive = 0;
   let budgetDeferrals = 0;
+  const format = portrait ? '9x16' : '16x9';
+  const rollIndex = beats.findIndex((b) => b.module === 'card:roll'); // LOT 74
+  const documentary = rollIndex === beats.length - 1 && rollIndex >= 0;
+  let rollInfo = null;
+  const typedLogged = new Set();
 
   const log = (type, data = {}) => { const e = { t: clock.now(), type, ...data }; events.push(e); onEvent(e); return e; };
   const titleOf = (beat) => OBSERVATORY_TITLES[beat.module] || beat.module;
@@ -69,7 +78,27 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   function setCaptionFor(i, frame) {
     const beat = beats[i];
     states[i].frame = frame || states[i].frame;
-    ui.setCaption(composeCaption({ beat, frame: states[i].frame, recordedAt, observatories, simulatedAt }));
+    const c = composeCaption({ beat, frame: states[i].frame, recordedAt, observatories, simulatedAt });
+    if (!documentary) { ui.setCaption(c); return; }
+    const plan = typingPlan(beat, c.text);
+    ui.setCaption({ ...c, at: plan.at, cps: plan.cps });
+    if (!typedLogged.has(i)) { typedLogged.add(i); log('typed', { beat: i, at: plan.at, cps: Math.round(plan.cps * 10) / 10, wholeAt: +plan.wholeAt.toFixed(3), cutAt: beat.t1, marginSec: +(beat.t1 - plan.wholeAt).toFixed(3), chars: [...c.text].length }); }
+  }
+
+  /** LOT 74: the roll: every source the shown beats cited, the scenario's chapters, over the constellation. */
+  function rollFor(i) {
+    const beat = beats[i];
+    return {
+      blocks: rollBlocks({ shown: shownBeats(), credits: scenario.credits, recordedAt, simulatedAt, observatories, shotOn, captureFps }),
+      drawing: constellationLayout(observatories, undefined, portrait ? CONSTELLATION_PORTRAIT : undefined),
+      final: { title: beat.caption.en, signature: beat.signature || null },
+      t0: beat.t0, sec: beat.roll.sec[format], finalSec: beat.roll.finalSec, visibleSec: beat.roll.visibleSec, format,
+    };
+  }
+  function prepareRoll() {
+    if (rollInfo || !ui.prepareRoll) return;
+    rollInfo = ui.prepareRoll(rollFor(rollIndex)) || {};
+    log('roll-prepared', { ...rollInfo });
   }
 
   function prepare(i) {
@@ -206,6 +235,12 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     // crossfade: another module or a card.
     ui.setCaption(null);
     const old = previousSlot(i);
+    if (beat.module === 'card:roll') { // LOT 74: the roll fades in by itself (its own clock), over the old view
+      prepareRoll();
+      if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
+      st.shownAt = now;
+      return;
+    }
     if (!isObservatory(beat)) {
       ui.showCard(cardFor(i), mode === 'card' ? T.cardFadeSec : T.crossfadeSec);
       if (old) { old.setVisible(0, T.crossfadeSec); scheduleDestroy(old, now + T.crossfadeSec + T.destroyGraceSec); }
@@ -290,10 +325,10 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
         }, (error) => log('not-ready', { beat: i, error: String(error?.message || error) }));
       }
     });
+    if (documentary && mode === 'crossfade' && now + EPS >= beats[rollIndex].t0 - ROLL_PREPARE_SEC) prepareRoll();
     while (current + 1 < beats.length && now + EPS >= beats[current + 1].t0) { current += 1; cut(current, now); }
     if (current >= 0) refresh(current, now);
-    const last = beats.at(-1);
-    if (now + EPS >= last.t1 + (scenario.tailSec || 0)) end('completed'); // LOT 63: the end card is held in silence
+    if (now + EPS >= clipEndSec(scenario, format)) end('completed'); // LOT 63: the end card is held in silence; LOT 74: the roll
   }
 
   function end(reason) {
@@ -322,6 +357,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
       const st = states[0];
       for (let k = 0; k < 2400 && due.some((i) => states[i].preparing && !states[i].ready); k++) await new Promise((r) => setTimeout(r, 50));
       if (st.ready?.ok) st.slot.setVisible(1, 0);
+      if (documentary && ui.warmRoll) log('roll-warmed', await ui.warmRoll({ drawing: rollFor(rollIndex).drawing, format })); // LOT 74
       return st.ready || { ok: false, error: 'first module not ready within 120 s' };
     },
     start() { phase = 'playing'; log('start'); },
@@ -343,7 +379,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
           missed: s.missed, lateMs: s.lateMs, error: s.error };
       });
       const devs = rows.filter((r) => r.deviationMs !== null).map((r) => Math.abs(r.deviationMs));
-      return { mode, timing: T, release: hold, rows, maxAbsCutDeviationMs: devs.length ? Math.max(...devs) : null, maxLiveSlots: maxLive, budgetDeferrals, missedBeats: rows.filter((r) => r.missed).map((r) => r.beat), events: [...events] };
+      return { mode, timing: T, release: hold, format, clipEndSec: clipEndSec(scenario, format), roll: (ui.roll?.()?.measure && { ...ui.roll().measure, lightTimes: ui.roll().lightTimes() }) || rollInfo, rows, maxAbsCutDeviationMs: devs.length ? Math.max(...devs) : null, maxLiveSlots: maxLive, budgetDeferrals, missedBeats: rows.filter((r) => r.missed).map((r) => r.beat), events: [...events] };
     },
   });
 }

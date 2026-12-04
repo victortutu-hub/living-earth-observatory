@@ -56,6 +56,17 @@ export function createAudioClock({ url, AudioContextCtor = globalThis.AudioConte
     now() {
       return startAt === null || !ctx ? null : ctx.currentTime - startAt;
     },
+    /**
+     * LOT 74: the score time at a frame's timestamp (performance.now() ms, e.g. the requestAnimationFrame time), from the context's
+     * output timestamp: smooth from frame to frame (currentTime moves by whole audio buffers). Same origin as now() up to the
+     * device's output latency. For what moves on screen (typing, roll); the cuts keep now().
+     */
+    at(perfMs) {
+      if (startAt === null || !ctx) return null;
+      const ts = ctx.getOutputTimestamp?.();
+      if (!ts || !Number.isFinite(ts.contextTime) || !Number.isFinite(ts.performanceTime) || ts.performanceTime <= 0) return ctx.currentTime - startAt;
+      return ts.contextTime + (perfMs - ts.performanceTime) / 1000 - startAt;
+    },
     get durationSec() { return buffer?.duration ?? null; },
     get ended() { return ended; },
     get context() { return ctx; },
@@ -82,6 +93,7 @@ export function createManualClock({ durationSec }) {
     load: async () => ({ durationSec, sampleRate: null, channels: null }),
     start: async () => { t = 0; return 0; },
     now: () => t,
+    at: () => t,
     set: (value) => { t = value; },
     advance: (dt) => { t += dt; },
     durationSec,

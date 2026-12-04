@@ -8,7 +8,7 @@ import { CREDIT_GROUPS, creditLines } from '../dev/tour/captions.js';
 import { CONSTELLATION_PORTRAIT, PORTRAIT_TEXT, constellationLayout, constellationSvg, portraitScaleLabel } from '../dev/tour/constellation.js';
 import { DEV_SOURCES } from '../dev/tour/dev-sources.js'; // moonKitGrey
 import { createDirector, HOLD_LIVE_SLOTS } from '../dev/tour/director.js';
-import { validateScenario } from '../dev/tour/scenario.js';
+import { clipEndSec, validateScenario } from '../dev/tour/scenario.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p)).toString();
@@ -18,13 +18,13 @@ const AT = new Date('2027-01-02T15:00:00Z');
 const OBSERVATORIES = ['moon', 'living-earth', 'living-himalaya', 'living-protein'];
 
 async function run(scenario, mode = 'crossfade', inPage = []) {
-  const clock = { ...createManualClock({ durationSec: 61 }) }; const calls = [];
+  const clock = { ...createManualClock({ durationSec: 61 }) }; const calls = []; const endAt = clipEndSec(scenario); // LOT 74: the clip ends after the roll
   const at = () => clock.now();
   const slots = { create: (module) => ({ module, inPage: inPage.includes(module), start: async () => { calls.push({ t: at(), c: `start ${module}` }); }, goTo: async (p) => ({ ok: true, frame: { observatory: module, scene: {}, sources: [] } }), frameState: async () => null, cue: async () => {}, park: (on) => calls.push({ t: at(), c: `park ${module} ${on}` }), setVisible: (o) => calls.push({ t: at(), c: `visible ${module} ${o}` }), retire: () => calls.push({ t: at(), c: `retire ${module}` }), destroy: async () => { calls.push({ t: at(), c: `destroy ${module}` }); } }) };
   const d = createDirector({ scenario, clock, slots, mode, ui: { setCaption() {}, showCard() {}, hideCard() {}, cardShown: () => false } });
   await d.preroll(); const prerolled = calls.map((x) => x.c);
   await clock.start(); d.start();
-  for (let t = 0.05; t < 60.5; t += 0.05) { clock.set(t); d.tick(); for (let i = 0; i < 12; i++) await Promise.resolve(); }
+  for (let t = 0.05; t < endAt + 0.5; t += 0.05) { clock.set(t); d.tick(); for (let i = 0; i < 12; i++) await Promise.resolve(); }
   return { calls, prerolled, report: d.report(), d };
 }
 

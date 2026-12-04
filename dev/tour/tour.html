@@ -66,6 +66,46 @@
     .tour-constellation.is-portrait text { font-size: 28px; }
     .tour-constellation.is-portrait text.name { font-size: 34px; }
     .tour-constellation .leader { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+    /* LOT 74: the documentary form. One typed line per shot (place · date · UTC time · provenance), on the same band; typeface
+       ?typeface=mono (Cascadia Mono / Consolas: fonts of this Windows, local, nothing downloaded) | inter. A thin cursor while typing. */
+    .tour-caption.is-typed { padding: 1cqh 1.3cqw 1.1cqh; max-width: 86cqw; white-space: nowrap; }
+    .tour-caption.is-typed .tour-caption-line { margin: 0; font-size: 2.2cqh; font-weight: 500; }
+    #stage[data-typeface="mono"] .tour-caption.is-typed .tour-caption-line { font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace; font-size: 2.05cqh; font-weight: 400; letter-spacing: 0; }
+    .tour-typed-prefix { color: var(--cap-warn); }
+    .tour-typed-cursor { display: inline-block; width: 0.09em; height: 1em; margin-left: 0.1em; vertical-align: -0.14em; background: currentColor; opacity: 0.6; }
+    #stage[data-format="9x16"] .tour-caption.is-typed { padding: 1.2cqw 2cqw 1.4cqw; } /* one line: its size fitted (stage-ui fitTyped) */
+    #stage[data-format="9x16"] .tour-caption.is-typed .tour-caption-line { font-size: 3.1cqw; line-height: 1.3; }
+    #stage[data-format="9x16"][data-typeface="mono"] .tour-caption.is-typed .tour-caption-line { font-size: 2.8cqw; }
+    /* LOT 74: the roll (roll.js) - larger and heavier than the former credits (Instagram / Facebook recompression), over the
+       constellation at ~25 % at most: the dimmest text keeps a contrast >= 4.5 on its brightest point (tests). */
+    .tour-roll { position: absolute; inset: 0; z-index: 2; background: #000; pointer-events: none; }
+    .tour-roll-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform, opacity; }
+    .tour-roll-sky { width: 92cqw; max-height: 88cqh; }
+    .tour-roll-sky .link { fill: none; stroke: rgb(40, 45, 56); stroke-width: 1.2; }
+    .tour-roll-sky .future { fill: none; stroke: rgb(52, 58, 70); stroke-width: 1.5; }
+    .tour-roll-sky .live { fill: none; stroke: rgb(62, 69, 84); stroke-width: 1.8; }
+    .tour-roll-sky .lit { fill: rgb(70, 78, 96); stroke: none; }
+    .tour-roll-window { position: absolute; left: 0; right: 0; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%); }
+    .tour-roll-content { will-change: transform; margin: 0 auto; max-width: 66cqw; text-align: center; font-size: 2.75cqh; font-weight: 500; line-height: 1.42; color: rgb(226, 231, 239); }
+    .tour-roll-block { margin: 0 0 6cqh; }
+    .tour-roll-block h3 { margin: 0 0 1.8cqh; font-size: 3.2cqh; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(246, 248, 252); }
+    .tour-roll-block.is-section h3 { font-size: 3.5cqh; }
+    .tour-roll-block p { margin: 0 0 1cqh; }
+    .tour-roll-block p.is-licence { font-size: 2.3cqh; font-weight: 400; color: rgb(200, 207, 218); }
+    .tour-roll-block.is-note p { color: var(--cap-warn); }
+    .tour-roll-final { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; }
+    .tour-roll-final-title { margin: 0; font-size: 3.4cqh; font-weight: 300; letter-spacing: 0.01em; color: var(--fg); }
+    .tour-roll-final-signature { margin: 2.4cqh 0 0; font-size: 1.9cqh; letter-spacing: 0.08em; color: var(--dim); }
+    #stage[data-format="9x16"] .tour-roll-window { left: 4cqw; right: 10cqw; }
+    #stage[data-format="9x16"] .tour-roll-sky { width: 86cqw; }
+    #stage[data-format="9x16"] .tour-roll-content { max-width: none; font-size: 3.3cqw; }
+    #stage[data-format="9x16"] .tour-roll-block { margin-bottom: 4.5cqh; }
+    #stage[data-format="9x16"] .tour-roll-block h3 { font-size: 4cqw; margin-bottom: 1.2cqh; }
+    #stage[data-format="9x16"] .tour-roll-block.is-section h3 { font-size: 4.4cqw; }
+    #stage[data-format="9x16"] .tour-roll-block p.is-licence { font-size: 2.8cqw; }
+    #stage[data-format="9x16"] .tour-roll-final { padding: 0 10cqw 22cqh 4cqw; }
+    #stage[data-format="9x16"] .tour-roll-final-title { font-size: 5.6cqw; }
+    #stage[data-format="9x16"] .tour-roll-final-signature { font-size: 3cqw; margin-top: 1.6cqh; }
     /* Controls: outside the recording (hidden while playing). */
     #panel { position: fixed; top: 12px; right: 12px; z-index: 10; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(8, 11, 18, 0.94); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 12px; }
     body.is-playing #panel { display: none; }
@@ -119,6 +159,26 @@
     const applyFormat = () => { stage.dataset.format = formatSelect.value; };
     formatSelect.addEventListener('change', applyFormat);
     applyFormat();
+    stage.dataset.typeface = params.get('typeface') === 'inter' ? 'inter' : 'mono'; // LOT 74
+
+    /** LOT 74: "Shot on" from the run itself: the GPU WebGL reports (unmasked renderer) and the browser's own version. */
+    async function shotOnText() {
+      let gpu = 'GPU not reported';
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl');
+      const info = gl?.getExtension('WEBGL_debug_renderer_info');
+      if (info) {
+        const r = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || '');
+        const m = /^ANGLE \(([^,]+), (.+?)(?: \(0x[0-9a-f]+\))?(?: Direct3D.*| OpenGL.*| Vulkan.*| Metal.*)?, [^,]+\)$/i.exec(r);
+        gpu = (m ? m[2] : r).trim() || gpu;
+      }
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      let browser = 'browser not reported';
+      const brands = await navigator.userAgentData?.getHighEntropyValues?.(['fullVersionList']).then((v) => v.fullVersionList, () => null);
+      const b = brands?.find((x) => !/not.?a.?brand|chromium/i.test(x.brand)) || brands?.find((x) => /chromium/i.test(x.brand));
+      if (b) browser = `${b.brand} ${b.version}`;
+      return `${gpu} · ${browser}`;
+    }
 
     function chosenMode() {
       const m = document.getElementById('mode').value;
@@ -181,6 +241,7 @@
       const recordedAt = new Date();
       director = createDirector({
         scenario, clock, slots, ui, mode, recordedAt, simulatedAt, portrait: formatSelect.value === '9x16',
+        shotOn: state.shotOn = await shotOnText(), captureFps: recorder?.fps ?? '—', // LOT 74 (the capture's frame rate; no recording: no figure)
         // For automated captures: once the picture of a beat has settled (after a crossfade; after the dip's fade-in).
         onEvent: (e) => {
           const dip = scenario.beats[e.beat]?.transition === 'dip';
@@ -197,8 +258,9 @@
       // null, then negative, until the scheduled start).
       director.start();
       const finished = new Promise((resolve) => {
-        const loop = () => {
+        const loop = (ts) => {
           director.tick();
+          ui.frame(clock.at(ts ?? performance.now())); // LOT 74: typing and roll, at this frame's time
           const now = clock.now();
           while (timedShots.length && now !== null && now >= timedShots[0]) { const at = timedShots.shift(); window.tourShot?.(JSON.stringify({ type: 'time', at, t: now, beat: director.current })); }
           if (director.phase === 'playing') requestAnimationFrame(loop); else resolve();
@@ -210,6 +272,7 @@
       await finished;
       try {
         await clock.ended;
+        await new Promise((resolve) => setTimeout(resolve, 600)); // LOT 74: the closing card held past the clip end (no cloned frames)
         if (recorder) {
           const clip = await recorder.stop();
           state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };

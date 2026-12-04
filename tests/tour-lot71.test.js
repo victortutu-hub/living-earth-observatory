@@ -145,7 +145,8 @@ describe('LOT 71: captions and credits', () => {
   const frame = (shown) => ({ observatory: 'living-himalaya', scene: { satellite: { shown: true, pass: PASS } }, sources: buildFrameState({ observatory: 'living-himalaya', statuses: {} }).sources.map((s) => (s.id === 'everestRoutesOsm' ? { ...s, status: routesStatus(shown) } : s.id === 'sentinel2L2a' ? { ...s, status: sentinelStatus({ shown: true, pass: PASS }, 10) } : s)) });
   it('the Everest block', () => {
     const c = composeCaption({ beat: everest, frame: frame(true), recordedAt: new Date('2026-12-03T17:00:00Z') });
-    expect(c.line).toBe('Mount Everest, 8,849 m · Sentinel-2 L2A, observed 2026-12-02 05:01 UTC, lighting as captured');
+    expect(c.detail).toBe('Mount Everest, 8,849 m · Sentinel-2 L2A, observed 2026-12-02 05:01 UTC, lighting as captured'); // LOT 74: in the roll
+    expect(c.line).toBe('MOUNT EVEREST · 2026-12-02 · 05:01 UTC · observed');
     const t = c.sources.map((s) => s.text).join('\n');
     expect(t).toContain('10 m bands');
     expect(t).toContain('Routes and camps: OpenStreetMap · Reported · reference list · approximate · typical spring-season positions · not occupied at recording');

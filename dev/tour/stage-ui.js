@@ -5,6 +5,7 @@
 // variables) and its contrast is checked on the worst backdrop - white (Himalaya snow, white clouds) - as bar-contrast.
 import { SIMULATED_LABEL } from './simulated-time.js';
 import { constellationSvg } from './constellation.js';
+import { createRoll } from './roll.js';
 import { composite, contrastRatio, parseCssColor } from '../../src/protein/protein-layout-checks.js';
 
 export const CAPTION_MIN_CONTRAST = 4.5;
@@ -47,14 +48,55 @@ export function createStageUi({ root, doc = document, simulatedAt = null }) {
     root.append(badge);
   }
   let cardOn = false;
+  let typed = null; // LOT 74: { text, at, cps, shown, nodes }
+  let roll = null;
 
   const fade = (el, opacity, seconds) => {
     el.style.transition = seconds > 0 ? `opacity ${seconds}s linear` : 'none';
     el.style.opacity = String(opacity);
   };
 
+  /** LOT 74: the one typed line - the same line again (a refresh) keeps its progress; the band shows from its first letter. */
+  function setTyped(c) {
+    if (typed && typed.at === c.at && typed.prefix === c.prefix) { typed.text = c.text; typed.cps = c.cps; typed.shown = -1; return; }
+    const line = doc.createElement('p');
+    line.className = 'tour-caption-line is-typed';
+    const prefix = doc.createElement('span'); prefix.className = 'tour-typed-prefix'; prefix.textContent = c.prefix || '';
+    const text = doc.createElement('span'); text.className = 'tour-typed-text';
+    const cursor = doc.createElement('span'); cursor.className = 'tour-typed-cursor'; cursor.setAttribute('aria-hidden', 'true');
+    line.append(prefix, text, cursor);
+    caption.replaceChildren(line);
+    caption.classList.add('is-typed');
+    fade(caption, 0, 0);
+    fitTyped(line, text, c.text);
+    typed = { text: c.text, prefix: c.prefix, at: c.at, cps: c.cps, shown: -1, nodes: { text, cursor }, visible: false };
+  }
+
+  /**
+   * LOT 74: one line per shot - the typed line's size is fitted (once, at the cut, laid out whole and hidden) so the whole line
+   * fits the band, down to 2.4 % of the stage's short side (the legibility floor of LOT 73); only a line too long even then wraps.
+   */
+  function fitTyped(line, text, full) {
+    line.style.fontSize = ''; caption.style.whiteSpace = '';
+    text.textContent = full;
+    const cs = (doc.defaultView || globalThis).getComputedStyle(caption);
+    const box = cs.maxWidth !== 'none' ? parseFloat(cs.maxWidth) : caption.clientWidth;
+    const avail = (box - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) * 0.98;
+    const need = line.scrollWidth;
+    if (need > avail && avail > 0) {
+      const base = parseFloat((doc.defaultView || globalThis).getComputedStyle(line).fontSize);
+      const floor = 0.024 * Math.min(root.clientWidth, root.clientHeight);
+      const size = base * (avail / need);
+      line.style.fontSize = `${Math.max(size, floor).toFixed(2)}px`;
+      if (size < floor) caption.style.whiteSpace = 'normal';
+    }
+    text.textContent = '';
+  }
+
   function setCaption(c) {
-    if (!c) { fade(caption, 0, 0.5); return; }
+    if (!c) { typed = null; fade(caption, 0, 0.5); return; }
+    if (c.at !== undefined) { setTyped(c); return; }
+    caption.classList.remove('is-typed');
     const line = doc.createElement('p');
     line.className = 'tour-caption-line';
     line.textContent = c.line;
@@ -98,5 +140,47 @@ export function createStageUi({ root, doc = document, simulatedAt = null }) {
 
   function hideCard(seconds = 0.5) { cardOn = false; fade(card, 0, seconds); }
 
-  return Object.freeze({ setCaption, showCard, hideCard, cardShown: () => cardOn, elements: { card, caption } });
+  /** LOT 74: the roll is built a few seconds before its cut, one block per frame (hidden), laid out once, then driven by frame(). */
+  function prepareRoll(spec) { roll?.dispose(); roll = createRoll({ stage: root, doc, ...spec }); return { blocks: roll.pending }; }
+
+  /**
+   * LOT 74: before the music (the preroll, not recorded), a sample roll in every style of the real one - its window mask, the
+   * constellation, the closing card, the glyphs it uses - shown at opacity 0.004 for a few frames, then removed: the GPU compiles
+   * what it needs to draw them there, not on the first frame of the roll (about 0.1-0.3 s on this machine).
+   */
+  async function warmRoll({ drawing, format, frames = 24 }) {
+    const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 · – — © ° † “ ” ’ ( ) [ ] : ; , . / % & + - < >';
+    const lines = ['detail', 'row', 'credit', 'licence', 'filmed'].map((kind) => ({ kind, text: glyphs }));
+    const blocks = [{ kind: 'note', lines: [glyphs] }, { kind: 'chapter', id: 'warm', head: 'Warm', lines }, { kind: 'line', text: glyphs }, { kind: 'section', id: 'warm-s', head: 'Warm', lines }];
+    const sample = createRoll({ stage: root, doc, blocks, drawing, final: { title: glyphs, signature: glyphs }, t0: 0, sec: 1, finalSec: 1, visibleSec: 6, format });
+    const m = sample.prepare();
+    const raf = () => new Promise((r) => (doc.defaultView || globalThis).requestAnimationFrame(r));
+    try {
+      for (let k = 0; k < frames; k++) {
+        // first half: the text across the window over the constellation; second half: the closing card
+        sample.update(k < frames / 2 ? (m.windowPx / 2) / (m.tick * 60) : 1.5);
+        sample.elements.root.style.opacity = '0.004';
+        await raf();
+      }
+    } finally { sample.dispose(); }
+    return { frames };
+  }
+
+  /** Every displayed frame: `t` = the score time of that frame (the clock read at the frame's timestamp). */
+  function frame(t) {
+    if (t === null || t === undefined) return;
+    if (typed) {
+      const chars = [...typed.text];
+      const n = t < typed.at ? 0 : Math.min(chars.length, Math.floor((t - typed.at) * typed.cps));
+      if (!typed.visible && t >= typed.at) { typed.visible = true; fade(caption, 1, 0); }
+      if (n !== typed.shown) {
+        typed.shown = n;
+        typed.nodes.text.textContent = chars.slice(0, n).join('');
+        typed.nodes.cursor.style.visibility = n < chars.length && t >= typed.at ? 'visible' : 'hidden';
+      }
+    }
+    roll?.update(t);
+  }
+
+  return Object.freeze({ setCaption, showCard, hideCard, prepareRoll, warmRoll, frame, cardShown: () => cardOn, roll: () => roll, elements: { card, caption } });
 }

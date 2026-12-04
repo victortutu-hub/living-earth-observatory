@@ -89,3 +89,21 @@ export function constellationSvg(layout, doc = document) {
   }
   return svg;
 }
+
+/**
+ * LOT 74: the constellation behind the roll - the same layout, no axis, no divider, no text. Links and the points that are not
+ * live are faint hollow circles that never light; a live point has a second, filled circle (`.lit`, data-id = the observatory)
+ * that the roll brings up when it reaches its chapter. Brightness is set in tour.html (at most ~25 %, so that the text keeps
+ * a contrast of at least 4.5 on any of it).
+ */
+export function constellationBackdrop(layout, doc = document) {
+  const { box } = layout;
+  const make = (tag, attrs) => { const n = doc.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+  const svg = make('svg', { viewBox: `0 0 ${box.width} ${box.height}`, class: 'tour-roll-sky', preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
+  for (const l of layout.links) svg.append(make('polyline', { points: l.points.map((p) => p.join(',')).join(' '), class: 'link' }));
+  for (const p of layout.points) {
+    svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: p.live ? 'live' : 'future' }));
+    if (p.live) svg.append(make('circle', { cx: p.x, cy: p.y, r: 8, class: 'lit', 'data-id': p.id, opacity: 0 }));
+  }
+  return svg;
+}

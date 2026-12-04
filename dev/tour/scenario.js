@@ -26,13 +26,24 @@
 // Caption placeholders: {sunAlt}, {earthLit} and {realSky} (the Moon: the Sun's height at the site, the Earth's lit fraction, the sky with its status), {recDate} {recTime} (the recording, every beat), {sceneDate} {sceneTime} (an observatory with a
 // scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
 // (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
+// LOT 74 (documentary form): with card:roll as the last beat, the caption of an observatory beat is ONE typed line - place ·
+// date · UTC time · provenance (observed | reconstructed | computed | predicted | interpretive; {eonetObserved} and {sentinelWhen}
+// carry their own), or the camera flight ("time compressed"); caption.detail is the former observation line and goes, with the
+// rows / sources / notes, to the roll; caption.primary (a cited source) is the layer the provenance word describes - shown as
+// "fallback" when that source is not available. card:roll = the credits scrolled over the constellation, after the score:
+//   roll: { sec: { '16x9', '9x16' } (the scroll, per format), finalSec (3-6, the closing card on black), visibleSec (5-7, each line) }
+// The clip ends at roll.t0 + roll.sec[format] + roll.finalSec (clipEndSec): a tail without audio, no tailSec.
+// credits.filmed / methods / algorithms: the chapters of the roll (plain lines; {shotOn} and {captureFps} filled from the run).
 import { sourceProblem } from './dev-sources.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
 
 export const SCENARIO_VERSION = 1;
 export const OBSERVATORY_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'living-protein', 'moon']); // 'moon': LOT 67, dev/ only
-export const CARD_MODULES = Object.freeze(['card:constellation', 'card:end']);
+export const CARD_MODULES = Object.freeze(['card:constellation', 'card:end', 'card:roll']);
+export const PROVENANCE_WORDS = Object.freeze(['observed', 'reconstructed', 'computed', 'predicted', 'interpretive']);
+const SELF_PROVENANCE = Object.freeze(['eonetObserved', 'sentinelWhen']); // placeholders that end with their own provenance word
+export const ROLL_FORMATS = Object.freeze(['16x9', '9x16']);
 export const TRANSITIONS = Object.freeze(['none', 'dip', 'move', 'crossfade']);
 export const DEFAULT_CHROME = Object.freeze({ mode: 'none', labels: false });
 const SCENE_TIME_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'moon']);
@@ -50,7 +61,10 @@ const PLACEHOLDERS = Object.freeze({
   realSky: (m) => m === 'moon',
   skyRegime: (m) => m === 'living-himalaya',
   constellation: (m) => m === 'card:constellation',
+  eonetObserved: (m) => m === 'living-earth', // LOT 74
+  sentinelWhen: (m) => m === 'living-himalaya', // LOT 74
 });
+const CREDIT_PLACEHOLDERS = Object.freeze(['shotOn', 'captureFps']);
 
 // Sales language and calls to action (owner decision, LOT 59). Whole words / phrases, case-insensitive.
 export const FORBIDDEN_WORDS = Object.freeze([
@@ -90,9 +104,20 @@ export function validateScenario(scenario) {
     if (typeof text !== 'string' || !text) add(where, 'required');
     else if (forbiddenWordIn(text)) add(where, `forbidden word "${forbiddenWordIn(text)}"`);
   }
+  for (const k of ['filmed', 'methods', 'algorithms']) { // LOT 74: the chapters of the roll
+    const lines = scenario.credits?.[k];
+    if (lines === undefined) continue;
+    if (!Array.isArray(lines) || !lines.length) { add(`credits.${k}`, 'a list of lines'); continue; }
+    lines.forEach((text, j) => {
+      if (typeof text !== 'string' || !text.trim()) add(`credits.${k}[${j}]`, 'plain text required');
+      else if (forbiddenWordIn(text)) add(`credits.${k}[${j}]`, `forbidden word "${forbiddenWordIn(text)}"`);
+      else for (const p of placeholdersIn(text)) if (!CREDIT_PLACEHOLDERS.includes(p)) add(`credits.${k}[${j}]`, `unknown placeholder {${p}}`);
+    });
+  }
   if (scenario.tailSec !== undefined && (!isNum(scenario.tailSec) || scenario.tailSec < 0 || scenario.tailSec > 10)) add('tailSec', 'must be 0-10');
   const beats = Array.isArray(scenario.beats) ? scenario.beats : [];
   if (!beats.length) add('beats', 'at least one beat');
+  const documentary = beats.at(-1)?.module === 'card:roll'; // LOT 74
   if (scenario.release !== undefined) {
     const r = scenario.release; const lastObservatory = beats.filter((b) => OBSERVATORY_MODULES.includes(b.module)).at(-1);
     if (!r || !isNum(r.at) || !isNum(r.stepSec) || r.stepSec < 0.2 || r.stepSec > 3) add('release', '{ at, stepSec } with stepSec 0.2-3');
@@ -126,7 +151,15 @@ export function validateScenario(scenario) {
     if (!Array.isArray(rows) || (rows.length && !isObservatory)) add(at, 'caption.rows must be a list, on an observatory beat');
     const notes = b.caption?.notes ?? [];
     if (!Array.isArray(notes) || notes.some((n) => !n || Object.keys(n).sort().join() !== 'source,text' || !b.sources?.includes(n.source))) add(at, 'caption.notes must be a list of { source, text }, of sources the beat cites');
-    for (const text of [b.caption?.en, ...(Array.isArray(rows) ? rows : []), ...(Array.isArray(notes) ? notes.map((n) => n?.text) : [])]) {
+    if (documentary && isObservatory) { // LOT 74: one typed line
+      const en = String(b.caption?.en || '');
+      const last = en.split(' · ').at(-1).trim();
+      const ends = PROVENANCE_WORDS.includes(last) || SELF_PROVENANCE.some((p) => last === `{${p}}`) || /time compressed$/.test(en);
+      if (/\n/.test(en) || !ends) add(at, 'caption.en: one line ending with its provenance (observed | reconstructed | computed | predicted | interpretive) or "time compressed"');
+      if (b.caption?.primary !== undefined && !b.sources?.includes(b.caption.primary)) add(at, 'caption.primary must be a source the beat cites');
+    }
+    if (b.caption?.detail !== undefined && (typeof b.caption.detail !== 'string' || !isObservatory)) add(at, 'caption.detail: text, on an observatory beat');
+    for (const text of [b.caption?.en, ...(b.caption?.detail !== undefined ? [b.caption.detail] : []), ...(Array.isArray(rows) ? rows : []), ...(Array.isArray(notes) ? notes.map((n) => n?.text) : [])]) {
       if (typeof text !== 'string' || !text.trim()) { add(at, 'caption.en (and each caption row) required'); continue; }
       const word = forbiddenWordIn(text);
       if (word) add(at, `forbidden word "${word}" in the caption`);
@@ -143,7 +176,13 @@ export function validateScenario(scenario) {
     if (b.leadSec !== undefined && !(isObservatory && b.transition === 'crossfade' && isNum(b.leadSec) && b.leadSec >= 1 && b.leadSec <= 14)) add(at, 'leadSec must be 1-14 on an observatory beat entered by a crossfade');
     for (const k of ['preroll', 'still']) if (b[k] !== undefined && !(b[k] === true && isObservatory && b.transition === 'crossfade' && (k !== 'preroll' || b.leadSec === undefined))) add(at, `${k} is true, on an observatory beat entered by a crossfade (preroll without leadSec)`);
     if (b.match !== undefined && !(b.match === true && b.transition === 'crossfade' && isObservatory && OBSERVATORY_MODULES.includes(beats[i - 1]?.module))) add(at, 'match is true, on a crossfade between observatories');
-    if (b.signature !== undefined && (b.module !== 'card:end' || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end, plain text');
+    if (b.signature !== undefined && (!['card:end', 'card:roll'].includes(b.module) || typeof b.signature !== 'string' || forbiddenWordIn(b.signature))) add(at, 'signature only on card:end or card:roll, plain text');
+    if (b.module === 'card:roll') { // LOT 74
+      const r = b.roll;
+      const ok = r && ROLL_FORMATS.every((f) => isNum(r.sec?.[f]) && r.sec[f] >= 10 && r.sec[f] <= 180) && isNum(r.finalSec) && r.finalSec >= 3 && r.finalSec <= 6 && isNum(r.visibleSec) && r.visibleSec >= 5 && r.visibleSec <= 7;
+      if (!ok) add(at, 'roll: { sec: { 16x9, 9x16 } (10-180 s), finalSec (3-6), visibleSec (5-7) }');
+      if (b.roll?.sec && isNum(b.roll.sec['16x9']) && b.roll.sec['16x9'] < b.t1 - b.t0) add(at, 'roll: the scroll outlasts the score');
+    } else if (b.roll !== undefined) add(at, 'roll only on card:roll');
     if (!Array.isArray(b.sources)) add(at, 'sources must be a list');
     else {
       if (isCard && b.sources.length) add(at, 'a card cites no source');
@@ -154,11 +193,21 @@ export function validateScenario(scenario) {
       }
     }
   });
-  const endIndex = beats.findIndex((b) => b.module === 'card:end');
-  if (endIndex >= 0 && endIndex !== beats.length - 1) add(`beats[${endIndex}]`, 'card:end must be the last beat');
+  for (const card of ['card:end', 'card:roll']) {
+    const endIndex = beats.findIndex((b) => b.module === card);
+    if (endIndex >= 0 && endIndex !== beats.length - 1) add(`beats[${endIndex}]`, `${card} must be the last beat`);
+  }
   if (scenario.tailSec > 0 && beats.at(-1)?.module !== 'card:end') add('tailSec', 'needs card:end as the last beat');
+  if (documentary && scenario.tailSec !== undefined) add('tailSec', 'with card:roll the tail is the roll (no tailSec)');
   if (beats.length && isNum(duration) && isNum(beats.at(-1).t1) && Math.abs(beats.at(-1).t1 - duration) > EPS) add('beats', `the last beat ends at ${beats.at(-1).t1}, not at the audio end ${duration}`);
   return problems;
+}
+
+/** LOT 74: where the clip ends (s on the score clock): the roll and its closing card, else the score and its silent tail. */
+export function clipEndSec(scenario, format = '16x9') {
+  const last = scenario.beats.at(-1);
+  if (last?.module === 'card:roll') return last.t0 + last.roll.sec[format] + last.roll.finalSec;
+  return last.t1 + (scenario.tailSec || 0);
 }
 
 // "3 observed · 8 in research · 1 planned": the platform registry, not written by hand (owner wording for live).

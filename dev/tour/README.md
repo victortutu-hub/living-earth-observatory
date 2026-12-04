@@ -171,6 +171,33 @@ whole chain), the Everest orbit (framed on Summit, South Col, Camp III and Camp 
      freezedetect check above.
   4. Turn the display back to Landscape.
 
+### The documentary form and the final export (LOT 74)
+
+- On screen: one typed line per shot - place · date · UTC time · provenance (the word of the main layer; `fallback` when that layer
+  is not available) - typed from the cut at 40 letters/s on the score clock, faster only when needed to be whole 3 s before the next
+  cut (`captions.js` `typingPlan`); `?typeface=mono` (Cascadia Mono / Consolas, local Windows fonts) or `?typeface=inter`.
+  Everything the former captions and credits said goes to the roll.
+- From 48 s (the cut after Protein, on the score) the credits roll over the constellation: the sources by chapter (Moon, Earth,
+  Himalaya & Everest, Protein), the platform count, How this was filmed, Methods, Algorithms, the score, the recording; it goes on
+  after the score in silence, then the closing card on black (`roll.js`; the clip ends at `clipEndSec`, per format: 104 s in
+  16:9, 122 s in 9:16). The roll moves a whole number of device pixels every 1/60 s of the score clock. It is built from 3 s
+  before its cut, a step per frame: each block laid out (hidden text), then drawn once into a canvas of its own; the
+  constellation too. What is seen is one canvas, redrawn every frame from those (sky with its drift, lit points, the text through
+  the window's fade): nothing in the page moves. Moving laid-out text, then moving canvas layers, held the recorded picture
+  ~0.2 s now and then (while the page itself stepped on every frame); with one redrawn canvas the MP4 steps on every frame
+  (LOT 74 runs: 6 px/frame in 16:9, 8 px in 9:16, no repeated frame). Its GPU pipelines are compiled in the preroll (a sample
+  roll at opacity 0.004, then removed). A lit point under the text column fades to 35 %; the text never fades.
+- The typed line is fitted to its band at the cut (one line), down to 2.4 % of the stage's short side; only a line too long
+  even then wraps (in 9:16, a long EONET title with the SIMULATED TIME prefix).
+- **Final file = a recording without simulated time.** `export-clip.mjs` only trims it to the score and encodes it; it refuses it
+  (error, no file) if the end would need cloned frames or the picture would be scaled. A final 9:16 file therefore needs the
+  monitor turned (native 1080x1920 capture, above). A `-simulated` development export may pad and scale and prints
+  `clonedFrames` and `scale`. The captured frames are timed on the capture's own 60 Hz grid (fitted to their timestamps; a late
+  timestamp back to its place, a lost frame left lost) and the start (sound and picture together) is moved earlier by under
+  1/60 s, so each frame sits inside a 30 frames/s slot (`frameGrid`; printed as `grid`: `shiftMs`, `rateHz`, `maxMoveMs`,
+  `repaired`). Pictures are untouched, only their times. Before, a captured frame at the edge of a slot fell in one or the other
+  with the timestamps' jitter (1-2 ms, now and then ~10 ms) and the roll stepped 3 + 9 px for 6 + 6.
+
 ## Processes (LOT 65)
 
 Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled

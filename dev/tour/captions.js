@@ -53,6 +53,32 @@ export function proteinColourText(scene) {
   return scene?.accession ? 'colour: pLDDT, blue (very high) to orange (very low)' : 'colour mode unavailable';
 }
 
+// LOT 74: the typed line of an EONET beat - the event as recorded (its latest geometry), its date and UTC time.
+export function eonetObservedText(eonet) {
+  const e = eonet?.chosen;
+  if (!e) return 'EONET · no event shown';
+  const d = e.date ? new Date(e.date) : null;
+  const when = d && Number.isFinite(d.getTime()) ? ` · ${utcDate(d)} · ${utcTime(d)} UTC` : '';
+  return `${String(e.title || e.categoryLabel || 'EONET event').toUpperCase()}${when} · observed`;
+}
+
+/** LOT 74: the typed line of the Everest beat - the acquisition of the image on screen (observed), or the relief alone. */
+export function sentinelWhenText(satellite) {
+  const at = satellite?.shown ? acquisitionText(satellite.pass) : null; // "2026-12-02 05:01 UTC"
+  return at ? `${at.slice(0, 10)} · ${at.slice(11)} · observed` : 'Sentinel-2 image not shown · reconstructed';
+}
+
+/** LOT 74: when the line of a beat is typed: from the cut (a dip: once the new picture is back), `cps` letters a second, faster
+ *  when needed so that it is whole 3 s before the next cut. Pure: the same line types identically in both formats. */
+export const TYPING = Object.freeze({ cps: 40, wholeBeforeCutSec: 3, dipDelaySec: 1.2 });
+export function typingPlan(beat, text) {
+  const at = beat.t0 + (beat.transition === 'dip' ? TYPING.dipDelaySec : 0);
+  const room = beat.t1 - TYPING.wholeBeforeCutSec - at;
+  const n = [...String(text)].length;
+  const cps = room > 0 ? Math.max(TYPING.cps, n / room) : Infinity;
+  return { at, cps, wholeAt: at + (Number.isFinite(cps) ? n / cps : 0) };
+}
+
 /** LOT 67: a caption line of a run with simulated time says so first. */
 export const simulatedLine = (line, simulatedAt) => (simulatedAt ? `${SIMULATED_LABEL} · ${line}` : line);
 
@@ -80,11 +106,19 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
     skyRegime: frame?.scene?.skyText || 'sky regime unavailable',
     constellation: constellationLine(observatories),
     realSky: sourceLine('realSky', frame),
+    eonetObserved: eonetObservedText(frame?.scene?.eonet),
+    sentinelWhen: sentinelWhenText(frame?.scene?.satellite),
   };
   const fill = (text) => text.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);
-  const line = simulatedLine(fill(beat.caption.en), simulatedAt);
-  if (!frame) return { line, sources: [] };
-  if (beat.caption.rows) return { line, sources: beat.caption.rows.map((text) => ({ id: null, state: 'ready', text: fill(text) })) };
+  let text = fill(beat.caption.en);
+  // LOT 74: the provenance word describes the main layer; that layer not available -> "fallback", never its nominal word.
+  const primary = beat.caption.primary && frame ? frame.sources?.find((x) => x.id === beat.caption.primary) : null;
+  if (beat.caption.primary && frame && (!primary || isDegraded(primary, pendingSourcesOf(frame)))) text = text.replace(/ · [a-z]+$/, ' · fallback');
+  const line = simulatedLine(text, simulatedAt);
+  const typed = { text, prefix: simulatedAt ? `${SIMULATED_LABEL} · ` : '' };
+  if (!frame) return { line, ...typed, sources: [] };
+  const detail = beat.caption.detail ? fill(beat.caption.detail) : null;
+  if (beat.caption.rows) return { line, ...typed, detail, sources: beat.caption.rows.map((t) => ({ id: null, state: 'ready', text: fill(t) })) };
   const pendingSources = pendingSourcesOf(frame);
   const sources = beat.sources.map((id) => {
     const s = frame.sources.find((x) => x.id === id) || { id, title: tourSource(id)?.title || id, provenanceLabel: '?', provenance: null, status: null };
@@ -93,7 +127,12 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
   });
   // LOT 71: scenario lines that go with one source, only while that source is on screen.
   for (const note of beat.caption.notes || []) if (sources.some((s) => s.id === note.source && s.state === 'ready')) sources.push({ id: null, state: 'ready', text: note.text });
-  return { line, sources };
+  return { line, ...typed, detail, sources };
+}
+
+/** A source not (fully) available in the page: fallback, stale, offline, pending, not reported or "not shown / loaded". */
+function isDegraded(s, pendingSources = []) {
+  return pendingSources.includes(s?.id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
 }
 
 // LOT 67: the sources of dev/ carry their credit line (the production ones name their authority in the title).
@@ -108,20 +147,26 @@ export const CREDIT_GROUPS = Object.freeze({ moon: 'Moon', 'living-earth': 'Eart
  * grouped (LOT 73, 9:16): the same content, one item per module ({ head, text }), then Score and Recorded; a source not fully
  * available is marked † and the mark explained once (the same words), so that the narrow card holds it all.
  */
-export function creditLines({ shown, score, recordedAt, simulatedAt = null, grouped = false }) {
+/** The sources the shown beats cited, in order: id -> { title (credit line), degraded, module (the first to cite it) }. */
+export function citedSources(shown) {
   const seen = new Map();
   for (const { beat, frame } of shown) {
     const pendingSources = pendingSourcesOf(frame);
     for (const id of beat.sources) {
       const s = frame?.sources?.find((x) => x.id === id);
-      const degraded = pendingSources.includes(id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
+      const degraded = isDegraded(s ? { ...s, id } : null, pendingSources) || pendingSources.includes(id);
       const prev = seen.get(id);
       // LOT 71: the Copernicus notice of an image on screen.
       const year = id === 'sentinel2L2a' && frame?.scene?.satellite?.shown ? String(frame.scene.satellite.pass || '').slice(0, 4) : '';
       const title = `${creditTitle(id)}${/^\d{4}$/.test(year) ? `: contains modified Copernicus Sentinel data ${year}` : ''}`;
-      seen.set(id, { title, degraded: Boolean(prev?.degraded || degraded), module: prev?.module ?? beat.module });
+      seen.set(id, { id, title, degraded: Boolean(prev?.degraded || degraded), module: prev?.module ?? beat.module });
     }
   }
+  return seen;
+}
+
+export function creditLines({ shown, score, recordedAt, simulatedAt = null, grouped = false }) {
+  const seen = citedSources(shown);
   const text = (s) => (s.degraded ? `${s.title} (not fully available during this recording)` : s.title);
   const sources = [...seen.values()].map(text);
   if (grouped) {
@@ -143,3 +188,43 @@ export function creditLines({ shown, score, recordedAt, simulatedAt = null, grou
     `Recorded ${utcDate(recordedAt)} · ${utcTime(recordedAt)} UTC`,
   ];
 }
+
+// LOT 74: the chapters of the roll. Everything the former captions and closing credits said, by module - the observation line,
+// the rows / sources with their provenance and status, the notes, then the credit line and the licence of each source (the
+// first module to cite it), a source not fully available marked † - then the platform, the three chapters of the scenario,
+// the score and the recording.
+export const ROLL_CHAPTERS = Object.freeze({ moon: 'Moon', 'living-earth': 'Earth', 'living-himalaya': 'Himalaya & Everest', 'living-protein': 'Protein' });
+export const ROLL_SECTIONS = Object.freeze({ filmed: 'How this was filmed', methods: 'Methods', algorithms: 'Algorithms' });
+const licenceOf = (id) => (DEV_SOURCES[id] ? null : tourSource(id)?.license || null);
+
+export function rollBlocks({ shown, credits, recordedAt, simulatedAt = null, observatories, shotOn = 'not reported', captureFps = 60 }) {
+  const seen = citedSources(shown);
+  const blocks = [];
+  if (simulatedAt) blocks.push({ kind: 'note', lines: [`${SIMULATED_LABEL} · scene time set to ${utcDate(simulatedAt)} ${utcTime(simulatedAt)} UTC, not the time of the recording`] });
+  for (const [module, head] of Object.entries(ROLL_CHAPTERS)) {
+    const lines = [];
+    for (const { beat, frame } of shown.filter((x) => x.beat.module === module)) {
+      const c = composeCaption({ beat, frame, recordedAt, observatories });
+      if (c.detail) lines.push({ kind: 'detail', text: c.detail });
+      for (const r of c.sources || []) lines.push({ kind: 'row', text: r.text });
+    }
+    for (const s of [...seen.values()].filter((x) => x.module === module)) {
+      lines.push({ kind: 'credit', text: `${s.title}${s.degraded ? ' †' : ''}` });
+      const licence = licenceOf(s.id);
+      if (licence) lines.push({ kind: 'licence', text: licence });
+    }
+    if (lines.length) blocks.push({ kind: 'chapter', id: module, head, lines });
+  }
+  const other = [...seen.values()].filter((x) => !ROLL_CHAPTERS[x.module]);
+  if (other.length) blocks.push({ kind: 'chapter', id: 'other', head: 'Sources', lines: other.map((s) => ({ kind: 'credit', text: `${s.title}${s.degraded ? ' †' : ''}` })) });
+  if ([...seen.values()].some((x) => x.degraded)) blocks.push({ kind: 'note', lines: ['† not fully available during this recording'] });
+  blocks.push({ kind: 'line', text: constellationLine(observatories) });
+  const fillCredit = (t) => t.replace('{shotOn}', shotOn).replace('{captureFps}', String(captureFps));
+  for (const [k, head] of Object.entries(ROLL_SECTIONS)) if (credits[k]?.length) blocks.push({ kind: 'section', id: k, head, lines: credits[k].map((t) => ({ kind: k, text: fillCredit(t) })) });
+  blocks.push({ kind: 'line', text: credits.score });
+  blocks.push({ kind: 'line', text: `Recorded ${utcDate(recordedAt)} · ${utcTime(recordedAt)} UTC` });
+  return blocks;
+}
+
+/** Every text of the roll, one string per line (tests, reports). */
+export const rollText = (blocks) => blocks.flatMap((b) => [b.head, b.text, ...(b.lines || []).map((l) => (typeof l === 'string' ? l : l.text))].filter(Boolean));

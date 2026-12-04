@@ -133,9 +133,11 @@ describe('LOT 67: the beats', () => {
     expect([SCENARIO.beats[0].t1, SCENARIO.beats[1].t1]).toEqual([MOON_TIMELINE.flightAt, MOON_TIMELINE.end]);
     // LOT 71 (intentional): Everest (caption, sources, still) and the start of p53 (preroll); the cuts and all else are the same.
     // LOT 73 (intentional): Everest prepared before the music (preroll instead of leadSec 13).
-    const same = (s) => s.beats.filter((b) => b.t0 >= 16).map((b) => (b.t0 === 32 ? { t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.transition } : b.t0 === 40 ? { ...b, leadSec: undefined, preroll: undefined } : b));
+    // LOT 74 (intentional): one typed line per shot (the former line is caption.detail), the constellation and end cards become the roll.
+    const same = (s) => s.beats.filter((b) => b.t0 >= 16 && b.t0 < 48).map((b) => ({ t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.transition, ...(b.t0 === 32 ? {} : { sources: b.sources, en: b.caption.detail ?? b.caption.en }) }));
     expect(same(SCENARIO)).toEqual(same(LOT66));
-    for (const k of ['audio', 'tailSec', 'formats', 'credits']) expect(SCENARIO[k]).toEqual(LOT66[k]);
+    for (const k of ['audio', 'formats']) expect(SCENARIO[k]).toEqual(LOT66[k]);
+    expect(SCENARIO.credits.score).toBe(LOT66.credits.score);
     for (const p of ['schickard', 'flight']) expect(tourPreset('moon', p)).not.toBe(null);
   });
 
@@ -151,9 +153,11 @@ describe('LOT 67: the beats', () => {
   it('the captions from the frame state', () => {
     const frame = { observatory: 'moon', scene: { sceneTime: AT.toISOString(), site: { sunAlt: site.sun.alt, earthLit: site.earthLit } }, sources: [] };
     const c = composeCaption({ beat: SCENARIO.beats[0], frame, recordedAt: AT });
-    expect(c.line).toBe('Schickard, Moon · 2027-01-02 · 15:00 UTC · Sun 20.6°');
+    expect(c.detail).toBe('Schickard, Moon · 2027-01-02 · 15:00 UTC · Sun 20.6°'); // LOT 74: the former line, now in the roll
+    expect(c.line).toBe('SCHICKARD, MOON · 2027-01-02 · 15:00 UTC · fallback'); // its sources report no status here
     expect(c.sources.map((s) => s.text).slice(0, 3)).toEqual(['LRO WAC 643 nm normalized mosaic · Observed composite', 'SLDEM2015 · Reconstructed · lighting computed', 'Earth: 77 % lit · position and phase computed']);
-    expect(composeCaption({ beat: SCENARIO.beats[1], frame, recordedAt: AT }).line).toBe('Camera flight, time compressed · positions and phases at 2027-01-02 · 15:00 UTC');
+    expect(composeCaption({ beat: SCENARIO.beats[1], frame, recordedAt: AT }).detail).toBe('Camera flight, time compressed · positions and phases at 2027-01-02 · 15:00 UTC');
+    expect(composeCaption({ beat: SCENARIO.beats[1], frame, recordedAt: AT }).line).toBe('CAMERA FLIGHT · time compressed');
     const credits = creditLines({ shown: [{ beat: SCENARIO.beats[0], frame: null }], score: 'x', recordedAt: AT }).join(' ');
     for (const id of ['moonWacEmp643', 'moonSldem2015']) { expect(credits).toContain(DEV_SOURCES[id].title); expect(credits).toContain(DEV_SOURCES[id].credit); }
   });
