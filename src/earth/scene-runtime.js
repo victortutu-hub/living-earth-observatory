@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { createAfterBloom } from './after-bloom.js';
+import { excludeCapturedFromBloom, opaqueOutput } from './captured-light.js';
 
 const BLOOM_RESOLUTION_SCALE = 0.5;
 
@@ -66,11 +67,14 @@ export function createSceneRuntime({ THREE, mount = document.body } = {}) {
         0.40, // radius   (era 0.72) - glow mai strans, nu intins in spatiu
         0.55  // threshold (era 0.30) - doar corpurile foarte luminoase inforesc
     );
+    excludeCapturedFromBloom(bloomPass); // LOT 79: the VIIRS day as captured does not bloom (no change while not shown)
     composer.addPass(bloomPass);
     composer.addPass(afterBloomPasses.after); // LOT 38 PAS 3
     const smaaPass = new SMAAPass(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio());
     composer.addPass(smaaPass);
-    composer.addPass(new OutputPass());
+    const outputPass = new OutputPass();
+    opaqueOutput(outputPass); // LOT 79: alpha 1 on the canvas (the captured flag stays in the HDR buffer)
+    composer.addPass(outputPass);
 
     function disposeMaterial(material) {
         if (!material || disposedMaterials.has(material)) return;

@@ -4,6 +4,7 @@ import { RELIEF_LINEAR_EXAGGERATION, RELIEF_SHADING_GAIN, RELIEF_SOURCE, linearD
 import { injectRegionalSurface } from './gibs-regional-surface.js';
 import { TERRAIN_SLOPE_MARKER, injectTerrainRelief } from './terrarium-relief.js';
 import { coastMaskGlsl } from './coast-mask.js';
+import { CAPTURED_ALPHA_BODY, CAPTURED_LIGHT_BODY, CAPTURED_LIGHT_GLSL } from './captured-light.js';
 
 // Relief (LOT 4b-B): ETOPO 2022 60" ice surface in metres, area-averaged to
 // 1/6 deg, displaced linearly (x E) with water flat at 0 m, and normals computed
@@ -67,7 +68,7 @@ const RELIEF_NORMAL_BODY = `
             float reliefSunTw = smoothstep(${RELIEF_TERMINATOR_EDGES[0].toFixed(2)}, ${RELIEF_TERMINATOR_EDGES[1].toFixed(2)},
                 dot(normalize(vWorldNormalTw), normalize(uSunDirTw)));
             {
-                float reliefWeightTw = uReliefStrengthTw * surfaceLandWeightTw * reliefSunTw;
+                float reliefWeightTw = uReliefStrengthTw * surfaceLandWeightTw * reliefSunTw * (1.0 - uAsCapturedTw); // LOT 79
                 normal = normalize(nonPerturbedNormal + (normal - nonPerturbedNormal) * reliefWeightTw);
             }`;
 
@@ -82,8 +83,8 @@ const AERIAL_PERSPECTIVE_BODY = `
                 vec3 apInscatterTw = atmoAerialInscatter(vWorldPosTw, cameraPosition, normalize(uSunDirTw),
                     uAtmosphereHazeTw, uSunIrradianceTw, apTransmittanceTw);
                 outgoingLight = outgoingLight * apTransmittanceTw + apInscatterTw * uAtmosphereAlphaTw;
-            }
-            #include <opaque_fragment>`;
+            }${CAPTURED_LIGHT_BODY}
+            #include <opaque_fragment>${CAPTURED_ALPHA_BODY}`;
 
 // Displacement = surfaceHeight(z) * E / metresPerSceneUnit with
 // surfaceHeight = mix(z, max(z, 0), water): the sea and lakes are flat at 0 m,
@@ -128,7 +129,7 @@ export const AERIAL_PERSPECTIVE_UNIFORMS = Object.freeze([
 
 // Shared by Phong and PBR: relief strength, aerial perspective uniforms,
 // world-position varying and the GLSL physics library.
-function injectReliefAndAerialPerspective(shader, THREE, { reliefStrength, waterMask = null, coastMask = null, shadingGain = RELIEF_SHADING_GAIN }) {
+function injectReliefAndAerialPerspective(shader, THREE, { reliefStrength, waterMask = null, coastMask = null, shadingGain = RELIEF_SHADING_GAIN, capturedLight = null }) {
     injectLinearDisplacement(shader, waterMask, coastMask);
     shader.uniforms.uReliefStrengthTw = { value: reliefStrength };
     // Shading only: the geometry uses displacementScale (exaggeration E).
@@ -137,6 +138,8 @@ function injectReliefAndAerialPerspective(shader, THREE, { reliefStrength, water
     shader.uniforms.uSunIrradianceTw = { value: new THREE.Vector3(0, 0, 0) }; // synced from the sun light each frame
     shader.uniforms.uAtmosphereHazeTw = { value: ATMOSPHERE.haze };
     shader.uniforms.uAtmosphereAlphaTw = { value: 1.0 };
+    shader.uniforms.uAsCapturedTw = capturedLight ?? { value: 0 }; // LOT 79: shared by both materials (earth-layers.js)
+    shader.uniforms.uCapturedExposureTw = { value: 1 }; // LOT 79: the renderer's toneMappingExposure, set before each draw
     shader.vertexShader = shader.vertexShader.replace(
         '#include <common>',
         `#include <common>
@@ -157,6 +160,7 @@ function injectReliefAndAerialPerspective(shader, THREE, { reliefStrength, water
         uniform float uAtmosphereAlphaTw;
         varying vec3 vWorldPosTw;
         ${ATMOSPHERE_GLSL}
+        ${CAPTURED_LIGHT_GLSL}
         ${LINEAR_RELIEF_FRAGMENT_PARS}`
     );
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', AERIAL_PERSPECTIVE_BODY);
@@ -219,12 +223,12 @@ function injectDayNightTint(shader, THREE) {
         float iceMaskTw = smoothstep(0.55, 0.80, iceBrightnessTw) * (1.0 - smoothstep(0.08, 0.24, iceSatTw));
         float wrapTw = 0.3;
         float sssTw = clamp((sunDotTw + wrapTw) / (1.0 + wrapTw), 0.0, 1.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.4, iceMaskTw * sssTw * 0.5 * uSSSEnabledTw);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.4, iceMaskTw * sssTw * 0.5 * uSSSEnabledTw * (1.0 - uAsCapturedTw));
 
         vec3 nightTintTw = vec3(0.026, 0.040, 0.078);
         vec3 duskTintTw = vec3(1.14, 0.76, 0.48);
         diffuseColor.rgb *= mix(mix(vec3(1.0), nightTintTw, uEarthNightTw), vec3(1.0), dayMaskTw);
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * duskTintTw, twilightTw * uEarthTwilightTw);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * duskTintTw, twilightTw * uEarthTwilightTw * (1.0 - uAsCapturedTw));
         diffuseColor.rgb *= mix(1.0, 0.72, deepNightTw * uEarthNightTw);
 
         // Land weight = 1 - water fraction (MOD44W, z <= 0 until it loads; Natural Earth near the coast, the observed
@@ -375,7 +379,9 @@ export function createEarthMaterial({
     // LOT 41: regional Blue Marble NG detail (gibs-regional-surface.js); null = none.
     regionalSurface = null,
     // LOT 42: Terrarium relief slopes near the globe (terrarium-relief.js); null = none.
-    terrainRelief = null
+    terrainRelief = null,
+    // LOT 79: { value: 0 | 1 } shared by both materials: 1 = the day side shown as captured (captured-light.js).
+    capturedLight = null
 }) {
     const material = new THREE.MeshPhongMaterial({
         map: earthMap,
@@ -401,7 +407,8 @@ export function createEarthMaterial({
             reliefStrength: overrides.reliefStrength ?? RELIEF_STRENGTH.phong,
             waterMask,
             coastMask,
-            shadingGain
+            shadingGain,
+            capturedLight
         });
         shader.uniforms.uSunDirTw = { value: new THREE.Vector3(1, 0, 0) };
         shader.uniforms.uEarthNightTw = { value: 1.0 };
@@ -448,12 +455,12 @@ export function createEarthMaterial({
             float iceMaskTw = smoothstep(0.55, 0.80, iceBrightnessTw) * (1.0 - smoothstep(0.08, 0.24, iceSatTw));
             float wrapTw = 0.3;
             float sssTw = clamp((sunDotTw + wrapTw) / (1.0 + wrapTw), 0.0, 1.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.4, iceMaskTw * sssTw * 0.5 * uSSSEnabledTw);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.4, iceMaskTw * sssTw * 0.5 * uSSSEnabledTw * (1.0 - uAsCapturedTw));
 
             vec3 nightTintTw = vec3(0.026, 0.040, 0.078);
             vec3 duskTintTw = vec3(1.14, 0.76, 0.48);
             diffuseColor.rgb *= mix(mix(vec3(1.0), nightTintTw, uEarthNightTw), vec3(1.0), dayMaskTw);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * duskTintTw, twilightTw * uEarthTwilightTw);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * duskTintTw, twilightTw * uEarthTwilightTw * (1.0 - uAsCapturedTw));
             diffuseColor.rgb *= mix(1.0, 0.72, deepNightTw * uEarthNightTw);
 
             // Land weight = 1 - water fraction (MOD44W, z <= 0 until it loads; Natural Earth near the coast, the observed
@@ -496,7 +503,8 @@ export function createEarthMaterial({
                 // Amplifica highlight-ul specular existent (Blinn-Phong) la unghi
                 // razant - exact "oceanul explodeaza in lumina" descris in roadmap.
                 specularStrength += specularStrength * fresnelTw * 3.6 * dayMaskTw;
-            }`
+            }
+            specularStrength *= 1.0 - uAsCapturedTw; // LOT 79: the glint of the image only`
         );
 
         declareReliefUniforms(shader, { reliefTextureRef });
@@ -540,7 +548,9 @@ export function createEarthMaterialPBR({
     // LOT 41: regional Blue Marble NG detail (gibs-regional-surface.js); null = none.
     regionalSurface = null,
     // LOT 42: Terrarium relief slopes near the globe (terrarium-relief.js); null = none.
-    terrainRelief = null
+    terrainRelief = null,
+    // LOT 79: { value: 0 | 1 } shared by both materials: 1 = the day side shown as captured (captured-light.js).
+    capturedLight = null
 }) {
     const material = new THREE.MeshStandardMaterial({
         map: earthMap,
@@ -568,7 +578,8 @@ export function createEarthMaterialPBR({
             reliefStrength: overrides.reliefStrength ?? RELIEF_STRENGTH.pbr,
             waterMask,
             coastMask,
-            shadingGain
+            shadingGain,
+            capturedLight
         });
 
         // Same relief rule as Phong (land only, fades only below the local

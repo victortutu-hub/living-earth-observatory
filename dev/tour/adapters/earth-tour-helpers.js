@@ -36,7 +36,7 @@ export const viirsShown = (observed) => observed?.source === 'viirs' && observed
 export function viirsStatus(observed) {
   const base = { phase: null, reason: null, updated: null };
   if (!observed || observed.source !== 'viirs') return { ...base, state: 'declared', value: 'not in use (Blue Marble surface)' };
-  if (observed.kind === 'ready') return { ...base, state: 'ready', value: `VIIRS ${observed.date}, ${(observed.coverage * 100).toFixed(1)}% of the globe observed` };
+  if (observed.kind === 'ready') return { ...base, state: 'ready', value: `VIIRS ${observed.date}, ${(observed.coverage * 100).toFixed(1)}% of the globe observed, lighting as captured` };
   if (observed.kind === 'unavailable') return { ...base, state: 'fallback', value: 'FALLBACK', reason: `viirs-unavailable (Blue Marble shown): ${observed.reason || 'no reason'}` };
   return { ...base, state: 'declared', value: 'loading (not yet received)' };
 }

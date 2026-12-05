@@ -1,0 +1,145 @@
+// LOT 79: "lighting as captured" for the observed VIIRS day (as the Sentinel-2 image of Living Himalaya). The image is
+// a reflectance already lit by the real Sun of each pass (its shadows, its sun glint, its colour), so the platform adds
+// no light of its own on the day side: no Lambert falloff, no relief shading, no specular or Fresnel highlight, no dusk
+// tint, no ice SSS and no aerial perspective. It computes only the day/night line (a smooth transition) and the night
+// side (Black Marble, as before).
+//
+// The renderer tone-maps the whole frame once (OutputPass, ACES Filmic, three 0.185.1). For a displayed pixel to equal
+// the GIBS pixel, the surface emits the radiance that the tone mapping turns back into it: the analytic inverse of
+// three's ACESFilmicToneMapping (output matrix^-1, the RRT/ODT fit solved per channel, input matrix^-1, / exposure).
+// The fit saturates at 1.0166, so the target is held below CAPTURED_ODT_MAX (white 255 -> 254.6). Every colour inside
+// the ACES output space comes back exact (within 0.5/255); outside it (0.04 % of the sRGB cube, very saturated) the
+// nearest reachable one.
+//
+// The bloom would then add a glow of +72 % to a bright uniform field and a halo over the ocean next to the clouds. The
+// captured pixels are flagged in the alpha of the HDR buffer (the globe is opaque and writes alpha 1 otherwise; the
+// clear alpha is 1) and the bloom's high pass skips them. A transparent layer drawn over them (clouds of the night side,
+// markers) raises the alpha again, so it blooms as before. Nothing changes while the flag is 0 (Blue Marble).
+// The OutputPass copies the buffer's alpha to the canvas, and Edge composites an alpha:false canvas as premultiplied
+// over the page (measured: 245 -> 246, 247, 251 over the body's rgb(2, 5, 13)), so the output alpha is set back to 1
+// (opaqueOutput); before LOT 79 that alpha was always 1.
+
+/** cos(solar zenith) over which the day side fades into the night side (about +-3.4 deg around the terminator). */
+export const CAPTURED_TERMINATOR_EDGES = Object.freeze([-0.06, 0.06]);
+/** Highest per-channel target in the ACES output space (the RRT/ODT fit tends to 1.0166). */
+export const CAPTURED_ODT_MAX = 0.995;
+/** Alpha written by a fully captured pixel (1 = not captured). */
+export const CAPTURED_ALPHA = 0.5;
+
+// three 0.185.1 tonemapping_pars_fragment, rows of the matrices as GLSL applies them (out = M * in).
+const ACES_INPUT = [
+    [0.59719, 0.35458, 0.04823],
+    [0.07600, 0.90834, 0.01566],
+    [0.02840, 0.13383, 0.83777],
+];
+const ACES_OUTPUT = [
+    [1.60475, -0.53108, -0.07367],
+    [-0.10208, 1.10813, -0.00605],
+    [-0.00327, -0.07276, 1.07602],
+];
+
+function invert3(m) {
+    const [[a, b, c], [d, e, f], [g, h, i]] = m;
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+    const det = a * A + b * B + c * C;
+    return [
+        [A / det, -(b * i - c * h) / det, (b * f - c * e) / det],
+        [B / det, (a * i - c * g) / det, -(a * f - c * d) / det],
+        [C / det, -(a * h - b * g) / det, (a * e - b * d) / det],
+    ];
+}
+const ACES_INPUT_INV = invert3(ACES_INPUT);
+const ACES_OUTPUT_INV = invert3(ACES_OUTPUT);
+const mul = (m, v) => m.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+
+const rrtOdtFit = (v) => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+/** The fit solved for v (the positive root), y in [0, CAPTURED_ODT_MAX]. */
+function rrtOdtFitInverse(y) {
+    const A = 1 - 0.983729 * y;
+    const B = 0.0245786 - 0.4329510 * y;
+    const C = -0.000090537 - 0.238081 * y;
+    return (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A);
+}
+
+/** JS mirror of three's ACESFilmicToneMapping (linear sRGB in, linear sRGB out, saturated). */
+export function acesFilmic(rgb, exposure = 1) {
+    const x = mul(ACES_INPUT, rgb.map((c) => c * exposure / 0.6)).map(rrtOdtFit);
+    return mul(ACES_OUTPUT, x).map((c) => clamp(c, 0, 1));
+}
+
+/** The linear radiance whose ACES Filmic image (at `exposure`) is the linear colour `rgb` (JS mirror of the GLSL). */
+export function capturedRadiance(rgb, exposure = 1) {
+    const odt = mul(ACES_OUTPUT_INV, rgb.map((c) => clamp(c, 0, 1))).map((c) => clamp(c, 0, CAPTURED_ODT_MAX));
+    // A channel may need a negative radiance (a saturated colour the ACES input matrix mixes): kept, the HDR buffer is
+    // half float and nothing clamps it before the OutputPass.
+    return mul(ACES_INPUT_INV, odt.map(rrtOdtFitInverse)).map((c) => c * 0.6 / exposure);
+}
+
+const glslMat3 = (rows) => `mat3(${[0, 1, 2].map((col) => `vec3(${rows.map((row) => row[col].toPrecision(9)).join(', ')})`).join(', ')})`;
+
+/** GLSL: capturedRadianceTw(linear albedo, exposure of the OutputPass). */
+export const CAPTURED_LIGHT_GLSL = `
+        uniform float uAsCapturedTw;
+        uniform float uCapturedExposureTw; // renderer.toneMappingExposure (three declares its own only when tone-mapping a material)
+        vec3 capturedRadianceTw(vec3 target, float exposure) {
+            vec3 odt = clamp(${glslMat3(ACES_OUTPUT_INV)} * clamp(target, 0.0, 1.0), 0.0, ${CAPTURED_ODT_MAX.toFixed(3)});
+            vec3 a = 1.0 - 0.983729 * odt;
+            vec3 b = 0.0245786 - 0.4329510 * odt;
+            vec3 c = -0.000090537 - 0.238081 * odt;
+            vec3 v = (-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a);
+            return (${glslMat3(ACES_INPUT_INV)} * v) * 0.6 / exposure;
+        }
+        float capturedDayTw(vec3 worldNormal, vec3 sunDir) {
+            return uAsCapturedTw * smoothstep(${CAPTURED_TERMINATOR_EDGES[0].toFixed(2)}, ${CAPTURED_TERMINATOR_EDGES[1].toFixed(2)},
+                dot(normalize(worldNormal), normalize(sunDir)) + 0.0099);
+        }`;
+
+// After the lighting and the aerial perspective (which stay on the night side): the day side is the image itself.
+export const CAPTURED_LIGHT_BODY = `
+            float capturedTw = capturedDayTw(vWorldNormalTw, uSunDirTw);
+            outgoingLight = mix(outgoingLight, capturedRadianceTw(surfaceAlbedoTw, uCapturedExposureTw), capturedTw);`;
+// After <opaque_fragment>: the flag read by the bloom's high pass.
+export const CAPTURED_ALPHA_BODY = `
+            gl_FragColor.a = 1.0 - ${(1 - CAPTURED_ALPHA).toFixed(2)} * capturedTw;`;
+
+const HIGH_PASS_LINE = 'gl_FragColor = mix( outputColor, texel, alpha );';
+/** Weight of the bloom for an HDR alpha (1 for alpha 1, 0 for a fully captured pixel); JS mirror of the patch. */
+export const capturedBloomWeight = (alpha) => clamp((alpha - CAPTURED_ALPHA) / (1 - CAPTURED_ALPHA), 0, 1);
+
+/**
+ * The bloom's luminosity high pass skips the captured pixels (UnrealBloomPass.materialHighPassFilter, patched once; the
+ * three file is not touched). Returns false when the shader does not have the expected line (left as it is).
+ */
+export function excludeCapturedFromBloom(bloomPass) {
+    const material = bloomPass?.materialHighPassFilter;
+    if (!material || typeof material.fragmentShader !== 'string') return false;
+    if (material.userData?.capturedExcluded) return true;
+    if (!material.fragmentShader.includes(HIGH_PASS_LINE)) {
+        console.warn('[Earth] bloom high pass not recognised; captured pixels are not excluded from the bloom.');
+        return false;
+    }
+    material.fragmentShader = material.fragmentShader.replace(HIGH_PASS_LINE,
+        `gl_FragColor = mix( outputColor, texel, alpha * clamp( ( texel.a - ${CAPTURED_ALPHA.toFixed(2)} ) / ${(1 - CAPTURED_ALPHA).toFixed(2)}, 0.0, 1.0 ) ); // LOT 79`);
+    material.userData = { ...(material.userData || {}), capturedExcluded: true };
+    material.needsUpdate = true;
+    return true;
+}
+
+/**
+ * The OutputPass writes alpha 1 (its shader string is patched once; the three file is not touched): the flag must not
+ * reach the canvas. Returns false when the shader is not the expected one (left as it is).
+ */
+export function opaqueOutput(outputPass) {
+    const material = outputPass?.material;
+    if (!material || typeof material.fragmentShader !== 'string') return false;
+    if (material.userData?.opaqueOutput) return true;
+    if (!/sRGBTransferOETF\( gl_FragColor \);\s*#endif\s*\}\s*$/.test(material.fragmentShader)) {
+        console.warn('[Earth] output pass not recognised; its alpha is left as it is.');
+        return false;
+    }
+    material.fragmentShader = material.fragmentShader.replace(/\}\s*$/, '\tgl_FragColor.a = 1.0; // LOT 79: the canvas is opaque\n\t}');
+    material.userData = { ...(material.userData || {}), opaqueOutput: true };
+    material.needsUpdate = true;
+    return true;
+}

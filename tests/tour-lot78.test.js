@@ -69,7 +69,7 @@ describe('LOT 78: sources and credits', () => {
     expect(none.flatMap((b) => b.rows || []).some((r) => r.role === 'Surface, yesterday')).toBe(false);
   });
   it('the statuses from the page signal', () => {
-    expect(viirsStatus(viirs)).toMatchObject({ state: 'ready', value: 'VIIRS 2026-12-04, 92.1% of the globe observed' });
+    expect(viirsStatus(viirs)).toMatchObject({ state: 'ready', value: 'VIIRS 2026-12-04, 92.1% of the globe observed, lighting as captured' }); // LOT 79
     expect(viirsStatus({ ...viirs, kind: 'unavailable', reason: 'http' })).toMatchObject({ state: 'fallback', reason: 'viirs-unavailable (Blue Marble shown): http' });
     expect(viirsStatus(null)).toMatchObject({ state: 'declared', value: 'not in use (Blue Marble surface)' });
     expect(gibsStatus({ kind: 'settled' }, null, viirs).value).toBe('Blue Marble static reference, only where the VIIRS day has no data');

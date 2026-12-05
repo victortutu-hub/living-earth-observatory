@@ -8,7 +8,7 @@ import { BUNDLED_BLUE_MARBLE_WIDTH, NIGHT_LIGHTS_FALLBACK_LABEL } from './earth-
 import { makeNightLightsMat } from './night-lights.js';
 import { loadBlackMarbleTexture } from './gibs-night-lights.js';
 import { watchPageVisibility, whenVisible } from './gibs-tiles.js';
-import { latestCompleteViirsDay, loadViirsSurfaceTexture, loadBlueMarbleSurfaceTexture, shouldApplySurfaceLevel, surfaceLevelsAbove, surfaceStatus as surfaceStatusFor, viirsSurfaceStatus } from './gibs-surface.js';
+import { latestCompleteViirsDay, loadViirsSurfaceTexture, loadBlueMarbleSurfaceTexture, releaseViirsSurface, shouldApplySurfaceLevel, surfaceLevelsAbove, surfaceStatus as surfaceStatusFor, viirsSurfaceStatus } from './gibs-surface.js';
 import { upgradeEarthTexturesToKtx2 } from './ktx2-support.js';
 import { createRegionalSurface, describeRegionalStatus } from './gibs-regional-surface.js';
 import { createTerrainRelief, describeTerrainStatus } from './terrarium-relief.js';
@@ -146,6 +146,8 @@ export function createEarthLayers({
         },
     });
 
+    // LOT 79: 1 while the VIIRS day is shown: its day side as captured (captured-light.js), shared by both materials.
+    const capturedLight = { value: 0 };
     const earthMat = createEarthMaterial({
         THREE,
         earthMap,
@@ -157,6 +159,7 @@ export function createEarthLayers({
         overrides: materialOverrides,
         regionalSurface,
         terrainRelief,
+        capturedLight,
         ...reliefMaterialOptions
     });
 
@@ -170,8 +173,9 @@ export function createEarthLayers({
         camera.getWorldPosition(cameraWorldPosition);
         const cameraDistance = cameraWorldPosition.distanceTo(earthWorldPosition);
         for (const material of [earthMat, earthMatPBR]) {
-            const uniform = material?.userData?.shader?.uniforms?.uSurfaceMaterialCameraDistanceTw;
-            if (uniform) uniform.value = cameraDistance;
+            const uniforms = material?.userData?.shader?.uniforms;
+            if (uniforms?.uSurfaceMaterialCameraDistanceTw) uniforms.uSurfaceMaterialCameraDistanceTw.value = cameraDistance;
+            if (uniforms?.uCapturedExposureTw) uniforms.uCapturedExposureTw.value = _renderer.toneMappingExposure; // LOT 79
         }
     };
     earthGroup.add(earth);
@@ -206,6 +210,7 @@ export function createEarthLayers({
                     overrides: materialOverrides,
                     regionalSurface,
                     terrainRelief,
+                    capturedLight,
                     ...reliefMaterialOptions
                 });
                 setSurfaceMesoDefine(earthMatPBR, interpretiveMaterialOn); // LOT 46: the current layer state
@@ -520,6 +525,7 @@ export function createEarthLayers({
     }
     function showViirs() {
         setMaterialMap(viirs.texture);
+        capturedLight.value = 1; // LOT 79: lighting as captured
         regionalSurface?.setSuspended(true);
         publishObservedSurface();
         publishSurfaceStatus(viirsSurfaceStatus(viirsEvent));
@@ -536,7 +542,7 @@ export function createEarthLayers({
             signal: gibsController.signal,
         })
             .then((result) => {
-                if (layersDisposed) { result.texture.dispose(); result.mask.dispose(); return; } // DESTROYED_IS_TERMINAL
+                if (layersDisposed) { releaseViirsSurface(result); return; } // DESTROYED_IS_TERMINAL
                 viirs = result;
                 viirsEvent = { kind: 'ready', date: result.day, coverage: result.coverage, resolution: result.resolution };
                 performance.mark?.('lea:surface:viirs', { detail: { day: result.day, coverage: result.coverage, ...result.stats } });
@@ -560,6 +566,7 @@ export function createEarthLayers({
             else startViirs();
         } else {
             setMaterialMap(blueMarbleMap);
+            capturedLight.value = 0;
             regionalSurface?.setSuspended(false);
             publishObservedSurface();
             if (blueMarbleEvent) reportSurface(blueMarbleEvent);
@@ -614,8 +621,7 @@ export function createEarthLayers({
             regionalSurface?.dispose(); // LOT 41: requests, LRU bitmaps, atlas
             terrainRelief?.dispose(); // LOT 42: idem
             coastMask.dispose(); // LOT 43: fetch, worker, texture
-            viirs?.texture.dispose(); // LOT 78
-            viirs?.mask.dispose();
+            releaseViirsSurface(viirs); // LOT 78 (LOT 79: and the worker's ImageBitmaps)
             clearTimeout(blackMarbleWatchdog);
             clearTimeout(surfaceWatchdog);
         },

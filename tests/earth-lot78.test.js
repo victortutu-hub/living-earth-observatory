@@ -60,7 +60,7 @@ describe('LOT 78: one day from several passes', () => {
   });
   it('the status line: the day, observed, several passes, what is not covered and how it is shown', () => {
     expect(viirsSurfaceStatus({ kind: 'ready', date: '2026-12-04', coverage: 0.921, resolution: '4096x2048' }).message)
-      .toBe('Surface: VIIRS · 2026-12-04 · observed · daily mosaic of several passes (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 7.9% of the globe: Blue Marble, dimmed and hatched');
+      .toBe('Surface: VIIRS · 2026-12-04 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 7.9% of the globe: Blue Marble, dimmed and hatched'); // LOT 79: as captured
     expect(viirsSurfaceStatus({ kind: 'unavailable', date: '2026-12-04', reason: 'http' })).toEqual({ state: 'fallback', message: 'Surface: VIIRS 2026-12-04 unavailable (http) — Blue Marble static reference shown' });
     expect(viirsSurfaceStatus({ kind: 'loading', date: '2026-12-04' }).state).toBe('loading');
   });
@@ -92,8 +92,9 @@ describe('LOT 78: the page (Blue Marble by default)', () => {
   });
   it('owned: loaded under the GIBS controller, never applied after dispose; its textures released', () => {
     expect(layers).toContain('signal: gibsController.signal,');
-    expect(layers).toContain('if (layersDisposed) { result.texture.dispose(); result.mask.dispose(); return; } // DESTROYED_IS_TERMINAL');
-    expect(layers).toContain('viirs?.texture.dispose(); // LOT 78');
+    // LOT 79: releaseViirsSurface disposes both textures and closes the worker's ImageBitmaps.
+    expect(layers).toContain('if (layersDisposed) { releaseViirsSurface(result); return; } // DESTROYED_IS_TERMINAL');
+    expect(layers).toContain('releaseViirsSurface(viirs); // LOT 78');
   });
   it('while it is shown: the static clouds masked by the coverage (day side), the regional Blue Marble detail suspended', () => {
     expect(layers).toContain('regionalSurface?.setSuspended(true);');

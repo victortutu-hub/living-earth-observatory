@@ -2,6 +2,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { excludeCapturedFromBloom, opaqueOutput } from './captured-light.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { applyVerticalDirectorCameraFraming, getVerticalBloomParams } from './vertical-director.js';
@@ -105,13 +106,16 @@ export function createExportSystem({
         exportComposer.addPass(new RenderPass(scene, exportCamera));
         const bloomParams = getVerticalBloomParams(state, exportCamera.aspect, bloomPass);
         const exportBloom = new UnrealBloomPass(new THREE.Vector2(width, height), bloomParams.strength, bloomParams.radius, bloomParams.threshold);
+        excludeCapturedFromBloom(exportBloom); // LOT 79: as on the page
         exportComposer.addPass(exportBloom);
         const exportAfterBloom = afterBloom ? afterBloom.createPasses({ Pass, scene, camera: exportCamera }) : null; // LOT 38 PAS 3
         if (exportAfterBloom) { exportComposer.insertPass(exportAfterBloom.hide, 0); exportComposer.addPass(exportAfterBloom.after); }
         const exportSmaa = new SMAAPass(width, height);
         exportSmaa.enabled = smaaPass?.enabled !== false;
         exportComposer.addPass(exportSmaa);
-        exportComposer.addPass(new OutputPass());
+        const exportOutput = new OutputPass();
+        opaqueOutput(exportOutput); // LOT 79: as on the page
+        exportComposer.addPass(exportOutput);
 
         function syncCamera() {
             exportCamera.position.copy(camera.position);
