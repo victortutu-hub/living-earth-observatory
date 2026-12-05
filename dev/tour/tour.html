@@ -160,6 +160,7 @@
     const print = (label, value) => { out.textContent = `${label}\n${typeof value === 'string' ? value : JSON.stringify(value, null, 1)}\n\n${out.textContent}`.slice(0, 60000); };
     const params = new URLSearchParams(location.search);
     const isolate = isolationFor(params.get('isolate'), location.origin); // LOT 65: alternate (default) | modules | off
+    const surface = params.get('surface') === 'viirs' ? 'viirs' : null; // LOT 78: ?surface=viirs, Living Earth on yesterday's VIIRS day
     if (params.get('pin')) document.getElementById('pin').value = params.get('pin');
     if (params.get('mode')) document.getElementById('mode').value = params.get('mode');
 
@@ -210,7 +211,7 @@
 
     async function preflight() {
       const scenario = await loadScenario();
-      const slots = createSlotFactory({ stage, isolate, simulatedAt, warm: true, pinnedEonet: document.getElementById('pin').value.trim() || null });
+      const slots = createSlotFactory({ stage, isolate, simulatedAt, surface, warm: true, pinnedEonet: document.getElementById('pin').value.trim() || null });
       state.phase = 'preflight';
       const report = await runPreflight({ scenario, slots, simulatedAt, onStep: (s) => print('pre-flight', s) });
       state.preflight = report;
@@ -246,7 +247,7 @@
       // LOT 60: the run shows the EONET event of the pre-flight (pinned), unless one was pinned by hand.
       const pinnedEonet = document.getElementById('pin').value.trim() || state.preflight?.eonet?.chosen?.id || null;
       state.pinnedEonet = pinnedEonet;
-      const slots = createSlotFactory({ stage, isolate, simulatedAt, pinnedEonet });
+      const slots = createSlotFactory({ stage, isolate, simulatedAt, surface, pinnedEonet });
       const mode = chosenMode();
       const timedShots = (params.get('shots') || '').split(',').map(Number).filter((t) => Number.isFinite(t) && t >= 0).sort((a, b) => a - b);
       const recordedAt = new Date();

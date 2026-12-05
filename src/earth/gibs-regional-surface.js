@@ -329,6 +329,7 @@ export function createTileWindowLayer({
     let current = null; // applied selection
     let pending = null; // { key, since, selection }
     let enabled = false; // the page renderer may draw the layer
+    let suspended = false; // LOT 78: off while another surface is shown (the VIIRS day): nothing drawn, nothing requested
     let disposed = false;
     let lastStatusText = null;
     const stats = { requested: 0, arrived: 0, failed: 0, aborted: 0, cacheHits: 0, uploaded: 0, maxInflight: 0, maxActiveRequests: 0 };
@@ -494,8 +495,8 @@ export function createTileWindowLayer({
         });
         const distance = selection.distance;
         uniforms[U('Fade')].value = 1 - smoothstep(policy.fullWeightDistance, policy.activationDistance, distance);
-        if (!selection.active) {
-            if (selection.reason === 'distance') {
+        if (suspended || !selection.active) {
+            if (suspended || selection.reason === 'distance') {
                 enabled = false; // nothing drawn, nothing requested
                 pending = null;
                 if (inflight.size || uploads.length) abortWhere(() => true);
@@ -537,10 +538,17 @@ export function createTileWindowLayer({
         source.dispose?.(); // e.g. the Terrarium worker
     }
 
+    /** LOT 78: suspend (true) while another surface is on the globe; the next update() aborts and stops drawing. */
+    function setSuspended(value) {
+        suspended = Boolean(value);
+        if (suspended) { enabled = false; pending = null; uniforms[U('On')].value = 0; }
+    }
+
     return {
         uniforms,
         update,
         bindRenderer,
+        setSuspended,
         dispose,
         getStatus: status,
         getDebugState: () => ({

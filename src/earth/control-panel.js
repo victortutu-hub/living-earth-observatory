@@ -296,6 +296,7 @@ export function createControlPanel({ state }) {
         updateAirglowSettings,
         toggleZodiacalLight,
         toggleInterpretiveMaterial, // LOT 46
+        toggleSurfaceSource, // LOT 78
         toggleNoctilucentClouds,
         updateNoctilucentSettings,
         toggleMoonMarkers,
@@ -361,6 +362,9 @@ export function createControlPanel({ state }) {
         });
         byId('interpretiveMaterialBtn')?.addEventListener('click', () => {
             toggleInterpretiveMaterial?.(); // LOT 46
+        });
+        byId('surfaceSourceBtn')?.addEventListener('click', () => {
+            toggleSurfaceSource?.(); // LOT 78
         });
         byId('noctilucentCloudBtn')?.addEventListener('click', () => {
             toggleNoctilucentClouds?.();

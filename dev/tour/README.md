@@ -294,6 +294,19 @@ Send back: the `.webm` and `.mp4` names, and from the panel "pre-flight report" 
 **The clip is frozen (LOT 77).** From here on: repairs only, no new feature. The one approved exception: the VIIRS surface of
 LOT 78 (a tour parameter).
 
+### Yesterday's VIIRS day (LOT 78)
+
+`tour.html?surface=viirs` opens Living Earth with `?surface=viirs`: the surface is the true colour of the latest complete UTC day
+(the day before the UTC day of now - 6 h), NOAA-21 VIIRS Corrected Reflectance from NASA GIBS, its gaps filled from NOAA-20; what
+neither covers stays Blue Marble, dimmed and hatched. Without `?surface=viirs` nothing changes (Blue Marble, as in LOT 77).
+
+- **Provenance:** observed, one daily mosaic of several passes; the seams between passes and the sun-glint bands are real and stay
+  visible. The EONET line becomes one line: `<EVENT> · <date> · reported · VIIRS <day> observed` (the event as reported, the
+  image as observed, each with its own day). The roll adds "Surface, yesterday" with the GIBS acknowledgement.
+- **While it is shown:** the static clouds are off where the day is observed (day side), the night side keeps Black Marble, and
+  the regional Blue Marble detail is off (the pre-flight expects it off).
+- **Pre-flight:** a row "GIBS VIIRS surface (yesterday)" waits for the day to be on the globe (or says it is unavailable).
+
 ## Processes (LOT 65)
 
 Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled

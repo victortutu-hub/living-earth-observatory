@@ -8,7 +8,7 @@
 // warmed (or not, and why) is reported; the pinned EONET event is the one the run will show.
 import { OBSERVATORY_MODULES } from './scenario.js';
 import { chromeOf } from './director.js';
-import { composeCaption, eonetEventText, pendingSourcesOf, primaryOnScreen } from './captions.js';
+import { composeCaption, eonetEventText, pendingSourcesOf, primaryOnScreen, viirsOnScreen } from './captions.js';
 
 export const EARTH_LIVE_NOTE = 'Living Earth publishes LIVE ("core-signals-ok") while a core signal is still pending inside its grace '
   + '(EONET 30 s, GIBS surface 60 s; src/earth/earth-runtime-state.js): pending does not lower the state, only a failure or the end of '
@@ -150,10 +150,12 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
         }
         if (preset === 'himalaya-descent' && result.ok) { // LOT 61: the regional tiles of the descent
           const active = (s) => s?.state === 'active';
-          const r = await pollFrame(slot, (f) => active(f?.scene?.regional) && active(f?.scene?.terrain), limits.satelliteMs);
+          // LOT 78: on the VIIRS day the regional Blue Marble detail is off by design (the day's image is the surface)
+          const regionalOk = (f) => (viirsOnScreen(f) ? f?.scene?.regional?.state === 'off' : active(f?.scene?.regional));
+          const r = await pollFrame(slot, (f) => regionalOk(f) && active(f?.scene?.terrain), limits.satelliteMs);
           frame = r.frame;
           const d = (s) => (s ? `${s.state} z${s.level} ${s.resident}/${s.wanted}` : 'no state');
-          warm.push({ module, what: 'Himalaya regional tiles (Blue Marble, Terrarium)', ok: r.ok, ms: r.ms, detail: `Blue Marble ${d(frame?.scene?.regional)}, Terrarium ${d(frame?.scene?.terrain)}` });
+          warm.push({ module, what: 'Himalaya regional tiles (Blue Marble, Terrarium)', ok: r.ok, ms: r.ms, detail: `Blue Marble ${viirsOnScreen(frame) ? 'off (VIIRS day shown)' : d(frame?.scene?.regional)}, Terrarium ${d(frame?.scene?.terrain)}` });
         }
         // LOT 76: the caption's main layer over the whole preset (its frames while it played, the frames polled after, the last)
         const primaries = beatsOf.map((b) => b.caption?.primary).filter(Boolean);
@@ -172,6 +174,12 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
         const gibs = r.frame?.sources?.find((s) => s.id === 'gibs')?.status || null;
         warm.push({ module, what: 'GIBS surface', ok: r.ok, ms: r.ms, detail: `pending ${JSON.stringify(r.frame?.scene?.runtime?.pending || [])}, GIBS ${gibs ? `${gibs.state} ${gibs.value || ''} ${gibs.reason || ''}`.trim() : 'no status'}` });
         earthRuntime = { record: r.frame?.runtime || null, pending: r.frame?.scene?.runtime?.pending || [], reasons: r.frame?.scene?.runtime?.reasons || [] };
+        // LOT 78: a run on the VIIRS day (surface=viirs) needs the day on the globe; it is checked like the GIBS surface.
+        if (r.frame?.scene?.observedSurface?.source === 'viirs') {
+          const v = await pollFrame(slot, (f) => ['ready', 'unavailable'].includes(f?.scene?.observedSurface?.kind), limits.surfaceMs);
+          const o = v.frame?.scene?.observedSurface;
+          warm.push({ module, what: 'GIBS VIIRS surface (yesterday)', ok: o?.kind === 'ready', ms: v.ms, detail: o ? `${o.kind} ${o.date || ''}${Number.isFinite(o.coverage) ? `, ${(o.coverage * 100).toFixed(1)}% of the globe observed` : ''}${o.reason ? `, ${o.reason}` : ''}`.trim() : 'no state' });
+        }
       }
     } catch (error) {
       onStep(`${module}: failed (${String(error?.message || error)})`);

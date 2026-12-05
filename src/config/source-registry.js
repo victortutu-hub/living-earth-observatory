@@ -89,6 +89,22 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['Earth portal base texture', 'Continental and ocean surface color', 'Fallback replacement state'],
     observatories: ['living-earth'],
   }),
+  // LOT 78: the opt-in "Yesterday (VIIRS)" surface of the Earth Observatory (Blue Marble stays the default).
+  gibsViirs: defineSource({
+    title: 'NASA GIBS VIIRS true colour (yesterday)',
+    provenance: 'observed',
+    provenanceNote: 'Corrected reflectance true colour of the latest complete UTC day: a daily mosaic of several NOAA-21 and NOAA-20 VIIRS passes; seams between passes are real, uncovered areas are shown as dimmed, hatched Blue Marble',
+    authority: "NASA Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS)",
+    endpoint: 'WMTS GetTile · VIIRS_NOAA21_CorrectedReflectance_TrueColor (VIIRS_NOAA20_… where NOAA-21 has no data) · EPSG:4326 250m, level z3 (10 x 5 tiles of 36°), TIME = the latest complete UTC day',
+    type: 'JPEG tiles 512 x 512 (black = no data), combined per pixel, drawn as a 4096 x 2048 equirectangular texture with a 1024 x 512 coverage mask',
+    process: 'Fetch the NOAA-21 tiles through the shared request runtime, the NOAA-20 tile only where NOAA-21 has gaps; combine per pixel; draw over Blue Marble dimmed and hatched; mask the static clouds where the day is observed.',
+    scope: 'Opt-in (Surface button or ?surface=viirs); loaded on first use.',
+    access: { kind: 'public-wmts', label: 'Public NASA WMTS', requiresProxy: false },
+    license: "NASA Open Data policy. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).",
+    privacyClass: 'public',
+    visuals: ["Earth surface (opt-in): yesterday's observed true colour", 'Static cloud layer masked where the day is observed'],
+    observatories: ['living-earth'],
+  }),
   alpha: defineSource({
     title: 'AlphaFold DB / EMBL-EBI',
     provenance: 'prediction',
@@ -695,6 +711,7 @@ export function describeSourceProvenance(key, { validAt = null } = {}) {
 export const INITIAL_SOURCE_STATUS = Object.freeze({
   eonet: { value: 'FALLBACK', state: 'fallback', phase: 'idle', updated: null, reason: 'awaiting-live-snapshot' },
   gibs: { value: 'FALLBACK', state: 'fallback', phase: 'idle', updated: null, reason: 'procedural-texture-active' },
+  gibsViirs: { value: 'OPT-IN', state: 'declared', updated: null }, // LOT 78
   // LOT 49: no claim before the model is requested; the page writes LOADING, then LIVE (the model file) or FALLBACK
   // (no model file: illustrative trace). On the Atlas landing page the gateway preview writes its own record.
   alpha: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'model-not-requested' },

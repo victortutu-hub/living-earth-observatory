@@ -1,4 +1,5 @@
 import { createCloudSetup } from './cloud-setup.js';
+import { setCloudObservedMask } from './cloud-shaders.js';
 import { createSolarRuntime } from './solar-runtime.js';
 import { categoryColors, fallbackColor, futureDateToleranceMs } from './eonet-config.js';
 import { createGeoUtils } from './geo.js';
@@ -132,6 +133,8 @@ export function createAppVisualFoundation({
         getTime,
         applyNightLook
     });
+    // LOT 78: the static clouds are masked where the surface shows the observed VIIRS day.
+    earthLayers.setObservedSurfaceListener((mask) => setCloudObservedMask(cloudSetup.cloudMat, mask));
 
     let disposed = false;
     function dispose() {
@@ -175,8 +178,12 @@ export function createAppVisualFoundation({
         setNightLightsStatusListener,
         setSurfaceStatusListener,
         getEarthLayerSignals: earthLayers.getRuntimeSignals, // LOT 23
+        getObservedSurfaceSignal: earthLayers.getObservedSurfaceSignal, // LOT 78
         getRegionalSurfaceDebug: earthLayers.getRegionalSurfaceDebug, // LOT 41
         getTerrainReliefDebug: earthLayers.getTerrainReliefDebug, // LOT 42
+        setSurfaceSource: earthLayers.setSurfaceSource, // LOT 78
+        toggleSurfaceSource: earthLayers.toggleSurfaceSource, // LOT 78
+        getSurfaceSource: earthLayers.getSurfaceSource, // LOT 78
         setTerminatorGuideVisible,
         atmosphereMat,
         applyAtmosphereLayerMode,

@@ -19,6 +19,25 @@ export const GIBS_LAYERS = Object.freeze({
         temporal: true,
         attribution: 'NASA GIBS / MODIS Terra Corrected Reflectance True Color',
     }),
+    // LOT 78: the daily VIIRS true-colour surface ("Yesterday"), NOAA-21 first, NOAA-20 where it has no data
+    // (gibs-surface.js loadViirsSurfaceTexture). GetCapabilities 2026-12-05: image/jpeg, 250m, global, daily;
+    // NOAA-20 from 2020-01-02, NOAA-21 from 2023-03-11 (SNPP stopped at 2026-11-02).
+    viirsNoaa21TrueColor: Object.freeze({
+        id: 'VIIRS_NOAA21_CorrectedReflectance_TrueColor',
+        matrixSet: '250m',
+        extension: 'jpg',
+        maxZoom: 8,
+        temporal: true,
+        attribution: 'NASA GIBS / VIIRS NOAA-21 Corrected Reflectance True Color',
+    }),
+    viirsNoaa20TrueColor: Object.freeze({
+        id: 'VIIRS_NOAA20_CorrectedReflectance_TrueColor',
+        matrixSet: '250m',
+        extension: 'jpg',
+        maxZoom: 8,
+        temporal: true,
+        attribution: 'NASA GIBS / VIIRS NOAA-20 Corrected Reflectance True Color',
+    }),
     // Unshaded surface composite (no baked hillshade; see gibs-surface.js).
     blueMarble: Object.freeze({
         id: 'BlueMarble_NextGeneration',

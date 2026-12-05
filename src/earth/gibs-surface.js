@@ -28,7 +28,7 @@
 // of the shared requests, so z3 keeps loading while z2 tiles struggle.
 // Everything stops on `signal`.
 import { EARTH_TEMPORAL_LAYERS } from './temporal-provenance.js';
-import { GIBS_LAYERS, GIBS_TILE_POLICY, attemptTimeoutMs, composeGibsEquirectangularMosaic, gibsGlobeCoverage, loadTileWithRetry, waitAbortable } from './gibs-tiles.js';
+import { GIBS_LAYERS, GIBS_TILE_POLICY, GIBS_TILE_SIZE, attemptTimeoutMs, composeGibsEquirectangularMosaic, gibsGlobeCoverage, gibsTileUrl, loadTileWithRetry, waitAbortable } from './gibs-tiles.js';
 import { loadGibsTileBitmap } from './gibs-tile-loader.js';
 
 export const BLUE_MARBLE_SURFACE_LAYER = GIBS_LAYERS.blueMarble;
@@ -304,4 +304,249 @@ export async function loadBlueMarbleSurfaceTexture({
         signal?.removeEventListener('abort', onOuterAbort);
         controllers.forEach((controller) => { if (!controller.signal.aborted) controller.abort(new DOMException('surface load finished', 'AbortError')); });
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// LOT 78: "Yesterday (VIIRS)" — the observed daily true-colour surface of the latest complete UTC day, an opt-in
+// alternative to Blue Marble (the default). One day is a mosaic of many polar-orbit passes: NOAA-21 first, NOAA-20
+// where NOAA-21 has no data (GIBS no-data is black). What neither covers (polar night, the rare gap between swaths)
+// stays visible as such: Blue Marble, dimmed and hatched, never passed off as the day's image. The seams between
+// passes (sun glint bands, cloud edges cut by swath borders, about 50 min between the two satellites) are real and
+// stay. Tiles go through the same request runtime / retry / limiter as Blue Marble; the clouds of the day are in the
+// image, so the static cloud layer is masked by the coverage (cloud-shaders.js).
+export const VIIRS_SURFACE_LAYERS = Object.freeze([GIBS_LAYERS.viirsNoaa21TrueColor, GIBS_LAYERS.viirsNoaa20TrueColor]);
+export const VIIRS_SURFACE_LEVEL = 3; // 10 x 5 tiles of 36 deg, 5120 x 2560 resampled to 4096 x 2048 (as Blue Marble z3)
+export const VIIRS_SURFACE_POLICY = Object.freeze({
+    concurrency: 6,
+    tileTimeoutMs: GIBS_TILE_POLICY.timeoutMs,
+    retries: 2,
+    backoffMs: Object.freeze([1000, 3000]),
+    completeAfterHours: 6, // a UTC day is taken as complete 6 h after its end (NRT latency ~3 h after each pass)
+    noDataMax: 10, // a pixel whose channels are all <= 10 is no data (black fill; JPEG noise stays below)
+    secondaryGapFraction: 0.002, // the second satellite is requested only for tiles with more no data than this
+    minCoverage: 0.75, // below it the day is taken as incomplete: the day before is used
+    maskSize: Object.freeze({ width: 1024, height: 512 }),
+    gapDim: 0.42, // what is left of the Blue Marble brightness in the gaps
+    hatchEveryPx: 28,
+});
+
+const DAY_MS = 86_400_000;
+const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+/** The latest UTC day taken as complete at `now`: the day before the UTC day of (now - completeAfterHours). */
+export function latestCompleteViirsDay(now = new Date(), { completeAfterHours = VIIRS_SURFACE_POLICY.completeAfterHours } = {}) {
+    const t = new Date(now).getTime() - completeAfterHours * 3_600_000;
+    if (!Number.isFinite(t)) throw new TypeError('latestCompleteViirsDay needs a valid date.');
+    return isoDay(Math.floor(t / DAY_MS) * DAY_MS - DAY_MS);
+}
+
+export const previousDay = (day) => isoDay(Date.parse(`${day}T00:00:00Z`) - DAY_MS);
+
+/**
+ * One tile of the day: `primary` (NOAA-21 RGBA), `secondary` (NOAA-20 RGBA or null) into `out` (RGBA): the primary
+ * pixel where it has data, else the secondary one, else alpha 0 (a gap). Counts per pixel.
+ */
+export function combineViirsTile(primary, secondary, out, { noDataMax = VIIRS_SURFACE_POLICY.noDataMax } = {}) {
+    let covered = 0;
+    let fromSecondary = 0;
+    const n = primary.length;
+    for (let i = 0; i < n; i += 4) {
+        if (primary[i] > noDataMax || primary[i + 1] > noDataMax || primary[i + 2] > noDataMax) {
+            out[i] = primary[i]; out[i + 1] = primary[i + 1]; out[i + 2] = primary[i + 2]; out[i + 3] = 255;
+            covered++;
+        } else if (secondary && (secondary[i] > noDataMax || secondary[i + 1] > noDataMax || secondary[i + 2] > noDataMax)) {
+            out[i] = secondary[i]; out[i + 1] = secondary[i + 1]; out[i + 2] = secondary[i + 2]; out[i + 3] = 255;
+            covered++;
+            fromSecondary++;
+        } else {
+            out[i] = 0; out[i + 1] = 0; out[i + 2] = 0; out[i + 3] = 0;
+        }
+    }
+    return { pixels: n / 4, covered, fromSecondary };
+}
+
+/** Pixels of an RGBA tile with no data (all channels <= noDataMax). */
+export function viirsNoDataFraction(rgba, { noDataMax = VIIRS_SURFACE_POLICY.noDataMax } = {}) {
+    let gaps = 0;
+    for (let i = 0; i < rgba.length; i += 4) if (rgba[i] <= noDataMax && rgba[i + 1] <= noDataMax && rgba[i + 2] <= noDataMax) gaps++;
+    return gaps / (rgba.length / 4);
+}
+
+/** Adds the alpha of one combined tile (x, y of the level grid) to the coverage counts of the mask grid. */
+export function accumulateViirsMask(counts, maskSize, tileRgba, { x, y, tileSize, columns, rows }) {
+    const fx = maskSize.width / (columns * tileSize);
+    const fy = maskSize.height / (rows * tileSize);
+    for (let py = 0; py < tileSize; py++) {
+        const my = Math.min(maskSize.height - 1, Math.floor((y * tileSize + py) * fy));
+        for (let px = 0; px < tileSize; px++) {
+            if (tileRgba[(py * tileSize + px) * 4 + 3] === 0) continue;
+            const mx = Math.min(maskSize.width - 1, Math.floor((x * tileSize + px) * fx));
+            counts[my * maskSize.width + mx]++;
+        }
+    }
+}
+
+/** Share of the globe's area observed: the mask cells weighted by cos(latitude) (equirectangular pixels over-count the poles). */
+export function viirsAreaCoverage(counts, maskSize, perCell) {
+    let covered = 0;
+    let total = 0;
+    for (let row = 0; row < maskSize.height; row++) {
+        const w = Math.cos(((row + 0.5) / maskSize.height - 0.5) * Math.PI);
+        for (let col = 0; col < maskSize.width; col++) { covered += w * Math.min(1, counts[row * maskSize.width + col] / perCell); total += w; }
+    }
+    return covered / total;
+}
+
+/** #surfaceStatus text of the VIIRS surface (the Blue Marble texts stay in surfaceStatus). */
+export function viirsSurfaceStatus(event) {
+    switch (event.kind) {
+    case 'loading':
+        return { state: 'loading', message: `Surface: loading VIIRS ${event.date} (NASA GIBS, NOAA-21 + NOAA-20) — Blue Marble shown meanwhile` };
+    case 'ready': {
+        const gaps = Math.round((1 - event.coverage) * 1000) / 10;
+        return {
+            state: 'nasa',
+            message: `Surface: VIIRS · ${event.date} · observed · daily mosaic of several passes (NASA GIBS, NOAA-21 + NOAA-20, ${event.resolution}); not covered ${gaps}% of the globe: Blue Marble, dimmed and hatched`,
+        };
+    }
+    case 'unavailable':
+        return { state: 'fallback', message: `Surface: VIIRS ${event.date} unavailable (${event.reason}) — Blue Marble static reference shown` };
+    default:
+        throw new RangeError(`Unknown VIIRS surface status event: ${event.kind}`);
+    }
+}
+
+function defaultSurfaceCanvas(width, height, doc) {
+    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(width, height);
+    const canvas = (doc || document).createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+}
+
+/**
+ * Loads the VIIRS surface of `day` (the latest complete day by default; the day before when its coverage is below
+ * minCoverage) over `base` (the Blue Marble image on screen: drawn dimmed and hatched where the day has no data).
+ * Resolves with { texture (sRGB CanvasTexture, 4096 x 2048), mask (coverage CanvasTexture, 1024 x 512), day, coverage,
+ * stats }. Owned: every request under `signal`.
+ */
+export async function loadViirsSurfaceTexture({
+    THREE,
+    renderer,
+    base,
+    day = null,
+    now = new Date(),
+    level = VIIRS_SURFACE_LEVEL,
+    loadImage = loadGibsTileBitmap,
+    createCanvas = null,
+    signal = null,
+    policy = VIIRS_SURFACE_POLICY,
+    doc,
+    onProgress = null,
+    log = (line) => console.info(line),
+}) {
+    const p = { ...VIIRS_SURFACE_POLICY, ...policy };
+    const make = createCanvas || ((w, h) => defaultSurfaceCanvas(w, h, doc));
+    const first = day || latestCompleteViirsDay(now, p);
+    const days = day ? [first] : [first, previousDay(first)];
+    const failures = [];
+    for (const candidate of days) {
+        if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
+        const result = await composeViirsDay({ THREE, renderer, base, day: candidate, level, loadImage, make, signal, p, doc, onProgress });
+        log?.(`[Earth] NASA GIBS VIIRS ${candidate} z${level}: ${result.stats.primaryTiles} NOAA-21 + ${result.stats.secondaryTiles} NOAA-20 tiles, coverage ${(result.coverage * 100).toFixed(1)}% (${(result.stats.fromSecondary * 100).toFixed(1)}% from NOAA-20), ${(result.stats.elapsedMs / 1000).toFixed(1)} s`);
+        if (result.coverage >= p.minCoverage || candidate === days[days.length - 1]) return { ...result, skipped: failures };
+        failures.push(`${candidate}: coverage ${(result.coverage * 100).toFixed(1)}%`);
+        result.texture.dispose();
+        result.mask.dispose();
+    }
+    throw new Error('unreachable');
+}
+
+async function composeViirsDay({ THREE, renderer, base, day, level, loadImage, make, signal, p, doc, onProgress }) {
+    const started = nowMs();
+    const [primaryLayer, secondaryLayer] = VIIRS_SURFACE_LAYERS;
+    const crop = gibsGlobeCoverage(primaryLayer.matrixSet, level);
+    const size = GIBS_TILE_SIZE;
+    const limiter = createPriorityLimiter(p.concurrency);
+    const mosaic = make(crop.width, crop.height);
+    const mosaicCtx = mosaic.getContext('2d');
+    const counts = new Uint32Array(p.maskSize.width * p.maskSize.height);
+    const stats = { primaryTiles: 0, secondaryTiles: 0, requests: 0, pixels: 0, covered: 0, fromSecondary: 0, elapsedMs: 0 };
+    const fetchTile = (layer, x, y) => limiter.run(0, () => loadTileWithRetry(loadImage, gibsTileUrl(layer, day, level, x, y), {
+        timeoutMs: p.tileTimeoutMs, retries: p.retries, backoffMs: p.backoffMs, signal, doc,
+        onAttempt: () => { stats.requests++; },
+    }));
+    const pixelsOf = (image) => {
+        const canvas = make(size, size);
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(image, 0, 0, size, size);
+        image.close?.();
+        const data = ctx.getImageData(0, 0, size, size);
+        canvas.width = 0; canvas.height = 0;
+        return data;
+    };
+    const tiles = [];
+    for (let y = 0; y < crop.rows; y++) for (let x = 0; x < crop.columns; x++) tiles.push([x, y]);
+    let done = 0;
+    await Promise.all(tiles.map(async ([x, y]) => {
+        const primary = pixelsOf(await fetchTile(primaryLayer, x, y));
+        stats.primaryTiles++;
+        let secondary = null;
+        if (viirsNoDataFraction(primary.data, p) > p.secondaryGapFraction) {
+            secondary = pixelsOf(await fetchTile(secondaryLayer, x, y));
+            stats.secondaryTiles++;
+        }
+        const out = new ImageData(size, size);
+        const tile = combineViirsTile(primary.data, secondary?.data ?? null, out.data, p);
+        stats.pixels += tile.pixels; stats.covered += tile.covered; stats.fromSecondary += tile.fromSecondary;
+        accumulateViirsMask(counts, p.maskSize, out.data, { x, y, tileSize: size, columns: crop.columns, rows: crop.rows });
+        mosaicCtx.putImageData(out, x * size, y * size);
+        onProgress?.({ day, done: ++done, tiles: tiles.length });
+    }));
+    if (signal?.aborted) throw signal.reason || new DOMException('Aborted', 'AbortError');
+
+    // The surface: Blue Marble dimmed and hatched (the gaps), the day's mosaic over it, resampled once.
+    const output = outputSizeFor(crop.width, crop.height);
+    const canvas = make(output.width, output.height);
+    const ctx = canvas.getContext('2d');
+    if (base) ctx.drawImage(base, 0, 0, output.width, output.height);
+    ctx.fillStyle = `rgba(8, 10, 14, ${1 - p.gapDim})`;
+    ctx.fillRect(0, 0, output.width, output.height);
+    ctx.strokeStyle = 'rgba(210, 225, 240, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let d = -output.height; d < output.width; d += p.hatchEveryPx) { ctx.moveTo(d, output.height); ctx.lineTo(d + output.height, 0); }
+    ctx.stroke();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(mosaic, 0, 0, output.width, output.height);
+    mosaic.width = 0; mosaic.height = 0;
+
+    // The coverage mask (1 = observed this day), north row first as the surface image.
+    const maskCanvas = make(p.maskSize.width, p.maskSize.height);
+    const maskCtx = maskCanvas.getContext('2d');
+    const maskImage = new ImageData(p.maskSize.width, p.maskSize.height);
+    const perCell = (crop.width / p.maskSize.width) * (crop.height / p.maskSize.height);
+    for (let i = 0; i < counts.length; i++) {
+        const v = Math.round(Math.min(1, counts[i] / perCell) * 255);
+        maskImage.data[i * 4] = v; maskImage.data[i * 4 + 1] = v; maskImage.data[i * 4 + 2] = v; maskImage.data[i * 4 + 3] = 255;
+    }
+    const coverage = viirsAreaCoverage(counts, p.maskSize, perCell);
+    maskCtx.putImageData(maskImage, 0, 0);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate = true;
+    const resolution = `${output.width}x${output.height}`;
+    texture.userData.surfaceResolution = resolution;
+    texture.userData.surfaceSource = `NASA GIBS WMTS / VIIRS NOAA-21 + NOAA-20 Corrected Reflectance True Color ${day}, z${level}; gaps: Blue Marble NG dimmed and hatched`;
+    texture.userData.gibsLevel = level;
+    texture.userData.viirsDay = day;
+    texture.userData.temporal = EARTH_TEMPORAL_LAYERS.viirsSurface;
+    const mask = new THREE.CanvasTexture(maskCanvas);
+    mask.colorSpace = THREE.NoColorSpace;
+    mask.needsUpdate = true;
+    stats.elapsedMs = Math.round(nowMs() - started);
+    return { texture, mask, day, coverage, resolution, stats: { ...stats, pixelCoverage: stats.covered / stats.pixels, fromSecondary: stats.fromSecondary / stats.pixels } };
 }

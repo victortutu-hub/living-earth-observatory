@@ -8,7 +8,7 @@ import { BUNDLED_BLUE_MARBLE_WIDTH, NIGHT_LIGHTS_FALLBACK_LABEL } from './earth-
 import { makeNightLightsMat } from './night-lights.js';
 import { loadBlackMarbleTexture } from './gibs-night-lights.js';
 import { watchPageVisibility, whenVisible } from './gibs-tiles.js';
-import { loadBlueMarbleSurfaceTexture, shouldApplySurfaceLevel, surfaceLevelsAbove, surfaceStatus as surfaceStatusFor } from './gibs-surface.js';
+import { latestCompleteViirsDay, loadViirsSurfaceTexture, loadBlueMarbleSurfaceTexture, shouldApplySurfaceLevel, surfaceLevelsAbove, surfaceStatus as surfaceStatusFor, viirsSurfaceStatus } from './gibs-surface.js';
 import { upgradeEarthTexturesToKtx2 } from './ktx2-support.js';
 import { createRegionalSurface, describeRegionalStatus } from './gibs-regional-surface.js';
 import { createTerrainRelief, describeTerrainStatus } from './terrarium-relief.js';
@@ -95,11 +95,15 @@ export function createEarthLayers({
     const isAbort = (error) => error?.name === 'AbortError' || gibsController.signal.aborted;
     // LOT 46: what is under the regional detail: the GIBS level on the globe, or the bundled (local) fallback texture.
     let surfaceBase = 'local fallback texture';
+    // LOT 78: the surface source, Blue Marble (default) or the opt-in VIIRS day (?surface=viirs or the Surface button).
+    let surfaceSource = 'blue-marble';
+    let blueMarbleEvent = null; // the last Blue Marble event, its line shown again when Blue Marble is back
     function reportSurface(event) {
         surfaceEvent = { kind: event.kind, retryWhenVisible: Boolean(event.retryWhenVisible) };
         if ((event.kind === 'preview' || event.kind === 'settled') && Number.isFinite(event.z)) surfaceBase = `z${event.z}`;
         else if (event.kind === 'still-loading' || event.kind === 'unavailable') surfaceBase = 'local fallback texture';
-        publishSurfaceStatus(surfaceStatusFor(event));
+        blueMarbleEvent = event;
+        if (surfaceSource === 'blue-marble') publishSurfaceStatus(surfaceStatusFor(event));
     }
 
     // LOT 41: the regional detail (level, tiles, label) is appended to the surface line.
@@ -417,8 +421,7 @@ export function createEarthLayers({
         reportSurface({ kind: 'still-loading' });
     }, 16_000);
 
-    function applySurfaceTexture(texture) {
-        const previous = activeSurfaceMap;
+    function setMaterialMap(texture) {
         activeSurfaceMap = texture;
         earthMat.map = texture;
         earthMat.needsUpdate = true;
@@ -426,6 +429,14 @@ export function createEarthLayers({
             earthMatPBR.map = texture;
             earthMatPBR.needsUpdate = true;
         }
+    }
+
+    // LOT 78: the Blue Marble texture is kept apart from the one on screen (the VIIRS day may be shown over it).
+    let blueMarbleMap = earthMap;
+    function applySurfaceTexture(texture) {
+        const previous = blueMarbleMap;
+        blueMarbleMap = texture;
+        if (!(surfaceSource === 'viirs' && viirs)) setMaterialMap(texture);
         if (previous && previous !== texture) previous.dispose?.();
     }
 
@@ -446,7 +457,7 @@ export function createEarthLayers({
             signal: gibsController.signal, // LOT 24: stops on dispose
             onLevel: (texture, { z, resolution, tiles, elapsedMs, final }) => {
                 // LOT 41: never replace a wider texture on screen with a narrower one.
-                const currentWidth = activeSurfaceMap?.image?.naturalWidth || activeSurfaceMap?.image?.width || 0;
+                const currentWidth = blueMarbleMap?.image?.naturalWidth || blueMarbleMap?.image?.width || 0;
                 if (!shouldApplySurfaceLevel(currentWidth, texture.image?.width)) {
                     texture.dispose();
                     return;
@@ -490,6 +501,76 @@ export function createEarthLayers({
     }
     const surfaceReady = startSurface(surfaceLevels);
 
+    // LOT 78: "Yesterday (VIIRS)": the observed true colour of the latest complete UTC day (gibs-surface.js), opt-in.
+    // Loaded on first use, owned by gibsController (aborted on dispose, never applied after it). While it is shown:
+    // the static clouds are masked where the day is observed (setObservedSurfaceListener -> cloud-shaders.js), the
+    // regional Blue Marble detail is suspended, the surface line gives the day and its provenance.
+    let viirs = null; // { texture, mask, day, coverage, resolution, stats }
+    let viirsLoading = null;
+    let viirsEvent = { kind: 'off' };
+    let observedSurfaceListener = null;
+    function publishObservedSurface() {
+        observedSurfaceListener?.(surfaceSource === 'viirs' && viirs ? viirs.mask : null);
+    }
+    function updateSurfaceSourceUi() {
+        const button = document.getElementById('surfaceSourceBtn');
+        if (!button) return;
+        button.textContent = `Surface: ${surfaceSource === 'viirs' ? 'Yesterday (VIIRS)' : 'Blue Marble'}`;
+        button.setAttribute('aria-pressed', String(surfaceSource === 'viirs'));
+    }
+    function showViirs() {
+        setMaterialMap(viirs.texture);
+        regionalSurface?.setSuspended(true);
+        publishObservedSurface();
+        publishSurfaceStatus(viirsSurfaceStatus(viirsEvent));
+    }
+    function startViirs() {
+        if (viirsLoading) return viirsLoading;
+        const day = latestCompleteViirsDay(new Date());
+        viirsEvent = { kind: 'loading', date: day };
+        publishSurfaceStatus(viirsSurfaceStatus(viirsEvent));
+        viirsLoading = loadViirsSurfaceTexture({
+            THREE,
+            renderer,
+            base: blueMarbleMap?.image || null,
+            signal: gibsController.signal,
+        })
+            .then((result) => {
+                if (layersDisposed) { result.texture.dispose(); result.mask.dispose(); return; } // DESTROYED_IS_TERMINAL
+                viirs = result;
+                viirsEvent = { kind: 'ready', date: result.day, coverage: result.coverage, resolution: result.resolution };
+                performance.mark?.('lea:surface:viirs', { detail: { day: result.day, coverage: result.coverage, ...result.stats } });
+                if (surfaceSource === 'viirs') showViirs();
+            })
+            .catch((error) => {
+                if (isAbort(error) || layersDisposed) return;
+                console.warn('[Earth] NASA GIBS VIIRS surface unavailable; keeping Blue Marble.', error);
+                viirsEvent = { kind: 'unavailable', date: day, reason: error?.message || String(error) };
+                if (surfaceSource === 'viirs') publishSurfaceStatus(viirsSurfaceStatus(viirsEvent));
+            })
+            .finally(() => { viirsLoading = null; });
+        return viirsLoading;
+    }
+    function setSurfaceSource(next) {
+        if (layersDisposed) return surfaceSource;
+        surfaceSource = next === 'viirs' && !surfaceVisualCase ? 'viirs' : 'blue-marble';
+        if (surfaceSource === 'viirs') {
+            if (viirs) showViirs();
+            else if (viirsEvent.kind === 'unavailable') publishSurfaceStatus(viirsSurfaceStatus(viirsEvent));
+            else startViirs();
+        } else {
+            setMaterialMap(blueMarbleMap);
+            regionalSurface?.setSuspended(false);
+            publishObservedSurface();
+            if (blueMarbleEvent) reportSurface(blueMarbleEvent);
+        }
+        updateSurfaceSourceUi();
+        return surfaceSource;
+    }
+    const toggleSurfaceSource = () => setSurfaceSource(surfaceSource === 'viirs' ? 'blue-marble' : 'viirs');
+    updateSurfaceSourceUi();
+    if (new URLSearchParams(window.location.search).get('surface') === 'viirs') setSurfaceSource('viirs');
+
 
     const atmosphereMat = makeAtmosphereMat(THREE);
     const atmosphere = new THREE.Mesh(
@@ -515,7 +596,12 @@ export function createEarthLayers({
         nightLights,
         setNightLightsStatusListener,
         setSurfaceStatusListener,
+        setSurfaceSource, // LOT 78
+        toggleSurfaceSource, // LOT 78
+        getSurfaceSource: () => surfaceSource, // LOT 78
+        setObservedSurfaceListener(listener) { observedSurfaceListener = typeof listener === 'function' ? listener : null; publishObservedSurface(); }, // LOT 78
         getRuntimeSignals: () => ({ relief: reliefOutcome, surface: { ...surfaceEvent }, nightLights: nightLightsStatus.state, surfaceStats: surfaceStats.map((s) => ({ ...s })), regional: regionalSurface?.getStatus() ?? null, terrain: terrainRelief?.getStatus() ?? null, coast: coastMask.getStatus() }), // LOT 23 (+ LOT 24 stats, LOT 41 regional, LOT 42 terrain, LOT 43 coast)
+        getObservedSurfaceSignal: () => ({ source: surfaceSource, ...viirsEvent, stats: viirs ? { ...viirs.stats } : null }), // LOT 78
         // LOT 41 / 42: once per frame (frame-runtime.js); selection, debounce, uploads of both tile-window layers.
         updateRegionalSurface: (camera) => { regionalSurface?.update(camera, earth); terrainRelief?.update(camera, earth); },
         getRegionalSurfaceDebug: () => regionalSurface?.getDebugState() ?? null,
@@ -528,6 +614,8 @@ export function createEarthLayers({
             regionalSurface?.dispose(); // LOT 41: requests, LRU bitmaps, atlas
             terrainRelief?.dispose(); // LOT 42: idem
             coastMask.dispose(); // LOT 43: fetch, worker, texture
+            viirs?.texture.dispose(); // LOT 78
+            viirs?.mask.dispose();
             clearTimeout(blackMarbleWatchdog);
             clearTimeout(surfaceWatchdog);
         },

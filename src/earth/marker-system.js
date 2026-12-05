@@ -185,7 +185,16 @@ export function createMarkerSystem({
                     vec3 worldPos = (modelMatrix * vec4(position, 1.0)).xyz;
                     vec3 worldNormal = normalize(worldPos);
                     vec3 viewDir = normalize(cameraPosition - worldPos);
-                    vFacing = smoothstep(-0.06, 0.28, dot(worldNormal, viewDir));
+                    // LOT 78: and 0 once the point would be drawn off the disc (marker-horizon.js silhouetteFacing), as the other markers.
+                    vec3 earthCentre = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+                    float earthRadiusW = 2.0 * length(modelMatrix[0].xyz);
+                    vec3 toCamera = cameraPosition - earthCentre;
+                    float cameraDistance = length(toCamera);
+                    vec3 fromCentre = worldPos - earthCentre;
+                    float pointRadius = length(fromCentre);
+                    float edge = max(earthRadiusW / cameraDistance, cos(asin(min(1.0, earthRadiusW / pointRadius)) - asin(min(1.0, earthRadiusW / cameraDistance))));
+                    float placeFacing = dot(fromCentre / pointRadius, toCamera / cameraDistance);
+                    vFacing = smoothstep(-0.06, 0.28, dot(worldNormal, viewDir)) * smoothstep(edge, edge + 0.06, placeFacing);
                     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
                     gl_PointSize = aSize * pulse * uPixelRatio * (210.0 / max(120.0, -mvPosition.z));
                     gl_Position = projectionMatrix * mvPosition;
@@ -535,6 +544,17 @@ export function createMarkerSystem({
         return Boolean(id) && (data.eventId === id || state.clusters.some(c => c.id === data.clusterId && c.events?.some(e => e.id === id)));
     }
 
+    // LOT 78: 0 once the marker would be drawn off the disc or its place is on the far side (marker-horizon.js), every kind.
+    function horizonOf(position, camera) {
+        if (!camera) return 1;
+        return markerHorizonWeight({
+            markerDirection: position.clone().normalize(),
+            cameraDirection: camera.position.clone().normalize(),
+            cameraDistance: camera.position.length(),
+            markerRadius: position.length()
+        });
+    }
+
     function updateInstancedLayer(layer, t, markerPulseAmp, hasSelection, camera) {
         const tour = state.tourMarkers || null;
         const isGlowLayer = layer.userData.kind === 'instancedGlowLayer';
@@ -549,12 +569,7 @@ export function createMarkerSystem({
             const scaleFactor = downplay ? 0.88 : (selected ? selectedFactor : 1);
             const radiusScale = isGlowLayer ? data.glowRadiusScale : data.markerRadiusScale;
             const position = isGlowLayer ? data.glowPosition : data.position;
-            const horizonWeight = markerHorizonWeight({
-                markerDirection: position.clone().normalize(),
-                cameraDirection: camera.position.clone().normalize(),
-                cameraDistance: camera.position.length(),
-                markerRadius: position.length()
-            });
+            const horizonWeight = horizonOf(position, camera);
             const tourChosen = tour ? isTourChosen(data) : false;
             const tourScale = !tour ? 1 : isGlowLayer ? (tourChosen ? 0.3 : 0) : (tourChosen ? 0.3 : 0.25);
             instancedScale.setScalar((data.baseScale || 1) * radiusScale * pulse * scaleFactor * horizonWeight * tourScale);
@@ -586,6 +601,7 @@ export function createMarkerSystem({
             const selected = marker.userData.eventId === state.selectedId || marker.userData.clusterId === `cluster:${state.selectedId}`;
             const recency = marker.userData.recency || 0;
             const downplay = hasSelection && !selected;
+            const horizon = horizonOf(marker.position, camera); // LOT 78
             if (marker.userData.kind === 'temporalAmberRing') {
                 const wave = (t * 0.105 + (marker.userData.phase || 0)) % 1;
                 const breathe = 1 + Math.sin((t * 0.42) + (marker.userData.phase || 0)) * 0.035;
@@ -593,7 +609,7 @@ export function createMarkerSystem({
                 const temporalFade = Math.pow(1 - wave, 1.28);
                 marker.scale.setScalar(temporalScale * (downplay ? 0.88 : 1));
                 if (marker.material?.opacity !== undefined) {
-                    marker.material.opacity = (marker.userData.baseOpacity || 0.34) * temporalFade * (downplay ? 0.22 : 1);
+                    marker.material.opacity = (marker.userData.baseOpacity || 0.34) * temporalFade * (downplay ? 0.22 : 1) * horizon;
                 }
             } else if (marker.userData.kind === 'eventPolygonSurface') {
                 if (marker.material?.opacity !== undefined) {
@@ -612,7 +628,7 @@ export function createMarkerSystem({
                 marker.scale.setScalar(ringScale * (selected ? 0.78 : quietScale));
                 if (marker.material?.opacity !== undefined) {
                     const quietOpacity = downplay ? 0.08 : (emphasizedRing ? (marker.userData.isUsgsRing ? 0.62 : 0.5) : 1);
-                    marker.material.opacity = (marker.userData.baseOpacity || 0.25) * fade * (selected ? 0.9 : quietOpacity);
+                    marker.material.opacity = (marker.userData.baseOpacity || 0.25) * fade * (selected ? 0.9 : quietOpacity) * horizon;
                 }
             } else {
                 const pulseAmp = (downplay ? 0.025 : ((selected ? 0.24 : 0.07) + recency * (selected ? 0.12 : 0.08))) * markerPulseAmp;
@@ -621,7 +637,7 @@ export function createMarkerSystem({
                 marker.scale.setScalar((marker.userData.baseScale || 1) * pulse * scaleFactor);
                 if (marker.material?.opacity !== undefined) {
                     const boosted = (marker.userData.baseOpacity || 0.3) * (selected ? 1.02 : downplay ? 0.18 : 0.72);
-                    marker.material.opacity = Math.min(0.96, boosted);
+                    marker.material.opacity = Math.min(0.96, boosted) * horizon;
                 }
             }
         });

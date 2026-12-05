@@ -52,6 +52,8 @@ export const EARTH_TEMPORAL_LAYERS = Object.freeze({
     sun: createTemporalDescriptor({ temporalType: 'physical-model', sceneTimeCompatibility: 'yes' }),
     moon: createTemporalDescriptor({ temporalType: 'physical-model', sceneTimeCompatibility: 'yes' }),
     blueMarble: createTemporalDescriptor({ temporalType: 'static-reference', sceneTimeCompatibility: 'static' }),
+    // LOT 78: the opt-in "Yesterday (VIIRS)" surface: observed, the latest complete UTC day (not the scene day).
+    viirsSurface: createTemporalDescriptor({ temporalType: 'observed', sceneTimeCompatibility: 'latest-only' }),
     blackMarble: createTemporalDescriptor({ temporalType: 'observed', sourceTime: '2016-01-01T00:00:00Z', sceneTimeCompatibility: 'static' }),
     etopo: createTemporalDescriptor({ temporalType: 'static-reference', sceneTimeCompatibility: 'static' }),
     // LOT 30: a static NASA image (Blue Marble clouds, 2002 release) with animated drift - not procedural, not live.
@@ -253,6 +255,7 @@ export const EARTH_TIME_CAPABILITIES = Object.freeze({
     sun: createTimeCapability({ kind: 'scene-model' }),
     moon: createTimeCapability({ kind: 'scene-model' }),
     blueMarble: createTimeCapability({ kind: 'static' }),
+    viirsSurface: createTimeCapability({ kind: 'live-only', note: 'NASA GIBS VIIRS true colour of the latest complete UTC day (NOAA-21 + NOAA-20 daily mosaic), opt-in; not the scene day.' }), // LOT 78
     blackMarble: createTimeCapability({ kind: 'static', note: 'Fixed 2016 annual composite, labelled with its year.' }),
     etopo: createTimeCapability({ kind: 'static' }),
     himalayaPeaks: createTimeCapability({ kind: 'static', note: 'Surveyed summit list; it does not change with the scene day.' }),

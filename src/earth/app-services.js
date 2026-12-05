@@ -93,6 +93,7 @@ export function createEarthAppServices({
         setSurfaceMaterialResponseEnabled,
         toggleInterpretiveMaterial, // LOT 46
         getInterpretiveMaterialEnabled, // LOT 46
+        toggleSurfaceSource, // LOT 78
         getSurfaceMaterialDebugSnapshot,
         surfaceReady,
         nightLights,
@@ -513,6 +514,7 @@ export function createEarthAppServices({
 
     const appRuntime = createEarthAppRuntime({
         toggleInterpretiveMaterial, // LOT 46
+        toggleSurfaceSource, // LOT 78
         state,
         camera,
         renderer,
@@ -637,6 +639,7 @@ export function createEarthAppServices({
             nightLights: layers.nightLights || null,
             regional: layers.regional || null, // LOT 41
             terrain: layers.terrain || null, // LOT 42
+            observedSurface: visualFoundation.getObservedSurfaceSignal?.() || null, // LOT 78
             coast: layers.coast || null, // LOT 43
             layers: [
                 providerLayer('usgs', usgsProvider?.getStatus?.()),
@@ -700,6 +703,9 @@ export function createEarthAppServices({
                 if (options?.eventId) buildSelectionTrail(options.lon, options.lat, options.color);
             },
             showHimalayaPeaks: () => layerRegistry.enableLayer('himalayaPeaks'),
+            // LOT 78: the surface source ('blue-marble' | 'viirs') and its state.
+            setSurfaceSource: (source) => visualFoundation.setSurfaceSource(source),
+            surfaceSource: () => visualFoundation.getSurfaceSource(),
         }),
         dispose
     };

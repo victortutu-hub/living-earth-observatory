@@ -8,6 +8,7 @@ import { sceneHourOf } from './field-day-history.js';
 
 export function createEarthAppRuntime({
     toggleInterpretiveMaterial = null, // LOT 46
+    toggleSurfaceSource = null, // LOT 78
     state,
     camera,
     renderer,
@@ -523,6 +524,7 @@ export function createEarthAppRuntime({
             updateAirglowSettings,
             toggleZodiacalLight,
             toggleInterpretiveMaterial, // LOT 46
+            toggleSurfaceSource, // LOT 78
             toggleNoctilucentClouds,
             updateNoctilucentSettings,
             toggleMoonMarkers,

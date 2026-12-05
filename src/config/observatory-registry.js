@@ -176,6 +176,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
       'naturalEarthLand', // LOT 43
       'interpretiveMaterial', // LOT 46
       'terrariumTiles', // LOT 42
+      'gibsViirs', // LOT 78
     ]),
     roadmap: ROADMAP.earth,
     gateway: Object.freeze({

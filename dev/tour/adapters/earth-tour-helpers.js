@@ -20,11 +20,24 @@ export function sunlitLon(subsolarLon, eventLon) {
 /** The GIBS source status from the page's own surface signal (runtimeSignals().surface). The Earth page never writes
  *  'gibs' in the source-status store: the stored record there is only the gateway's initial FALLBACK. The surface is a
  *  static composite (Blue Marble), so it is never "LIVE". Null without the signal (then: status not reported). */
-export function gibsStatus(surface, regional = null) {
+export function gibsStatus(surface, regional = null, observed = null) {
   if (!surface) return null;
   const base = { phase: null, reason: null, updated: null };
+  if (viirsShown(observed) && (surface.kind === 'preview' || surface.kind === 'settled')) return { ...base, state: 'ready', value: 'Blue Marble static reference, only where the VIIRS day has no data' }; // LOT 78
   if (surface.kind === 'preview' || surface.kind === 'settled') return { ...base, state: 'ready', value: `Blue Marble static reference${regional && regional.state !== 'off' ? `, regional z${regional.level} (${regional.resident}/${regional.wanted} tiles)` : ''}` };
   if (surface.kind === 'unavailable') return { ...base, state: 'fallback', value: 'FALLBACK', reason: 'surface-fallback' };
+  return { ...base, state: 'declared', value: 'loading (not yet received)' };
+}
+
+/** LOT 78: is yesterday's VIIRS day on the globe (the page's observedSurface signal)? */
+export const viirsShown = (observed) => observed?.source === 'viirs' && observed.kind === 'ready';
+
+/** LOT 78: the VIIRS surface (source gibsViirs), from the page's own signal; not asked for: not in use. */
+export function viirsStatus(observed) {
+  const base = { phase: null, reason: null, updated: null };
+  if (!observed || observed.source !== 'viirs') return { ...base, state: 'declared', value: 'not in use (Blue Marble surface)' };
+  if (observed.kind === 'ready') return { ...base, state: 'ready', value: `VIIRS ${observed.date}, ${(observed.coverage * 100).toFixed(1)}% of the globe observed` };
+  if (observed.kind === 'unavailable') return { ...base, state: 'fallback', value: 'FALLBACK', reason: `viirs-unavailable (Blue Marble shown): ${observed.reason || 'no reason'}` };
   return { ...base, state: 'declared', value: 'loading (not yet received)' };
 }
 

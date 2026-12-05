@@ -53,14 +53,30 @@ export function proteinColourText(scene) {
   return scene?.accession ? 'colour: pLDDT, blue (very high) to orange (very low)' : 'colour mode unavailable';
 }
 
+/** LOT 78: yesterday's VIIRS day is on Living Earth's globe in this frame (the page's observedSurface signal). */
+export const viirsOnScreen = (frame) => frame?.scene?.observedSurface?.source === 'viirs' && frame.scene.observedSurface.kind === 'ready';
+
 // LOT 74: the typed line of an EONET beat - the event as recorded (its latest geometry), its date and UTC time.
-export function eonetObservedText(eonet) {
+export function eonetObservedText(eonet, observedSurface = null) {
   const e = eonet?.chosen;
   if (!e) return 'EONET · no event shown';
   const d = e.date ? new Date(e.date) : null;
-  const when = d && Number.isFinite(d.getTime()) ? ` · ${utcDate(d)} · ${utcTime(d)} UTC` : '';
+  const valid = d && Number.isFinite(d.getTime());
+  const title = String(e.title || e.categoryLabel || 'EONET event').toUpperCase();
+  // LOT 78: on the VIIRS day the line says both: the event as reported, the image as observed (and its own day). One line: the
+  // hour of the record gives way to the image's date.
+  if (observedSurface?.source === 'viirs' && observedSurface.kind === 'ready') return `${title}${valid ? ` · ${utcDate(d)}` : ''} · reported · VIIRS ${observedSurface.date} observed`;
+  const when = valid ? ` · ${utcDate(d)} · ${utcTime(d)} UTC` : '';
   // LOT 77: "reported" - the position and the time come from the EONET record; the globe's clouds are the static Blue Marble, not the event
-  return `${String(e.title || e.categoryLabel || 'EONET event').toUpperCase()}${when} · reported`;
+  return `${title}${when} · reported`;
+}
+
+/** LOT 78: the sources a beat cites in this frame: on the VIIRS day, the VIIRS surface after the GIBS one. */
+export function beatSourcesOf(beat, frame) {
+  const ids = [...(beat.sources || [])];
+  const at = ids.indexOf('gibs');
+  if (at >= 0 && viirsOnScreen(frame) && !ids.includes('gibsViirs')) ids.splice(at + 1, 0, 'gibsViirs');
+  return ids;
 }
 
 /** LOT 74: the typed line of the Everest beat - the acquisition of the image on screen (observed), or the relief alone. */
@@ -107,7 +123,7 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
     skyRegime: frame?.scene?.skyText || 'sky regime unavailable',
     constellation: constellationLine(observatories),
     realSky: sourceLine('realSky', frame),
-    eonetObserved: eonetObservedText(frame?.scene?.eonet),
+    eonetObserved: eonetObservedText(frame?.scene?.eonet, frame?.scene?.observedSurface),
     sentinelWhen: sentinelWhenText(frame?.scene?.satellite),
   };
   const fill = (text) => text.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);
@@ -122,7 +138,7 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
   const detail = beat.caption.detail ? fill(beat.caption.detail) : null;
   if (beat.caption.rows) return { line, ...typed, detail, sources: beat.caption.rows.map((t) => ({ id: null, state: 'ready', text: fill(t) })) };
   const pendingSources = pendingSourcesOf(frame);
-  const sources = beat.sources.map((id) => {
+  const sources = beatSourcesOf(beat, frame).map((id) => {
     const s = frame.sources.find((x) => x.id === id) || { id, title: tourSource(id)?.title || id, provenanceLabel: '?', provenance: null, status: null };
     const status = sourceStatusText(s, { pendingSources });
     return { id, state: pendingSources.includes(id) ? 'pending' : s.status?.state || null, text: `${s.title} · ${s.provenanceLabel} · ${status}` };
@@ -165,7 +181,7 @@ export function citedSources(shown) {
   const seen = new Map();
   for (const { beat, frame } of shown) {
     const pendingSources = pendingSourcesOf(frame);
-    for (const id of beat.sources) {
+    for (const id of beatSourcesOf(beat, frame)) {
       const s = frame?.sources?.find((x) => x.id === id);
       const degraded = isDegraded(s ? { ...s, id } : null, pendingSources) || pendingSources.includes(id);
       const prev = seen.get(id);
@@ -227,6 +243,8 @@ export const ROLL_CREDITS = Object.freeze({
     also: [{ role: 'Stars', name: 'HYG database v4.4 · astronexus, codeberg.org/astronexus/hyg', provenance: 'observed', licence: 'CC BY-SA 4.0 · stars to mag 6.5 derived' }],
   },
   gibs: { role: 'Surface', licence: 'NASA Open Data' },
+  // LOT 78: the VIIRS day (tour parameter surface=viirs); the GIBS acknowledgement in its essential form.
+  gibsViirs: { role: 'Surface, yesterday', name: 'VIIRS NOAA-21 / NOAA-20 Corrected Reflectance True Color · NASA GIBS', licence: "NASA Open Data · imagery from NASA's Global Imagery Browse Services (GIBS), part of NASA's ESDIS" },
   eonet: { role: 'Event', licence: 'NASA Open Data', provenance: 'reported' }, // LOT 77: as the typed line (the registry says observed)
   etopo: { role: 'Relief', name: 'NOAA ETOPO 2022 · NOAA National Centers for Environmental Information', licence: 'NOAA public domain' },
   terrariumTiles: { role: 'Relief, near', name: 'AWS Terrain Tiles (Terrarium)', licence: 'Mapzen; 3DEP, GMTED2010, SRTM: USGS; ETOPO1: NOAA' },
@@ -250,7 +268,7 @@ export const splitRole = (line) => { const k = line.indexOf(': '); return k > 0 
 export function rollBlocks({ shown, credits, recordedAt, simulatedAt = null, observatories, shotOn = 'not reported', captureFps = 60 }) {
   const seen = citedSources(shown);
   const frameOf = new Map();
-  for (const { beat, frame } of shown) for (const id of beat.sources) if (!frameOf.has(id)) frameOf.set(id, frame);
+  for (const { beat, frame } of shown) for (const id of beatSourcesOf(beat, frame)) if (!frameOf.has(id)) frameOf.set(id, frame);
   const rowsOf = (s) => {
     const c = ROLL_CREDITS[s.id] || {};
     const word = PROVENANCE_WORD[c.provenance || provenanceOf(s.id, frameOf.get(s.id))]; // LOT 77: the tour's word where it is given

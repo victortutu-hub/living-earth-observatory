@@ -17,7 +17,7 @@ import { createEventUtils } from '../../../src/earth/event-utils.js';
 import { createGeoUtils } from '../../../src/earth/geo.js';
 import { categoryColors, fallbackColor, futureDateToleranceMs } from '../../../src/earth/eonet-config.js';
 import { loadAstronomyEngine } from '../../../src/earth/astronomy-runtime.js';
-import { approachStart, chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus } from './earth-tour-helpers.js';
+import { approachStart, chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus, viirsStatus } from './earth-tour-helpers.js';
 import { tourSceneTimes } from '../tour-times.js';
 import { simulatedTime } from '../simulated-time.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
@@ -187,7 +187,8 @@ export function createTourAdapter(api, { win = window } = {}) {
     sourceStatus: () => {
       const signals = win.__livingEarthDebug?.appServices?.runtimeSignals?.();
       return {
-        gibs: gibsStatus(signals?.surface, signals?.regional), terrariumTiles: terrainStatus(signals?.terrain),
+        gibs: gibsStatus(signals?.surface, signals?.regional, signals?.observedSurface), terrariumTiles: terrainStatus(signals?.terrain),
+        gibsViirs: viirsStatus(signals?.observedSurface), // LOT 78
         // A past scene time is computed, not live.
         ...(api.timeSnapshot().mode === 'live' ? {} : { astronomy: { state: 'ready', value: 'computed for the scene time', phase: null, reason: null, updated: null } }),
       };
@@ -200,6 +201,7 @@ export function createTourAdapter(api, { win = window } = {}) {
         terminator: terminator(),
         regional: win.__livingEarthDebug?.appServices?.runtimeSignals?.().regional ?? null,
         terrain: win.__livingEarthDebug?.appServices?.runtimeSignals?.().terrain ?? null,
+        observedSurface: win.__livingEarthDebug?.appServices?.runtimeSignals?.().observedSurface ?? null, // LOT 78
         eonet: eonet(),
       };
     },

@@ -22,6 +22,8 @@ uniform float uCloudTwilight;
 uniform float uDriftScale;
 uniform float uMorphScale;
 uniform vec3 uSunDir;
+uniform sampler2D uObservedMask; // LOT 78: 1 where the surface shows the day's observed image (VIIRS), with its clouds
+uniform float uObservedOn;
 varying vec2 vUv;
 varying float vLat;
 varying vec3 vWorldNormal;
@@ -67,7 +69,9 @@ void main() {
     float twilight = 1.0 - smoothstep(0.00, 0.34, abs(sunDot));
     vec3 litCloud = c.rgb * mix(vec3(0.10, 0.14, 0.22), vec3(1.0), dayMask);
     litCloud = mix(litCloud, litCloud * vec3(1.20, 0.84, 0.58), twilight * uCloudTwilight);
-    gl_FragColor = vec4(litCloud, c.a * uOpacity * mix(uCloudNight, 1.0, dayMask));
+    // LOT 78: no second set of clouds over the observed day image (its own clouds are in it); the night side as before.
+    float observed = uObservedOn * texture2D(uObservedMask, vUv).r * dayMask;
+    gl_FragColor = vec4(litCloud, c.a * uOpacity * mix(uCloudNight, 1.0, dayMask) * (1.0 - observed));
 }`;
 
 export function createCloudFallbackTexture(THREE) {
@@ -89,7 +93,9 @@ export function makeCloudMat({ THREE, texture, opacity, fallbackTexture, lumaAlp
             uCloudTwilight: { value: 0.24 },
             uDriftScale: { value: 1.0 },
             uMorphScale: { value: 1.0 },
-            uSunDir:    { value: new THREE.Vector3(1, 0, 0) }
+            uSunDir:    { value: new THREE.Vector3(1, 0, 0) },
+            uObservedMask: { value: fallbackTexture }, // LOT 78
+            uObservedOn: { value: 0 }
         },
         vertexShader: CLOUD_VERT,
         fragmentShader: CLOUD_FRAG,
@@ -97,4 +103,12 @@ export function makeCloudMat({ THREE, texture, opacity, fallbackTexture, lumaAlp
         depthWrite: false,
         blending: THREE.NormalBlending
     });
+}
+
+/** LOT 78: masks the cloud layer where the surface is the observed VIIRS day (mask: coverage texture), or unmasks it (null). */
+export function setCloudObservedMask(material, mask) {
+    const uniforms = material?.uniforms;
+    if (!uniforms?.uObservedMask) return;
+    if (mask) uniforms.uObservedMask.value = mask;
+    uniforms.uObservedOn.value = mask ? 1 : 0;
 }
