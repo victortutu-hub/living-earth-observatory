@@ -340,7 +340,7 @@ describe('LOT 74: How this was filmed - the evidence', () => {
     expect(ok).toMatchObject({ clonedFrames: 0, scaled: false, problems: [] });
     const dev = exportEdits({ captured: { width: 1062, height: 1890 }, output: { width: 1080, height: 1920 }, lastFrameSec: 100.5, offsetSec: 1, durationSec: 100, final: false });
     expect(dev).toMatchObject({ clonedFrames: 14, scaled: true, problems: [] }); expect(dev.scale.y).toBeCloseTo(1920 / 1890, 6);
-    expect(read('dev/tour/tour.html')).toContain('await new Promise((resolve) => setTimeout(resolve, 600)); // LOT 74');
+    expect(read('dev/tour/tour.html')).toContain('await new Promise((resolve) => setTimeout(resolve, 2500)); // LOT 74'); // LOT 75: 2.5 s
   });
   it('the 60 frames/s capture timed on its own grid, inside the 30 frames/s slots: every output frame two captured frames on', () => {
     // FFmpeg's fps filter (round=near): each captured frame goes to the slot nearest its time, the slot shows the last one there

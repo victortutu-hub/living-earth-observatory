@@ -150,7 +150,7 @@
     import { createSlotFactory } from './slots.js';
     import { captionContrast, createStageUi } from './stage-ui.js';
     import { clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
-    import { runPreflight } from './preflight.js';
+    import { recordingRefusal, runPreflight } from './preflight.js';
     import { markerBytes, simulatedTime } from './simulated-time.js';
 
     const stage = document.getElementById('stage');
@@ -221,6 +221,8 @@
 
     /** LOT 63: Play, recorded (a click: the browser asks for the tab). */
     async function record() {
+      const refusal = recordingRefusal(state.preflight); // LOT 75: nothing is recorded unless the pre-flight found everything ready
+      if (refusal) throw new Error(`recording refused: ${refusal}`);
       recorder = createClipRecorder({ stage, format: formatSelect.value });
       try {
         const settings = await recorder.capture();
@@ -276,12 +278,12 @@
         };
         requestAnimationFrame(loop);
       });
-      if (recorder) { await recorder.start(await clock.recordingStream()); state.recorderStartedAt = performance.now(); }
+      if (recorder) { await recorder.start(await clock.recordingStream()); state.recorderStartedAt = performance.now(); state.encoder = recorder.encoder; print('encoder', recorder.encoder); } // LOT 75
       await clock.start(recorder ? 0.5 : 0.25);
       await finished;
       try {
         await clock.ended;
-        await new Promise((resolve) => setTimeout(resolve, 600)); // LOT 74: the closing card held past the clip end (no cloned frames)
+        await new Promise((resolve) => setTimeout(resolve, 2500)); // LOT 74: the closing card held past the clip end (no cloned frames); LOT 75: 2.5 s, a still tab is captured about once a second
         if (recorder) {
           const clip = await recorder.stop();
           state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };

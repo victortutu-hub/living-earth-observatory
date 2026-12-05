@@ -4,7 +4,11 @@ import { SIMULATED_SUFFIX } from './simulated-time.js';
 
 // LOT 70: captured at 60 frames/s and encoded with H.264 (by the GPU): the 30 frames/s of the final file then always find a frame of their
 // own. With VP9 in software, or at 30, the capture lost 1-12 frames in 5-10 s, seen as repeats.
-export const CLIP = Object.freeze({ fps: 60, videoBits: 24_000_000, audioBits: 256_000, mimeType: 'video/webm;codecs=avc1.64002A,opus', timesliceMs: 1000 });
+// LOT 75: asked for 24 Mbit/s, the encoder spent ~3.8 Mbit/s on the dark 9:16 roll (LOT 74b c5) and left fragments of the scrolling
+// text behind on its 16 px block grid (stray dashes; text contrast 3.84 measured on the MP4). A constant rate is asked for, but Edge
+// 158 has no videoBitrateMode (ignored; not read back) and takes videoBitsPerSecond as a ceiling: the bit rate actually spent varies
+// from run to run (3.8-8.7 Mbit/s measured). What the recorder took is read back (`encoder`) and printed; the MP4 is checked.
+export const CLIP = Object.freeze({ fps: 60, videoBits: 18_000_000, videoBitrateMode: 'constant', audioBits: 256_000, mimeType: 'video/webm;codecs=avc1.64002A,opus', timesliceMs: 1000 });
 /** Without H.264 (no encoder in this browser): as before LOT 70. */
 export const CLIP_FALLBACK = Object.freeze({ ...CLIP, fps: 30, mimeType: 'video/webm;codecs=vp9,opus' });
 export const CLIP_FORMATS = Object.freeze({ '16x9': Object.freeze({ width: 1920, height: 1080 }), '9x16': Object.freeze({ width: 1080, height: 1920 }) });
@@ -20,6 +24,7 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
   let clip = null;
   let display = null;
   let recorder = null;
+  let encoder = null; // LOT 75: what the browser's recorder took (mime type, bit rate and its mode, read back)
   const chunks = [];
 
   function release() {
@@ -45,7 +50,8 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
     /** Resolves once the recorder runs. */
     async start(audioStream) {
       const [video] = display.getVideoTracks();
-      recorder = new win.MediaRecorder(new win.MediaStream([video, ...audioStream.getAudioTracks()]), { mimeType: clip.mimeType, videoBitsPerSecond: CLIP.videoBits, audioBitsPerSecond: CLIP.audioBits });
+      recorder = new win.MediaRecorder(new win.MediaStream([video, ...audioStream.getAudioTracks()]), { mimeType: clip.mimeType, videoBitsPerSecond: CLIP.videoBits, videoBitrateMode: CLIP.videoBitrateMode, audioBitsPerSecond: CLIP.audioBits });
+      encoder = { mimeType: recorder.mimeType ?? null, videoBitsPerSecond: recorder.videoBitsPerSecond ?? null, videoBitrateMode: recorder.videoBitrateMode ?? null, asked: { videoBitsPerSecond: CLIP.videoBits, videoBitrateMode: CLIP.videoBitrateMode } };
       recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       const started = new Promise((resolve, reject) => { recorder.onstart = resolve; recorder.onerror = (e) => reject(e.error || new Error('recorder error')); });
       recorder.start(CLIP.timesliceMs);
@@ -63,11 +69,13 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
         await stopped;
       }
       release();
-      return { blob: new win.Blob(chunks, { type: 'video/webm' }), settings, stats };
+      return { blob: new win.Blob(chunks, { type: 'video/webm' }), settings, stats, encoder };
     },
     dispose() { if (recorder && recorder.state !== 'inactive') recorder.stop(); release(); },
     /** LOT 74: the frame rate the capture was asked for (60 with H.264, 30 in the fallback); null before capture(). */
     get fps() { return clip?.fps ?? null; },
+    /** LOT 75: the recorder's own settings once it runs (null before start()). */
+    get encoder() { return encoder; },
   });
 }
 

@@ -16,6 +16,35 @@ export const EARTH_LIVE_NOTE = 'Living Earth publishes LIVE ("core-signals-ok") 
   + 'its own status, and a pending core signal is shown as "loading (not yet received)", never as LIVE.';
 
 export const WARM_LIMITS = Object.freeze({ eonetMs: 15000, surfaceMs: 60000, satelliteMs: 45000 });
+// LOT 75: every step that could wait for ever has a deadline, so the pre-flight always ends with a report (LOT 73 f6 / f6b hung in
+// it). A start covers the module host and the tour listener (30 s); a preset its ready (90 s, tour-client.js) and the warm polls.
+export const STEP_LIMITS = Object.freeze({ startMs: 120000, presetMs: 150000, destroyMs: 20000 });
+
+/** Rejects with "<label>: not done within N s" if the promise has not settled by then. */
+export function withDeadline(promise, ms, label, { setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  let timer = null;
+  const late = new Promise((_, reject) => { timer = setTimer(() => reject(new Error(`${label}: not done within ${Math.round(ms / 1000)} s`)), ms); });
+  return Promise.race([promise, late]).finally(() => clearTimer(timer));
+}
+
+/** LOT 75: no recording without a pre-flight of this page that found everything ready, done less than 30 min ago (the warmed
+ *  images and the pinned EONET event go stale). The reason when refused, else null. */
+export const PREFLIGHT_MAX_AGE_MIN = 30;
+export function recordingRefusal(report, at = new Date()) {
+  if (!report) return 'run the pre-flight first';
+  if (!report.ok) return `the pre-flight found something not ready: ${(report.missing || ['unknown']).join('; ')}`;
+  const ageMin = (at.getTime() - new Date(report.finishedAt || report.recordedAt).getTime()) / 60000;
+  if (!(ageMin <= PREFLIGHT_MAX_AGE_MIN)) return `the pre-flight is ${Math.round(ageMin)} min old (at most ${PREFLIGHT_MAX_AGE_MIN}): run it again`;
+  return null;
+}
+
+/** LOT 75: what is not ready, one sentence per item (a preset not shown, an image or a feed not warmed). */
+export function missingOf({ rows, warm }) {
+  return [
+    ...rows.filter((r) => !r.ok).map((r) => `${r.module}${r.preset ? ` ${r.preset}` : ''}: ${r.error || 'not ready'}`),
+    ...warm.filter((w) => !w.ok).map((w) => `${w.module} ${w.what}: ${w.detail || 'not ready'}`),
+  ];
+}
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -26,7 +55,10 @@ async function pollFrame(slot, until, limitMs) {
   return { frame, ok: until(frame), ms: Math.round(performance.now() - t0) };
 }
 
-export async function runPreflight({ scenario, slots, recordedAt = new Date(), simulatedAt = null, onStep = () => {}, limits = WARM_LIMITS }) {
+export async function runPreflight({ scenario, slots, recordedAt = new Date(), simulatedAt = null, onStep: report = () => {}, limits = WARM_LIMITS, stepLimits = STEP_LIMITS, now = () => performance.now() }) {
+  const began = now();
+  const steps = []; // LOT 75: where the time went (ms from the start), and where it stopped if it did
+  const onStep = (text) => { steps.push({ ms: Math.round(now() - began), text }); report(text); };
   const modules = [...new Set(scenario.beats.map((b) => b.module).filter((m) => OBSERVATORY_MODULES.includes(m)))];
   const rows = [];
   const warm = [];
@@ -36,7 +68,8 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
     const slot = slots.create(module);
     try {
       onStep(`${module}: starting`);
-      await slot.start();
+      await withDeadline(slot.start(), stepLimits.startMs, `${module}: start`);
+      onStep(`${module}: started`);
       if (module === 'living-earth') {
         const r = await pollFrame(slot, (f) => Boolean(f?.scene?.eonet?.chosen), limits.eonetMs);
         eonet = r.frame?.scene?.eonet || null;
@@ -47,7 +80,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
         onStep(`${module}: ${preset}`);
         const beatsOf = scenario.beats.filter((b) => b.module === module && b.preset === preset);
         const t0 = performance.now();
-        const result = await slot.goTo(preset, chromeOf(beatsOf[0]));
+        const result = await withDeadline(slot.goTo(preset, chromeOf(beatsOf[0])), stepLimits.presetMs, `${module} ${preset}`);
         let frame = result.frame;
         if (module === 'living-himalaya' && result.ok && preset !== 'overview') {
           const r = await pollFrame(slot, (f) => f?.scene?.satellite?.shown === true || ['error', 'no-clear'].includes(f?.scene?.satellite?.status), limits.satelliteMs);
@@ -80,17 +113,27 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
         earthRuntime = { record: r.frame?.runtime || null, pending: r.frame?.scene?.runtime?.pending || [], reasons: r.frame?.scene?.runtime?.reasons || [] };
       }
     } catch (error) {
+      onStep(`${module}: failed (${String(error?.message || error)})`);
       rows.push({ module, preset: null, ok: false, error: String(error?.message || error), sources: [] });
     } finally {
-      await slot.destroy();
+      try { await withDeadline(slot.destroy(), stepLimits.destroyMs, `${module}: destroy`); onStep(`${module}: destroyed`); } catch (error) {
+        onStep(`${module}: ${String(error?.message || error)}`);
+        warm.push({ module, what: 'teardown', ok: false, ms: stepLimits.destroyMs, detail: String(error?.message || error) });
+      }
     }
   }
+  const missing = missingOf({ rows, warm });
   return {
     recordedAt: recordedAt.toISOString(),
     rows,
     warm,
     eonet: eonet ? { ...eonet, caption: eonetEventText(eonet) } : null,
     earthLive: { ...earthRuntime, note: EARTH_LIVE_NOTE },
-    ok: rows.every((r) => r.ok),
+    // LOT 75: ready only if every preset was shown and everything was warmed; else the list of what is missing (no recording)
+    ok: missing.length === 0,
+    missing,
+    steps,
+    durationMs: Math.round(now() - began),
+    finishedAt: new Date(recordedAt.getTime() + (now() - began)).toISOString(),
   };
 }

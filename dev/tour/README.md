@@ -131,14 +131,15 @@ Windows, Microsoft Edge, a 1920x1080 screen. About 2 minutes; the pages request 
 4. F11 (full screen). One stage pixel = one screen pixel: with Windows scaling at 125 % set the page zoom to 80 % (150 %:
    67 %, 100 %: 100 %). Check in the console, then close DevTools: `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]`
    is 1920, 1080 (within a pixel).
-5. Press Pre-flight; wait for "pre-flight report". `ok: true` and every `warm` row `ok: true`, otherwise run it again.
+5. Press Pre-flight; wait for "pre-flight report". `ok: true` and `missing: []` (LOT 75: every preset shown and every image or feed
+   warmed), otherwise run it again. Record refuses without it.
 6. Press Record; in Edge's dialog choose **this tab** (not a window or the screen; a window or screen is refused).
 7. Edge shows a bar ("sharing this tab"). With F11 alone it takes 43 px of the height (measured, Edge 158): the stage becomes
    1844x1036 and the MP4 is scaled up. In element full screen it takes nothing (measured: 1920x1080): before Record, in an
    undocked console, run `document.documentElement.requestFullscreen()`, close DevTools and press Record on the page. If
    the dialog leaves full screen (not tested by hand), the clip is valid but not native: "capture" in the panel gives the
    recorded width and height.
-8. Hands off for 60 s (Space pauses). The `.webm` is downloaded when the end card is over; move it to `dev/tour/exports/`.
+8. Hands off for the whole clip (LOT 75: 83 s in 16:9, then 2.5 s on the closing card; Space pauses). The `.webm` is downloaded when the end card is over; move it to `dev/tour/exports/`.
 9. In "run report": `missedBeats` empty, `maxAbsCutDeviationMs` under 34. Then:
 
 ```
@@ -161,15 +162,36 @@ whole chain), the Everest orbit (framed on Summit, South Col, Camp III and Camp 
 
 - Development runs, on the 1920x1080 monitor: `?format=9x16` in element full screen; the stage is 607x1080 CSS pixels, captured
   at 1062x1890 and scaled x1.78 by the export to 1080x1920. Good enough to check the layout and the motion, not for publication.
-- Final 9:16 clip, native 1080x1920 (by hand):
-  1. Windows Settings > System > Display: select the monitor, Display orientation **Portrait** (1080x1920). Same scaling rule as
-     step 4 above: one stage pixel = one screen pixel.
-  2. Edge on that monitor, `http://127.0.0.1:<port>/dev/tour/tour.html?mode=crossfade&format=9x16`, then steps 2-9 above with
-     1080 and 1920 in place of 1920 and 1080: in the console `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]` is
-     1080, 1920; element full screen before Record; "capture" in the panel gives 1080x1920.
-  3. `node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm` (it keeps the recorded size when it is already 1080x1920), then the
-     freezedetect check above.
-  4. Turn the display back to Landscape.
+- Final 9:16 clip, native 1080x1920 (by hand): the exact steps are in "Final 9:16, the monitor turned (LOT 75)" below.
+
+### Final 9:16, the monitor turned (LOT 75)
+
+About 10 minutes. Real time: no `?at=` (the page then shows no SIMULATED TIME and the file is a final one).
+
+1. Prepare Windows as in steps 1 and 3 above (nothing over Edge, Do not disturb, mains power, Edge on the discrete GPU).
+2. Windows Settings > System > Display: select the monitor; **Display orientation: Portrait**. Check "Display resolution" reads
+   1080 x 1920 and note "Scale" (100 %, 125 % or 150 %). Keep (confirm) the new orientation.
+3. Serve the repository root as usual and open in Edge, on that monitor, one tab:
+   `http://127.0.0.1:<port>/dev/tour/tour.html?mode=crossfade&format=9x16` (no `at=`, no `isolate=`).
+4. F11. Page zoom for the scale of step 2: 100 % -> 100 %, 125 % -> 80 %, 150 % -> 67 % (Ctrl + minus / plus; Ctrl + 0 is 100 %).
+5. F12, undock DevTools into its own window (the ⋮ menu > Dock side > undock), Console:
+   `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]` must give 1080, 1920 (within a pixel); otherwise fix the zoom.
+   Then `document.documentElement.requestFullscreen()` in the same console, and close DevTools.
+6. Press **Pre-flight**. Wait for "pre-flight report" in the panel (2-4 minutes): it must say `ok: true` and `missing: []`. If not,
+   `missing` names what is not ready (a module that did not answer, the 10 m image, the EONET events...): press Pre-flight
+   again. Record refuses a pre-flight that is not ok or more than 30 minutes old.
+7. Press **Record**. In Edge's dialog choose **this tab** (not a window, not the screen), Share. In the panel, "capture" must say
+   width 1080, height 1920; "encoder" says what the recorder took (the bit rate).
+8. Hands off for about 100 s (the clip is 94 s, then 2.5 s on the closing card). The `.webm` is downloaded when it is over:
+   move it to `dev/tour/exports/`. Copy "run report" from the panel (`missedBeats` empty, `maxAbsCutDeviationMs` under 34).
+9. `node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm`. A final file prints `"final": true, "clonedFrames": 0,
+   "scaled": false` and writes `<clip>-30cfr.mp4`; "export refused (final file ...)" gives the reason (the capture was not
+   1080x1920, or the recording ended too early) and writes nothing.
+10. The freezedetect command above on the MP4.
+11. Display orientation back to **Landscape**.
+
+Send back: the `.webm` and `.mp4` names, and from the panel "pre-flight report" (`ok`, `missing`), "capture", "encoder" and
+"run report".
 
 ### The documentary form and the final export (LOT 74)
 
@@ -216,6 +238,25 @@ whole chain), the Everest orbit (framed on Summit, South Col, Camp III and Camp 
   4.07 measured on the first 16:9 MP4.
 - **Publishing:** fără monetizare și fără promovare plătită a clipului (licența Gaia DR2 e necomercială). The sky is NASA SVS Deep
   Star Maps 2020, built on Gaia DR2 (CC BY-NC 3.0 IGO); the stars are HYG v4.4 (CC BY-SA 4.0). See `NOTICE.md`, Real Sky.
+
+### Stability (LOT 75)
+
+- **Pre-flight:** ready only if every preset was shown **and** every image or feed was warmed (`ok`); otherwise `missing` names
+  each item in a sentence. Every step that could wait for ever has a deadline (`STEP_LIMITS`: start 120 s, preset 150 s,
+  teardown 20 s), so it always ends with a report; `steps` gives where the time went (ms from the start). LOT 73 f6c recorded
+  with Himalaya and Protein "no ready within 90 s" because `ok` ignored the warm rows and Record did not look at it. Now
+  **Record refuses** (`recordingRefusal`) without a pre-flight of the page, with something missing, or one older than 30 min.
+  10 consecutive pre-flights (fresh Edge profile each, cold cache, real time) all ok in 42-49 s: Moon 3.6-4.1 s, Earth
+  16.3-17.4 s, Himalaya 19.4-26.0 s (the 10 m image 17.7-24.3 s), Protein 2.1-3.8 s; no failed request; the LOT 73 hang was
+  not reproduced.
+- **Recorder:** asks for 18 Mbit/s at a constant rate (`videoBitrateMode: 'constant'`). Edge 158 has no `videoBitrateMode` (the
+  option is ignored, the property absent) and reads back `videoBitsPerSecond` as asked, but its H.264 encoder takes it as a
+  ceiling: 3.8-8.7 Mbit/s spent in the runs, from run to run. At 3.8 (LOT 74b, 9:16) it left fragments of the scrolling text on
+  its 16 px block grid. What the recorder took is printed ("encoder"); the bit rate actually spent is only seen in the
+  file, so look at the scrolling roll of the MP4 (the export does not check it). The real fix (an encoder of our own with a
+  constant bit rate, WebCodecs) is a recorder change for its own lot.
+- **The end of the recording:** a still tab is captured about once a second, so the closing card is held 2.5 s past the clip
+  end (was 0.6 s: the last frame came 0.15 s before the end and a final export would have refused 4-5 cloned frames).
 
 ## Processes (LOT 65)
 
