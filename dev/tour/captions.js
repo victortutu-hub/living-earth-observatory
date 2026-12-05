@@ -189,42 +189,83 @@ export function creditLines({ shown, score, recordedAt, simulatedAt = null, grou
   ];
 }
 
-// LOT 74: the chapters of the roll. Everything the former captions and closing credits said, by module - the observation line,
-// the rows / sources with their provenance and status, the notes, then the credit line and the licence of each source (the
-// first module to cite it), a source not fully available marked † - then the platform, the three chapters of the scenario,
-// the score and the recording.
+// LOT 74: the chapters of the roll. LOT 74b: the roll CREDITS, it does not describe the scenes again (the typed lines did): each
+// source once, in the chapter of the module that first cited it, as a pair - its role in the picture, then its name, credit
+// and provenance word - with its licence below (a source not fully available marked †); then the platform, the three chapters
+// of the scenario (Methods and Algorithms as role | text pairs, How this was filmed as sentences), the score and the recording.
 export const ROLL_CHAPTERS = Object.freeze({ moon: 'Moon', 'living-earth': 'Earth', 'living-himalaya': 'Himalaya & Everest', 'living-protein': 'Protein' });
 export const ROLL_SECTIONS = Object.freeze({ filmed: 'How this was filmed', methods: 'Methods', algorithms: 'Algorithms' });
-const licenceOf = (id) => (DEV_SOURCES[id] ? null : tourSource(id)?.license || null);
+// The provenance word of a source in the credits (the registry's terms; "physical-model" is said "computed").
+export const PROVENANCE_WORD = Object.freeze({ observed: 'observed', reconstructed: 'reconstructed', 'physical-model': 'computed', simulation: 'simulated', prediction: 'predicted', interpretive: 'interpretive', fallback: 'fallback', reported: 'reported' });
+/** LOT 74b: the role of each source in the picture; a shorter name in place of its registry title where the credit allows,
+ * and the licence in its essential form (the licence name and every notice the source requires). */
+export const ROLL_CREDITS = Object.freeze({
+  moonWacEmp643: { role: 'Surface', name: 'LRO WAC 643 nm normalized mosaic · NASA/GSFC/Arizona State University' },
+  moonSldem2015: { role: 'Relief', name: "SLDEM2015 · NASA's LOLA Team and JAXA's SELENE/Kaguya Team" },
+  moonKitGrey: { role: 'Beyond the patch', name: "CGI Moon Kit, grey · NASA's Scientific Visualization Studio" },
+  earthBlueMarbleLocal: { role: 'Earth, day', name: 'NASA Blue Marble · NASA Earth Observatory' },
+  earthNightLightsLocal: { role: 'Earth, night', name: 'NASA Black Marble 2016', licence: 'Credit: NASA' },
+  earthCloudsStatic: { role: 'Clouds', name: 'NASA Blue Marble clouds, static', licence: 'Image by Reto Stöckli, NASA Earth Observatory · freely available' },
+  astronomy: { role: 'Ephemeris', name: 'Astronomy Engine · Don Cross', licence: 'MIT License' },
+  realSky: {
+    role: 'Milky Way',
+    name: 'Deep Star Maps 2020 · NASA/Goddard Space Flight Center Scientific Visualization Studio · Gaia DR2: ESA/Gaia/DPAC',
+    licence: 'CC BY-NC 3.0 IGO · map re-projected and re-encoded',
+    also: [{ role: 'Stars', name: 'HYG database v4.4 · astronexus, codeberg.org/astronexus/hyg', provenance: 'observed', licence: 'CC BY-SA 4.0 · stars to mag 6.5 derived' }],
+  },
+  gibs: { role: 'Surface', licence: 'NASA Open Data' },
+  eonet: { role: 'Event', licence: 'NASA Open Data' },
+  terrariumTiles: { role: 'Relief', name: 'AWS Terrain Tiles (Terrarium)', licence: 'Mapzen; 3DEP, GMTED2010, SRTM: USGS; ETOPO1: NOAA' },
+  himalayaPeaks: { role: 'Peaks', name: 'Eight-thousanders, reference list', licence: 'Wikidata CC0 · OpenStreetMap ODbL' },
+  sentinel2L2a: { role: 'Image', name: 'Sentinel-2 L2A', licence: 'Copernicus Sentinel data terms' }, // the notice, with its year, follows the name
+  himalayaTerrainGlo30: {
+    role: 'Relief', name: 'Copernicus DEM GLO-30',
+    licence: 'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
+  },
+  everestRoutesOsm: { role: 'Routes & camps', name: 'OpenStreetMap · © OpenStreetMap contributors', licence: 'ODbL, openstreetmap.org/copyright', also: [{ role: 'Camp elevations', name: 'Alan Arnette (Everest FAQ), OpenStreetMap', provenance: 'reported' }] },
+  alpha: { role: 'Model', name: 'AlphaFold DB · EMBL-EBI', licence: 'CC BY 4.0' },
+  alphaPae: { role: 'Error', name: 'AlphaFold DB predicted aligned error', licence: 'CC BY 4.0' },
+  uniprot: { role: 'Annotation', licence: 'CC BY 4.0' },
+  pdbe: { role: 'Structures', name: 'PDBe · Protein Data Bank in Europe', licence: 'PDB data CC0 1.0 · PDBe API terms of use' },
+});
+const licenceOf = (id) => ROLL_CREDITS[id]?.licence || (DEV_SOURCES[id] ? null : tourSource(id)?.license || null);
+const provenanceOf = (id, frame) => frame?.sources?.find((x) => x.id === id)?.provenance || DEV_SOURCES[id]?.provenance || tourSource(id)?.provenance || null;
+/** "Role: text" -> { role, text } (the scenario's Methods and Algorithms lines). */
+export const splitRole = (line) => { const k = line.indexOf(': '); return k > 0 ? { role: line.slice(0, k), text: line.slice(k + 2) } : { role: '', text: line }; };
 
 export function rollBlocks({ shown, credits, recordedAt, simulatedAt = null, observatories, shotOn = 'not reported', captureFps = 60 }) {
   const seen = citedSources(shown);
+  const frameOf = new Map();
+  for (const { beat, frame } of shown) for (const id of beat.sources) if (!frameOf.has(id)) frameOf.set(id, frame);
+  const rowsOf = (s) => {
+    const c = ROLL_CREDITS[s.id] || {};
+    const word = PROVENANCE_WORD[provenanceOf(s.id, frameOf.get(s.id))];
+    const year = s.title.match(/: contains modified Copernicus Sentinel data \d{4}$/)?.[0] || ''; // LOT 71: the Copernicus notice of an image on screen
+    const name = `${c.name || s.title.slice(0, s.title.length - year.length)}${year}`;
+    const rows = [{ role: c.role || 'Source', text: `${name}${word ? ` · ${word}` : ''}${s.degraded ? ' †' : ''}`, licence: licenceOf(s.id) }];
+    for (const a of c.also || []) rows.push({ role: a.role, text: `${a.name} · ${PROVENANCE_WORD[a.provenance]}`, licence: a.licence || null });
+    return rows;
+  };
   const blocks = [];
   if (simulatedAt) blocks.push({ kind: 'note', lines: [`${SIMULATED_LABEL} · scene time set to ${utcDate(simulatedAt)} ${utcTime(simulatedAt)} UTC, not the time of the recording`] });
   for (const [module, head] of Object.entries(ROLL_CHAPTERS)) {
-    const lines = [];
-    for (const { beat, frame } of shown.filter((x) => x.beat.module === module)) {
-      const c = composeCaption({ beat, frame, recordedAt, observatories });
-      if (c.detail) lines.push({ kind: 'detail', text: c.detail });
-      for (const r of c.sources || []) lines.push({ kind: 'row', text: r.text });
-    }
-    for (const s of [...seen.values()].filter((x) => x.module === module)) {
-      lines.push({ kind: 'credit', text: `${s.title}${s.degraded ? ' †' : ''}` });
-      const licence = licenceOf(s.id);
-      if (licence) lines.push({ kind: 'licence', text: licence });
-    }
-    if (lines.length) blocks.push({ kind: 'chapter', id: module, head, lines });
+    const rows = [...seen.values()].filter((x) => x.module === module).flatMap(rowsOf);
+    if (rows.length) blocks.push({ kind: 'chapter', id: module, head, rows });
   }
   const other = [...seen.values()].filter((x) => !ROLL_CHAPTERS[x.module]);
-  if (other.length) blocks.push({ kind: 'chapter', id: 'other', head: 'Sources', lines: other.map((s) => ({ kind: 'credit', text: `${s.title}${s.degraded ? ' †' : ''}` })) });
+  if (other.length) blocks.push({ kind: 'chapter', id: 'other', head: 'Sources', rows: other.flatMap(rowsOf) });
   if ([...seen.values()].some((x) => x.degraded)) blocks.push({ kind: 'note', lines: ['† not fully available during this recording'] });
   blocks.push({ kind: 'line', text: constellationLine(observatories) });
   const fillCredit = (t) => t.replace('{shotOn}', shotOn).replace('{captureFps}', String(captureFps));
-  for (const [k, head] of Object.entries(ROLL_SECTIONS)) if (credits[k]?.length) blocks.push({ kind: 'section', id: k, head, lines: credits[k].map((t) => ({ kind: k, text: fillCredit(t) })) });
+  for (const [k, head] of Object.entries(ROLL_SECTIONS)) {
+    if (!credits[k]?.length) continue;
+    if (k === 'filmed') blocks.push({ kind: 'section', id: k, head, lines: credits[k].map((t) => ({ kind: k, text: fillCredit(t) })) });
+    else blocks.push({ kind: 'section', id: k, head, rows: credits[k].map((t) => splitRole(fillCredit(t))) });
+  }
   blocks.push({ kind: 'line', text: credits.score });
   blocks.push({ kind: 'line', text: `Recorded ${utcDate(recordedAt)} · ${utcTime(recordedAt)} UTC` });
   return blocks;
 }
 
 /** Every text of the roll, one string per line (tests, reports). */
-export const rollText = (blocks) => blocks.flatMap((b) => [b.head, b.text, ...(b.lines || []).map((l) => (typeof l === 'string' ? l : l.text))].filter(Boolean));
+export const rollText = (blocks) => blocks.flatMap((b) => [b.head, b.text, ...(b.lines || []).map((l) => (typeof l === 'string' ? l : l.text)), ...(b.rows || []).flatMap((r) => [r.role, r.text, r.licence])].filter(Boolean));

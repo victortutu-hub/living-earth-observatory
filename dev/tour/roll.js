@@ -13,6 +13,8 @@ import { constellationBackdrop } from './constellation.js';
 
 export const ROLL = Object.freeze({
   tickHz: 60, fadeInSec: 1.6, skyOutSec: 1.5, finalInSec: 0.8, lightSec: 1.2, drift: 0.035, underText: 0.35,
+  inkPad: 16, // LOT 74b: a lit node within this many px (vertically) of a line of text stays at underText, then 20 px to full
+  minLinePx: 1.3, // LOT 74b: the constellation's lines and circles, at least this wide (CSS px) in both formats
   mask: Object.freeze([0.09, 0.91]), // the window's fade at both edges (fractions of its height), as .tour-roll-window's mask
   window: Object.freeze({ '16x9': Object.freeze([0.05, 0.95]), '9x16': Object.freeze([0.10, 0.78]) }), // fractions of the height
 });
@@ -76,6 +78,15 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
       if (b.kind === 'chapter') heads.set(b.id, section);
     }
     if (b.text) { const p = doc.createElement('p'); p.textContent = b.text; section.append(p); }
+    // LOT 74b: a pair - the role (left, aligned right; above in 9:16), the name and its licence (right, aligned left)
+    for (const r of b.rows || []) {
+      const row = doc.createElement('div'); row.className = 'tour-roll-row';
+      const role = doc.createElement('p'); role.className = 'is-role'; role.textContent = r.role;
+      const col = doc.createElement('div'); col.className = 'tour-roll-name';
+      const name = doc.createElement('p'); name.textContent = r.text; col.append(name);
+      if (r.licence) { const lic = doc.createElement('p'); lic.className = 'is-licence'; lic.textContent = r.licence; col.append(lic); }
+      row.append(role, col); section.append(row);
+    }
     for (const l of b.lines || []) {
       const p = doc.createElement('p');
       if (typeof l === 'string') p.textContent = l; else { p.textContent = l.text; p.className = `is-${l.kind}`; }
@@ -86,8 +97,11 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
     unpainted = section;
   }
 
-  /** Draws a laid-out block into a canvas of its own (not in the page: the screen draws it): its styles, wrapped to its width. */
+  /** Draws a laid-out block into a canvas of its own (not in the page: the screen draws it): each text of it (heading, line, role,
+   *  name, licence) where the page laid it out, in its styles, aligned as the page aligns it, wrapped to its width. Keeps where
+   *  the ink is (a box per line of text, CSS px in the block) for the lit points under the text. */
   const painted = new Map(); // section -> its canvas
+  const inkOf = new Map(); // section -> [{ x0, x1, y0, y1 }]
   function paintBlock(section) {
     const dpr = win.devicePixelRatio || 1;
     const w = section.offsetWidth; const h = section.offsetHeight;
@@ -95,18 +109,31 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
     canvas.width = Math.max(1, Math.round(w * dpr)); canvas.height = Math.max(1, Math.round(h * dpr));
     const ctx = canvas.getContext('2d', { alpha: true });
     ctx.scale(dpr, dpr);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (const el of section.children) {
+    ctx.textBaseline = 'middle';
+    const box = section.getBoundingClientRect();
+    const ink = [];
+    for (const el of section.querySelectorAll('h3, p')) {
       const cs = win.getComputedStyle(el);
       const size = parseFloat(cs.fontSize);
       const lh = parseFloat(cs.lineHeight) || size * 1.2;
+      const r = el.getBoundingClientRect();
+      const left = r.left - box.left + (parseFloat(cs.paddingLeft) || 0); const top = r.top - box.top + (parseFloat(cs.paddingTop) || 0);
+      const width = el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
       ctx.fillStyle = cs.color;
+      const align = cs.textAlign === 'right' || cs.textAlign === 'end' ? 'right' : cs.textAlign === 'center' ? 'center' : 'left';
+      ctx.textAlign = align;
+      const x = align === 'right' ? left + width : align === 'center' ? left + width / 2 : left;
       const text = cs.textTransform === 'uppercase' ? el.textContent.toUpperCase() : el.textContent;
-      const lines = wrap(ctx, text, el.clientWidth);
-      lines.forEach((line, i) => ctx.fillText(line, el.offsetLeft + el.clientWidth / 2, el.offsetTop + lh * (i + 0.5)));
+      wrap(ctx, text, width).forEach((line, i) => {
+        const y = top + lh * (i + 0.5);
+        ctx.fillText(line, x, y);
+        const lw = ctx.measureText(line).width; const x0 = align === 'right' ? x - lw : align === 'center' ? x - lw / 2 : x;
+        ink.push({ x0, x1: x0 + lw, y0: y - size / 2, y1: y + size / 2 });
+      });
     }
+    inkOf.set(section, ink);
     painted.set(section, canvas);
   }
   content.style.willChange = 'auto'; // layout only: nothing of it is drawn by the page
@@ -147,7 +174,7 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
     const style = (el) => win.getComputedStyle(el);
     for (const el of svgSky.querySelectorAll('polyline, circle:not(.lit)')) {
       const cs = style(el);
-      ctx.strokeStyle = cs.stroke; ctx.lineWidth = parseFloat(cs.strokeWidth) || 1;
+      ctx.strokeStyle = cs.stroke; ctx.lineWidth = Math.max(parseFloat(cs.strokeWidth) || 1, ROLL.minLinePx / k); // LOT 74b: never thinner than minLinePx on the stage
       ctx.beginPath();
       if (el.tagName.toLowerCase() === 'polyline') { [...el.points].forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); } else ctx.arc(el.cx.baseVal.value, el.cy.baseVal.value, el.r.baseVal.value, 0, 2 * Math.PI);
       ctx.stroke();
@@ -189,7 +216,9 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
     const chapters = Object.fromEntries([...heads].map(([id, sec_]) => [id, Math.round(sec_.offsetTop * dpr)]));
     // where each lit point is (stage CSS px) and the text column of the window: a lit point under the text fades (the text never)
     const origin = root.getBoundingClientRect(); const col = content.getBoundingClientRect(); const fr = frame.getBoundingClientRect();
-    under = { left: col.left - origin.left, right: col.right - origin.left, top: fr.top - origin.top, bottom: fr.bottom - origin.top, skyH: sky.offsetHeight, points: Object.fromEntries(lit) };
+    // the ink of the roll: a box per line of text, x on the stage, y in the content (CSS px)
+    const ink = sections.flatMap((s) => { const r = s.getBoundingClientRect(); const dx = r.left - origin.left; const dy = r.top - col.top; return (inkOf.get(s) || []).map((q) => ({ x0: q.x0 + dx, x1: q.x1 + dx, y0: q.y0 + dy, y1: q.y1 + dy })); });
+    under = { top: fr.top - origin.top, bottom: fr.bottom - origin.top, skyH: sky.offsetHeight, points: Object.fromEntries(lit), ink };
     // the screen and the window's layer, in device pixels; each block at whole device pixels in the content, left in the window
     screen.width = Math.max(1, Math.round(origin.width * dpr)); screen.height = Math.max(1, Math.round(origin.height * dpr));
     screen.style.width = `${screen.width / dpr}px`; screen.style.height = `${screen.height / dpr}px`; // one canvas pixel per device pixel
@@ -242,6 +271,20 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
     }
   }
 
+  /** How far (CSS px, vertically) a point of radius r at y on the stage is from the band of the nearest line of text inside the
+   *  window, the content at `offset` below the window's top; Infinity when no text is in the window. Vertical only: a node on the
+   *  row of a line, even beside it or between the two columns, is behind that line (LOT 74b, contrast measured on the MP4). */
+  function inkDistance(x, y, r, offset) {
+    let best = Infinity;
+    for (const q of under.ink) {
+      const top = Math.max(under.top + offset + q.y0, under.top); const bottom = Math.min(under.top + offset + q.y1, under.bottom);
+      if (bottom <= top) continue;
+      const d = Math.max(top - (y + r), (y - r) - bottom, 0);
+      if (d < best) { best = d; if (d === 0) break; }
+    }
+    return best;
+  }
+
   /** Every displayed frame, with the score time of that frame. */
   function update(t) {
     if (t === null) return;
@@ -259,10 +302,10 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
       if (!lit.has(id)) continue;
       const at = t0 + (top / measure.tick + phase) / ROLL.tickHz; // the heading reaches the bottom of the window
       const p = under.points[id];
-      // the distance (px) of the point outside the text column of the window; 0 inside: there it shows at ROLL.underText
+      // LOT 74b: the distance (px, vertical) of the point from the nearest line of text in the window (as the roll stands at this
+      // frame); within ROLL.inkPad of a line it shows at ROLL.underText, full 20 px farther
       const y = p.y - u * ROLL.drift * under.skyH;
-      const out = Math.max(under.left - (p.x + p.r), (p.x - p.r) - under.right, under.top - (y + p.r), (y - p.r) - under.bottom, 0);
-      const f = ROLL.underText + (1 - ROLL.underText) * clamp01(out / 20);
+      const f = ROLL.underText + (1 - ROLL.underText) * clamp01((inkDistance(p.x, y, p.r, yDev / measure.dpr) - ROLL.inkPad) / 20);
       lights.push([id, clamp01((t - at) / ROLL.lightSec) * f]);
     }
     draw(yDev, u, skyAlpha, t < end, lights);

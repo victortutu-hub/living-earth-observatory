@@ -151,7 +151,8 @@ export function createStageUi({ root, doc = document, simulatedAt = null }) {
   async function warmRoll({ drawing, format, frames = 24 }) {
     const glyphs = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 · – — © ° † “ ” ’ ( ) [ ] : ; , . / % & + - < >';
     const lines = ['detail', 'row', 'credit', 'licence', 'filmed'].map((kind) => ({ kind, text: glyphs }));
-    const blocks = [{ kind: 'note', lines: [glyphs] }, { kind: 'chapter', id: 'warm', head: 'Warm', lines }, { kind: 'line', text: glyphs }, { kind: 'section', id: 'warm-s', head: 'Warm', lines }];
+    const rows = [{ role: glyphs, text: glyphs, licence: glyphs }, { role: glyphs, text: glyphs }];
+    const blocks = [{ kind: 'note', lines: [glyphs] }, { kind: 'chapter', id: 'warm', head: 'Warm', rows }, { kind: 'line', text: glyphs }, { kind: 'section', id: 'warm-s', head: 'Warm', lines }, { kind: 'section', id: 'warm-r', head: 'Warm', rows }];
     const sample = createRoll({ stage: root, doc, blocks, drawing, final: { title: glyphs, signature: glyphs }, t0: 0, sec: 1, finalSec: 1, visibleSec: 6, format });
     const m = sample.prepare();
     const raf = () => new Promise((r) => (doc.defaultView || globalThis).requestAnimationFrame(r));

@@ -198,6 +198,25 @@ whole chain), the Everest orbit (framed on Summit, South Col, Camp III and Camp 
   `repaired`). Pictures are untouched, only their times. Before, a captured frame at the edge of a slot fell in one or the other
   with the timestamps' jitter (1-2 ms, now and then ~10 ms) and the roll stepped 3 + 9 px for 6 + 6.
 
+### Credits as in a film (LOT 74b)
+
+- The roll credits; it does not describe the scenes. Each source once, in the chapter where it first appears: role | name ·
+  provenance word (`observed`, `reconstructed`, `computed` for a physical model, `predicted`, `interpretive`, `reported`), its
+  licence below in its essential form (the licence name and every notice the source requires: Copernicus DLR/Airbus, ODbL, the
+  Sentinel notice with its year, CC BY-NC 3.0 IGO for the sky, CC BY-SA 4.0 for HYG). Roles, short names and licences:
+  `captions.js` `ROLL_CREDITS`. Methods and Algorithms: one line each, role | method, author, year.
+- 16:9: two columns about the centre axis, the role on the left (aligned right, dimmer), the name on the right (aligned left);
+  How this was filmed in one centred column; chapter titles centred. 9:16: the role above the name (smaller, dimmer), tight within
+  a pair, wider between chapters.
+- Target: credits ≤ ~30 s in 16:9, ≤ ~40 s in 9:16, each line ~5.4 s on screen (tick 3 px / 4 device px per 1/60 s):
+  `roll.sec` 31 s / 42 s (native 9:16, 1080x1920: 41.1 s at 4 px), the clip ends at 83 s / 94 s.
+- The constellation behind at ~20-25 % (lines and nodes recognisable); a lit node on the row of a line of text (within 16 px of it
+  vertically, beside it or between the columns too: `inkDistance`, `ROLL.inkPad`) shows at 35 %, full 20 px farther (the gaps
+  between lines and blocks); the text never fades. Fading only near the letters left nodes half lit 6-20 px from them: contrast
+  4.07 measured on the first 16:9 MP4.
+- **Publishing:** fără monetizare și fără promovare plătită a clipului (licența Gaia DR2 e necomercială). The sky is NASA SVS Deep
+  Star Maps 2020, built on Gaia DR2 (CC BY-NC 3.0 IGO); the stars are HYG v4.4 (CC BY-SA 4.0). See `NOTICE.md`, Real Sky.
+
 ## Processes (LOT 65)
 
 Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled

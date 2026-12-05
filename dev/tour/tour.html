@@ -81,25 +81,34 @@
     .tour-roll { position: absolute; inset: 0; z-index: 2; background: #000; pointer-events: none; }
     .tour-roll-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; will-change: transform, opacity; }
     .tour-roll-sky { width: 92cqw; max-height: 88cqh; }
-    .tour-roll-sky .link { fill: none; stroke: rgb(40, 45, 56); stroke-width: 1.2; }
-    .tour-roll-sky .future { fill: none; stroke: rgb(52, 58, 70); stroke-width: 1.5; }
-    .tour-roll-sky .live { fill: none; stroke: rgb(62, 69, 84); stroke-width: 1.8; }
-    .tour-roll-sky .lit { fill: rgb(70, 78, 96); stroke: none; }
+    .tour-roll-sky .link { fill: none; stroke: rgb(45, 50, 61); stroke-width: 1.2; } /* LOT 74b: the constellation at ~20-25 % */
+    .tour-roll-sky .future { fill: none; stroke: rgb(54, 59, 71); stroke-width: 1.5; }
+    .tour-roll-sky .live { fill: none; stroke: rgb(62, 68, 81); stroke-width: 1.8; }
+    .tour-roll-sky .lit { fill: rgb(100, 110, 132); stroke: none; } /* under the text it shows at 35 % (roll.js) */
     .tour-roll-window { position: absolute; left: 0; right: 0; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%); }
-    .tour-roll-content { will-change: transform; margin: 0 auto; max-width: 66cqw; text-align: center; font-size: 2.75cqh; font-weight: 500; line-height: 1.42; color: rgb(226, 231, 239); }
-    .tour-roll-block { margin: 0 0 6cqh; }
+    .tour-roll-content { will-change: transform; margin: 0 auto; max-width: 92cqw; text-align: center; font-size: 2.75cqh; font-weight: 500; line-height: 1.3; color: rgb(226, 231, 239); }
+    .tour-roll-block { margin: 0 0 4.5cqh; }
     .tour-roll-block h3 { margin: 0 0 1.8cqh; font-size: 3.2cqh; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(246, 248, 252); }
     .tour-roll-block.is-section h3 { font-size: 3.5cqh; }
     .tour-roll-block p { margin: 0 0 1cqh; }
-    .tour-roll-block p.is-licence { font-size: 2.3cqh; font-weight: 400; color: rgb(200, 207, 218); }
+    .tour-roll-block p.is-licence { font-size: 2.3cqh; font-weight: 400; color: rgb(212, 218, 228); }
+    /* LOT 74b: a credit as a pair - the role on the left (aligned right, dimmer), the name on the right (aligned left), the axis at the centre */
+    .tour-roll-row { display: grid; grid-template-columns: 1fr 1fr; column-gap: 2.4cqw; margin: 0 0 0.8cqh; }
+    .tour-roll-row p { margin: 0; }
+    .tour-roll-row p.is-role { text-align: right; font-weight: 400; color: rgb(198, 204, 216); }
+    .tour-roll-name p { text-align: left; }
+    .tour-roll-name p.is-licence { margin-top: 0.1cqh; }
     .tour-roll-block.is-note p { color: var(--cap-warn); }
     .tour-roll-final { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; }
     .tour-roll-final-title { margin: 0; font-size: 3.4cqh; font-weight: 300; letter-spacing: 0.01em; color: var(--fg); }
     .tour-roll-final-signature { margin: 2.4cqh 0 0; font-size: 1.9cqh; letter-spacing: 0.08em; color: var(--dim); }
     #stage[data-format="9x16"] .tour-roll-window { left: 4cqw; right: 10cqw; }
     #stage[data-format="9x16"] .tour-roll-sky { width: 86cqw; }
-    #stage[data-format="9x16"] .tour-roll-content { max-width: none; font-size: 3.3cqw; }
-    #stage[data-format="9x16"] .tour-roll-block { margin-bottom: 4.5cqh; }
+    #stage[data-format="9x16"] .tour-roll-content { max-width: none; font-size: 3.3cqw; line-height: 1.25; }
+    #stage[data-format="9x16"] .tour-roll-block { margin-bottom: 5cqh; }
+    #stage[data-format="9x16"] .tour-roll-row { grid-template-columns: 1fr; margin-bottom: 1cqh; }
+    #stage[data-format="9x16"] .tour-roll-row p.is-role { text-align: center; font-size: 2.7cqw; margin-bottom: 0.2cqh; }
+    #stage[data-format="9x16"] .tour-roll-name p { text-align: center; }
     #stage[data-format="9x16"] .tour-roll-block h3 { font-size: 4cqw; margin-bottom: 1.2cqh; }
     #stage[data-format="9x16"] .tour-roll-block.is-section h3 { font-size: 4.4cqw; }
     #stage[data-format="9x16"] .tour-roll-block p.is-licence { font-size: 2.8cqw; }

@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createManualClock } from '../dev/tour/audio-clock.js';
-import { composeCaption, creditLines, rollBlocks, rollText, ROLL_CHAPTERS, TYPING, typingPlan } from '../dev/tour/captions.js';
+import { composeCaption, rollBlocks, rollText, ROLL_CHAPTERS, ROLL_CREDITS, TYPING, typingPlan } from '../dev/tour/captions.js';
 import { constellationBackdrop, constellationLayout } from '../dev/tour/constellation.js';
+import { DEV_SOURCES, tourSource } from '../dev/tour/dev-sources.js';
 import { buildFrameState } from '../dev/tour/frame-state.js';
 import { createDirector, ROLL_PREPARE_SEC } from '../dev/tour/director.js';
 import { cfrArgs, exportEdits, frameGrid } from '../dev/tour/export-clip.mjs';
@@ -137,17 +138,47 @@ describe('LOT 74: the roll', () => {
     expect(heads.at(-1)).toBe('Recorded 2026-12-04 · 10:00 UTC');
   });
 
-  it('nothing of the former captions or credits is lost', () => {
+  // LOT 74b: the roll credits as in a film - each source once (role | name · provenance word, its licence below), no scene described
+  it('nicio sursă, licență sau atribuire nu lipsește: every cited source once, with its role, provenance word, licence and notices', () => {
+    const rows = blocks.filter((b) => b.kind === 'chapter').flatMap((b) => b.rows);
+    const cited = new Set(observatoryBeats.flatMap((b) => b.sources));
+    expect(rows).toHaveLength(cited.size + Object.values(ROLL_CREDITS).flatMap((c) => c.also || []).length); // + stars, camp elevations
+    // every licence name and required notice of the registry's licence, kept in the credit (the essential form, LOT 74b A)
+    const TERMS = /CC BY(?:-NC|-SA)? \d\.\d(?: IGO)?|CC0(?: 1\.0)?|ODbL|MIT License|NASA Open Data|Mapzen|GMTED2010|SRTM|3DEP|ETOPO1|© DLR e\.V\. 2010-2014|© Airbus Defence and Space GmbH 2014-2018|European Union and ESA|Reto Stöckli|Copernicus Sentinel data|PDBe API terms of use|Wikidata/g;
+    for (const id of cited) {
+      const s = tourSource(id); const c = ROLL_CREDITS[id];
+      expect(c?.role, id).toBeTruthy();
+      const name = c.name || s.title;
+      const mine = rows.filter((r) => r.text.startsWith(name));
+      expect(mine, id).toHaveLength(1); // once
+      expect(mine[0].role, id).toBe(c.role);
+      expect(mine[0].text, id).toMatch(/ · (observed|reconstructed|computed|predicted|interpretive|reported)$/);
+      if (!DEV_SOURCES[id] || c.licence) expect(mine[0].licence, id).toBe(c.licence || s.license);
+      const own = [mine[0], ...rows.filter((r) => (c.also || []).some((a) => r.text.startsWith(a.name)))].map((r) => `${r.text} ${r.licence || ''}`).join(' ');
+      for (const w of s.license.match(TERMS) || []) expect(own, `${id}: ${w}`).toContain(w);
+      // a dev source (public domain): its credit in the name
+      const credit = DEV_SOURCES[id]?.credit; if (credit && id !== 'everestRoutesOsm') expect(own, id).toContain(credit.split(' (')[0]);
+    }
+    // the attributions the owner asked for, word for word
+    for (const w of [
+      'Deep Star Maps 2020 · NASA/Goddard Space Flight Center Scientific Visualization Studio · Gaia DR2: ESA/Gaia/DPAC', 'CC BY-NC 3.0 IGO · map re-projected and re-encoded',
+      'HYG database v4.4 · astronexus, codeberg.org/astronexus/hyg', 'CC BY-SA 4.0', 'Sentinel-2 L2A: contains modified Copernicus Sentinel data 2026',
+      'produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
+      'OpenStreetMap · © OpenStreetMap contributors', 'ODbL, openstreetmap.org/copyright', 'Alan Arnette (Everest FAQ), OpenStreetMap · reported',
+      'NASA/GSFC/Arizona State University', "NASA's LOLA Team and JAXA's SELENE/Kaguya Team", "NASA's Scientific Visualization Studio", 'Image by Reto Stöckli',
+      'Astronomy Engine · Don Cross', 'MIT License', 'Mapzen; 3DEP, GMTED2010, SRTM: USGS; ETOPO1: NOAA', 'Wikidata CC0 · OpenStreetMap ODbL', 'NASA Open Data',
+      'AlphaFold DB · EMBL-EBI', 'CC BY 4.0', 'PDB data CC0 1.0 · PDBe API terms of use',
+    ]) expect(text, w).toContain(w);
+    expect(text).toContain('SIMULATED TIME · scene time set to 2027-01-02 15:00 UTC, not the time of the recording');
+  });
+
+  it('credits, not descriptions: nothing of the scenes is said in the roll', () => {
     for (const { beat, frame } of shownLive()) {
       const c = composeCaption({ beat, frame, recordedAt: REC });
-      expect(text, beat.preset).toContain(c.detail);
-      for (const s of c.sources) expect(text, beat.preset).toContain(s.text);
+      if (c.detail) expect(text, beat.preset).not.toContain(c.detail);
     }
-    const flat = creditLines({ shown: shownLive(), score: SCENARIO.credits.score, recordedAt: REC, simulatedAt: AT });
-    const titles = flat.find((l) => l.startsWith('Sources: ')).slice(9).split(' · ').map((t) => t.replace(' (not fully available during this recording)', ''));
-    for (const t of titles) expect(text, t).toContain(t);
-    expect(text).toContain(flat[0]); // the simulated time line
-    for (const w of ['ODbL', 'Copernicus', 'contains modified Copernicus Sentinel data 2026', 'LROC', 'SLDEM2015', "NASA's Scientific Visualization Studio", 'SVS', 'AlphaFold', 'UniProt', 'PDBe', 'Alan Arnette', '© OpenStreetMap contributors', 'CC BY 4.0', 'Don Cross']) expect(text, w).toContain(w);
+    expect(text).not.toMatch(/Sun 20\.6°|% lit|Camera flight|Hawkes Bay|descent ·|retrieved 2027/);
+    expect(read('dev/tour/roll.js')).toContain("role.className = 'is-role'");
   });
 
   it('a source not fully available: marked † and explained once', () => {
@@ -158,7 +189,7 @@ describe('LOT 74: the roll', () => {
     expect(text).not.toContain('†');
   });
 
-  it('How this was filmed: the owner lines, Shot on and the capture rate from the run', () => {
+  it('How this was filmed: the owner lines, Shot on and the capture rate from the run; Methods and Algorithms one row each', () => {
     const filmed = blocks.find((b) => b.id === 'filmed').lines.map((l) => l.text);
     expect(filmed).toEqual([
       'Rendered in real time in a web browser (WebGL · three.js) by the Living Earth Observatory platform (luminomorphism.ro)',
@@ -169,25 +200,28 @@ describe('LOT 74: the roll', () => {
       'Shot on: GPU · Browser 1',
       'Trimmed to the score and encoded with FFmpeg (H.264, constant 30 fps) · no other edits',
     ]);
-    expect(blocks.find((b) => b.id === 'methods').lines).toHaveLength(10);
-    expect(blocks.find((b) => b.id === 'methods').lines.at(-1).text).toBe('Source code: github.com/victortutu-hub/living-earth-observatory');
-    expect(blocks.find((b) => b.id === 'algorithms').lines.length).toBeLessThanOrEqual(12);
+    const methods = blocks.find((b) => b.id === 'methods').rows; const algorithms = blocks.find((b) => b.id === 'algorithms').rows;
+    expect(methods).toHaveLength(10); expect(algorithms).toHaveLength(12);
+    expect(methods.at(-1)).toEqual({ role: 'Source code', text: 'github.com/victortutu-hub/living-earth-observatory' });
+    for (const r of [...methods, ...algorithms]) { expect(r.role, r.text).toBeTruthy(); expect(r.text.length, r.text).toBeLessThanOrEqual(90); }
+    const m = methods.map((r) => r.text).join('\n'); const a = algorithms.map((r) => r.text).join('\n');
+    for (const w of ['Don Cross', 'Barker et al., 2016', 'McEwen, 1991', 'HYG v4.4', 'Deep Star Maps 2020', 'EONET', 'Terrarium', 'GLO-30', 'Jumper 2021; Varadi 2022', 'DSSP']) expect(m, w).toContain(w);
+    for (const w of ['Shoemake, 1985', 'Catmull & Rom, 1974', 'Schüler, 2012', 'Yuksel et al., 2011', 'Kabsch & Sander, 1983', 'UnrealBloomPass', 'ACES']) expect(a, w).toContain(w);
     for (const l of SCENARIO.credits.methods) expect(l).not.toMatch(/\.js\b|\(\)|[a-z][A-Z]\w*\(/); // method language, no file or function names
   });
 
-  it('the pace: whole device pixels every 1/60 s, an even step per 30 fps frame, each line 5-7 s; the measured contents fit', () => {
-    // measured: 16:9 in the recorded run (Edge, full screen) window 972 px, content 7865 px (headless with placeholder sources: 7559,
-    // too optimistic: at 48 s the roll needed 4 px per 1/60 s, 4.05 s per line); 9:16 headless at 607x1080 window 734, content 6967
-    const p16 = rollPace({ windowPx: 972, contentPx: 7865, sec: roll.roll.sec['16x9'], visibleSec: roll.roll.visibleSec });
-    expect(p16).toMatchObject({ tick: 3, stepPerFrame30: 6, fits: true });
-    expect(p16.visibleSec).toBeGreaterThanOrEqual(5); expect(p16.visibleSec).toBeLessThanOrEqual(7);
-    const p9 = rollPace({ windowPx: 734, contentPx: 6967, sec: roll.roll.sec['9x16'], visibleSec: roll.roll.visibleSec });
-    expect(p9).toMatchObject({ tick: 2, stepPerFrame30: 4, fits: true });
-    expect(p9.visibleSec).toBeGreaterThanOrEqual(5); expect(p9.visibleSec).toBeLessThanOrEqual(7);
-    // native 9:16 (1080x1920): the same content scaled by 1920/1080
-    const n9 = rollPace({ windowPx: 1306, contentPx: Math.round(6967 * 1920 / 1080), sec: roll.roll.sec['9x16'], visibleSec: roll.roll.visibleSec });
-    expect(n9).toMatchObject({ tick: 4, stepPerFrame30: 8, fits: true });
-    for (const p of [p16, p9, n9]) { expect(Number.isInteger(p.tick)).toBe(true); expect(p.endSec).toBeLessThanOrEqual(p.fits ? Infinity : 0); }
+  it('the pace: whole device pixels every 1/60 s, an even step per 30 fps frame, each line ~5.4 s; credits <= ~30 s / ~40 s', () => {
+    // LOT 74b, measured (Edge headless, the real run below in the report): 16:9 window 972 px, content 4518 px; 9:16 at the dev
+    // stage (dpr 1.75) window 1285 device px, content 8421; native 9:16 (1080x1920) the CSS content 4812 scaled by 1920/1080
+    expect(roll.roll).toEqual({ sec: { '16x9': 31, '9x16': 42 }, finalSec: 4, visibleSec: 6 });
+    const p16 = rollPace({ windowPx: 972, contentPx: 4518, sec: roll.roll.sec['16x9'], visibleSec: roll.roll.visibleSec });
+    expect(p16).toMatchObject({ tick: 3, stepPerFrame30: 6, fits: true }); expect(p16.endSec).toBeLessThanOrEqual(31);
+    const p9 = rollPace({ windowPx: 1285, contentPx: 8421, sec: roll.roll.sec['9x16'], visibleSec: roll.roll.visibleSec });
+    expect(p9).toMatchObject({ tick: 4, stepPerFrame30: 8, fits: true }); expect(p9.endSec).toBeLessThanOrEqual(41);
+    const n9 = rollPace({ windowPx: 1306, contentPx: Math.round(4812 * 1920 / 1080), sec: roll.roll.sec['9x16'], visibleSec: roll.roll.visibleSec });
+    expect(n9).toMatchObject({ tick: 4, stepPerFrame30: 8, fits: true }); expect(n9.endSec).toBeLessThanOrEqual(42);
+    for (const p of [p16, p9, n9]) { expect(Number.isInteger(p.tick)).toBe(true); expect(p.visibleSec).toBeGreaterThanOrEqual(5); expect(p.visibleSec).toBeLessThanOrEqual(7); }
+    expect(clipEndSec(SCENARIO, '16x9')).toBe(83); expect(clipEndSec(SCENARIO, '9x16')).toBe(94);
   });
 
   it('the canvas text breaks at spaces as the page does (greedy, to the width)', () => {
@@ -210,15 +244,20 @@ describe('LOT 74: the roll', () => {
     }
   });
 
-  it('the text keeps a contrast >= 4.5 on the brightest point of the constellation', () => {
+  it('the text keeps a contrast >= 4.5 on the brightest of the constellation under it (lines; a lit node there at 35 %)', () => {
     const css = read('dev/tour/tour.html');
     const rgb = (re) => re.exec(css).slice(1, 4).map(Number);
     const lit = rgb(/\.tour-roll-sky \.lit \{ fill: rgb\((\d+), (\d+), (\d+)\)/);
     const stroke = ['link', 'future', 'live'].map((k) => rgb(new RegExp(`\\.tour-roll-sky \\.${k} \\{[^}]*stroke: rgb\\((\\d+), (\\d+), (\\d+)\\)`)));
-    const brightest = [lit, ...stroke].reduce((a, b) => (a.reduce((x, y) => x + y) >= b.reduce((x, y) => x + y) ? a : b));
-    expect(Math.max(...brightest) / 255).toBeLessThanOrEqual(0.4); // the constellation at ~20-25 % (the lit points the brightest)
-    const texts = [rgb(/\.tour-roll-content \{[^}]*color: rgb\((\d+), (\d+), (\d+)\)/), rgb(/p\.is-licence \{[^}]*color: rgb\((\d+), (\d+), (\d+)\)/), [233, 196, 106]];
+    for (const c of stroke) { expect(Math.max(...c) / 255).toBeGreaterThanOrEqual(0.18); expect(Math.max(...c) / 255).toBeLessThanOrEqual(0.4); } // ~20-25 %, recognisable
+    expect(Math.max(...lit) / 255).toBeLessThanOrEqual(0.55);
+    const under = [...stroke, lit.map((v) => v * ROLL.underText)]; // over black
+    const sum = (c) => c.reduce((x, y) => x + y);
+    const brightest = under.reduce((a, b) => (sum(a) >= sum(b) ? a : b));
+    const texts = [rgb(/\.tour-roll-content \{[^}]*color: rgb\((\d+), (\d+), (\d+)\)/), rgb(/p\.is-licence \{[^}]*color: rgb\((\d+), (\d+), (\d+)\)/), rgb(/p\.is-role \{[^}]*color: rgb\((\d+), (\d+), (\d+)\)/), [233, 196, 106]];
     for (const t of texts) expect(contrastRatio(t, brightest), t.join()).toBeGreaterThanOrEqual(4.5);
+    // a lit node at full brightness would not do under the role (why it fades near the text)
+    expect(contrastRatio(texts[2], lit)).toBeLessThan(4.5);
   });
 
   it('the constellation behind: no axis, no text; only the live observatories light, at their chapter', () => {
@@ -245,7 +284,11 @@ describe('LOT 74: the roll', () => {
     // the constellation too: drawn once into a canvas, the lit points drawn over it every frame; a lit point under the text
     // column of the window shows at ROLL.underText (the node fades, never the text)
     expect(roll_).toContain("if (!skyPainted) { paintSky(); return false; }"); expect(roll_).toContain("svgSky.style.display = 'none';");
-    expect(ROLL.underText).toBe(0.35); expect(roll_).toContain('f = ROLL.underText + (1 - ROLL.underText) * clamp01(out / 20);');
+    expect(ROLL.underText).toBe(0.35); expect(roll_).toContain('const f = ROLL.underText + (1 - ROLL.underText) * clamp01((inkDistance(p.x, y, p.r, yDev / measure.dpr) - ROLL.inkPad) / 20);');
+    // LOT 74b: on the row of a line of text (a box per wrapped line, +-16 px vertically, beside it or between the columns too) the
+    // node is at 35 %; full in the gaps between lines and blocks; lines and circles >= 1.3 px
+    expect(roll_).toContain('function inkDistance(x, y, r, offset)'); expect(roll_).toContain('const d = Math.max(top - (y + r), (y - r) - bottom, 0);');
+    expect(roll_).toContain('inkOf.set(section, ink);'); expect(ROLL.inkPad).toBe(16); expect(ROLL.minLinePx).toBe(1.3);
     // one typed line: its size fitted to the band at the cut, down to 2.4 % of the stage's short side (then only it wraps)
     const ui_ = read('dev/tour/stage-ui.js');
     expect(ui_).toContain('const floor = 0.024 * Math.min(root.clientWidth, root.clientHeight);'); expect(ui_).toContain("if (size < floor) caption.style.whiteSpace = 'normal';");

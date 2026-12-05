@@ -26,30 +26,30 @@
       "Trimmed to the score and encoded with FFmpeg (H.264, constant 30 fps) · no other edits"
     ],
     "methods": [
-      "Positions and phases of the Sun, Earth and Moon, the Moon's libration and the sidereal time: Astronomy Engine (Don Cross)",
-      "Schickard: LRO Camera (LROC) WAC 643 nm normalized mosaic on the SLDEM2015 relief (Barker et al., 2016), shaded for the computed Sun with the lunar-Lambert function (McEwen, 1991), with cast shadows",
-      "Beyond the crater: CGI Moon Kit, grey (NASA SVS), its tone fitted to the LROC mosaic · interpretive",
-      "Sky: Hipparcos stars to magnitude 6.5 from the HYG v4.4 catalogue (J2000, precessed to the scene time) · Milky Way: NASA SVS Deep Star Maps 2020 (Gaia DR2)",
-      "Earth: NASA GIBS and Blue Marble imagery (Reto Stöckli, NASA Earth Observatory), static clouds · day–night line from the computed subsolar point",
-      "Event: the NASA EONET record, its category, place and the date of its latest geometry",
-      "Himalaya: Blue Marble on Terrarium elevation tiles (SRTM, GMTED2010, 3DEP, ETOPO1; Mapzen)",
-      "Everest: Sentinel-2 L2A bands B04/B03/B02 at 10 m on the Copernicus DEM GLO-30 · routes and camps: OpenStreetMap · camp elevations: Alan Arnette",
-      "p53 (UniProt P04637): AlphaFold DB model (Jumper et al., 2021; Varadi et al., 2022), coloured by pLDDT, then by the predicted aligned error to its first UniProt-annotated region · secondary structure: DSSP",
+      "Sun, Earth and Moon: Astronomy Engine (Don Cross): positions, phases, libration",
+      "Schickard: SLDEM2015 relief (Barker et al., 2016), lunar-Lambert shading (McEwen, 1991)",
+      "Beyond the crater: CGI Moon Kit, tone fitted to the LROC mosaic",
+      "Sky: HYG v4.4 stars to mag 6.5, precessed · SVS Deep Star Maps 2020",
+      "Earth: GIBS and Blue Marble, static clouds · computed day–night line",
+      "Event: NASA EONET: category, place, date of latest geometry",
+      "Himalaya: Blue Marble on Terrarium elevation tiles",
+      "Everest: Sentinel-2 10 m bands on Copernicus DEM GLO-30",
+      "p53: AlphaFold DB (Jumper 2021; Varadi 2022), pLDDT then PAE · DSSP",
       "Source code: github.com/victortutu-hub/living-earth-observatory"
     ],
     "algorithms": [
-      "Camera rotation: spherical linear interpolation of quaternions, slerp (Shoemake, 1985)",
-      "Moon to Earth flight: original method, a path in bipolar coordinates about the two centres, ln(distance to the Moon / distance to the Earth) linear in time",
-      "Roll of the flight: original method, a uniform turn of the frame, interpolated by a Catmull–Rom spline (Catmull & Rom, 1974)",
-      "Easing of the camera moves: smoothstep (cubic Hermite), blended with uniform speed",
-      "Everest orbit: original method, a 110° arc about the summit, kept on the 10 m image",
-      "Lunar shadows: original method, the ray to the Sun across the SLDEM2015 heights, penumbra from the Sun's angular radius",
-      "Earth's atmosphere: Rayleigh and Mie scattering, optical depth by the Chapman function (Schüler's approximation, 2012)",
-      "Depth: two depth ranges, Earth and Moon, in one camera · logarithmic depth buffer on the Himalaya terrain",
-      "Glow and tone: bloom (three.js UnrealBloomPass) · ACES filmic tone mapping",
-      "Stars: original method, point stars at their catalogue magnitude on the photometric scale of the Milky Way map",
-      "Protein cartoon: a tube swept along a centripetal Catmull–Rom spline (Yuksel, Schaefer & Keyser, 2011), shaped by DSSP class (Kabsch & Sander, 1983)",
-      "Timing: crossfades by the browser's compositor · cuts, typing and roll on the Web Audio clock of the score"
+      "Camera rotation: slerp of quaternions (Shoemake, 1985)",
+      "Moon to Earth flight: original: bipolar path, ln(dMoon / dEarth) linear in time",
+      "Roll of the flight: original: uniform turn, Catmull–Rom spline (Catmull & Rom, 1974)",
+      "Easing: smoothstep (cubic Hermite) blended with uniform speed",
+      "Everest orbit: original: 110° arc about the summit, on the 10 m image",
+      "Lunar shadows: original: ray to the Sun over SLDEM2015, solar-disc penumbra",
+      "Atmosphere: Rayleigh and Mie, Chapman function (Schüler, 2012)",
+      "Depth: two depth ranges in one camera · logarithmic depth buffer",
+      "Glow and tone: UnrealBloomPass (three.js) · ACES filmic tone mapping",
+      "Stars: original: catalogue magnitudes on the Milky Way map's photometric scale",
+      "Protein cartoon: centripetal Catmull–Rom tube (Yuksel et al., 2011), DSSP (Kabsch & Sander, 1983)",
+      "Timing: crossfades in the browser · cuts, typing and roll on the score's audio clock"
     ]
   },
   "beats": [
@@ -60,6 +60,6 @@
     {"t0":24,"t1":32,"module":"living-earth","preset":"himalaya-descent","transition":"dip","caption":{"en":"HIMALAYA · {sceneDate} · {sceneTime} UTC · reconstructed","detail":"{sceneDate} · {sceneTime} UTC · Himalaya · descent · Blue Marble (observed composite) · Terrarium relief (reconstructed)","primary":"terrariumTiles"},"sources":["gibs","terrariumTiles","himalayaPeaks","earthCloudsStatic"]},
     {"t0":32,"t1":40,"module":"living-himalaya","preset":"everest-observed","transition":"crossfade","preroll":true,"still":true,"caption":{"en":"MOUNT EVEREST · {sentinelWhen}","detail":"Mount Everest, 8,849 m · {sentinelImage}","primary":"sentinel2L2a","notes":[{"source":"everestRoutesOsm","text":"Camp elevations: Alan Arnette (Everest FAQ), OpenStreetMap · North Base Camp outside the frame"}]},"sources":["sentinel2L2a","himalayaTerrainGlo30","everestRoutesOsm"]},
     {"t0":40,"t1":48,"module":"living-protein","preset":"p53-confidence","transition":"crossfade","preroll":true,"caption":{"en":"p53 · ALPHAFOLD DB · predicted","detail":"p53 · AlphaFold DB prediction (not experimental) · confident core, uncertain tails · {proteinColour}","primary":"alpha"},"sources":["alpha","alphaPae","uniprot","pdbe"]},
-    {"t0":48,"t1":55.833,"module":"card:roll","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[],"roll":{"sec":{"16x9":52,"9x16":70},"finalSec":4,"visibleSec":6}}
+    {"t0":48,"t1":55.833,"module":"card:roll","preset":null,"transition":"crossfade","caption":{"en":"Observed, not invented."},"signature":"luminomorphism.ro","sources":[],"roll":{"sec":{"16x9":31,"9x16":42},"finalSec":4,"visibleSec":6}}
   ]
 }
