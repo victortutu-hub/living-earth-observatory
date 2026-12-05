@@ -4,25 +4,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { missingOf, PREFLIGHT_MAX_AGE_MIN, recordingRefusal, runPreflight, STEP_LIMITS, withDeadline } from '../dev/tour/preflight.js';
+import { missingOf, PREFLIGHT_MAX_AGE_MIN, recordingRefusal, runPreflight, STEP_LIMITS, WARM_LIMITS, withDeadline } from '../dev/tour/preflight.js';
 import { CLIP, createClipRecorder } from '../dev/tour/recorder.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p)).toString();
 const SCENARIO = JSON.parse(read('dev/tour/scenario.json'));
 const AT = new Date('2027-01-02T15:00:00Z');
+const limits = { ...WARM_LIMITS, shotScale: 0 }; // LOT 76: the shots are not played out here
 
 /** A frame that satisfies every warm poll of the pre-flight (each can be spoiled per test). */
 function readyFrame(module, spoil = {}) {
   return {
     observatory: module,
     scene: {
-      sceneTime: AT.toISOString(), eonet: { chosen: { id: 'EONET_1', title: 'Wildfire', categoryLabel: 'Wildfires', date: '2026-12-01T00:00:00Z' }, candidates: 20, status: 'editorial-selection' },
+      sceneTime: AT.toISOString(), eonet: { chosen: { id: 'EONET_1', title: 'Wildfire', categoryLabel: 'Wildfires', date: '2026-12-01T00:00:00Z', sunAltDeg: 40, sunAltAheadDeg: 45, lit: true }, candidates: 20, inDaylight: 8, status: 'editorial-selection, in daylight' },
       satellite: { status: 'ready', shown: true, pass: '2026-12-02T05:01:07Z' }, image: { res: 10, ms: 900 }, overviewIdle: true,
       regional: { state: 'active', level: 5, resident: 20, wanted: 20 }, terrain: { state: 'active', level: 6, resident: 70, wanted: 70 }, runtime: { pending: [] },
       ...spoil.scene,
     },
-    sources: [{ id: 'gibs', status: { state: 'ready', value: 'Blue Marble static reference' } }],
+    // LOT 76: every cited source reported ready (the pre-flight now reads each caption's main layer)
+    sources: [...new Set(SCENARIO.beats.flatMap((b) => b.sources))].map((id) => ({ id, status: { state: 'ready', value: id === 'gibs' ? 'Blue Marble static reference' : 'ready' } })),
   };
 }
 function slotsWith({ spoil = {}, hang = null } = {}) {
@@ -44,7 +46,7 @@ function slotsWith({ spoil = {}, hang = null } = {}) {
 
 describe('LOT 75: the pre-flight', () => {
   it('everything ready: ok, nothing missing, every step timed (ms from the start), its end time', async () => {
-    const r = await runPreflight({ scenario: SCENARIO, slots: slotsWith(), recordedAt: AT, simulatedAt: AT });
+    const r = await runPreflight({ scenario: SCENARIO, slots: slotsWith(), recordedAt: AT, simulatedAt: AT, limits });
     expect(r.missing).toEqual([]); expect(r.ok).toBe(true);
     expect(r.steps.map((s) => s.text)).toEqual(expect.arrayContaining(['moon: starting', 'moon: started', 'living-himalaya: everest-observed', 'living-protein: destroyed']));
     for (let i = 1; i < r.steps.length; i++) expect(r.steps[i].ms).toBeGreaterThanOrEqual(r.steps[i - 1].ms);
@@ -52,14 +54,14 @@ describe('LOT 75: the pre-flight', () => {
   });
 
   it('a warmed image not ready is not ready: ok false and named (LOT 73 f6c recorded with the 10 m image missing)', async () => {
-    const r = await runPreflight({ scenario: SCENARIO, slots: slotsWith({ spoil: { 'living-himalaya': { scene: { image: { res: 20, error: 'no 10 m mosaic in Cache Storage' } } } } }), recordedAt: AT });
+    const r = await runPreflight({ scenario: SCENARIO, slots: slotsWith({ spoil: { 'living-himalaya': { scene: { image: { res: 20, error: 'no 10 m mosaic in Cache Storage' } } } } }), recordedAt: AT, limits });
     expect(r.ok).toBe(false);
     expect(r.missing).toEqual(['living-himalaya Sentinel-2 10 m bands: no 10 m mosaic in Cache Storage']);
   });
 
   it('a module that never answers stops at its deadline with a report; the next modules are still checked (f6 / f6b hung)', async () => {
     const slots = slotsWith({ hang: 'living-himalaya' });
-    const r = await runPreflight({ scenario: SCENARIO, slots, recordedAt: AT, stepLimits: { ...STEP_LIMITS, startMs: 1000 } });
+    const r = await runPreflight({ scenario: SCENARIO, slots, recordedAt: AT, limits, stepLimits: { ...STEP_LIMITS, startMs: 1000 } });
     expect(r.ok).toBe(false);
     expect(r.missing).toEqual(['living-himalaya: living-himalaya: start: not done within 1 s']);
     expect(r.steps.map((s) => s.text)).toContain('living-himalaya: failed (living-himalaya: start: not done within 1 s)');
@@ -70,7 +72,7 @@ describe('LOT 75: the pre-flight', () => {
   it('a teardown that never ends is reported, not waited for', async () => {
     const slots = slotsWith(); const create = slots.create;
     slots.create = (m) => ({ ...create(m), destroy: m === 'moon' ? () => new Promise(() => {}) : async () => {} });
-    const r = await runPreflight({ scenario: SCENARIO, slots, recordedAt: AT, stepLimits: { ...STEP_LIMITS, destroyMs: 500 } });
+    const r = await runPreflight({ scenario: SCENARIO, slots, recordedAt: AT, limits, stepLimits: { ...STEP_LIMITS, destroyMs: 500 } });
     expect(r.missing).toEqual(['moon teardown: moon: destroy: not done within 1 s']);
   }, 10000);
 

@@ -112,8 +112,9 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
   const fill = (text) => text.replace(/\{([A-Za-z]+)\}/g, (_, key) => values[key] ?? `{${key}}`);
   let text = fill(beat.caption.en);
   // LOT 74: the provenance word describes the main layer; that layer not available -> "fallback", never its nominal word.
-  const primary = beat.caption.primary && frame ? frame.sources?.find((x) => x.id === beat.caption.primary) : null;
-  if (beat.caption.primary && frame && (!primary || isDegraded(primary, pendingSourcesOf(frame)))) text = text.replace(/ · [a-z]+$/, ' · fallback');
+  // LOT 76: caption.primary may list the layers that take turns on screen (Terrarium near the globe, ETOPO 2022 beyond distance
+  // 4.6): the word stands while one of them is on screen and available; a layer off by design is not on screen, not "fallback".
+  if (beat.caption.primary && frame && !primaryOnScreen(beat.caption.primary, frame)) text = text.replace(/ · [a-z]+$/, ' · fallback');
   const line = simulatedLine(text, simulatedAt);
   const typed = { text, prefix: simulatedAt ? `${SIMULATED_LABEL} · ` : '' };
   if (!frame) return { line, ...typed, sources: [] };
@@ -130,9 +131,20 @@ export function composeCaption({ beat, frame = null, recordedAt, observatories, 
   return { line, ...typed, detail, sources };
 }
 
-/** A source not (fully) available in the page: fallback, stale, offline, pending, not reported or "not shown / loaded". */
+/** LOT 76: a layer the page switches off at this view by design (Terrarium beyond distance 4.6: ETOPO 2022 is the relief there). */
+export const offByDesign = (s) => s?.status?.state === 'declared' && /^not shown at this distance/i.test(s.status.value || '');
+
+/** A source not (fully) available in the page: fallback, stale, offline, pending, not reported or "not shown / loaded"
+ *  (LOT 76: not a layer off by design at this view - it is not on screen, it did not fail). */
 function isDegraded(s, pendingSources = []) {
+  if (!pendingSources.includes(s?.id) && offByDesign(s)) return false;
   return pendingSources.includes(s?.id) || ['fallback', 'stale', 'offline'].includes(s?.status?.state) || !s?.status || /^not (shown|loaded)/i.test(s.status.value || '');
+}
+
+/** LOT 76: is one of the caption's main layers on screen and available in this frame? */
+export function primaryOnScreen(primary, frame) {
+  const pending = pendingSourcesOf(frame);
+  return [].concat(primary).some((id) => { const s = frame?.sources?.find((x) => x.id === id); return Boolean(s) && !offByDesign(s) && !isDegraded(s, pending); });
 }
 
 // LOT 67: the sources of dev/ carry their credit line (the production ones name their authority in the title).
@@ -215,7 +227,8 @@ export const ROLL_CREDITS = Object.freeze({
   },
   gibs: { role: 'Surface', licence: 'NASA Open Data' },
   eonet: { role: 'Event', licence: 'NASA Open Data' },
-  terrariumTiles: { role: 'Relief', name: 'AWS Terrain Tiles (Terrarium)', licence: 'Mapzen; 3DEP, GMTED2010, SRTM: USGS; ETOPO1: NOAA' },
+  etopo: { role: 'Relief', name: 'NOAA ETOPO 2022 · NOAA National Centers for Environmental Information', licence: 'NOAA public domain' },
+  terrariumTiles: { role: 'Relief, near', name: 'AWS Terrain Tiles (Terrarium)', licence: 'Mapzen; 3DEP, GMTED2010, SRTM: USGS; ETOPO1: NOAA' },
   himalayaPeaks: { role: 'Peaks', name: 'Eight-thousanders, reference list', licence: 'Wikidata CC0 · OpenStreetMap ODbL' },
   sentinel2L2a: { role: 'Image', name: 'Sentinel-2 L2A', licence: 'Copernicus Sentinel data terms' }, // the notice, with its year, follows the name
   himalayaTerrainGlo30: {

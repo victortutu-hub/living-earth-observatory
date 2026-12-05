@@ -29,12 +29,12 @@
 // LOT 74 (documentary form): with card:roll as the last beat, the caption of an observatory beat is ONE typed line - place ·
 // date · UTC time · provenance (observed | reconstructed | computed | predicted | interpretive; {eonetObserved} and {sentinelWhen}
 // carry their own), or the camera flight ("time compressed"); caption.detail is the former observation line and goes, with the
-// rows / sources / notes, to the roll; caption.primary (a cited source) is the layer the provenance word describes - shown as
+// rows / sources / notes, to the roll; caption.primary (a cited source, or the cited layers that take turns on screen - LOT 76) is the layer the provenance word describes - shown as
 // "fallback" when that source is not available. card:roll = the credits scrolled over the constellation, after the score:
 //   roll: { sec: { '16x9', '9x16' } (the scroll, per format), finalSec (3-6, the closing card on black), visibleSec (5-7, each line) }
 // The clip ends at roll.t0 + roll.sec[format] + roll.finalSec (clipEndSec): a tail without audio, no tailSec.
 // credits.filmed / methods / algorithms: the chapters of the roll (plain lines; {shotOn} and {captureFps} filled from the run).
-import { sourceProblem } from './dev-sources.js';
+import { sourceProblem, tourSource } from './dev-sources.js';
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { tourPreset } from './tour-presets.js';
 
@@ -156,7 +156,11 @@ export function validateScenario(scenario) {
       const last = en.split(' · ').at(-1).trim();
       const ends = PROVENANCE_WORDS.includes(last) || SELF_PROVENANCE.some((p) => last === `{${p}}`) || /time compressed$/.test(en);
       if (/\n/.test(en) || !ends) add(at, 'caption.en: one line ending with its provenance (observed | reconstructed | computed | predicted | interpretive) or "time compressed"');
-      if (b.caption?.primary !== undefined && !b.sources?.includes(b.caption.primary)) add(at, 'caption.primary must be a source the beat cites');
+      if (b.caption?.primary !== undefined) { // LOT 76: one source, or the layers that take turns on screen (same provenance)
+        const alts = [].concat(b.caption.primary);
+        if (!alts.length || alts.some((id) => !b.sources?.includes(id))) add(at, 'caption.primary must be a source the beat cites (or a list of them)');
+        else if (new Set(alts.map((id) => tourSource(id)?.provenance)).size !== 1) add(at, 'caption.primary: the layers that take turns must share one provenance');
+      }
     }
     if (b.caption?.detail !== undefined && (typeof b.caption.detail !== 'string' || !isObservatory)) add(at, 'caption.detail: text, on an observatory beat');
     for (const text of [b.caption?.en, ...(b.caption?.detail !== undefined ? [b.caption.detail] : []), ...(Array.isArray(rows) ? rows : []), ...(Array.isArray(notes) ? notes.map((n) => n?.text) : [])]) {

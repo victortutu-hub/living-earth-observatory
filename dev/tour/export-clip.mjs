@@ -7,6 +7,9 @@
 // development export may still pad and scale; it says how many frames were cloned and by what factor it scaled. The captured frames
 // are timed on the capture's own 60 Hz grid and the start (sound and picture together) moved earlier by under 1/60 s, so each sits
 // inside a 30 frames/s slot (frameGrid): the timestamps' jitter no longer picks a neighbouring frame.
+// LOT 76: then the exported MP4's credits are checked (clip-check.mjs): the lowest raw contrast of the scrolling text (at least 4.5)
+// and the encoder's dashes on the 16 px block grid (none). Reported ("check") and warned on stderr ("WARNING ... re-record"); the
+// file is kept and the exit code stays 0 - the decision to record again is the operator's.
 // Usage: node dev/tour/export-clip.mjs <clip.webm> [--out dev/tour/exports]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { exportPolicy, SIMULATED_SUFFIX } from './simulated-time.js';
 import { clipEndSec } from './scenario.js';
+import { checkClip } from './clip-check.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -168,5 +172,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const args = cfrArgs({ input, output, offsetSec: grid.offsetSec, durationSec, ...size, ptsExpr: grid.ptsExpr });
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);
-  console.log(JSON.stringify({ output, bytes: fs.statSync(output).size, ...found, startSec: grid.offsetSec, grid: gridInfo, durationSec, final, clonedFrames: edits.clonedFrames, scale: edits.scale, source: probe, command: `ffmpeg ${args.map((a) => (/[\s;[\]]/.test(a) ? `"${a}"` : a)).join(' ')}` }, null, 1));
+  const check = await checkClip(output, { scenario, format, ...size });
+  console.log(JSON.stringify({ output, bytes: fs.statSync(output).size, ...found, startSec: grid.offsetSec, grid: gridInfo, durationSec, final, clonedFrames: edits.clonedFrames, scale: edits.scale, source: probe, check, command: `ffmpeg ${args.map((a) => (/[\s;[\]]/.test(a) ? `"${a}"` : a)).join(' ')}` }, null, 1));
+  for (const w of check.warnings || []) console.error(`WARNING (${path.basename(output)}): ${w}`);
+  if (check.ok) console.error(`credits checked: contrast at least ${check.contrast.min} (raw), no encoder dashes`);
 }

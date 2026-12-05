@@ -8,14 +8,15 @@
 // warmed (or not, and why) is reported; the pinned EONET event is the one the run will show.
 import { OBSERVATORY_MODULES } from './scenario.js';
 import { chromeOf } from './director.js';
-import { composeCaption, eonetEventText } from './captions.js';
+import { composeCaption, eonetEventText, pendingSourcesOf, primaryOnScreen } from './captions.js';
 
 export const EARTH_LIVE_NOTE = 'Living Earth publishes LIVE ("core-signals-ok") while a core signal is still pending inside its grace '
   + '(EONET 30 s, GIBS surface 60 s; src/earth/earth-runtime-state.js): pending does not lower the state, only a failure or the end of '
   + 'the grace does (FALLBACK core-timeout). The tour does not read the module runtime for a source: each cited source is shown with '
   + 'its own status, and a pending core signal is shown as "loading (not yet received)", never as LIVE.';
 
-export const WARM_LIMITS = Object.freeze({ eonetMs: 15000, surfaceMs: 60000, satelliteMs: 45000 });
+// LOT 76: sampleMs - a frame of each shot this often; shotScale - the part of each shot's length sampled (1: all of it; 0 in tests).
+export const WARM_LIMITS = Object.freeze({ eonetMs: 15000, surfaceMs: 60000, satelliteMs: 45000, sampleMs: 500, shotScale: 1 });
 // LOT 75: every step that could wait for ever has a deadline, so the pre-flight always ends with a report (LOT 73 f6 / f6b hung in
 // it). A start covers the module host and the tour listener (30 s); a preset its ready (90 s, tour-client.js) and the warm polls.
 export const STEP_LIMITS = Object.freeze({ startMs: 120000, presetMs: 150000, destroyMs: 20000 });
@@ -48,11 +49,57 @@ export function missingOf({ rows, warm }) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** LOT 76: the EONET event is shown on the live globe at the time of the recording: in daylight (Sun >= 10 deg at the event,
+ *  now and 35 min on, Astronomy Engine), else not ready. A pinned event (tests, ?tourEonet=) is reported, not refused. */
+export function eonetDaylightRow(eonet) {
+  const c = eonet.chosen;
+  const sun = Number.isFinite(c.sunAltDeg) ? `Sun ${c.sunAltDeg}° now, ${c.sunAltAheadDeg}° in 35 min (at least 10°)` : 'Sun not computed';
+  const pool = eonet.inDaylight === null || eonet.inDaylight === undefined ? '' : `; ${eonet.inDaylight} of ${eonet.candidates} events in daylight`;
+  const pinned = eonet.status === 'pinned';
+  return { module: 'living-earth', what: 'EONET event in daylight', ok: c.lit === true || pinned, ms: null, detail: `${c.title}: ${sun}${pool}${pinned ? ' (pinned)' : ''}` };
+}
+
+/** LOT 76: why the main layer of a caption is not on screen in this frame (each listed layer with its state). */
+export function primaryProblem(primary, frame) {
+  if (primaryOnScreen(primary, frame)) return null;
+  const pending = pendingSourcesOf(frame);
+  return [].concat(primary).map((id) => {
+    const s = frame?.sources?.find((x) => x.id === id);
+    if (!s) return `${id} not reported`;
+    if (pending.includes(id)) return `${id} loading`;
+    return `${id} ${s.status ? `${s.status.state}${s.status.value ? ` "${s.status.value}"` : ''}${s.status.reason ? ` (${s.status.reason})` : ''}` : 'no status'}`;
+  }).join(', ');
+}
+
+/** LOT 76: the frames of a shot as the recording shows it, every `everyMs`: a move or a dip is sent at its cut, so it is on screen
+ *  while its preset runs (r1 0831Z: the start of the descent); any other shot was prepared before (preroll, lead) and is on screen
+ *  from its ready. Then for the shot's length (`shotMs`), so the frames of the whole shot are seen, not only those of its end. */
+export async function framesOfShot(slot, promise, { during, shotMs, everyMs, now = () => performance.now() }) {
+  const frames = [];
+  const sample = async () => { const tick = wait(everyMs); try { const f = await Promise.race([slot.frameState(), tick.then(() => null)]); if (f) frames.push(f); } catch { /* the preset's own result reports */ } return tick; };
+  const t0 = now();
+  let done = false;
+  const settled = promise.finally(() => { done = true; });
+  settled.catch(() => {});
+  while (!done) { const tick = await sample(); if (during) await Promise.race([tick, settled.catch(() => {})]); else await settled.catch(() => {}); }
+  const result = await settled;
+  if (!result?.ok) return { result, frames };
+  if (!during) frames.length = 0; // not on screen before its ready
+  const from = during ? t0 : now();
+  while (now() - from < shotMs) await (await sample());
+  return { result, frames };
+}
+
+// LOT 76: a frame that does not answer within the client's 1.5 s (the page busy loading tiles: v2, the descent) is a slow frame, not a
+// failed module: asked again until the poll's own limit; it fails only if no frame ever came.
 async function pollFrame(slot, until, limitMs) {
   const t0 = performance.now();
-  let frame = await slot.frameState();
-  while (!until(frame) && performance.now() - t0 < limitMs) { await wait(1000); frame = await slot.frameState(); }
-  return { frame, ok: until(frame), ms: Math.round(performance.now() - t0) };
+  let frame = null; let error = null; let slow = 0;
+  const ask = async () => { try { frame = await slot.frameState(); } catch (e) { error = e; slow++; } };
+  await ask();
+  while (!(frame && until(frame)) && performance.now() - t0 < limitMs) { await wait(1000); await ask(); }
+  if (!frame) throw error;
+  return { frame, ok: until(frame), ms: Math.round(performance.now() - t0), slow };
 }
 
 export async function runPreflight({ scenario, slots, recordedAt = new Date(), simulatedAt = null, onStep: report = () => {}, limits = WARM_LIMITS, stepLimits = STEP_LIMITS, now = () => performance.now() }) {
@@ -74,13 +121,19 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
         const r = await pollFrame(slot, (f) => Boolean(f?.scene?.eonet?.chosen), limits.eonetMs);
         eonet = r.frame?.scene?.eonet || null;
         warm.push({ module, what: 'EONET events', ok: r.ok, ms: r.ms, detail: eonet ? `${eonet.candidates} events, ${eonet.status}` : 'none' });
+        if (eonet?.chosen) warm.push(eonetDaylightRow(eonet)); // LOT 76: r1 0831Z showed a cyclone on the night side
       }
       const presets = [...new Set(scenario.beats.filter((b) => b.module === module).map((b) => b.preset))];
       for (const preset of presets) {
         onStep(`${module}: ${preset}`);
         const beatsOf = scenario.beats.filter((b) => b.module === module && b.preset === preset);
         const t0 = performance.now();
-        const result = await withDeadline(slot.goTo(preset, chromeOf(beatsOf[0])), stepLimits.presetMs, `${module} ${preset}`);
+        const shot = beatsOf[0];
+        const sampled = await framesOfShot(slot, withDeadline(slot.goTo(preset, chromeOf(shot)), stepLimits.presetMs, `${module} ${preset}`), {
+          during: ['move', 'dip'].includes(shot.transition), shotMs: shot.caption?.primary ? Math.max(...beatsOf.map((b) => b.t1 - b.t0)) * 1000 * (limits.shotScale ?? 1) : 0, everyMs: limits.sampleMs ?? 500,
+        });
+        const result = sampled.result;
+        const seen = [...sampled.frames];
         let frame = result.frame;
         if (module === 'living-himalaya' && result.ok && preset !== 'overview') {
           const r = await pollFrame(slot, (f) => f?.scene?.satellite?.shown === true || ['error', 'no-clear'].includes(f?.scene?.satellite?.status), limits.satelliteMs);
@@ -101,6 +154,14 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
           frame = r.frame;
           const d = (s) => (s ? `${s.state} z${s.level} ${s.resident}/${s.wanted}` : 'no state');
           warm.push({ module, what: 'Himalaya regional tiles (Blue Marble, Terrarium)', ok: r.ok, ms: r.ms, detail: `Blue Marble ${d(frame?.scene?.regional)}, Terrarium ${d(frame?.scene?.terrain)}` });
+        }
+        // LOT 76: the caption's main layer over the whole preset (its frames while it played, the frames polled after, the last)
+        const primaries = beatsOf.map((b) => b.caption?.primary).filter(Boolean);
+        if (result.ok && primaries.length) {
+          seen.push(frame);
+          const bad = seen.map((f) => primaries.map((p) => primaryProblem(p, f)).find(Boolean)).filter(Boolean);
+          warm.push({ module, what: `caption main layer (${preset})`, ok: bad.length === 0, ms: null,
+            detail: bad.length ? `"fallback" in ${bad.length} of ${seen.length} frames: ${bad[0]}` : `on screen in ${seen.length} of ${seen.length} frames` });
         }
         const cited = [...new Set(beatsOf.flatMap((b) => b.sources))];
         const caption = composeCaption({ beat: { ...beatsOf[0], sources: cited }, frame, recordedAt, simulatedAt });

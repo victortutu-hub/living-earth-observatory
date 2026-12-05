@@ -221,11 +221,12 @@ describe('LOT 60: the pre-flight warms the images and reports them', () => {
         destroy: async () => order.push(`destroy ${module}`) };
     } };
     const wait = vi.spyOn(globalThis, 'setTimeout');
-    const report = await runPreflight({ scenario: MECHANICS, slots, recordedAt: new Date('2026-12-02T15:20:00Z'), limits: { eonetMs: 5000, surfaceMs: 5000, satelliteMs: 5000 } });
+    const report = await runPreflight({ scenario: MECHANICS, slots, recordedAt: new Date('2026-12-02T15:20:00Z'), limits: { eonetMs: 5000, surfaceMs: 5000, satelliteMs: 5000, shotScale: 0 } }); // LOT 76: shots not played out
     wait.mockRestore();
     expect(order.slice(0, 5)).toEqual(['start living-earth', 'goTo terminator', 'goTo living-earth', 'goTo eonet-event', 'destroy living-earth']);
     expect(report.warm.map((w) => [w.module, w.what, w.ok])).toEqual([
-      ['living-earth', 'EONET events', true], ['living-earth', 'GIBS surface', true],
+      // LOT 76: the event in daylight (this one has no Sun computed: not ready)
+      ['living-earth', 'EONET events', true], ['living-earth', 'EONET event in daylight', false], ['living-earth', 'GIBS surface', true],
       ['living-himalaya', 'Terrarium overview tiles', true], ['living-himalaya', 'Sentinel-2 image (everest-day)', true],
     ]);
     expect(report.eonet.chosen.id).toBe('EONET_1');

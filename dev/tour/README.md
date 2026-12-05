@@ -258,6 +258,24 @@ Send back: the `.webm` and `.mp4` names, and from the panel "pre-flight report" 
 - **The end of the recording:** a still tab is captured about once a second, so the closing card is held 2.5 s past the clip
   end (was 0.6 s: the last frame came 0.15 s before the end and a final export would have refused 4-5 cloned frames).
 
+### What the real rehearsal showed (LOT 76)
+
+- **"fallback" on the descent (r1, 25.5-27 s):** nothing fell back. Living Earth draws ETOPO 2022 as its relief and switches the
+  Terrarium tiles on only below distance 4.6 (`src/earth/terrarium-relief.js`); the descent starts farther out. The caption took
+  Terrarium "not shown at this distance" for a missing layer. Now `caption.primary` may list the layers that take turns on screen
+  (`["terrariumTiles", "etopo"]`, one provenance, checked by the validator): the word stands while one of them is on screen and
+  available; a layer off by design is not "fallback", and not "not fully available" in the credits. The descent cites ETOPO 2022.
+- **The pre-flight reads each shot as the recording shows it:** a frame every 0.5 s for the shot's length - a move or a dip from its
+  cut (it plays while its preset runs), any other shot from its ready (it was prepared before). A main layer not on screen in any
+  of them: `caption main layer (<preset>)` is missing, Record refuses. A slow answer (the page busy loading tiles) is asked again.
+- **The EONET event in daylight:** shown on the live globe at the time of the recording, so chosen among the events with the Sun at
+  least 10 deg up at the event now and 35 min on (Astronomy Engine, the module the page loads), then by the reel's editorial
+  criteria. None in daylight: the editorial choice is said "night-side" and the pre-flight refuses it. `?tourEonet=` (tests) is
+  kept as pinned. The globe's clouds are the static Blue Marble clouds: the event is shown by its mark on the lit disc, not imaged.
+- **The export checks the credits** (`clip-check.mjs`, after the encode): lowest raw contrast of the scrolling text (at least 4.5)
+  and encoder dashes on the 16 px grid (none). `check` in the output, `WARNING ... re-record` on stderr; the file is kept.
+  Measured: r1 5.35 / 0, d1 5.04 / 0, c4 5.26 / 0, c5 4.56 / 33 dashes (warned).
+
 ## Processes (LOT 65)
 
 Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled

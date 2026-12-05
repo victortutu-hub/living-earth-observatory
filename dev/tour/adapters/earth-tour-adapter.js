@@ -15,6 +15,7 @@ import { DEFAULT_VIEW, nightView } from '../../../src/earth/perf/earth-perf-run.
 import { createEventUtils } from '../../../src/earth/event-utils.js';
 import { createGeoUtils } from '../../../src/earth/geo.js';
 import { categoryColors, fallbackColor, futureDateToleranceMs } from '../../../src/earth/eonet-config.js';
+import { loadAstronomyEngine } from '../../../src/earth/astronomy-runtime.js';
 import { chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus } from './earth-tour-helpers.js';
 import { tourSceneTimes } from '../tour-times.js';
 import { simulatedTime } from '../simulated-time.js';
@@ -40,10 +41,15 @@ export function createTourAdapter(api, { win = window } = {}) {
   const runTime = simulatedTime(win.location.search, 'tourAt')?.toISOString() ?? null;
   // At the simulated time the page drops its events: the choice made before it, with the real observation date, is kept.
   let keptEonet = null;
+  // LOT 76: the Sun at the event (Astronomy Engine, the module the page itself loads); the choice waits for it.
+  let astronomy = null;
+  loadAstronomyEngine().then((A) => { astronomy = A; }, () => {});
   const eonet = () => {
     if (keptEonet) return keptEonet;
     const debugState = win.__livingEarthDebug?.state;
-    return debugState ? chooseEonetEvent({ events: debugState.filtered, pinnedId, utils }) : { status: 'events-unavailable (load the page with ?debug)', chosen: null, candidates: 0, pinned: pinnedId };
+    if (!debugState) return { status: 'events-unavailable (load the page with ?debug)', chosen: null, candidates: 0, pinned: pinnedId };
+    if (!astronomy) return { status: 'sun ephemeris loading (Astronomy Engine)', chosen: null, candidates: debugState.filtered?.length ?? 0, pinned: pinnedId };
+    return chooseEonetEvent({ events: debugState.filtered, pinnedId, utils, astronomy, at: new Date() }); // the event is shown at the real time
   };
   const terminator = () => terminatorAtEquator(geo.vec3ToLonLat(new THREE.Vector3(...api.sunDirection())));
   const clearAfterFlight = () => { if (afterFlight !== null) win.clearTimeout(afterFlight); afterFlight = null; };
