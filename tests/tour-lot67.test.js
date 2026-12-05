@@ -135,7 +135,8 @@ describe('LOT 67: the beats', () => {
     // LOT 73 (intentional): Everest prepared before the music (preroll instead of leadSec 13).
     // LOT 74 (intentional): one typed line per shot (the former line is caption.detail), the constellation and end cards become the roll.
     // LOT 76 (intentional): the descent cites ETOPO 2022, the relief on screen beyond distance 4.6 (Terrarium near the globe).
-    const same = (s) => s.beats.filter((b) => b.t0 >= 16 && b.t0 < 48).map((b) => ({ t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.transition, ...([24, 32].includes(b.t0) ? {} : { sources: b.sources, en: b.caption.detail ?? b.caption.en }) }));
+    // LOT 77 (intentional): the EONET shot opens behind a dip (the event in the central third), no longer a move from the terminator.
+    const same = (s) => s.beats.filter((b) => b.t0 >= 16 && b.t0 < 48).map((b) => ({ t0: b.t0, t1: b.t1, module: b.module, preset: b.preset, transition: b.t0 === 16 ? null : b.transition, ...([24, 32].includes(b.t0) ? {} : { sources: b.sources, en: b.caption.detail ?? b.caption.en }) }));
     expect(same(SCENARIO)).toEqual(same(LOT66));
     for (const k of ['audio', 'formats']) expect(SCENARIO[k]).toEqual(LOT66[k]);
     expect(SCENARIO.credits.score).toBe(LOT66.credits.score);

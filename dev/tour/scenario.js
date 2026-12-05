@@ -27,7 +27,7 @@
 // scene time: Earth, Himalaya), {eonetEvent} and {terminator} (Earth), {sentinelImage} and {skyRegime}
 // (Himalaya), {proteinColour} (Protein), {constellation} (card:constellation).
 // LOT 74 (documentary form): with card:roll as the last beat, the caption of an observatory beat is ONE typed line - place ·
-// date · UTC time · provenance (observed | reconstructed | computed | predicted | interpretive; {eonetObserved} and {sentinelWhen}
+// date · UTC time · provenance (observed | reconstructed | computed | predicted | interpretive; {eonetObserved} - LOT 77: its word is reported - and {sentinelWhen}
 // carry their own), or the camera flight ("time compressed"); caption.detail is the former observation line and goes, with the
 // rows / sources / notes, to the roll; caption.primary (a cited source, or the cited layers that take turns on screen - LOT 76) is the layer the provenance word describes - shown as
 // "fallback" when that source is not available. card:roll = the credits scrolled over the constellation, after the score:
@@ -41,7 +41,7 @@ import { tourPreset } from './tour-presets.js';
 export const SCENARIO_VERSION = 1;
 export const OBSERVATORY_MODULES = Object.freeze(['living-earth', 'living-himalaya', 'living-protein', 'moon']); // 'moon': LOT 67, dev/ only
 export const CARD_MODULES = Object.freeze(['card:constellation', 'card:end', 'card:roll']);
-export const PROVENANCE_WORDS = Object.freeze(['observed', 'reconstructed', 'computed', 'predicted', 'interpretive']);
+export const PROVENANCE_WORDS = Object.freeze(['observed', 'reconstructed', 'computed', 'predicted', 'interpretive', 'reported']); // LOT 77: reported (EONET)
 const SELF_PROVENANCE = Object.freeze(['eonetObserved', 'sentinelWhen']); // placeholders that end with their own provenance word
 export const ROLL_FORMATS = Object.freeze(['16x9', '9x16']);
 export const TRANSITIONS = Object.freeze(['none', 'dip', 'move', 'crossfade']);
@@ -155,7 +155,7 @@ export function validateScenario(scenario) {
       const en = String(b.caption?.en || '');
       const last = en.split(' · ').at(-1).trim();
       const ends = PROVENANCE_WORDS.includes(last) || SELF_PROVENANCE.some((p) => last === `{${p}}`) || /time compressed$/.test(en);
-      if (/\n/.test(en) || !ends) add(at, 'caption.en: one line ending with its provenance (observed | reconstructed | computed | predicted | interpretive) or "time compressed"');
+      if (/\n/.test(en) || !ends) add(at, 'caption.en: one line ending with its provenance (observed | reconstructed | computed | predicted | interpretive | reported) or "time compressed"');
       if (b.caption?.primary !== undefined) { // LOT 76: one source, or the layers that take turns on screen (same provenance)
         const alts = [].concat(b.caption.primary);
         if (!alts.length || alts.some((id) => !b.sources?.includes(id))) add(at, 'caption.primary must be a source the beat cites (or a list of them)');

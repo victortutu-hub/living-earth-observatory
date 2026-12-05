@@ -47,6 +47,17 @@ export function tailOf(file, n = 4096) {
   try { const size = fs.fstatSync(fd).size; const b = Buffer.alloc(Math.min(n, size)); fs.readSync(fd, b, 0, b.length, size - b.length); return b; } finally { fs.closeSync(fd); }
 }
 
+/** LOT 77: the frame grid is a repair of a regular capture (60 frames/s, a few late or lost): beyond this many runs on it the capture
+ *  itself is irregular (v6 1037Z, 9:16 in a landscape window: ~40 frames/s, 1542 runs - and an FFmpeg expression of 1542 nested
+ *  if(), too long for the Windows command line, ENAMETOOLONG). A final file refuses it; a -simulated one keeps the plain timestamps. */
+export const GRID_MAX_SEGMENTS = 200;
+export function gridProblem({ segments, frames, durationSec, final }) {
+  if (!(segments > GRID_MAX_SEGMENTS)) return null;
+  const fps = frames && durationSec ? ` (${(frames / durationSec).toFixed(1)} frames/s captured)` : '';
+  return final ? `the capture is irregular: ${segments} runs on the 60 Hz frame grid${fps}, at most ${GRID_MAX_SEGMENTS}: record again`
+    : `irregular capture, ${segments} runs on the frame grid${fps}: the frame grid is not applied, plain timestamps`;
+}
+
 /** The FFmpeg arguments of the final file (also the documented command). */
 export function cfrArgs({ input, output, offsetSec, durationSec, width, height, fps = 30, ptsExpr = null }) {
   return ['-nostdin', '-hide_banner', '-loglevel', 'warning', '-y', '-i', input,
@@ -165,12 +176,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const grid = frameGrid({ pts, offsetSec: found.offsetSec, durationSec });
   const edits = exportEdits({ captured: probe, output: size, lastFrameSec: grid.lastFrameSec ?? Math.max(...pts), offsetSec: grid.offsetSec, durationSec, final });
   if (edits.problems.length) fail(edits.problems);
-  const gridInfo = { shiftMs: +(grid.shiftSec * 1000).toFixed(2), rateHz: grid.rateHz, maxMoveMs: grid.maxMoveMs, repaired: grid.repaired, segments: grid.segments };
+  const irregular = gridProblem({ segments: grid.segments, frames: grid.frames, durationSec, final }); // LOT 77
+  if (irregular && final) fail([irregular]);
+  if (irregular) grid.ptsExpr = null;
+  const gridInfo = { shiftMs: +(grid.shiftSec * 1000).toFixed(2), rateHz: grid.rateHz, maxMoveMs: grid.maxMoveMs, repaired: grid.repaired, segments: grid.segments, ...(irregular ? { note: irregular } : {}) };
   console.log(JSON.stringify({ final, clonedFrames: edits.clonedFrames, scale: edits.scale, scaled: edits.scaled, grid: gridInfo }));
   fs.mkdirSync(outDir, { recursive: true });
   const output = path.join(outDir, name);
   const args = cfrArgs({ input, output, offsetSec: grid.offsetSec, durationSec, ...size, ptsExpr: grid.ptsExpr });
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
+  if (r.error) { console.error(`ffmpeg could not be started: ${r.error.code || ''} ${r.error.message}`); process.exit(1); } // LOT 77: was silent
   if (r.status !== 0) process.exit(r.status ?? 1);
   const check = await checkClip(output, { scenario, format, ...size });
   console.log(JSON.stringify({ output, bytes: fs.statSync(output).size, ...found, startSec: grid.offsetSec, grid: gridInfo, durationSec, final, clonedFrames: edits.clonedFrames, scale: edits.scale, source: probe, check, command: `ffmpeg ${args.map((a) => (/[\s;[\]]/.test(a) ? `"${a}"` : a)).join(' ')}` }, null, 1));

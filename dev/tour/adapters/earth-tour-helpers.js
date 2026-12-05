@@ -42,6 +42,20 @@ export function himalayaSunlit({ lon, lat }, place = { lon: 86.92521, lat: 27.98
   return Math.sin(lat * r) * Math.sin(place.lat * r) + Math.cos(lat * r) * Math.cos(place.lat * r) * Math.cos((lon - place.lon) * r) > Math.sin(15 * r);
 }
 
+/** LOT 77: where the EONET shot opens - the event's direction turned `maxDeg` toward the camera of the shot before (the move
+ *  goes on the way it was going), at most the whole angle. Plain vectors (any length); a unit vector out. */
+export function approachStart(fromDir, toDir, maxDeg = 20) {
+  const n = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const a = n(toDir); const b = n(fromDir);
+  const cos = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+  const angle = Math.acos(cos);
+  if (angle < 1e-6) return a;
+  const t = Math.min(1, (maxDeg * Math.PI / 180) / angle);
+  if (Math.PI - angle < 1e-6) { const side = n(Math.abs(a[1]) < 0.9 ? [a[2], 0, -a[0]] : [1, 0, 0]); const g = t * angle; return n(a.map((x, i) => x * Math.cos(g) + side[i] * Math.sin(g))); }
+  const s = Math.sin(angle);
+  return n(a.map((x, i) => (Math.sin((1 - t) * angle) / s) * x + (Math.sin(t * angle) / s) * b[i]));
+}
+
 /** LOT 76: the event is shown on the live globe at the time of the recording (eonet-event sets the real time): it must be in
  *  daylight then. Sun at least 10 deg up at the event, now and 35 min on (a pre-flight is valid 30 min, the clip ~2 min). */
 export const EONET_DAYLIGHT = Object.freeze({ minSunDeg: 10, aheadMin: 35 });

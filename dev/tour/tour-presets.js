@@ -4,7 +4,7 @@
 // LOT 60: the tour's own Earth presets (schema 'tour', no perf scenario), at the real time of the run:
 //   terminator   - the day-night line at the equator, camera almost still;
 //   living-earth - the whole disc turning slowly (surface and clouds as the page shows them);
-//   eonet-event  - a slow camera move to the EONET event chosen in the pre-flight (?tourEonet=<id>), centred.
+//   eonet-event  - a slow camera move to the EONET event chosen in the pre-flight (?tourEonet=<id>), centred (LOT 77: from 16 deg away, 9:16 8 deg).
 import { EARTH_SCENARIOS } from '../../src/earth/perf/earth-perf-schema.js';
 import { SCENARIOS as HIMALAYA_SCENARIOS } from '../../src/himalaya/perf/perf-schema.js';
 import { PROTEIN_SCENARIOS } from '../../src/protein/perf/protein-perf-schema.js';

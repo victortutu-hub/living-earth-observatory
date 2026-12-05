@@ -59,7 +59,8 @@ export function eonetObservedText(eonet) {
   if (!e) return 'EONET · no event shown';
   const d = e.date ? new Date(e.date) : null;
   const when = d && Number.isFinite(d.getTime()) ? ` · ${utcDate(d)} · ${utcTime(d)} UTC` : '';
-  return `${String(e.title || e.categoryLabel || 'EONET event').toUpperCase()}${when} · observed`;
+  // LOT 77: "reported" - the position and the time come from the EONET record; the globe's clouds are the static Blue Marble, not the event
+  return `${String(e.title || e.categoryLabel || 'EONET event').toUpperCase()}${when} · reported`;
 }
 
 /** LOT 74: the typed line of the Everest beat - the acquisition of the image on screen (observed), or the relief alone. */
@@ -226,7 +227,7 @@ export const ROLL_CREDITS = Object.freeze({
     also: [{ role: 'Stars', name: 'HYG database v4.4 · astronexus, codeberg.org/astronexus/hyg', provenance: 'observed', licence: 'CC BY-SA 4.0 · stars to mag 6.5 derived' }],
   },
   gibs: { role: 'Surface', licence: 'NASA Open Data' },
-  eonet: { role: 'Event', licence: 'NASA Open Data' },
+  eonet: { role: 'Event', licence: 'NASA Open Data', provenance: 'reported' }, // LOT 77: as the typed line (the registry says observed)
   etopo: { role: 'Relief', name: 'NOAA ETOPO 2022 · NOAA National Centers for Environmental Information', licence: 'NOAA public domain' },
   terrariumTiles: { role: 'Relief, near', name: 'AWS Terrain Tiles (Terrarium)', licence: 'Mapzen; 3DEP, GMTED2010, SRTM: USGS; ETOPO1: NOAA' },
   himalayaPeaks: { role: 'Peaks', name: 'Eight-thousanders, reference list', licence: 'Wikidata CC0 · OpenStreetMap ODbL' },
@@ -252,7 +253,7 @@ export function rollBlocks({ shown, credits, recordedAt, simulatedAt = null, obs
   for (const { beat, frame } of shown) for (const id of beat.sources) if (!frameOf.has(id)) frameOf.set(id, frame);
   const rowsOf = (s) => {
     const c = ROLL_CREDITS[s.id] || {};
-    const word = PROVENANCE_WORD[provenanceOf(s.id, frameOf.get(s.id))];
+    const word = PROVENANCE_WORD[c.provenance || provenanceOf(s.id, frameOf.get(s.id))]; // LOT 77: the tour's word where it is given
     const year = s.title.match(/: contains modified Copernicus Sentinel data \d{4}$/)?.[0] || ''; // LOT 71: the Copernicus notice of an image on screen
     const name = `${c.name || s.title.slice(0, s.title.length - year.length)}${year}`;
     const rows = [{ role: c.role || 'Source', text: `${name}${word ? ` · ${word}` : ''}${s.degraded ? ' †' : ''}`, licence: licenceOf(s.id) }];

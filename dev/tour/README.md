@@ -276,6 +276,24 @@ Send back: the `.webm` and `.mp4` names, and from the panel "pre-flight report" 
   and encoder dashes on the 16 px grid (none). `check` in the output, `WARNING ... re-record` on stderr; the file is kept.
   Measured: r1 5.35 / 0, d1 5.04 / 0, c4 5.26 / 0, c5 4.56 / 33 dashes (warned).
 
+### The EONET shot (LOT 77)
+
+- **Framing:** in v4 (1009Z) the 6.5 s move from the dawn terminator to Bertrand (about 140 deg) left the event at the edge of the
+  disc at 20 s. The shot now opens behind a dip on the disc with the event 16 deg off centre (9:16: 8 deg, its narrow width), on
+  the side of the terminator camera, then the same slow arc and push-in (6.5 s, 6.6 -> 3.9): the event stays in the central third
+  of the frame for the whole shot, in 9:16 also in the subject zone (0.40-0.76 of the height) - checked by tests on three events
+  of the feed and three at 2027-01-02 15:00 UTC, with the page's own camera flight and field of view.
+- **Provenance:** the line and the credit row say **reported** - the position and the time come from the EONET record; the
+  clouds on the globe are the static Blue Marble clouds, not the event. (The platform registry still says observed for EONET.)
+
+- **Repair (export):** a capture far from 60 frames/s (v6, 9:16 in a landscape window: 39.7 frames/s, 1542 runs on the frame grid)
+  made an FFmpeg command too long for Windows (ENAMETOOLONG), and the export exited 1 without a word. Now a final file refuses an
+  irregular capture (more than 200 runs: record again), a -simulated one keeps the plain timestamps and says so, and a failure to
+  start FFmpeg is printed.
+
+**The clip is frozen (LOT 77).** From here on: repairs only, no new feature. The one approved exception: the VIIRS surface of
+LOT 78 (a tour parameter).
+
 ## Processes (LOT 65)
 
 Observatories on one origin share one JavaScript thread: Living Himalaya preparing hidden (relief, Sentinel-2 mosaic) stalled

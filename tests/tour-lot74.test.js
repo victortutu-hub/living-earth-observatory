@@ -67,7 +67,7 @@ describe('LOT 74: the typed lines', () => {
     expect(line(0)).toBe('SCHICKARD, MOON · 2027-01-02 · 15:00 UTC · observed');
     expect(line(1)).toBe('CAMERA FLIGHT · time compressed');
     expect(line(2)).toBe('EARTH, DAY–NIGHT TERMINATOR · 2027-01-02 · 15:00 UTC · computed');
-    expect(line(3)).toBe('WILDFIRE - HAWKES BAY REGION, NEW ZEALAND · 2026-12-01 · 06:00 UTC · observed');
+    expect(line(3)).toBe('WILDFIRE - HAWKES BAY REGION, NEW ZEALAND · 2026-12-01 · 06:00 UTC · reported'); // LOT 77 (intentional): the EONET record
     expect(line(4)).toBe('HIMALAYA · 2027-01-02 · 15:00 UTC · reconstructed');
     expect(line(5)).toBe('MOUNT EVEREST · 2026-12-02 · 05:01 UTC · observed');
     expect(line(6)).toBe('p53 · ALPHAFOLD DB · predicted');

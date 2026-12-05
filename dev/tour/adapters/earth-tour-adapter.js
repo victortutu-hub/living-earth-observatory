@@ -8,7 +8,8 @@
 //   living-earth - the sunlit disc, turning slowly;
 //   himalaya-descent (LOT 61) - 5.2 -> 3.1 (the minimum distance) above Everest, the peaks layer on; live time when the
 //                  Himalaya is in daylight, else the latest past 06:15 UTC (said by the caption's date and time);
-//   eonet-event  - a 6.5 s camera move to the chosen event (focusOnLonLat), then still, the event centred.
+//   eonet-event  - a 6.5 s camera move to the chosen event (focusOnLonLat), then still, the event centred. LOT 77: behind a dip, from the
+//                  disc with the event 16 deg (9:16: 8 deg) off centre (approachStart), so it stays in the central third.
 // setChrome: the page's existing capture mode (panels hidden), the tour's caption carries the provenance.
 import * as THREE from 'three';
 import { DEFAULT_VIEW, nightView } from '../../../src/earth/perf/earth-perf-run.js';
@@ -16,7 +17,7 @@ import { createEventUtils } from '../../../src/earth/event-utils.js';
 import { createGeoUtils } from '../../../src/earth/geo.js';
 import { categoryColors, fallbackColor, futureDateToleranceMs } from '../../../src/earth/eonet-config.js';
 import { loadAstronomyEngine } from '../../../src/earth/astronomy-runtime.js';
-import { chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus } from './earth-tour-helpers.js';
+import { approachStart, chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus } from './earth-tour-helpers.js';
 import { tourSceneTimes } from '../tour-times.js';
 import { simulatedTime } from '../simulated-time.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
@@ -28,7 +29,10 @@ export const DESCENT = Object.freeze({ lon: 86.92521, lat: 27.98806, from: { lon
 // Kangchenjunga; their markers stand at 1.07 globe radii) across 0.11-0.80 of the width and in 0.43-0.71 of the height (offline projection,
 // fov 45 degrees, checked on a render). Same start, same length.
 export const DESCENT_PORTRAIT = Object.freeze({ lon: 82.5, lat: 34, distance: 3.46 });
-export const EONET_FLIGHT = Object.freeze({ distance: 3.9, durationSec: 6.5 });
+// LOT 77: the shot opens (behind a dip) on the disc with the event a few degrees from the centre, then a slow arc and push-in onto
+// it: the event in the central third for the whole shot (v4 1009Z: a 140 deg move from the dawn terminator left it at the edge at
+// 20 s). 16 deg in 16:9; 8 deg in 9:16 (its narrow width: the central third and the subject zone 0.40-0.76 of the height).
+export const EONET_FLIGHT = Object.freeze({ distance: 3.9, durationSec: 6.5, fromDistance: 6.6, approachDeg: Object.freeze({ landscape: 16, portrait: 8 }) });
 
 export function createTourAdapter(api, { win = window } = {}) {
   let pausedState = null;
@@ -153,6 +157,8 @@ export function createTourAdapter(api, { win = window } = {}) {
       api.setTime(null);
       api.prepare();
       api.setMarkers({ eventId: choice.chosen.id, lon: choice.chosen.lon, lat: choice.chosen.lat, color: categoryColors[choice.chosen.category] || fallbackColor });
+      const start = approachStart(api.view().camera, geo.lonLatToVec3(choice.chosen.lon, choice.chosen.lat, 1).toArray(), EONET_FLIGHT.approachDeg[win.innerWidth < win.innerHeight ? 'portrait' : 'landscape']); // LOT 77
+      api.setView([0, 0, 0], start.map((x) => x * EONET_FLIGHT.fromDistance));
       api.focusOnLonLat(choice.chosen.lon, choice.chosen.lat, EONET_FLIGHT.distance, { durationSec: EONET_FLIGHT.durationSec, centred: true });
       holdAfter(EONET_FLIGHT.durationSec); // still once arrived (the flight's end turns the auto-rotation on)
       await settle(3, signal); // the move itself is the shot: ready as soon as it is under way
