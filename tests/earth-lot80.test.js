@@ -96,20 +96,22 @@ describe('LOT 80: the gap fill is on the day side only, and only where the day h
         expect(CAPTURED_LIGHT_GLSL).toContain('float capturedCoverTw;');
         expect(CAPTURED_LIGHT_GLSL).toContain('vec3 viirsGapFillTw(vec3 albedo, vec2 uv)');
         expect(CAPTURED_LIGHT_GLSL).not.toContain('max('); // the LOT 79 rule (negative radiance kept)
-        expect(CAPTURED_COVER_BODY).toContain('capturedCoverTw = uAsCapturedTw * texture2D(uObservedMaskTw, vMapUv).r;');
-        expect(CAPTURED_COVER_BODY).toContain('(uAsCapturedTw - capturedCoverTw) * capturedSunTw(vWorldNormalTw, uSunDirTw)');
+        // LOT 82: the whole day side as captured (observed or filled); the fill still weighted by the gap x the sun.
+        expect(CAPTURED_COVER_BODY).toContain('capturedCoverTw = uAsCapturedTw;');
+        expect(CAPTURED_COVER_BODY).toContain('uAsCapturedTw * (1.0 - texture2D(uObservedMaskTw, vMapUv).r) * capturedSunTw(vWorldNormalTw, uSunDirTw)');
         expect(CAPTURED_LIGHT_BODY).toContain('float capturedTw = capturedCoverTw * capturedSunTw(vWorldNormalTw, uSunDirTw);');
     });
     it('Blue Marble mode (uAsCaptured = 0): cover 0 and gap weight 0, so every factor is the LOT 78 one', () => {
-        const weights = (asCaptured, mask, sun) => { const cover = asCaptured * mask; return { cover, gap: (asCaptured - cover) * sun, platform: 1 - cover }; };
-        expect(weights(0, 0.3, 1)).toEqual({ cover: 0, gap: 0, platform: 1 });
-        expect(weights(1, 1, 1)).toEqual({ cover: 1, gap: 0, platform: 0 }); // observed day: as captured
-        expect(weights(1, 0, 1)).toEqual({ cover: 0, gap: 1, platform: 1 }); // a day-side gap: filled, platform light
-        expect(weights(1, 0, 0)).toEqual({ cover: 0, gap: 0, platform: 1 }); // a night-side gap: plain Blue Marble at night
+        // LOT 82: cover = uAsCaptured (LOT 80: x the mask); the captured light is cover x sun, the fill gap x sun.
+        const weights = (asCaptured, mask, sun) => { const cover = asCaptured; return { captured: cover * sun, gap: asCaptured * (1 - mask) * sun, platform: 1 - cover }; };
+        expect(weights(0, 0.3, 1)).toEqual({ captured: 0, gap: 0, platform: 1 });
+        expect(weights(1, 1, 1)).toEqual({ captured: 1, gap: 0, platform: 0 }); // observed day: as captured
+        expect(weights(1, 0, 1)).toEqual({ captured: 1, gap: 1, platform: 0 }); // a day-side gap: filled, as captured (LOT 82)
+        expect(weights(1, 0, 0)).toEqual({ captured: 0, gap: 0, platform: 0 }); // a night-side gap: the normal night
     });
-    it('the fill: the LOT 78 values (sRGB 0.42 + base, lines of 28 px of the 4096 px surface)', () => {
+    it('the fill: sRGB 0.75 + base since LOT 82 (LOT 80: 0.42), lines of 28 px of the 4096 px surface', () => {
         expect(VIIRS_GAP_FILL.hatchDeg).toBeCloseTo(2.4609375, 9);
-        expect(viirsGapFillSrgb([1, 1, 1]).map((v) => Math.round(v * 255))).toEqual([112, 113, 115]);
+        expect(viirsGapFillSrgb([1, 1, 1]).map((v) => Math.round(v * 255))).toEqual([193, 194, 195]); // LOT 82 (LOT 80: [112, 113, 115])
         expect(CAPTURED_LIGHT_GLSL).toContain('/ 2.460938;');
     });
     it('both materials: the cover body after the map (and the regional detail), the platform factors per fragment', () => {
@@ -121,7 +123,7 @@ describe('LOT 80: the gap fill is on the day side only, and only where the day h
     });
     it('the status line says how a gap is shown', () => {
         expect(viirsSurfaceStatus({ kind: 'ready', date: '2026-12-04', coverage: 0.921, resolution: '4096x2048' }).message)
-            .toMatch(/not covered 7\.9% of the globe: Blue Marble surface and static clouds \(interpretive\), the surface dimmed and hatched on the day side$/); // LOT 81
+            .toMatch(/not covered 7\.9% of the globe; gap: Blue Marble surface and static clouds, reflectance convention as VIIRS, dimmed and hatched \(interpretive\)$/); // LOT 82
     });
 });
 

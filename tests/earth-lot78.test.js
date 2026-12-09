@@ -60,7 +60,7 @@ describe('LOT 78: one day from several passes', () => {
   });
   it('the status line: the day, observed, several passes, what is not covered and how it is shown', () => {
     expect(viirsSurfaceStatus({ kind: 'ready', date: '2026-12-04', coverage: 0.921, resolution: '4096x2048' }).message)
-      .toBe('Surface: VIIRS · 2026-12-04 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 7.9% of the globe: Blue Marble surface and static clouds (interpretive), the surface dimmed and hatched on the day side'); // LOT 79: as captured (LOT 80: day side; LOT 81: the static clouds over the gaps)
+      .toBe('Surface: VIIRS · 2026-12-04 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 7.9% of the globe; gap: Blue Marble surface and static clouds, reflectance convention as VIIRS, dimmed and hatched (interpretive)'); // LOT 79: as captured (LOT 80: day side; LOT 81: the static clouds over the gaps; LOT 82: one convention)
     expect(viirsSurfaceStatus({ kind: 'unavailable', date: '2026-12-04', reason: 'http' })).toEqual({ state: 'fallback', message: 'Surface: VIIRS 2026-12-04 unavailable (http) — Blue Marble static reference shown' });
     expect(viirsSurfaceStatus({ kind: 'loading', date: '2026-12-04' }).state).toBe('loading');
   });
@@ -100,7 +100,7 @@ describe('LOT 78: the page (Blue Marble by default)', () => {
     expect(layers).toContain('regionalSurface?.setSuspended(true);');
     expect(layers).toContain('regionalSurface?.setSuspended(false);');
     const shader = read('src/earth/cloud-shaders.js');
-    expect(shader).toContain('float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * dayMask;'); // LOT 81: globe UVs
+    expect(shader).toContain('float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * lightTw;'); // LOT 81: globe UVs (LOT 82: the day/night line of the surface in VIIRS mode)
     const material = { uniforms: { uObservedMask: { value: null }, uObservedOn: { value: 0 } } };
     const mask = { isTexture: true };
     setCloudObservedMask(material, mask);

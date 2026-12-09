@@ -1,3 +1,5 @@
+import { CAPTURED_TERMINATOR_EDGES } from './captured-light.js';
+
 const CLOUD_VERT = `
 varying vec2 vUv;
 varying float vLat;
@@ -25,6 +27,7 @@ uniform vec3 uSunDir;
 uniform sampler2D uObservedMask; // LOT 78: 1 where the surface shows the day's observed image (VIIRS), with its clouds
 uniform float uObservedOn;
 uniform float uObservedLonOffset; // LOT 81: the turn of the cloud shell against the globe (frame-runtime.js), in turns
+uniform vec3 uCapturedCloud; // LOT 82: a white cloud shown as captured, dimmed as a gap (captured-light.js capturedCloudRadiance)
 varying vec2 vUv;
 varying float vLat;
 varying vec3 vWorldNormal;
@@ -70,12 +73,24 @@ void main() {
     float twilight = 1.0 - smoothstep(0.00, 0.34, abs(sunDot));
     vec3 litCloud = c.rgb * mix(vec3(0.10, 0.14, 0.22), vec3(1.0), dayMask);
     litCloud = mix(litCloud, litCloud * vec3(1.20, 0.84, 0.58), twilight * uCloudTwilight);
+    // LOT 82: in VIIRS mode the clouds follow the reflectance convention of the surface: no grazing falloff, only the
+    // day/night line of the surface (captured-light.js CAPTURED_TERMINATOR_EDGES); their day colour is the gap's dimmed
+    // white shown as captured, and their opacity the cloud image itself (a reflectance: not the artistic uOpacity of the
+    // Blue Marble look; the layer switch uOpacity = 0 still hides them). The night side keeps uOpacity. Blue Marble
+    // mode (uObservedOn 0) as before.
+    float lightTw = dayMask;
+    float opacityTw = uOpacity;
+    if (uObservedOn > 0.5) {
+        lightTw = smoothstep(${CAPTURED_TERMINATOR_EDGES[0].toFixed(2)}, ${CAPTURED_TERMINATOR_EDGES[1].toFixed(2)}, sunDot);
+        litCloud = mix(c.rgb * vec3(0.10, 0.14, 0.22), c.rgb * uCapturedCloud, lightTw);
+        opacityTw = mix(uOpacity, step(0.001, uOpacity), lightTw);
+    }
     // LOT 78: no second set of clouds over the observed day image (its own clouds are in it); the night side as before.
     // LOT 81: the mask is in the globe's UVs: the cloud shell turns (rotation.y), so its own UVs drift away from the
     // surface. A shell turned by a shows at cloud u the globe at u + a / 2pi (SphereGeometry: x = -cos phi, z = sin phi).
     // The static clouds stay in the gaps (the same feathered weight as the surface: they take over along its ramp).
-    float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * dayMask;
-    gl_FragColor = vec4(litCloud, c.a * uOpacity * mix(uCloudNight, 1.0, dayMask) * (1.0 - observed));
+    float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * lightTw;
+    gl_FragColor = vec4(litCloud, c.a * opacityTw * mix(uCloudNight, 1.0, lightTw) * (1.0 - observed));
 }`;
 
 export function createCloudFallbackTexture(THREE) {
@@ -100,7 +115,8 @@ export function makeCloudMat({ THREE, texture, opacity, fallbackTexture, lumaAlp
             uSunDir:    { value: new THREE.Vector3(1, 0, 0) },
             uObservedMask: { value: fallbackTexture }, // LOT 78
             uObservedOn: { value: 0 },
-            uObservedLonOffset: { value: 0 } // LOT 81
+            uObservedLonOffset: { value: 0 }, // LOT 81
+            uCapturedCloud: { value: new THREE.Vector3(1, 1, 1) } // LOT 82: set before each draw (cloud-setup.js)
         },
         vertexShader: CLOUD_VERT,
         fragmentShader: CLOUD_FRAG,

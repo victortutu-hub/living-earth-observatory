@@ -1,5 +1,6 @@
 import { createCloudSystem } from './cloud-system.js';
 import { createCloudFallbackTexture, makeCloudMat } from './cloud-shaders.js';
+import { capturedCloudRadiance } from './captured-light.js';
 import { createFrameRuntime } from './frame-runtime.js';
 
 export function createCloudSetup({
@@ -28,6 +29,14 @@ export function createCloudSetup({
 
     const clouds = new THREE.Mesh(new THREE.SphereGeometry(2.03, 160, 96), cloudMat);
     earthGroup.add(clouds);
+    // LOT 82: the VIIRS-mode cloud colour at the exposure of the renderer that draws (the page's or the export's).
+    let capturedCloudExposure = NaN;
+    clouds.onBeforeRender = (drawingRenderer) => {
+        const exposure = drawingRenderer.toneMappingExposure;
+        if (exposure === capturedCloudExposure) return;
+        capturedCloudExposure = exposure;
+        cloudMat.uniforms.uCapturedCloud.value.fromArray(capturedCloudRadiance(exposure));
+    };
 
     const realCloudOverlay = new THREE.Mesh(new THREE.SphereGeometry(2.038, 160, 96), cloudOverlayMat);
     realCloudOverlay.visible = false;

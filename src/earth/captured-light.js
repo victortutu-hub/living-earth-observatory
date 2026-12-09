@@ -26,15 +26,23 @@
 // light, relief, tint and specular, and the normal night side with Black Marble); on the day side only it is dimmed
 // and hatched (viirsGapFillTw), so a gap is never read as the day's image. The hatching lives in texture space (lines
 // every VIIRS_GAP_FILL.hatchDeg, about 1-2 screen pixels wide, faded to their mean where they would alias).
+//
+// LOT 82: one convention on the whole day side. VIIRS Corrected Reflectance is normalised for the solar angle (bright
+// at 55-60 N in winter); a gap lit by the platform's grazing Lambert light next to it read as a black cap. In VIIRS mode
+// the day side of a gap is a reflectance too: the Blue Marble albedo, dimmed (VIIRS_GAP_FILL.dim, gentler: 0.75) and
+// hatched, shown as captured (no Lambert falloff, relief shading, specular, dusk tint or ice SSS); the only computed
+// shading left is the day/night line (CAPTURED_TERMINATOR_EDGES). The static clouds over a gap follow the same
+// convention (cloud-shaders.js uCapturedCloud = capturedCloudRadiance). The night side stays the normal Black Marble night.
 
 /** cos(solar zenith) over which the day side fades into the night side (about +-3.4 deg around the terminator). */
 export const CAPTURED_TERMINATOR_EDGES = Object.freeze([-0.06, 0.06]);
 /**
  * LOT 80: the fill of a day-side gap, in sRGB: Blue Marble x dim + base x (1 - dim), then hatch lines (alpha, colour)
- * every hatchDeg along x + y (the LOT 78 canvas fill: 28 px of the 4096 px surface, 0.42, rgba(210, 225, 240, 0.16)).
+ * every hatchDeg along x + y (the LOT 78 canvas fill: 28 px of the 4096 px surface, rgba(210, 225, 240, 0.16)).
+ * LOT 82: dim 0.75 (was 0.42): the gap is lit as captured, like the day around it; recognisable, not night.
  */
 export const VIIRS_GAP_FILL = Object.freeze({
-    dim: 0.42,
+    dim: 0.75,
     base: Object.freeze([8 / 255, 10 / 255, 14 / 255]),
     hatchDeg: 28 * 360 / 4096,
     hatchColor: Object.freeze([210 / 255, 225 / 255, 240 / 255]),
@@ -105,7 +113,7 @@ export const CAPTURED_LIGHT_GLSL = `
         uniform float uAsCapturedTw;
         uniform float uCapturedExposureTw; // renderer.toneMappingExposure (three declares its own only when tone-mapping a material)
         uniform sampler2D uObservedMaskTw; // LOT 80: the feathered observed weight of the VIIRS day (1 observed, 0 gap)
-        float capturedCoverTw; // LOT 80: uAsCapturedTw x the observed weight of this fragment (CAPTURED_COVER_BODY)
+        float capturedCoverTw; // LOT 82: uAsCapturedTw (the whole day side as captured; LOT 80: x the observed weight)
         vec3 capturedRadianceTw(vec3 target, float exposure) {
             vec3 odt = clamp(${glslMat3(ACES_OUTPUT_INV)} * clamp(target, 0.0, 1.0), 0.0, ${CAPTURED_ODT_MAX.toFixed(3)});
             vec3 a = 1.0 - 0.983729 * odt;
@@ -134,21 +142,30 @@ export const CAPTURED_LIGHT_GLSL = `
             return capturedLinearTw(mix(s, ${glslVec3(F.hatchColor)}, ${F.hatchAlpha.toFixed(2)} * line));
         }`;
 
-// LOT 80: right after the map (and the regional detail), before the tints: the observed weight of the fragment, and
-// the gap fill on the day side of a gap (the night side of a gap stays Blue Marble under the normal night).
+// LOT 80: right after the map (and the regional detail), before the tints: the gap fill on the day side of a gap (the
+// night side of a gap stays Blue Marble under the normal night). LOT 82: the whole surface follows the reflectance
+// convention in VIIRS mode (observed or filled), so the weight of "as captured" no longer depends on the mask.
 export const CAPTURED_COVER_BODY = `
-        capturedCoverTw = uAsCapturedTw * texture2D(uObservedMaskTw, vMapUv).r; // LOT 80
+        capturedCoverTw = uAsCapturedTw; // LOT 82 (LOT 80: x the observed weight)
         diffuseColor.rgb = mix(diffuseColor.rgb, viirsGapFillTw(diffuseColor.rgb, vMapUv),
-            (uAsCapturedTw - capturedCoverTw) * capturedSunTw(vWorldNormalTw, uSunDirTw));`;
+            uAsCapturedTw * (1.0 - texture2D(uObservedMaskTw, vMapUv).r) * capturedSunTw(vWorldNormalTw, uSunDirTw));`;
 
-// After the lighting and the aerial perspective (which stay on the night side and in the gaps): the observed day side
-// is the image itself.
+// After the lighting and the aerial perspective (which stay on the night side): the day side is the image itself, observed
+// or (LOT 82) the dimmed and hatched Blue Marble of a gap.
 export const CAPTURED_LIGHT_BODY = `
-            float capturedTw = capturedCoverTw * capturedSunTw(vWorldNormalTw, uSunDirTw); // LOT 80: observed only
+            float capturedTw = capturedCoverTw * capturedSunTw(vWorldNormalTw, uSunDirTw); // LOT 82: observed and filled
             outgoingLight = mix(outgoingLight, capturedRadianceTw(surfaceAlbedoTw, uCapturedExposureTw), capturedTw);`;
 
 /** JS mirror of viirsGapFillTw without the lines (sRGB in, sRGB out). */
 export const viirsGapFillSrgb = (rgb) => rgb.map((c, i) => c * F.dim + F.base[i] * (1 - F.dim));
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/**
+ * LOT 82: the radiance of a static (white) cloud over a day-side gap in VIIRS mode, at the renderer's exposure: the
+ * gap's dimmed white, shown as captured (the clouds are greyscale: their colour is 1, the image is their alpha).
+ */
+export function capturedCloudRadiance(exposure = 1) {
+    return capturedRadiance(viirsGapFillSrgb([1, 1, 1]).map(srgbToLinear), exposure);
+}
 // After <opaque_fragment>: the flag read by the bloom's high pass.
 export const CAPTURED_ALPHA_BODY = `
             gl_FragColor.a = 1.0 - ${(1 - CAPTURED_ALPHA).toFixed(2)} * capturedTw;`;

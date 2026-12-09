@@ -82,7 +82,7 @@ describe('LOT 81: the static clouds read the mask in the globe UVs', () => {
         const mat = makeCloudMat({ THREE, texture: null, opacity: 0.42, fallbackTexture: null, lumaAlpha: true });
         expect(mat.uniforms.uObservedLonOffset.value).toBe(0);
         expect(mat.fragmentShader).toContain('uniform float uObservedLonOffset;');
-        expect(mat.fragmentShader).toContain('float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * dayMask;');
+        expect(mat.fragmentShader).toContain('float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * lightTw;'); // LOT 82: lightTw = dayMask in Blue Marble mode
         expect(mat.fragmentShader).toContain('* (1.0 - observed));');
         const mask = { isTexture: true };
         setCloudObservedMask(mat, mask);
@@ -101,10 +101,11 @@ describe('LOT 81: the static clouds read the mask in the globe UVs', () => {
 describe('LOT 81: what the page says', () => {
     it('the status line: the share not covered, and that the surface and the clouds there are Blue Marble (interpretive)', () => {
         expect(viirsSurfaceStatus({ kind: 'ready', date: '2026-12-08', coverage: 0.919, resolution: '4096x2048' }).message)
-            .toBe('Surface: VIIRS · 2026-12-08 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 8.1% of the globe: Blue Marble surface and static clouds (interpretive), the surface dimmed and hatched on the day side');
+            .toBe('Surface: VIIRS · 2026-12-08 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 8.1% of the globe; gap: Blue Marble surface and static clouds, reflectance convention as VIIRS, dimmed and hatched (interpretive)'); // LOT 82 wording
     });
     it('the source registry says it too', () => {
         const registry = read('src/config/source-registry.js');
-        expect(registry).toContain('feathered (about 5 deg); in the gaps the static Blue Marble clouds (interpretive) stay over the Blue Marble surface');
+        expect(registry).toContain('the edge of the observed area feathered (about 5 deg)'); // LOT 82: gap wording in earth-lot82
+        expect(registry).toContain('keep them over the gaps');
     });
 });
