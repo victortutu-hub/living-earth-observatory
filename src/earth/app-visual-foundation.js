@@ -181,6 +181,7 @@ export function createAppVisualFoundation({
         getObservedSurfaceSignal: earthLayers.getObservedSurfaceSignal, // LOT 78
         getRegionalSurfaceDebug: earthLayers.getRegionalSurfaceDebug, // LOT 41
         getTerrainReliefDebug: earthLayers.getTerrainReliefDebug, // LOT 42
+        getViirsRegionalDebug: earthLayers.getViirsRegionalDebug, // LOT 80
         setSurfaceSource: earthLayers.setSurfaceSource, // LOT 78
         toggleSurfaceSource: earthLayers.toggleSurfaceSource, // LOT 78
         getSurfaceSource: earthLayers.getSurfaceSource, // LOT 78

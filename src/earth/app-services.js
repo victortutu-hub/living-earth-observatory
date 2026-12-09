@@ -638,6 +638,7 @@ export function createEarthAppServices({
             sky: sky?.phase === 'ready' ? sky.value : 'loading',
             nightLights: layers.nightLights || null,
             regional: layers.regional || null, // LOT 41
+            viirsRegional: layers.viirsRegional || null, // LOT 80
             terrain: layers.terrain || null, // LOT 42
             observedSurface: visualFoundation.getObservedSurfaceSignal?.() || null, // LOT 78
             coast: layers.coast || null, // LOT 43
@@ -693,6 +694,7 @@ export function createEarthAppServices({
         realSky: visualFoundation.realSky, // LOT 28: sky cost in the ?perf=1 run
         regionalSurfaceDebug: visualFoundation.getRegionalSurfaceDebug, // LOT 41: read-only (diagnostics, probes)
         terrainReliefDebug: visualFoundation.getTerrainReliefDebug, // LOT 42: idem
+        viirsRegionalDebug: visualFoundation.getViirsRegionalDebug, // LOT 80: idem
         tourHooks: Object.freeze({ // LOT 60: perfApi of the manifest tour (?tour=1, local)
             focusOnLonLat,
             updateCaptureMode,

@@ -30,7 +30,7 @@
 import { EARTH_TEMPORAL_LAYERS } from './temporal-provenance.js';
 import { GIBS_LAYERS, GIBS_TILE_POLICY, GIBS_TILE_SIZE, attemptTimeoutMs, composeGibsEquirectangularMosaic, gibsGlobeCoverage, gibsTileUrl, loadTileWithRetry, waitAbortable } from './gibs-tiles.js';
 import { loadGibsTileBitmap } from './gibs-tile-loader.js';
-import { VIIRS_NO_DATA_MAX, accumulateViirsMask, combineViirsTile, createViirsMosaicCore, viirsAreaCoverage, viirsNoDataFraction } from './viirs-mosaic.js';
+import { VIIRS_FEATHER, VIIRS_NO_DATA_MAX, accumulateViirsMask, combineViirsTile, createViirsMosaicCore, viirsAreaCoverage, viirsNoDataFraction } from './viirs-mosaic.js';
 
 export const BLUE_MARBLE_SURFACE_LAYER = GIBS_LAYERS.blueMarble;
 export const SURFACE_LEVELS = Object.freeze([2, 3]);
@@ -311,7 +311,8 @@ export async function loadBlueMarbleSurfaceTexture({
 // LOT 78: "Yesterday (VIIRS)" — the observed daily true-colour surface of the latest complete UTC day, an opt-in
 // alternative to Blue Marble (the default). One day is a mosaic of many polar-orbit passes: NOAA-21 first, NOAA-20
 // where NOAA-21 has no data (GIBS no-data is black). What neither covers (polar night, the rare gap between swaths)
-// stays visible as such: Blue Marble, dimmed and hatched, never passed off as the day's image. The seams between
+// stays visible as such: Blue Marble, never passed off as the day's image (LOT 80: dimmed and hatched on the day side
+// only, by the shader; under the normal night on the night side; the edge of the observed area feathered). The seams between
 // passes (sun glint bands, cloud edges cut by swath borders, about 50 min between the two satellites) are real and
 // stay. Tiles go through the same request runtime / retry / limiter as Blue Marble; the clouds of the day are in the
 // image, so the static cloud layer is masked by the coverage (cloud-shaders.js).
@@ -327,8 +328,7 @@ export const VIIRS_SURFACE_POLICY = Object.freeze({
     secondaryGapFraction: 0.002, // the second satellite is requested only for tiles with more no data than this
     minCoverage: 0.75, // below it the day is taken as incomplete: the day before is used
     maskSize: Object.freeze({ width: 1024, height: 512 }),
-    gapDim: 0.42, // what is left of the Blue Marble brightness in the gaps
-    hatchEveryPx: 28,
+    feather: VIIRS_FEATHER, // LOT 80: the feathered edge of the observed area (the gap fill: captured-light.js VIIRS_GAP_FILL)
 });
 
 const DAY_MS = 86_400_000;
@@ -355,7 +355,7 @@ export function viirsSurfaceStatus(event) {
         const gaps = Math.round((1 - event.coverage) * 1000) / 10;
         return {
             state: 'nasa',
-            message: `Surface: VIIRS · ${event.date} · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, ${event.resolution}); not covered ${gaps}% of the globe: Blue Marble, dimmed and hatched`,
+            message: `Surface: VIIRS · ${event.date} · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, ${event.resolution}); not covered ${gaps}% of the globe: Blue Marble, dimmed and hatched on the day side`,
         };
     }
     case 'unavailable':
@@ -376,7 +376,7 @@ function defaultSurfaceCanvas(width, height, doc) {
 // LOT 79: the pixel work of a day in a module worker (viirs-mosaic-worker.js); the tiles stay requests of the page
 // (shared request runtime, retries, limiter) and reach the worker as decoded ImageBitmaps (transferred). Without
 // Worker / OffscreenCanvas / createImageBitmap, or with an explicit createCanvas (tests), the same core runs inline.
-const defaultViirsWorker = () => (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function'
+export const defaultViirsWorker = () => (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' && typeof createImageBitmap === 'function'
     ? new Worker(new URL('./viirs-mosaic-worker.js', import.meta.url), { type: 'module' })
     : null);
 
@@ -397,30 +397,48 @@ function inlineViirsEngine(make) {
     };
 }
 
-function workerViirsEngine(worker) {
+/**
+ * LOT 80 (from the LOT 79 engine): request / reply over a worker. post(message, transfer) -> the reply (rejected with
+ * "<label>: <error>"); a worker error rejects everything pending and every later post ("<label> error: ..."); a reply
+ * nobody waits for has its ImageBitmaps closed; dispose() terminates the worker.
+ */
+export function workerRpc(worker, label) {
     const pending = new Map();
     let seq = 0;
     let failure = null;
     const failAll = (error) => { failure = error; pending.forEach((p) => p.reject(error)); pending.clear(); };
     worker.onmessage = ({ data }) => {
         const p = pending.get(data.id);
-        if (!p) { data.surface?.close?.(); data.mask?.close?.(); return; }
+        if (!p) { data.surface?.close?.(); data.mask?.close?.(); data.tile?.close?.(); return; }
         pending.delete(data.id);
-        if (data.error) p.reject(new Error(`VIIRS mosaic worker: ${data.error}`));
+        if (data.error) p.reject(new Error(`${label}: ${data.error}`));
         else p.resolve(data);
     };
     worker.onerror = (event) => {
         event?.preventDefault?.();
-        failAll(new Error(`VIIRS mosaic worker error: ${event?.message || 'unknown'}`));
+        failAll(new Error(`${label} error: ${event?.message || 'unknown'}`));
     };
-    const post = (message, transfer = []) => {
-        if (failure) { transfer.forEach((t) => t?.close?.()); return Promise.reject(failure); }
-        return new Promise((resolve, reject) => {
-            const id = ++seq;
-            pending.set(id, { resolve, reject });
-            worker.postMessage({ id, ...message }, transfer);
-        });
+    return {
+        post(message, transfer = []) {
+            if (failure) { transfer.forEach((t) => t?.close?.()); return Promise.reject(failure); }
+            return new Promise((resolve, reject) => {
+                const id = ++seq;
+                pending.set(id, { resolve, reject });
+                worker.postMessage({ id, ...message }, transfer);
+            });
+        },
+        /** A message without a reply. */
+        send(message) { if (!failure) worker.postMessage(message); },
+        dispose(reason) {
+            worker.terminate();
+            failAll(new DOMException(reason, 'AbortError'));
+        },
     };
+}
+
+function workerViirsEngine(worker) {
+    const rpc = workerRpc(worker, 'VIIRS mosaic worker');
+    const post = rpc.post;
     return {
         usesWorker: true,
         begin: ({ crop, tileSize, policy }) => post({ type: 'begin', crop, tileSize, policy: { ...policy } }),
@@ -432,10 +450,7 @@ function workerViirsEngine(worker) {
             const r = await post({ type: 'finish', base: copy, output }, copy ? [copy] : []);
             return { surface: r.surface, mask: r.mask, flipped: true, coverage: r.coverage, stats: r.stats };
         },
-        dispose() {
-            worker.terminate();
-            failAll(new DOMException('VIIRS mosaic worker disposed', 'AbortError'));
-        },
+        dispose() { rpc.dispose('VIIRS mosaic worker disposed'); },
     };
 }
 
@@ -457,8 +472,8 @@ export function releaseViirsSurface(result) {
 
 /**
  * Loads the VIIRS surface of `day` (the latest complete day by default; the day before when its coverage is below
- * minCoverage) over `base` (the Blue Marble image on screen: drawn dimmed and hatched where the day has no data).
- * Resolves with { texture (sRGB, 4096 x 2048), mask (coverage, 1024 x 512), day, coverage, stats (worker: true when
+ * minCoverage) over `base` (the Blue Marble image on screen: shown where the day has no data, the edge feathered; LOT 80).
+ * Resolves with { texture (sRGB, 4096 x 2048), mask (feathered observed weight, 1024 x 512), day, coverage, stats (worker: true when
  * the pixel work ran in the worker) }. Owned: every request under `signal`; the worker ends with each day.
  */
 export async function loadViirsSurfaceTexture({
@@ -547,7 +562,7 @@ async function composeViirsDay({ THREE, renderer, base, day, level, loadImage, s
         texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         const resolution = `${output.width}x${output.height}`;
         texture.userData.surfaceResolution = resolution;
-        texture.userData.surfaceSource = `NASA GIBS WMTS / VIIRS NOAA-21 + NOAA-20 Corrected Reflectance True Color ${day}, z${level}; gaps: Blue Marble NG dimmed and hatched`;
+        texture.userData.surfaceSource = `NASA GIBS WMTS / VIIRS NOAA-21 + NOAA-20 Corrected Reflectance True Color ${day}, z${level}; gaps: Blue Marble NG (dimmed and hatched on the day side)`;
         texture.userData.gibsLevel = level;
         texture.userData.viirsDay = day;
         texture.userData.temporal = EARTH_TEMPORAL_LAYERS.viirsSurface;

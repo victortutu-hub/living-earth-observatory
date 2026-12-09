@@ -11,6 +11,7 @@ import { watchPageVisibility, whenVisible } from './gibs-tiles.js';
 import { latestCompleteViirsDay, loadViirsSurfaceTexture, loadBlueMarbleSurfaceTexture, releaseViirsSurface, shouldApplySurfaceLevel, surfaceLevelsAbove, surfaceStatus as surfaceStatusFor, viirsSurfaceStatus } from './gibs-surface.js';
 import { upgradeEarthTexturesToKtx2 } from './ktx2-support.js';
 import { createRegionalSurface, describeRegionalStatus } from './gibs-regional-surface.js';
+import { createViirsRegionalSurface, describeViirsRegionalStatus } from './viirs-regional-surface.js';
 import { createTerrainRelief, describeTerrainStatus } from './terrarium-relief.js';
 import { loadCoastMask } from './coast-mask.js';
 import {
@@ -109,11 +110,12 @@ export function createEarthLayers({
     // LOT 41: the regional detail (level, tiles, label) is appended to the surface line.
     let surfaceBaseMessage = surfaceStatus.message;
     let regionalStatus = null;
+    let viirsRegionalStatus = null; // LOT 80
     let terrainStatus = null; // LOT 42
     function publishSurfaceStatus(next) {
         Object.assign(surfaceStatus, next);
         if (next.message !== undefined) surfaceBaseMessage = next.message;
-        surfaceStatus.message = `${surfaceBaseMessage}${describeRegionalStatus(regionalStatus, surfaceBase)}${describeTerrainStatus(terrainStatus)}${describeInterpretiveMaterial(interpretiveMaterialOn)}`;
+        surfaceStatus.message = `${surfaceBaseMessage}${describeRegionalStatus(regionalStatus, surfaceBase)}${describeViirsRegionalStatus(viirsRegionalStatus)}${describeTerrainStatus(terrainStatus)}${describeInterpretiveMaterial(interpretiveMaterialOn)}`;
         surfaceStatusListener?.({ ...surfaceStatus });
     }
 
@@ -134,6 +136,19 @@ export function createEarthLayers({
         },
     });
 
+    // LOT 80: finer tiles of the VIIRS day for the visible area when the camera is close (none in a visual lock);
+    // suspended until the day is shown, suspended again with Blue Marble.
+    const viirsRegionalSurface = surfaceVisualCase ? null : createViirsRegionalSurface({
+        THREE,
+        renderer,
+        touch: Boolean(window.matchMedia?.('(pointer: coarse)').matches),
+        signal: gibsController.signal,
+        onStatus: (status) => {
+            viirsRegionalStatus = status;
+            publishSurfaceStatus({});
+        },
+    });
+
     // LOT 42: Terrarium relief slopes for the visible land when the camera is close (none in a visual lock).
     const terrainRelief = surfaceVisualCase ? null : createTerrainRelief({
         THREE,
@@ -148,6 +163,8 @@ export function createEarthLayers({
 
     // LOT 79: 1 while the VIIRS day is shown: its day side as captured (captured-light.js), shared by both materials.
     const capturedLight = { value: 0 };
+    // LOT 80: the feathered observed weight of the VIIRS day (its mask texture), shared by both materials.
+    const observedMask = { value: null };
     const earthMat = createEarthMaterial({
         THREE,
         earthMap,
@@ -160,6 +177,8 @@ export function createEarthLayers({
         regionalSurface,
         terrainRelief,
         capturedLight,
+        observedMask,
+        viirsRegionalSurface,
         ...reliefMaterialOptions
     });
 
@@ -168,6 +187,7 @@ export function createEarthLayers({
     const cameraWorldPosition = new THREE.Vector3();
     earth.onBeforeRender = (_renderer, _scene, camera) => {
         regionalSurface?.bindRenderer(_renderer); // LOT 41: the atlas lives in the page renderer only
+        viirsRegionalSurface?.bindRenderer(_renderer); // LOT 80: idem
         terrainRelief?.bindRenderer(_renderer); // LOT 42: idem
         earth.getWorldPosition(earthWorldPosition);
         camera.getWorldPosition(cameraWorldPosition);
@@ -211,6 +231,8 @@ export function createEarthLayers({
                     regionalSurface,
                     terrainRelief,
                     capturedLight,
+                    observedMask,
+                    viirsRegionalSurface,
                     ...reliefMaterialOptions
                 });
                 setSurfaceMesoDefine(earthMatPBR, interpretiveMaterialOn); // LOT 46: the current layer state
@@ -525,8 +547,11 @@ export function createEarthLayers({
     }
     function showViirs() {
         setMaterialMap(viirs.texture);
+        observedMask.value = viirs.mask; // LOT 80: before the weight, so no frame samples an empty mask
         capturedLight.value = 1; // LOT 79: lighting as captured
         regionalSurface?.setSuspended(true);
+        viirsRegionalSurface?.setDay(viirs.day); // LOT 80: the same day, finer tiles
+        viirsRegionalSurface?.setSuspended(false);
         publishObservedSurface();
         publishSurfaceStatus(viirsSurfaceStatus(viirsEvent));
     }
@@ -567,6 +592,7 @@ export function createEarthLayers({
         } else {
             setMaterialMap(blueMarbleMap);
             capturedLight.value = 0;
+            viirsRegionalSurface?.setSuspended(true); // LOT 80
             regionalSurface?.setSuspended(false);
             publishObservedSurface();
             if (blueMarbleEvent) reportSurface(blueMarbleEvent);
@@ -607,11 +633,12 @@ export function createEarthLayers({
         toggleSurfaceSource, // LOT 78
         getSurfaceSource: () => surfaceSource, // LOT 78
         setObservedSurfaceListener(listener) { observedSurfaceListener = typeof listener === 'function' ? listener : null; publishObservedSurface(); }, // LOT 78
-        getRuntimeSignals: () => ({ relief: reliefOutcome, surface: { ...surfaceEvent }, nightLights: nightLightsStatus.state, surfaceStats: surfaceStats.map((s) => ({ ...s })), regional: regionalSurface?.getStatus() ?? null, terrain: terrainRelief?.getStatus() ?? null, coast: coastMask.getStatus() }), // LOT 23 (+ LOT 24 stats, LOT 41 regional, LOT 42 terrain, LOT 43 coast)
+        getRuntimeSignals: () => ({ relief: reliefOutcome, surface: { ...surfaceEvent }, nightLights: nightLightsStatus.state, surfaceStats: surfaceStats.map((s) => ({ ...s })), regional: regionalSurface?.getStatus() ?? null, viirsRegional: viirsRegionalSurface?.getStatus() ?? null, terrain: terrainRelief?.getStatus() ?? null, coast: coastMask.getStatus() }), // LOT 23 (+ LOT 24 stats, LOT 41 regional, LOT 42 terrain, LOT 43 coast)
         getObservedSurfaceSignal: () => ({ source: surfaceSource, ...viirsEvent, stats: viirs ? { ...viirs.stats } : null }), // LOT 78
         // LOT 41 / 42: once per frame (frame-runtime.js); selection, debounce, uploads of both tile-window layers.
-        updateRegionalSurface: (camera) => { regionalSurface?.update(camera, earth); terrainRelief?.update(camera, earth); },
+        updateRegionalSurface: (camera) => { regionalSurface?.update(camera, earth); viirsRegionalSurface?.update(camera, earth); terrainRelief?.update(camera, earth); },
         getRegionalSurfaceDebug: () => regionalSurface?.getDebugState() ?? null,
+        getViirsRegionalDebug: () => viirsRegionalSurface?.getDebugState() ?? null, // LOT 80
         getTerrainReliefDebug: () => terrainRelief?.getDebugState() ?? null, // LOT 42
         // LOT 24: stops the GIBS loads and their timers (DESTROYED_IS_TERMINAL).
         dispose() {
@@ -619,6 +646,7 @@ export function createEarthLayers({
             layersDisposed = true;
             gibsController.abort(new DOMException('earth layers disposed', 'AbortError'));
             regionalSurface?.dispose(); // LOT 41: requests, LRU bitmaps, atlas
+            viirsRegionalSurface?.dispose(); // LOT 80: requests, LRU tiles, atlas, worker
             terrainRelief?.dispose(); // LOT 42: idem
             coastMask.dispose(); // LOT 43: fetch, worker, texture
             releaseViirsSurface(viirs); // LOT 78 (LOT 79: and the worker's ImageBitmaps)

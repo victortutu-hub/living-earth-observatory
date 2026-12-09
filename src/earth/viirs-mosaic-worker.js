@@ -4,9 +4,14 @@
 //     { id, type: 'combine', x, y, bitmap | null } | { id, type: 'finish', base: bitmap | null, output }
 // Out: { id, noData } | { id, tile } | { id, surface, mask, coverage, stats } (ImageBitmaps flipped vertically for a
 //      texture with flipY = false; transferred) | { id, error }.
-import { createViirsMosaicCore } from './viirs-mosaic.js';
+// LOT 80: the fine tiles of the regional VIIRS detail (viirs-regional-surface.js owns that worker, terminated on
+// dispose): { id, type: 'tile-begin', tileSize, policy } | { id, type: 'tile-primary', key, bitmap } |
+// { id, type: 'tile-combine', key, bitmap | null } -> { id, tile: ImageBitmap (not flipped: an atlas row 0 is the north
+// edge of a tile), counts } | { id?, type: 'tile-drop', key }.
+import { createViirsMosaicCore, createViirsTileCore } from './viirs-mosaic.js';
 
 let core = null;
+let tileCore = null;
 const make = (width, height) => new OffscreenCanvas(width, height);
 
 /** The canvas upside down as an ImageBitmap: WebGL ignores UNPACK_FLIP_Y for ImageBitmaps. */
@@ -42,12 +47,29 @@ self.onmessage = (event) => {
             self.postMessage({ id, surface, mask, coverage: result.coverage, stats: result.stats }, [surface, mask]);
             break;
         }
+        case 'tile-begin':
+            tileCore = createViirsTileCore({ tileSize: event.data.tileSize, policy: event.data.policy, make });
+            self.postMessage({ id });
+            break;
+        case 'tile-primary':
+            self.postMessage({ id, noData: tileCore.primary(event.data.key, event.data.bitmap) });
+            break;
+        case 'tile-combine': {
+            const { canvas, tile: counts } = tileCore.combine(event.data.key, event.data.bitmap);
+            const tile = canvas.transferToImageBitmap();
+            self.postMessage({ id, tile, counts }, [tile]);
+            break;
+        }
+        case 'tile-drop':
+            tileCore?.drop(event.data.key);
+            if (id) self.postMessage({ id });
+            break;
         default:
             throw new Error(`unknown message ${type}`);
         }
     } catch (error) {
         event.data.bitmap?.close?.();
         event.data.base?.close?.();
-        self.postMessage({ id, error: String(error?.message || error) });
+        if (id) self.postMessage({ id, error: String(error?.message || error) });
     }
 };

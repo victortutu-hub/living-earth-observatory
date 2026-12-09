@@ -64,11 +64,12 @@ describe('LOT 79: the platform adds no light on the day side while the day is sh
         expect(material).toContain("shader.uniforms.uAsCapturedTw = capturedLight ?? { value: 0 };");
         expect(material).toContain('#include <opaque_fragment>${CAPTURED_ALPHA_BODY}');
         expect(material).toContain('}${CAPTURED_LIGHT_BODY}');
-        expect(material).toContain('reliefSunTw * (1.0 - uAsCapturedTw); // LOT 79');
-        expect(material.match(/twilightTw \* uEarthTwilightTw \* \(1\.0 - uAsCapturedTw\)/g)).toHaveLength(2);
-        expect(material.match(/uSSSEnabledTw \* \(1\.0 - uAsCapturedTw\)/g)).toHaveLength(2);
-        expect(material).toContain('specularStrength *= 1.0 - uAsCapturedTw;');
-        expect(material.match(/shadingGain,\n            capturedLight\n        \}\);/g)).toHaveLength(2);
+        // LOT 80: per fragment, uAsCapturedTw x the observed weight (capturedCoverTw): the gaps keep the Blue Marble rendering.
+        expect(material).toContain('reliefSunTw * (1.0 - capturedCoverTw); // LOT 79');
+        expect(material.match(/twilightTw \* uEarthTwilightTw \* \(1\.0 - capturedCoverTw\)/g)).toHaveLength(2);
+        expect(material.match(/uSSSEnabledTw \* \(1\.0 - capturedCoverTw\)/g)).toHaveLength(2);
+        expect(material).toContain('specularStrength *= 1.0 - capturedCoverTw;');
+        expect(material.match(/shadingGain,\n            capturedLight,\n            observedMask\n        \}\);/g)).toHaveLength(2);
         const layers = read('src/earth/earth-layers.js');
         expect(layers).toContain('const capturedLight = { value: 0 };');
         expect(layers).toContain('capturedLight.value = 1; // LOT 79: lighting as captured');
@@ -181,7 +182,7 @@ describe('LOT 79: the worker engine (owned, transferred, terminated)', () => {
         const src = read('src/earth/gibs-surface.js');
         expect(src).toContain("if (signal?.aborted || !/VIIRS mosaic worker/.test(error?.message || '')) throw error;");
         expect(src).toContain('} finally {\n        engine.dispose();\n    }');
-        expect(read('src/earth/viirs-mosaic-worker.js')).toContain("import { createViirsMosaicCore } from './viirs-mosaic.js';");
+        expect(read('src/earth/viirs-mosaic-worker.js')).toContain("import { createViirsMosaicCore, createViirsTileCore } from './viirs-mosaic.js';"); // LOT 80: + fine tiles
     });
     it('releaseViirsSurface: both textures disposed, the ImageBitmaps closed', () => {
         const calls = [];

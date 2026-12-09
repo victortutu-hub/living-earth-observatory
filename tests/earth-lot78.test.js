@@ -60,7 +60,7 @@ describe('LOT 78: one day from several passes', () => {
   });
   it('the status line: the day, observed, several passes, what is not covered and how it is shown', () => {
     expect(viirsSurfaceStatus({ kind: 'ready', date: '2026-12-04', coverage: 0.921, resolution: '4096x2048' }).message)
-      .toBe('Surface: VIIRS · 2026-12-04 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 7.9% of the globe: Blue Marble, dimmed and hatched'); // LOT 79: as captured
+      .toBe('Surface: VIIRS · 2026-12-04 · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, 4096x2048); not covered 7.9% of the globe: Blue Marble, dimmed and hatched on the day side'); // LOT 79: as captured (LOT 80: day side)
     expect(viirsSurfaceStatus({ kind: 'unavailable', date: '2026-12-04', reason: 'http' })).toEqual({ state: 'fallback', message: 'Surface: VIIRS 2026-12-04 unavailable (http) — Blue Marble static reference shown' });
     expect(viirsSurfaceStatus({ kind: 'loading', date: '2026-12-04' }).state).toBe('loading');
   });

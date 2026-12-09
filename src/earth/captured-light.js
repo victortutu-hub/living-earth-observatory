@@ -19,8 +19,28 @@
 // over the page (measured: 245 -> 246, 247, 251 over the body's rgb(2, 5, 13)), so the output alpha is set back to 1
 // (opaqueOutput); before LOT 79 that alpha was always 1.
 
+//
+// LOT 80: "as captured" only where the day was captured. The weight of a fragment is uAsCapturedTw x the feathered
+// observed weight of the VIIRS mask (viirs-mosaic.js featherViirsMask: 1 observed, 0 in a gap, a smooth edge of about
+// 1.5 deg between them). Where the day has no data the surface is Blue Marble rendered as in Blue Marble mode (its
+// light, relief, tint and specular, and the normal night side with Black Marble); on the day side only it is dimmed
+// and hatched (viirsGapFillTw), so a gap is never read as the day's image. The hatching lives in texture space (lines
+// every VIIRS_GAP_FILL.hatchDeg, about 1-2 screen pixels wide, faded to their mean where they would alias).
+
 /** cos(solar zenith) over which the day side fades into the night side (about +-3.4 deg around the terminator). */
 export const CAPTURED_TERMINATOR_EDGES = Object.freeze([-0.06, 0.06]);
+/**
+ * LOT 80: the fill of a day-side gap, in sRGB: Blue Marble x dim + base x (1 - dim), then hatch lines (alpha, colour)
+ * every hatchDeg along x + y (the LOT 78 canvas fill: 28 px of the 4096 px surface, 0.42, rgba(210, 225, 240, 0.16)).
+ */
+export const VIIRS_GAP_FILL = Object.freeze({
+    dim: 0.42,
+    base: Object.freeze([8 / 255, 10 / 255, 14 / 255]),
+    hatchDeg: 28 * 360 / 4096,
+    hatchColor: Object.freeze([210 / 255, 225 / 255, 240 / 255]),
+    hatchAlpha: 0.16,
+    hatchMean: 2 / 28, // the share of a line where the lines would alias (2 px of 28)
+});
 /** Highest per-channel target in the ACES output space (the RRT/ODT fit tends to 1.0166). */
 export const CAPTURED_ODT_MAX = 0.995;
 /** Alpha written by a fully captured pixel (1 = not captured). */
@@ -77,11 +97,15 @@ export function capturedRadiance(rgb, exposure = 1) {
 }
 
 const glslMat3 = (rows) => `mat3(${[0, 1, 2].map((col) => `vec3(${rows.map((row) => row[col].toPrecision(9)).join(', ')})`).join(', ')})`;
+const glslVec3 = (v) => `vec3(${v.map((c) => c.toFixed(6)).join(', ')})`;
+const F = VIIRS_GAP_FILL;
 
-/** GLSL: capturedRadianceTw(linear albedo, exposure of the OutputPass). */
+/** GLSL: capturedRadianceTw(linear albedo, exposure of the OutputPass); LOT 80: the observed weight and the gap fill. */
 export const CAPTURED_LIGHT_GLSL = `
         uniform float uAsCapturedTw;
         uniform float uCapturedExposureTw; // renderer.toneMappingExposure (three declares its own only when tone-mapping a material)
+        uniform sampler2D uObservedMaskTw; // LOT 80: the feathered observed weight of the VIIRS day (1 observed, 0 gap)
+        float capturedCoverTw; // LOT 80: uAsCapturedTw x the observed weight of this fragment (CAPTURED_COVER_BODY)
         vec3 capturedRadianceTw(vec3 target, float exposure) {
             vec3 odt = clamp(${glslMat3(ACES_OUTPUT_INV)} * clamp(target, 0.0, 1.0), 0.0, ${CAPTURED_ODT_MAX.toFixed(3)});
             vec3 a = 1.0 - 0.983729 * odt;
@@ -90,15 +114,41 @@ export const CAPTURED_LIGHT_GLSL = `
             vec3 v = (-b + sqrt(b * b - 4.0 * a * c)) / (2.0 * a);
             return (${glslMat3(ACES_INPUT_INV)} * v) * 0.6 / exposure;
         }
-        float capturedDayTw(vec3 worldNormal, vec3 sunDir) {
-            return uAsCapturedTw * smoothstep(${CAPTURED_TERMINATOR_EDGES[0].toFixed(2)}, ${CAPTURED_TERMINATOR_EDGES[1].toFixed(2)},
+        float capturedSunTw(vec3 worldNormal, vec3 sunDir) {
+            return smoothstep(${CAPTURED_TERMINATOR_EDGES[0].toFixed(2)}, ${CAPTURED_TERMINATOR_EDGES[1].toFixed(2)},
                 dot(normalize(worldNormal), normalize(sunDir)) + 0.0099);
+        }
+        vec3 capturedSrgbTw(vec3 c) {
+            return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+        }
+        vec3 capturedLinearTw(vec3 c) {
+            return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+        }
+        // LOT 80: a day-side gap: Blue Marble dimmed, with hatch lines along x + y in texture space.
+        vec3 viirsGapFillTw(vec3 albedo, vec2 uv) {
+            vec3 s = capturedSrgbTw(clamp(albedo, 0.0, 1.0)) * ${F.dim.toFixed(2)} + ${glslVec3(F.base)} * ${(1 - F.dim).toFixed(2)};
+            float h = (uv.x * 360.0 + (1.0 - uv.y) * 180.0) / ${F.hatchDeg.toFixed(6)};
+            float fw = fwidth(h) + 1e-5;
+            float line = 1.0 - smoothstep(0.5, 1.5, abs(fract(h + 0.5) - 0.5) / fw);
+            line = mix(line, ${F.hatchMean.toFixed(4)}, smoothstep(0.12, 0.35, fw));
+            return capturedLinearTw(mix(s, ${glslVec3(F.hatchColor)}, ${F.hatchAlpha.toFixed(2)} * line));
         }`;
 
-// After the lighting and the aerial perspective (which stay on the night side): the day side is the image itself.
+// LOT 80: right after the map (and the regional detail), before the tints: the observed weight of the fragment, and
+// the gap fill on the day side of a gap (the night side of a gap stays Blue Marble under the normal night).
+export const CAPTURED_COVER_BODY = `
+        capturedCoverTw = uAsCapturedTw * texture2D(uObservedMaskTw, vMapUv).r; // LOT 80
+        diffuseColor.rgb = mix(diffuseColor.rgb, viirsGapFillTw(diffuseColor.rgb, vMapUv),
+            (uAsCapturedTw - capturedCoverTw) * capturedSunTw(vWorldNormalTw, uSunDirTw));`;
+
+// After the lighting and the aerial perspective (which stay on the night side and in the gaps): the observed day side
+// is the image itself.
 export const CAPTURED_LIGHT_BODY = `
-            float capturedTw = capturedDayTw(vWorldNormalTw, uSunDirTw);
+            float capturedTw = capturedCoverTw * capturedSunTw(vWorldNormalTw, uSunDirTw); // LOT 80: observed only
             outgoingLight = mix(outgoingLight, capturedRadianceTw(surfaceAlbedoTw, uCapturedExposureTw), capturedTw);`;
+
+/** JS mirror of viirsGapFillTw without the lines (sRGB in, sRGB out). */
+export const viirsGapFillSrgb = (rgb) => rgb.map((c, i) => c * F.dim + F.base[i] * (1 - F.dim));
 // After <opaque_fragment>: the flag read by the bloom's high pass.
 export const CAPTURED_ALPHA_BODY = `
             gl_FragColor.a = 1.0 - ${(1 - CAPTURED_ALPHA).toFixed(2)} * capturedTw;`;
