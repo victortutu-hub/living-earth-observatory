@@ -22,7 +22,7 @@
 //
 // LOT 80: "as captured" only where the day was captured. The weight of a fragment is uAsCapturedTw x the feathered
 // observed weight of the VIIRS mask (viirs-mosaic.js featherViirsMask: 1 observed, 0 in a gap, a smooth edge of about
-// 1.5 deg between them). Where the day has no data the surface is Blue Marble rendered as in Blue Marble mode (its
+// 5 deg between them since LOT 81). Where the day has no data the surface is Blue Marble rendered as in Blue Marble mode (its
 // light, relief, tint and specular, and the normal night side with Black Marble); on the day side only it is dimmed
 // and hatched (viirsGapFillTw), so a gap is never read as the day's image. The hatching lives in texture space (lines
 // every VIIRS_GAP_FILL.hatchDeg, about 1-2 screen pixels wide, faded to their mean where they would alias).

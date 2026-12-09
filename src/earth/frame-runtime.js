@@ -1,5 +1,11 @@
 import { aerialPerspectiveSettings } from './atmosphere.js';
 
+/** LOT 81: the turn of the cloud shell in [0, 1) of a turn: the cloud UV u shows the globe at u + this. */
+export function observedLonOffset(rotationY) {
+    const turns = rotationY / (2 * Math.PI);
+    return turns - Math.floor(turns);
+}
+
 export function createFrameRuntime({
     THREE,
     getTime,
@@ -85,6 +91,9 @@ export function createFrameRuntime({
     function update(t) {
         clouds.rotation.y += 0.00018;
         realCloudOverlay.rotation.y = clouds.rotation.y;
+        // LOT 81: the VIIRS coverage mask of the static clouds follows the globe, not the turning shell (cloud-shaders.js).
+        const lonOffset = cloudMat.uniforms.uObservedLonOffset;
+        if (lonOffset) lonOffset.value = observedLonOffset(clouds.rotation.y);
         // LOT 15: the real sky follows the Earth time state (GAST + precession), not a constant spin.
         sky?.update();
         updateSunUniforms(t);

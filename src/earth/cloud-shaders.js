@@ -24,6 +24,7 @@ uniform float uMorphScale;
 uniform vec3 uSunDir;
 uniform sampler2D uObservedMask; // LOT 78: 1 where the surface shows the day's observed image (VIIRS), with its clouds
 uniform float uObservedOn;
+uniform float uObservedLonOffset; // LOT 81: the turn of the cloud shell against the globe (frame-runtime.js), in turns
 varying vec2 vUv;
 varying float vLat;
 varying vec3 vWorldNormal;
@@ -70,7 +71,10 @@ void main() {
     vec3 litCloud = c.rgb * mix(vec3(0.10, 0.14, 0.22), vec3(1.0), dayMask);
     litCloud = mix(litCloud, litCloud * vec3(1.20, 0.84, 0.58), twilight * uCloudTwilight);
     // LOT 78: no second set of clouds over the observed day image (its own clouds are in it); the night side as before.
-    float observed = uObservedOn * texture2D(uObservedMask, vUv).r * dayMask;
+    // LOT 81: the mask is in the globe's UVs: the cloud shell turns (rotation.y), so its own UVs drift away from the
+    // surface. A shell turned by a shows at cloud u the globe at u + a / 2pi (SphereGeometry: x = -cos phi, z = sin phi).
+    // The static clouds stay in the gaps (the same feathered weight as the surface: they take over along its ramp).
+    float observed = uObservedOn * texture2D(uObservedMask, vec2(vUv.x + uObservedLonOffset, vUv.y)).r * dayMask;
     gl_FragColor = vec4(litCloud, c.a * uOpacity * mix(uCloudNight, 1.0, dayMask) * (1.0 - observed));
 }`;
 
@@ -95,7 +99,8 @@ export function makeCloudMat({ THREE, texture, opacity, fallbackTexture, lumaAlp
             uMorphScale: { value: 1.0 },
             uSunDir:    { value: new THREE.Vector3(1, 0, 0) },
             uObservedMask: { value: fallbackTexture }, // LOT 78
-            uObservedOn: { value: 0 }
+            uObservedOn: { value: 0 },
+            uObservedLonOffset: { value: 0 } // LOT 81
         },
         vertexShader: CLOUD_VERT,
         fragmentShader: CLOUD_FRAG,

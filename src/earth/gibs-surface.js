@@ -312,10 +312,11 @@ export async function loadBlueMarbleSurfaceTexture({
 // alternative to Blue Marble (the default). One day is a mosaic of many polar-orbit passes: NOAA-21 first, NOAA-20
 // where NOAA-21 has no data (GIBS no-data is black). What neither covers (polar night, the rare gap between swaths)
 // stays visible as such: Blue Marble, never passed off as the day's image (LOT 80: dimmed and hatched on the day side
-// only, by the shader; under the normal night on the night side; the edge of the observed area feathered). The seams between
+// only, by the shader; under the normal night on the night side; the edge of the observed area feathered over ~5 deg, LOT 81). The seams between
 // passes (sun glint bands, cloud edges cut by swath borders, about 50 min between the two satellites) are real and
 // stay. Tiles go through the same request runtime / retry / limiter as Blue Marble; the clouds of the day are in the
-// image, so the static cloud layer is masked by the coverage (cloud-shaders.js).
+// image, so the static cloud layer is masked by the coverage (cloud-shaders.js; LOT 81: in the globe's UVs, the static
+// clouds stay over the gaps and take over along the same feathered edge).
 export const VIIRS_SURFACE_LAYERS = Object.freeze([GIBS_LAYERS.viirsNoaa21TrueColor, GIBS_LAYERS.viirsNoaa20TrueColor]);
 export const VIIRS_SURFACE_LEVEL = 3; // 10 x 5 tiles of 36 deg, 5120 x 2560 resampled to 4096 x 2048 (as Blue Marble z3)
 export const VIIRS_SURFACE_POLICY = Object.freeze({
@@ -355,7 +356,7 @@ export function viirsSurfaceStatus(event) {
         const gaps = Math.round((1 - event.coverage) * 1000) / 10;
         return {
             state: 'nasa',
-            message: `Surface: VIIRS · ${event.date} · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, ${event.resolution}); not covered ${gaps}% of the globe: Blue Marble, dimmed and hatched on the day side`,
+            message: `Surface: VIIRS · ${event.date} · observed · daily mosaic of several passes · lighting as captured (NASA GIBS, NOAA-21 + NOAA-20, ${event.resolution}); not covered ${gaps}% of the globe: Blue Marble surface and static clouds (interpretive), the surface dimmed and hatched on the day side`,
         };
     }
     case 'unavailable':
@@ -562,12 +563,13 @@ async function composeViirsDay({ THREE, renderer, base, day, level, loadImage, s
         texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
         const resolution = `${output.width}x${output.height}`;
         texture.userData.surfaceResolution = resolution;
-        texture.userData.surfaceSource = `NASA GIBS WMTS / VIIRS NOAA-21 + NOAA-20 Corrected Reflectance True Color ${day}, z${level}; gaps: Blue Marble NG (dimmed and hatched on the day side)`;
+        texture.userData.surfaceSource = `NASA GIBS WMTS / VIIRS NOAA-21 + NOAA-20 Corrected Reflectance True Color ${day}, z${level}; gaps: Blue Marble NG (dimmed and hatched on the day side) under the static Blue Marble clouds`;
         texture.userData.gibsLevel = level;
         texture.userData.viirsDay = day;
         texture.userData.temporal = EARTH_TEMPORAL_LAYERS.viirsSurface;
         const mask = textureOf(result.mask);
         mask.colorSpace = THREE.NoColorSpace;
+        mask.wrapS = THREE.RepeatWrapping; // LOT 81: the clouds read it with a longitude offset (and the edge is periodic)
         stats.elapsedMs = Math.round(nowMs() - started);
         return { texture, mask, day, coverage: result.coverage, resolution, stats: { ...stats, pixelCoverage: stats.covered / stats.pixels, fromSecondary: stats.fromSecondary / stats.pixels } };
     } finally {

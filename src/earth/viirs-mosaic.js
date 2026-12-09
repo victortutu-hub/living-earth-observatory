@@ -66,7 +66,9 @@ export function viirsAreaCoverage(counts, maskSize, perCell) {
 // (where the day has no colour to fade from), 1 a feather width further in. VIIRS_FEATHER.edges: the blurred coverage
 // mapped to 0..1 (0.5 = the edge; the upper edge below 1 lets an isolated dark pixel read as no data leave no trace).
 // featherDeg: the width of that ramp on the ground (a blurred straight edge goes from 0.5 to 0.9 over 1.2816 sigma).
-export const VIIRS_FEATHER = Object.freeze({ featherDeg: 1.5, edges: Object.freeze([0.5, 0.9]) });
+// LOT 81: 5 deg (was 1.5): the bright day's clouds no longer stop at a line against the gap; the static clouds
+// (cloud-shaders.js) and the gap fill of the surface take over along the same ramp.
+export const VIIRS_FEATHER = Object.freeze({ featherDeg: 5, edges: Object.freeze([0.5, 0.9]) });
 const RAMP_SIGMAS = 1.2816; // probit(0.9): the ramp of VIIRS_FEATHER.edges in sigmas of the blur
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

@@ -54,18 +54,18 @@ describe('LOT 80: the feathered edge of the observed area', () => {
         let step = 0; for (let x = W / 2 - 30; x < W / 2 + 4; x++) step = Math.max(step, Math.abs(w[ROW * W + x] - w[ROW * W + x + 1]));
         expect(step).toBeLessThan(0.25);
     });
-    it('the page setting: a ramp of about 1.5 deg on the 1024 x 512 mask (a few screen pixels on the disc)', () => {
+    it('the page setting: a ramp of about 5 deg on the 1024 x 512 mask (LOT 81; LOT 80 had 1.5 deg)', () => {
         const mw = 1024; const mh = 512; const c = new Float32Array(mw * mh);
         for (let r = 0; r < mh; r++) for (let x = 0; x < mw / 2; x++) c[r * mw + x] = 1;
         const w = featherViirsMask(c, { width: mw, height: mh });
         let ramp = 0; for (let x = mw / 4; x < mw / 2; x++) if (w[256 * mw + x] > 0.01 && w[256 * mw + x] < 0.99) ramp++; // one edge
-        expect(ramp * 180 / mh).toBeGreaterThan(1); expect(ramp * 180 / mh).toBeLessThan(2.5);
+        expect(ramp * 180 / mh).toBeGreaterThan(4); expect(ramp * 180 / mh).toBeLessThan(6);
     });
     it('an isolated dark cell read as partly no data leaves no trace (the upper edge 0.9)', () => {
         const c = new Float32Array(W * H).fill(1); c[ROW * W + 10] = 0.84;
         const w = featherViirsMask(c, size, { featherDeg: 12 });
         expect(w[ROW * W + 10]).toBeGreaterThan(0.999);
-        expect(VIIRS_FEATHER).toEqual({ featherDeg: 1.5, edges: [0.5, 0.9] });
+        expect(VIIRS_FEATHER).toEqual({ featherDeg: 5, edges: [0.5, 0.9] }); // LOT 81 (LOT 80: 1.5)
         expect(VIIRS_SURFACE_POLICY.feather).toBe(VIIRS_FEATHER);
         expect(VIIRS_SURFACE_POLICY.gapDim).toBeUndefined(); // the fill moved to the shader
     });
@@ -121,7 +121,7 @@ describe('LOT 80: the gap fill is on the day side only, and only where the day h
     });
     it('the status line says how a gap is shown', () => {
         expect(viirsSurfaceStatus({ kind: 'ready', date: '2026-12-04', coverage: 0.921, resolution: '4096x2048' }).message)
-            .toMatch(/not covered 7\.9% of the globe: Blue Marble, dimmed and hatched on the day side$/);
+            .toMatch(/not covered 7\.9% of the globe: Blue Marble surface and static clouds \(interpretive\), the surface dimmed and hatched on the day side$/); // LOT 81
     });
 });
 
