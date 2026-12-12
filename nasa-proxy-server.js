@@ -31,6 +31,13 @@
  * Dezactivat implicit peste tot: activ doar cu H264_ENABLED=1 (doar local,
  * in .env); altfel raspunde 404.
  *
+ * GET /helioviewer/{closest-image|image-header|tile|sources} - imagini SDO
+ * pentru Living Sun prin Helioviewer API v2 (LOT 86); lista stricta de
+ * endpoint-uri si parametri, cache pe disc, limite globale si per client,
+ * CORS doar https://luminomorphism.ro, https://www.luminomorphism.ro si
+ * localhost/127.0.0.1. Vezi sectiunea
+ * "Helioviewer" de mai jos.
+ *
  * Rutele se accepta si sub prefixul PROXY_BASE_PATH (implicit /nasaproxy,
  * cum il paseaza Passenger in cPanel): /nasaproxy/nasa-proxy == /nasa-proxy.
  *
@@ -1028,6 +1035,360 @@ async function handleConvertToH264(req, res, {
 }
 
 // ---------------------------------------------------------------------
+// Helioviewer (LOT 86, SUN-02): /helioviewer/<endpoint>, imagini SDO pentru
+// Living Sun. Lista stricta de endpoint-uri si parametri; URL-ul upstream se
+// construieste AICI, doar din valori validate (niciun URL, cale sau parametru
+// al clientului nu e trimis mai departe -> fara SSRF). Redirectarile nu se
+// urmeaza. Dalele si antetele sunt imuabile per id de imagine (cache ~30 zile);
+// getClosestImage e scurt (5 min; "acum" rotunjit la 5 min, trecutul la minut);
+// lista surselor ~24 h.
+//   /helioviewer/closest-image?date=YYYY-MM-DDTHH:MM[:SS]Z&sourceId=10
+//   /helioviewer/image-header?id=<id intors de closest-image>
+//   /helioviewer/tile?id=<id>&x=<int>&y=<int>&scale=1.2|2.4|4.8
+//   /helioviewer/sources
+// image-header si tile accepta doar id-uri obtinute prin closest-image pentru
+// unul dintre cele 6 instrumente (proxy-ul nu devine un cache Helioviewer general).
+// ---------------------------------------------------------------------
+
+const HELIOVIEWER_API_BASE = 'https://api.helioviewer.org/v2';
+const HELIOVIEWER_USER_AGENT = 'LuminomorphismLab-LivingSun/1.0 (+https://luminomorphism.ro; Living Sun observatory)';
+const HELIOVIEWER_PRODUCTION_ORIGINS = Object.freeze(['https://luminomorphism.ro', 'https://www.luminomorphism.ro']);
+const HELIOVIEWER_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
+const HELIOVIEWER_ENDPOINTS = Object.freeze(['closest-image', 'image-header', 'tile', 'sources']);
+// sourceId Helioviewer -> numele intors de getClosestImage (verificat la raspuns).
+const HELIOVIEWER_SOURCES = Object.freeze({
+    9: Object.freeze({ sourceId: 9, name: 'AIA 131', instrument: 'SDO/AIA', measurement: '131 Å' }),
+    10: Object.freeze({ sourceId: 10, name: 'AIA 171', instrument: 'SDO/AIA', measurement: '171 Å' }),
+    11: Object.freeze({ sourceId: 11, name: 'AIA 193', instrument: 'SDO/AIA', measurement: '193 Å' }),
+    13: Object.freeze({ sourceId: 13, name: 'AIA 304', instrument: 'SDO/AIA', measurement: '304 Å' }),
+    18: Object.freeze({ sourceId: 18, name: 'HMI Int', instrument: 'SDO/HMI', measurement: 'continuum' }),
+    19: Object.freeze({ sourceId: 19, name: 'HMI Mag', instrument: 'SDO/HMI', measurement: 'magnetogram' }),
+});
+// Cuvinte-cheie FITS pastrate din antetul JP2 (grila SUN-03 din pozitia SDO).
+const HELIOVIEWER_HEADER_KEYS = Object.freeze([
+    'DATE-OBS', 'T_OBS', 'TELESCOP', 'INSTRUME', 'WAVELNTH', 'NAXIS1', 'NAXIS2',
+    'CUNIT1', 'CDELT1', 'CDELT2', 'CRPIX1', 'CRPIX2', 'CRVAL1', 'CRVAL2', 'CROTA2',
+    'DSUN_OBS', 'RSUN_OBS', 'RSUN_REF', 'CRLN_OBS', 'CRLT_OBS', 'HGLN_OBS', 'HGLT_OBS', 'CAR_ROT',
+]);
+const HELIOVIEWER_REQUIRED_HEADER_KEYS = Object.freeze(['DATE-OBS', 'DSUN_OBS', 'RSUN_OBS', 'CRLN_OBS', 'CRLT_OBS']);
+// Campul imaginii SDO: 4096 px x 0.6"/px; dalele de 512 px sunt centrate pe Soare.
+const HELIOVIEWER_FIELD_ARCSEC = 4096 * 0.6;
+const HELIOVIEWER_TILE_PX = 512;
+const HELIOVIEWER_DEFAULTS = Object.freeze({
+    minDateMs: Date.parse('2010-05-01T00:00:00Z'), // inceputul datelor stiintifice SDO
+    futureSkewMs: 10 * 60 * 1000,
+    // Cererile "acum" (in ultimele 10 min sau in viitorul tolerat) se rotunjesc la 5 min;
+    // datele explicite din trecut raman rotunjite la minut.
+    recentWindowMs: 10 * 60 * 1000,
+    recentBucketMs: 5 * 60 * 1000,
+    tileScales: Object.freeze([1.2, 2.4, 4.8]),    // "/px; 4.8 = tot discul in 2x2 dale
+    closestTtlMs: 5 * 60 * 1000,
+    headerTtlMs: 30 * DAY_MS,
+    tileTtlMs: 30 * DAY_MS,
+    sourcesTtlMs: DAY_MS,
+    upstreamConcurrency: 4,
+    upstreamMaxWaiting: 64,
+    upstreamPerMinute: 60,
+    upstreamPerHour: 1200,
+    clientPerMinute: 240,
+    clientMaxTracked: 5000,
+    // Diagnostic pentru instalare: HELIOVIEWER_LOG_CLIENT_KEYS=1 scrie in jurnal cheia (IP-ul)
+    // vazuta de limita per client, o data per client nou. Implicit oprit (fara IP-uri in jurnal).
+    logClientKeys: process.env.HELIOVIEWER_LOG_CLIENT_KEYS === '1',
+    memoryEntries: 256,
+    knownMemoryEntries: 5000,
+    maxJsonBytes: 256 * 1024,
+    maxTileBytes: 2 * 1024 * 1024,
+    timeoutMs: 15000,
+    closestMaxFiles: 2000,
+    headerMaxFiles: 5000,
+    knownMaxFiles: 20000,
+    tileMaxFiles: 4000,
+    tileMaxBytes: 300 * 1024 * 1024,
+    tilePruneEvery: 20,
+});
+
+/** Originea primeste ACAO pe /helioviewer doar daca e productia (cu sau fara www) sau localhost / 127.0.0.1. */
+function helioviewerCorsOrigin(origin) {
+    if (HELIOVIEWER_PRODUCTION_ORIGINS.includes(origin) || HELIOVIEWER_DEV_ORIGIN.test(origin || '')) return origin;
+    return null;
+}
+
+/**
+ * Cheia clientului pentru limita per client. Direct: adresa socket-ului. In
+ * spatele LiteSpeed/Passenger (socket Unix, fara adresa) sau al unui proxy pe
+ * loopback: ultima intrare X-Forwarded-For, adaugata de proxy-ul de incredere.
+ */
+function helioviewerClientKey(req) {
+    return helioviewerClient(req).key;
+}
+
+/** { key, via: 'x-forwarded-for' | 'socket' } - aceeasi regula ca helioviewerClientKey. */
+function helioviewerClient(req) {
+    const remote = req.socket?.remoteAddress || '';
+    const loopback = !remote || remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    if (loopback) {
+        const forwarded = String(req.headers['x-forwarded-for'] || '').split(',').map(item => item.trim()).filter(Boolean);
+        if (forwarded.length) return { key: forwarded[forwarded.length - 1].slice(0, 64), via: 'x-forwarded-for' };
+    }
+    return { key: remote || 'unknown', via: 'socket' };
+}
+
+/** Intervalul de dale (x, y) la o scara: [-half, half - 1]. */
+function helioviewerTileHalfRange(scale) {
+    return Math.ceil(HELIOVIEWER_FIELD_ARCSEC / scale / 2 / HELIOVIEWER_TILE_PX);
+}
+
+/**
+ * Valideaza strict cererea: doar parametrii permisi, fiecare o singura data,
+ * valori in format si interval. -> { ok, ... } | { ok: false, status, error }.
+ */
+function parseHelioviewerRequest(endpoint, searchParams, nowMs, config = HELIOVIEWER_DEFAULTS) {
+    const allowed = {
+        'closest-image': ['date', 'sourceId'],
+        'image-header': ['id'],
+        tile: ['id', 'x', 'y', 'scale'],
+        sources: [],
+    }[endpoint];
+    if (!allowed) return { ok: false, status: 404, error: 'unknown-endpoint' };
+    const keys = [...searchParams.keys()];
+    const unexpected = keys.find(key => !allowed.includes(key));
+    if (unexpected !== undefined) return { ok: false, status: 400, error: 'unexpected-parameter' };
+    if (new Set(keys).size !== keys.length) return { ok: false, status: 400, error: 'duplicate-parameter' };
+    const missing = allowed.find(key => !searchParams.has(key));
+    if (missing) return { ok: false, status: 400, error: `missing-${missing}` };
+    const value = key => searchParams.get(key);
+    const isImageId = text => /^[1-9]\d{0,11}$/.test(text);
+
+    if (endpoint === 'sources') return { ok: true, endpoint };
+
+    if (endpoint === 'closest-image') {
+        const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z$/.exec(value('date'));
+        if (!m) return { ok: false, status: 400, error: 'invalid-date' };
+        const [year, month, day, hour, minute, second = '00'] = m.slice(1);
+        const ms = Date.UTC(+year, +month - 1, +day, +hour, +minute, +second);
+        const back = new Date(ms);
+        if (!Number.isFinite(ms) || back.getUTCDate() !== +day || back.getUTCHours() !== +hour
+            || back.getUTCMinutes() !== +minute || back.getUTCSeconds() !== +second) {
+            return { ok: false, status: 400, error: 'invalid-date' };
+        }
+        if (ms < config.minDateMs || ms > nowMs + config.futureSkewMs) return { ok: false, status: 400, error: 'date-out-of-range' };
+        if (!/^\d{1,3}$/.test(value('sourceId')) || !HELIOVIEWER_SOURCES[Number(value('sourceId'))]) {
+            return { ok: false, status: 400, error: 'source-not-allowed' };
+        }
+        // "Acum": galeata de 5 min (cererile din aceeasi galeata impart cache-ul);
+        // trecutul explicit: la minut.
+        const bucketMs = ms >= nowMs - config.recentWindowMs ? config.recentBucketMs : 60000;
+        const date = `${new Date(ms - (ms % bucketMs)).toISOString().slice(0, 16)}:00Z`;
+        return { ok: true, endpoint, date, source: HELIOVIEWER_SOURCES[Number(value('sourceId'))] };
+    }
+
+    if (!isImageId(value('id'))) return { ok: false, status: 400, error: 'invalid-id' };
+    if (endpoint === 'image-header') return { ok: true, endpoint, id: value('id') };
+
+    if (!/^\d{1,2}(\.\d{1,3})?$/.test(value('scale'))) return { ok: false, status: 400, error: 'invalid-scale' };
+    const scale = config.tileScales.find(s => s === Number(value('scale')));
+    if (scale === undefined) return { ok: false, status: 400, error: 'scale-not-allowed' };
+    const half = helioviewerTileHalfRange(scale);
+    const coord = text => (/^-?\d{1,2}$/.test(text) ? Number(text) : NaN);
+    const x = coord(value('x'));
+    const y = coord(value('y'));
+    if (![x, y].every(c => Number.isInteger(c) && c >= -half && c <= half - 1)) {
+        return { ok: false, status: 400, error: 'tile-out-of-range' };
+    }
+    return { ok: true, endpoint, id: value('id'), x, y, scale };
+}
+
+/** getClosestImage -> metadatele imaginii; null daca raspunsul nu e al sursei cerute. */
+function normalizeHelioviewerClosest(body, source) {
+    const decoded = JSON.parse(body);
+    if (!decoded || typeof decoded !== 'object' || decoded.error) return null;
+    const id = String(decoded.id ?? '');
+    if (!/^[1-9]\d{0,11}$/.test(id) || decoded.name !== source.name) return null;
+    const observedMs = Date.parse(`${String(decoded.date || '').replace(' ', 'T')}Z`);
+    if (!Number.isFinite(observedMs)) return null;
+    const num = key => (typeof decoded[key] === 'number' && Number.isFinite(decoded[key]) ? decoded[key] : null);
+    return {
+        id,
+        sourceId: source.sourceId,
+        name: decoded.name,
+        instrument: source.instrument,
+        measurement: source.measurement,
+        // Data imaginii in Helioviewer (UTC, la secunda): timpul observatiei, nu al cererii.
+        observedAt: new Date(observedMs).toISOString(),
+        scale: num('scale'),
+        width: num('width'),
+        height: num('height'),
+        refPixelX: num('refPixelX'),
+        refPixelY: num('refPixelY'),
+        offsetX: num('offsetX'),
+        offsetY: num('offsetY'),
+        rotation: num('rotation'),
+        rsun: num('rsun'),
+        dsun: num('dsun'),
+        layeringOrder: num('layeringOrder'),
+    };
+}
+
+/** getJP2Header (XML) -> doar cuvintele-cheie FITS din lista; null fara cele obligatorii. */
+function normalizeHelioviewerHeader(body, id) {
+    const fits = /<fits>([\s\S]*?)<\/fits>/.exec(String(body || ''));
+    if (!fits) return null;
+    const keywords = {};
+    for (const key of HELIOVIEWER_HEADER_KEYS) {
+        const m = new RegExp(`<${key}>([^<]{0,80})</${key}>`).exec(fits[1]);
+        if (!m) continue;
+        const raw = m[1].trim();
+        keywords[key] = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(raw) ? Number(raw) : raw;
+    }
+    if (!HELIOVIEWER_REQUIRED_HEADER_KEYS.every(key => keywords[key] !== undefined)) return null;
+    return { id, keywords };
+}
+
+/** getDataSources (verbose) -> doar cele 6 instrumente permise; null daca lipseste vreunul. */
+function normalizeHelioviewerSources(body) {
+    const decoded = JSON.parse(body);
+    const found = new Map();
+    const walk = node => {
+        if (!node || typeof node !== 'object') return;
+        if (Number.isInteger(node.sourceId) && HELIOVIEWER_SOURCES[node.sourceId]) {
+            const source = HELIOVIEWER_SOURCES[node.sourceId];
+            found.set(node.sourceId, {
+                sourceId: node.sourceId,
+                name: source.name,
+                instrument: source.instrument,
+                measurement: source.measurement,
+                nickname: typeof node.nickname === 'string' ? node.nickname : null,
+                start: typeof node.start === 'string' ? node.start : null,
+                end: typeof node.end === 'string' ? node.end : null,
+                layeringOrder: Number.isFinite(node.layeringOrder) ? node.layeringOrder : null,
+            });
+            return;
+        }
+        for (const child of Object.values(node)) walk(child);
+    };
+    walk(decoded);
+    if (found.size !== Object.keys(HELIOVIEWER_SOURCES).length) return null;
+    return { sources: [...found.values()].sort((a, b) => a.sourceId - b.sourceId) };
+}
+
+/** Tipul imaginii dupa semnatura (PNG / JPEG); altceva -> null. */
+function helioviewerImageType(buffer) {
+    if (!Buffer.isBuffer(buffer) || buffer.length < 8) return null;
+    if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return 'image/jpeg';
+    return null;
+}
+
+/**
+ * GET spre Helioviewer: Buffer, limita de bytes, timeout, User-Agent propriu,
+ * fara redirectari. -> { ok, body, statusCode, contentType, error }.
+ */
+function fetchHelioviewer(url, {
+    get = https.get,
+    maxBytes = HELIOVIEWER_DEFAULTS.maxJsonBytes,
+    timeoutMs = HELIOVIEWER_DEFAULTS.timeoutMs,
+} = {}) {
+    return new Promise(resolve => {
+        let settled = false;
+        const finish = result => {
+            if (settled) return;
+            settled = true;
+            resolve(result);
+        };
+        const fail = (error, statusCode = 0) => finish({ ok: false, body: null, statusCode, contentType: '', error });
+        const req = get(url, { headers: { 'User-Agent': HELIOVIEWER_USER_AGENT, Accept: '*/*' } }, res => {
+            const contentType = String(res.headers['content-type'] || '');
+            if (res.statusCode < 200 || res.statusCode >= 300) {
+                res.resume();
+                fail(`HTTP ${res.statusCode}`, res.statusCode);
+                return;
+            }
+            const declared = Number.parseInt(res.headers['content-length'] || '', 10);
+            if (Number.isSafeInteger(declared) && declared > maxBytes) {
+                fail(`upstream response exceeds ${maxBytes} bytes`, res.statusCode);
+                req.destroy();
+                return;
+            }
+            const chunks = [];
+            let total = 0;
+            res.on('data', chunk => {
+                if (settled) return;
+                total += chunk.length;
+                if (total > maxBytes) {
+                    fail(`upstream response exceeds ${maxBytes} bytes`, res.statusCode);
+                    req.destroy();
+                    return;
+                }
+                chunks.push(chunk);
+            });
+            res.on('end', () => finish({ ok: true, body: Buffer.concat(chunks), statusCode: res.statusCode, contentType, error: null }));
+            res.on('aborted', () => fail('upstream connection aborted'));
+            res.on('error', err => fail(err.message));
+        });
+        req.on('error', err => fail(err.message));
+        req.setTimeout(timeoutMs, () => {
+            fail('upstream timeout');
+            req.destroy();
+        });
+    });
+}
+
+/**
+ * Limita de concurenta cu asteptare marginita: run(task) -> Promise, sau null
+ * daca si coada e plina. Fara timere.
+ */
+function createConcurrencyGate({ max, maxWaiting }) {
+    let active = 0;
+    const waiting = [];
+    const start = task => {
+        active += 1;
+        return Promise.resolve().then(task).finally(() => {
+            active -= 1;
+            const next = waiting.shift();
+            if (next) next();
+        });
+    };
+    return {
+        run(task) {
+            if (active < max) return start(task);
+            if (waiting.length >= maxWaiting) return null;
+            return new Promise(resolve => waiting.push(() => resolve(start(task))));
+        },
+        get active() { return active; },
+        get waiting() { return waiting.length; },
+    };
+}
+
+/** Pastreaza cel mult maxFiles / maxBytes dale `*.bin` (cele mai vechi pleaca primele). */
+function pruneHelioviewerTiles(directory, { maxFiles, maxBytes }) {
+    let files;
+    try {
+        files = fs.readdirSync(directory)
+            .filter(name => name.endsWith('.bin'))
+            .map(name => {
+                const filePath = path.join(directory, name);
+                const stat = fs.statSync(filePath);
+                return { filePath, size: stat.size, mtimeMs: stat.mtimeMs };
+            })
+            .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    } catch {
+        return 0;
+    }
+    let count = 0;
+    let bytes = 0;
+    let removed = 0;
+    for (const file of files) {
+        count += 1;
+        bytes += file.size;
+        if (count > maxFiles || bytes > maxBytes) {
+            try { fs.unlinkSync(file.filePath); removed += 1; } catch { /* ignorat */ }
+        }
+    }
+    return removed;
+}
+
+// ---------------------------------------------------------------------
 // 3) SERVER
 // ---------------------------------------------------------------------
 
@@ -1050,6 +1411,7 @@ function createProxyServer({
     firmsMapKey = FIRMS_MAP_KEY,
     firmsDay: firmsDayOptions = {},
     fieldDay: fieldDayOptions = {},
+    helioviewer: helioviewerOptions = {},
 } = {}) {
     const upstream = {
         cacheDirectory,
@@ -1247,6 +1609,205 @@ function createProxyServer({
         return send(502, { proxyStatus: 'error', proxyError: outcome.error || 'upstream failure' });
     }
 
+    // Helioviewer (LOT 86): stare per server - concurenta + rata globala spre
+    // Helioviewer, limita per client, LRU-uri, deduplicarea cererilor in zbor.
+    const hv = { ...HELIOVIEWER_DEFAULTS, ...helioviewerOptions };
+    const hvFetch = hv.fetch || fetchHelioviewer;
+    const hvLog = hv.log || (line => console.log(line));
+    const hvGate = createConcurrencyGate({ max: hv.upstreamConcurrency, maxWaiting: hv.upstreamMaxWaiting });
+    const hvMinuteBudget = createUpstreamBudget({ limit: hv.upstreamPerMinute, windowMs: 60 * 1000, now });
+    const hvHourBudget = createUpstreamBudget({ limit: hv.upstreamPerHour, windowMs: 60 * 60 * 1000, now });
+    const hvClients = new Map();      // cheie client -> buget pe minut (ordinea Map = LRU)
+    const hvMemory = createMemoryLru(hv.memoryEntries);
+    const hvKnown = createMemoryLru(hv.knownMemoryEntries); // id imagine -> sourceId
+    const hvInflight = new Map();
+    const hvTileDirectory = path.join(cacheDirectory, 'helioviewer-tiles');
+    let hvTileWrites = 0;
+    const hvNoStore = { 'Cache-Control': 'no-store' };
+    const hvFail = (res, status, error, headers = {}) => sendJson(res, status, { proxySource: 'helioviewer', proxyStatus: 'error', proxyError: error }, { ...hvNoStore, ...headers });
+    const hvShared = (key, fetchOnce) => {
+        if (hvInflight.has(key)) return hvInflight.get(key);
+        const pending = Promise.resolve().then(fetchOnce).finally(() => hvInflight.delete(key));
+        hvInflight.set(key, pending);
+        return pending;
+    };
+
+    function hvTakeUpstreamBudget() {
+        for (const budget of [hvMinuteBudget, hvHourBudget]) {
+            const check = budget.canTake(1);
+            if (!check.ok) return { status: 429, error: 'upstream-rate-limited', retryAfterS: check.retryAfterS };
+        }
+        hvMinuteBudget.take(1);
+        hvHourBudget.take(1);
+        return null;
+    }
+
+    function hvTakeClientBudget(req) {
+        const { key, via } = helioviewerClient(req);
+        let budget = hvClients.get(key);
+        if (budget) {
+            hvClients.delete(key);
+        } else {
+            budget = createUpstreamBudget({ limit: hv.clientPerMinute, windowMs: 60 * 1000, now });
+            while (hvClients.size >= hv.clientMaxTracked) hvClients.delete(hvClients.keys().next().value);
+            if (hv.logClientKeys) hvLog(`[helioviewer] client key ${key} (via ${via})`);
+        }
+        hvClients.set(key, budget);
+        return budget.take(1);
+    }
+
+    /** O cerere spre Helioviewer prin poarta de concurenta; jurnal: cale, status, timp, bytes. */
+    function hvUpstream(url, maxBytes) {
+        const run = hvGate.run(async () => {
+            const started = Date.now();
+            const result = await hvFetch(url, { get: upstreamGet, maxBytes, timeoutMs: hv.timeoutMs });
+            const target = new URL(url);
+            hvLog(`[helioviewer] upstream ${target.pathname}${target.search} -> ${result.ok ? result.statusCode : result.error} ${Date.now() - started} ms ${result.body ? result.body.length : 0} B`);
+            return result;
+        });
+        return run || Promise.resolve({ ok: false, body: null, statusCode: 0, contentType: '', error: 'upstream-busy' });
+    }
+
+    // proxyWithCache (abstractia existenta) pentru raspunsurile JSON.
+    const hvJsonUpstream = {
+        ...upstream,
+        maxUpstreamBytes: hv.maxJsonBytes,
+        fetchUpstream: async url => {
+            const result = await hvUpstream(url, hv.maxJsonBytes);
+            return { ...result, body: result.body ? result.body.toString('utf8') : null };
+        },
+    };
+    const hvJsonOptions = (ttlMs, cacheControl, prefix, maxFiles) => ({
+        ttlMs,
+        cacheControl,
+        memory: hvMemory,
+        beforeFetch: hvTakeUpstreamBudget,
+        fetchShared: hvShared,
+        afterWrite: () => pruneCacheDirectory(cacheDirectory, prefix, { maxFiles, maxBytes: Infinity }),
+    });
+
+    function hvRememberImage(image) {
+        hvKnown.set(image.id, image.sourceId);
+        writeCache(cachePath('helioviewer-image', image.id, cacheDirectory), { id: image.id, sourceId: image.sourceId, observedAt: image.observedAt });
+        pruneCacheDirectory(cacheDirectory, 'helioviewer_image_', { maxFiles: hv.knownMaxFiles, maxBytes: Infinity });
+    }
+
+    function hvIsKnownImage(id) {
+        if (hvKnown.get(id) !== null) return true;
+        const saved = readCache(cachePath('helioviewer-image', id, cacheDirectory));
+        if (!saved || saved.id !== id || !HELIOVIEWER_SOURCES[saved.sourceId]) return false;
+        hvKnown.set(id, saved.sourceId);
+        return true;
+    }
+
+    function hvSendTile(res, status, buffer, proxyStatus, cacheControl) {
+        if (res.destroyed || res.headersSent) return;
+        res.writeHead(status, {
+            'Content-Type': helioviewerImageType(buffer) || 'application/octet-stream',
+            'Content-Length': buffer.length,
+            'Cache-Control': cacheControl,
+            'X-Proxy-Status': proxyStatus,
+        });
+        res.end(buffer);
+    }
+
+    async function hvHandleTile(request, res) {
+        const { id, x, y, scale } = request;
+        if (!hvIsKnownImage(id)) return hvFail(res, 404, 'unknown-image');
+        const token = value => (value < 0 ? `m${-value}` : String(value));
+        const name = `tile_${id}_${String(scale).replace('.', 'p')}_${token(x)}_${token(y)}`;
+        const filePath = path.join(hvTileDirectory, `${name}.bin`);
+        let cached = null;
+        try {
+            const stat = fs.statSync(filePath);
+            cached = { buffer: fs.readFileSync(filePath), ageMs: now() - stat.mtimeMs };
+        } catch {
+            cached = null;
+        }
+        if (cached && !helioviewerImageType(cached.buffer)) cached = null;
+        const okCache = `public, max-age=${Math.floor(hv.tileTtlMs / 1000)}, immutable`;
+        if (cached && cached.ageMs >= 0 && cached.ageMs < hv.tileTtlMs) {
+            return hvSendTile(res, 200, cached.buffer, 'cache-fresh', okCache);
+        }
+        const upstreamUrl = `${HELIOVIEWER_API_BASE}/getTile/?id=${id}&x=${x}&y=${y}&imageScale=${scale}`;
+        if (!hvInflight.has(upstreamUrl)) {
+            const refused = hvTakeUpstreamBudget();
+            if (refused) {
+                if (cached) return hvSendTile(res, 200, cached.buffer, 'stale-cache', 'no-store');
+                return hvFail(res, 429, refused.error, { 'Retry-After': String(refused.retryAfterS) });
+            }
+        }
+        // Validarea si scrierea pe disc ruleaza o singura data, in cererea partajata.
+        const outcome = await hvShared(upstreamUrl, async () => {
+            const result = await hvUpstream(upstreamUrl, hv.maxTileBytes);
+            const type = result.ok ? helioviewerImageType(result.body) : null;
+            if (!result.ok) return { ok: false, error: result.error || 'upstream failure' };
+            if (!type || !/^image\//i.test(result.contentType || type)) return { ok: false, error: 'not-an-image' };
+            try {
+                fs.mkdirSync(hvTileDirectory, { recursive: true });
+                const temp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+                fs.writeFileSync(temp, result.body);
+                fs.renameSync(temp, filePath);
+                hvTileWrites += 1;
+                if (hvTileWrites % hv.tilePruneEvery === 1) {
+                    pruneHelioviewerTiles(hvTileDirectory, { maxFiles: hv.tileMaxFiles, maxBytes: hv.tileMaxBytes });
+                }
+            } catch (err) {
+                console.warn('[helioviewer] tile cache write failed:', err.message);
+            }
+            return { ok: true, body: result.body };
+        });
+        if (outcome.ok) return hvSendTile(res, 200, outcome.body, 'live', okCache);
+        if (cached) return hvSendTile(res, 200, cached.buffer, 'stale-cache', 'no-store');
+        return hvFail(res, 502, outcome.error);
+    }
+
+    async function handleHelioviewer(req, res, url, route, origin) {
+        // CORS propriu: doar productia (cu si fara www) + localhost / 127.0.0.1 (nu ALLOWED_ORIGINS_EXTRA).
+        res.removeHeader('Access-Control-Allow-Origin');
+        res.removeHeader('Access-Control-Allow-Headers');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        const corsOrigin = helioviewerCorsOrigin(origin);
+        if (origin && !corsOrigin) return hvFail(res, 403, 'origin-not-allowed');
+        if (corsOrigin) {
+            res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+            res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Status, Retry-After');
+        }
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204, { 'Access-Control-Max-Age': '600' });
+            res.end();
+            return;
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') return hvFail(res, 405, 'method-not-allowed', { Allow: 'GET, HEAD, OPTIONS' });
+        const endpoint = route.startsWith('/helioviewer/') ? route.slice('/helioviewer/'.length) : '';
+        if (!HELIOVIEWER_ENDPOINTS.includes(endpoint)) return hvFail(res, 404, 'unknown-endpoint');
+        const client = hvTakeClientBudget(req);
+        if (!client.ok) return hvFail(res, 429, 'client-rate-limited', { 'Retry-After': String(client.retryAfterS) });
+        const request = parseHelioviewerRequest(endpoint, url.searchParams, now(), hv);
+        if (!request.ok) return hvFail(res, request.status, request.error);
+
+        if (endpoint === 'tile') return hvHandleTile(request, res);
+        if (endpoint === 'closest-image') {
+            const { source, date } = request;
+            const upstreamUrl = `${HELIOVIEWER_API_BASE}/getClosestImage/?date=${date}&sourceId=${source.sourceId}`;
+            return proxyWithCache(hvJsonUpstream, res, 'helioviewer-closest', `${source.sourceId}_${date.replace(/\D/g, '')}`, upstreamUrl, body => {
+                const image = normalizeHelioviewerClosest(body, source);
+                if (image) hvRememberImage(image);
+                return image;
+            }, hvJsonOptions(hv.closestTtlMs, 'public, max-age=60', 'helioviewer_closest_', hv.closestMaxFiles));
+        }
+        if (endpoint === 'image-header') {
+            const { id } = request;
+            if (!hvIsKnownImage(id)) return hvFail(res, 404, 'unknown-image');
+            const upstreamUrl = `${HELIOVIEWER_API_BASE}/getJP2Header/?id=${id}`;
+            return proxyWithCache(hvJsonUpstream, res, 'helioviewer-header', id, upstreamUrl, body => normalizeHelioviewerHeader(body, id),
+                hvJsonOptions(hv.headerTtlMs, `public, max-age=${Math.floor(hv.headerTtlMs / 1000)}, immutable`, 'helioviewer_header_', hv.headerMaxFiles));
+        }
+        const upstreamUrl = `${HELIOVIEWER_API_BASE}/getDataSources/?verbose=true`;
+        return proxyWithCache(hvJsonUpstream, res, 'helioviewer-sources', 'sdo', upstreamUrl, normalizeHelioviewerSources,
+            hvJsonOptions(hv.sourcesTtlMs, 'public, max-age=3600', 'helioviewer_sources_', 10));
+    }
+
     const server = http.createServer(async (req, res) => {
     const origin = req.headers.origin || '';
     const originAllowed = allowedOrigins.includes(origin);
@@ -1259,6 +1820,12 @@ function createProxyServer({
 
     const url = new URL(req.url, `http://${req.headers.host}`);
     const route = stripBasePath(url.pathname, basePath);
+
+    // LOT 86: ramura Helioviewer, cu CORS, metode si validare proprii.
+    if (route === '/helioviewer' || route.startsWith('/helioviewer/')) {
+        await handleHelioviewer(req, res, url, route, origin);
+        return;
+    }
 
     // Dezactivat: 404 inainte de orice citire a body-ului; Connection: close
     // inchide socket-ul in loc sa mai primeasca restul uploadului.
@@ -1453,4 +2020,22 @@ module.exports = {
     normalizeFieldDay,
     fieldDayCachePolicy,
     createSpacedQueue,
+    // helioviewer (LOT 86), pure helpers exported for tests
+    HELIOVIEWER_API_BASE,
+    HELIOVIEWER_USER_AGENT,
+    HELIOVIEWER_SOURCES,
+    HELIOVIEWER_ENDPOINTS,
+    HELIOVIEWER_DEFAULTS,
+    helioviewerCorsOrigin,
+    helioviewerClientKey,
+    helioviewerClient,
+    helioviewerTileHalfRange,
+    parseHelioviewerRequest,
+    normalizeHelioviewerClosest,
+    normalizeHelioviewerHeader,
+    normalizeHelioviewerSources,
+    helioviewerImageType,
+    fetchHelioviewer,
+    createConcurrencyGate,
+    pruneHelioviewerTiles,
 };

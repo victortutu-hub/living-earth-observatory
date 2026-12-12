@@ -501,6 +501,24 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['Volcano markers', 'Eruption recency colour'],
     observatories: ['living-earth'],
   }),
+  // LOT 86 (SUN-02): declared with the proxy branch; no page requests it yet (SUN-03 will).
+  helioviewerSdo: defineSource({
+    title: 'SDO imagery via Helioviewer',
+    provenance: 'observed',
+    provenanceNote: 'SDO AIA / HMI observations, processed for display by the Helioviewer Project (not calibrated radiance)',
+    authority: 'NASA Solar Dynamics Observatory (AIA and HMI science teams); Helioviewer Project',
+    endpoint: 'Proxy /nasaproxy/helioviewer/{closest-image, image-header, tile, sources} -> https://api.helioviewer.org/v2/ (getClosestImage, getJP2Header, getTile, getDataSources)',
+    type: 'Closest image metadata (id, observation time), FITS keywords of the JP2 header (SDO position: CRLN_OBS, CRLT_OBS, DSUN_OBS, RSUN_OBS), 512 px PNG tiles',
+    process: 'The proxy validates every parameter against a fixed list (AIA 131/171/193/304, HMI continuum, HMI magnetogram), builds the Helioviewer URL itself and caches tiles and headers per image id (immutable, ~30 days).',
+    scope: 'Served only by the proxy branch /helioviewer (LOT 86); not requested by any page yet (Living Sun SUN-03).',
+    access: { kind: 'proxy-feed', label: 'Helioviewer API through the observatory proxy (no CORS for our origin upstream)', requiresProxy: true },
+    license: 'SDO data: NASA open data policy; Helioviewer Project credit retained.',
+    credit: 'Courtesy of NASA/SDO and the AIA and HMI science teams; images via the Helioviewer Project (helioviewer.org)',
+    creditStatus: 'provisional: to be confirmed with the Helioviewer team (de confirmat)',
+    privacyClass: 'public',
+    visuals: ['Living Sun solar disc imagery (SUN-03, pending)'],
+    observatories: ['living-sun'],
+  }),
   himalayaPeaks: defineSource({
     title: 'Himalaya eight-thousanders (reference list)',
     provenance: 'observed',
@@ -736,6 +754,7 @@ export const INITIAL_SOURCE_STATUS = Object.freeze({
   openMeteoEra5: { value: 'OBSERVATORY', state: 'declared', updated: null },
   openMeteoMarineArchive: { value: 'OBSERVATORY', state: 'declared', updated: null },
   gvp: { value: 'OBSERVATORY', state: 'declared', updated: null },
+  helioviewerSdo: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'imagery-pending' }, // LOT 86
   himalayaPeaks: { value: 'LOCAL ASSET', state: 'declared', updated: null },
   himalayaTerrainGlo30: { value: 'LOCAL ASSET', state: 'declared', updated: null },
   terrariumTiles: { value: 'TILES', state: 'declared', updated: null },

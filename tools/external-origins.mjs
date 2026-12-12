@@ -1,7 +1,8 @@
 // LOT 30: the external origins the pages may use, per page and role (checked by tools/check-origins.mjs
 // and tests/check-origins.test.js; the headless probe tmp/lot30 checks the requests at runtime).
 // Roles: data (APIs and tile services), proxy (our own proxy), doc-link (written in code or pages but never
-// requested: links, citations, provenance notes, XML namespaces).
+// requested: links, citations, provenance notes, XML namespaces), server (LOT 86: requested only by our proxy,
+// server-side, never by a page; it may appear in pages' code only in descriptive files; servedBy names the file).
 // LOT 37: there is no library role any more. three.js, earcut, Astronomy Engine and satellite.js are served
 // from lib/<package>@<version>/ (tools/vendor-libs.mjs, lib/MANIFEST.json); unpkg.com, cdn.jsdelivr.net and
 // esm.sh are not allowed (tests/check-origins.test.js fails if they come back).
@@ -39,6 +40,8 @@ export const EXTERNAL_ORIGINS = Object.freeze([
   // --- Proxy (our own).
   e({ origin: 'https://luminomorphism.ro', role: 'proxy', paths: ['/nasaproxy'], pages: ['earth'], note: 'production proxy (FIRMS, GVP, GDACS, ERA5 / SMOC history, H.264 conversion)' }),
   e({ origin: 'http://127.0.0.1:8787', role: 'proxy', pages: ['earth'], note: 'local development proxy (nasa-proxy-server.js)' }),
+  // --- Upstreams of our proxy (server-side only; LOT 86).
+  e({ origin: 'https://api.helioviewer.org', role: 'server', servedBy: 'nasa-proxy-server.js', paths: ['/v2/'], note: 'Helioviewer API v2 (SDO imagery for Living Sun), requested only by the proxy branch /helioviewer (no CORS for our origin upstream); named in the source registry' }),
   // --- Origins that come from responses (not written in code): declared with their parent API.
   e({ origin: 'https://sentinel-cogs.s3.us-west-2.amazonaws.com', role: 'data', derivedFrom: 'https://earth-search.aws.element84.com', pages: ['himalaya'], note: 'Sentinel-2 COG windows (asset hrefs of the STAC items)' }),
   e({ origin: 'https://alphafold.ebi.ac.uk', role: 'data', derivedFrom: 'https://alphafold.ebi.ac.uk/api/', paths: ['/files/'], pages: ['protein'], note: 'AlphaFold model files: Living Protein requests AF-{acc}-F1-model_v6.cif directly at its known URL (the API only confirms the version); the gateway preview still follows the pdbUrl of the prediction record' }),

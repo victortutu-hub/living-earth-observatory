@@ -39,7 +39,19 @@ describe('LOT 30: external origins', () => {
     const derived = EXTERNAL_ORIGINS.filter((e) => e.derivedFrom);
     expect(derived.map((e) => e.origin)).toEqual(['https://sentinel-cogs.s3.us-west-2.amazonaws.com', 'https://alphafold.ebi.ac.uk']);
     expect(findEntry('https://alphafold.ebi.ac.uk/files/AF-P04637-F1-model_v4.pdb')).toMatchObject({ derivedFrom: 'https://alphafold.ebi.ac.uk/api/' });
-    expect(EXTERNAL_ORIGINS.every((e) => ['data', 'proxy', 'doc-link'].includes(e.role))).toBe(true);
+    expect(EXTERNAL_ORIGINS.every((e) => ['data', 'proxy', 'doc-link', 'server'].includes(e.role))).toBe(true);
+  });
+
+  it('LOT 86: api.helioviewer.org is an origin of the proxy (server), never of a page', () => {
+    const servers = EXTERNAL_ORIGINS.filter((e) => e.role === 'server');
+    expect(servers.map((e) => [e.origin, e.servedBy, e.pages])).toEqual([['https://api.helioviewer.org', 'nasa-proxy-server.js', []]]);
+    expect(read('nasa-proxy-server.js')).toContain("const HELIOVIEWER_API_BASE = 'https://api.helioviewer.org/v2';");
+    expect(checkUrl({ url: 'https://api.helioviewer.org/v2/getTile/?id=1', pages: ['sun'] }).problems).toEqual(['server-side origin (requested only by nasa-proxy-server.js) written in a page file']);
+    expect(checkUrl({ url: 'https://api.helioviewer.org/v2/getTile/?id=1', pages: [] }).problems[0]).toMatch(/^server-side origin/);
+    expect(checkUrl({ url: 'https://api.helioviewer.org/v2/', descriptive: true }).problems).toEqual([]);
+    expect(checkUrl({ url: 'https://api.helioviewer.org/v1/x', descriptive: true }).problems[0]).toMatch(/^path not declared/);
+    const { found } = checkOrigins();
+    expect(found.filter((f) => f.role === 'server')).toEqual([{ where: 'nasa-proxy-server.js', url: 'https://api.helioviewer.org', role: 'server', pages: [] }]);
   });
 
   it('LOT 37: no library CDN (unpkg.com, cdn.jsdelivr.net, esm.sh), no library role; the pages and loaders use lib/ only', () => {

@@ -1,6 +1,7 @@
 // LOT 30: allow-list of external origins per page (tools/external-origins.mjs).
 // Every http(s):// URL written in the four pages, in src/ and in styles/ must belong to a declared origin
-// (role data / proxy / doc-link; LOT 37: no library role, the libraries are local under lib/) that is declared for every page whose module graph reaches the
+// (role data / proxy / doc-link / server; LOT 37: no library role, the libraries are local under lib/; LOT 86: server = requested
+// only by our proxy, so it is a violation in any non-descriptive page file, and its servedBy file must name it) that is declared for every page whose module graph reaches the
 // file (static imports, literal dynamic imports, the pages' inline module scripts). Static assets
 // (textures, fonts, stylesheets, images) may not be external any more: an URL with such an extension is
 // accepted only for a data origin that serves tiles, or as a doc-link (never requested). styles/*.css may
@@ -77,7 +78,9 @@ export function checkUrl({ url, pages = [], descriptive = false }) {
   if (entry.mismatch) return { problems: [`path not declared for ${entry.mismatch[0].origin}`] };
   const problems = [];
   const asset = STATIC_ASSET_EXT.test(originOf(url).pathname);
-  if (entry.role === 'doc-link' || descriptive) {
+  if (entry.role === 'server' && !descriptive) {
+    problems.push(`server-side origin (requested only by ${entry.servedBy}) written in a page file`);
+  } else if (entry.role === 'doc-link' || descriptive) {
     if (asset && !descriptive) problems.push('doc-link to a static asset file outside a descriptive file (would it be requested?)');
   } else {
     const missing = pages.filter((p) => !entry.pages.includes(p));
@@ -99,6 +102,11 @@ export function checkOrigins() {
       for (const problem of result.problems) violations.push({ where, url, problem });
       if (result.entry) found.push({ where, url, role: result.role, pages });
     }
+  }
+  for (const entry of EXTERNAL_ORIGINS.filter((e) => e.role === 'server')) {
+    const served = entry.servedBy && fs.existsSync(path.join(ROOT, entry.servedBy)) ? read(entry.servedBy) : '';
+    if (!served.includes(entry.origin)) violations.push({ where: entry.servedBy || '(no servedBy)', url: entry.origin, problem: 'server origin not requested by its servedBy file' });
+    else found.push({ where: entry.servedBy, url: entry.origin, role: 'server', pages: [] });
   }
   for (const css of listFiles('styles', '.css')) {
     for (const { url, line } of urlsIn(read(css))) {
