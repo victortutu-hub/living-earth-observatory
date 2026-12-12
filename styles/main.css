@@ -203,6 +203,9 @@
     .obs-cta{display:inline-flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;text-decoration:none;color:var(--bg);font-weight:600;background:linear-gradient(135deg,rgba(var(--violet-rgb),1),rgba(var(--blue-rgb),1) 50%,rgba(var(--cyan-rgb),1));padding:11px 18px;box-shadow:0 10px 30px -10px rgba(var(--violet-rgb),.6);transition:box-shadow .25s ease,transform .25s ease;}
     .obs-cta:hover{box-shadow:0 14px 40px -8px rgba(var(--violet-rgb),.8);transform:translateY(-2px);}
     .obs-cta.disabled{color:rgba(220,230,255,.42);background:none;border:1px solid rgba(220,230,255,.18);cursor:default;}
+    /* LOT 85: preview of an observatory in development - secondary, outlined in its accent, no live gradient or glow. */
+    .obs-cta.obs-cta-preview{color:rgba(var(--obs-accent-rgb,220,230,255),.92);background:none;border:1px dashed rgba(var(--obs-accent-rgb,220,230,255),.5);box-shadow:none;font-weight:500;}
+    .obs-cta.obs-cta-preview:hover,.obs-cta.obs-cta-preview:focus-visible{box-shadow:none;transform:none;border-style:solid;outline:none;}
 
     #data-sources .story-glow{
       background:

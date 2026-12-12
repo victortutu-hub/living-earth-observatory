@@ -12,6 +12,7 @@ export const PAGES = Object.freeze({
   earth: 'earth-eonet-relief.html',
   himalaya: 'living-himalaya.html',
   protein: 'living-protein.html',
+  sun: 'living-sun.html', // LOT 85 (in development)
 });
 
 // Files whose URLs only describe sources (registry endpoints and provenance shown in the inspectors,
@@ -22,7 +23,7 @@ const e = (entry) => Object.freeze({ ...entry, pages: Object.freeze(entry.pages 
 
 export const EXTERNAL_ORIGINS = Object.freeze([
   // --- Data.
-  e({ origin: 'https://eonet.gsfc.nasa.gov', role: 'data', pages: ['index', 'earth', 'himalaya', 'protein'], note: 'NASA EONET events (requested by index and Earth; the shared src/core/data-broker.js default URL is reachable from every page)' }),
+  e({ origin: 'https://eonet.gsfc.nasa.gov', role: 'data', pages: ['index', 'earth', 'himalaya', 'protein', 'sun'], note: 'NASA EONET events (requested by index and Earth; the shared src/core/data-broker.js default URL is reachable from every page; LOT 85: + sun, never requested there)' }),
   e({ origin: 'https://gibs.earthdata.nasa.gov', role: 'data', tiles: true, templates: ['https://${host}.earthdata.nasa.gov'], paths: ['/wmts/', '/wms/'], pages: ['index', 'earth'], note: 'NASA GIBS WMTS / WMS tiles (Blue Marble, Black Marble, snow, daily clouds)' }),
   e({ origin: 'https://earthquake.usgs.gov', role: 'data', pages: ['earth'], note: 'USGS earthquakes' }),
   e({ origin: 'https://services.swpc.noaa.gov', role: 'data', pages: ['earth'], note: 'NOAA SWPC OVATION aurora' }),

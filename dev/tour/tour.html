@@ -31,6 +31,8 @@
     .tour-constellation .link { fill: none; stroke: rgba(255, 255, 255, 0.13); stroke-width: 1; }
     .tour-constellation .live { fill: #f2f6fc; stroke: rgba(242, 246, 252, 0.25); stroke-width: 9; }
     .tour-constellation .future { fill: #05060a; stroke: #566377; stroke-width: 1.5; }
+    /* LOT 85: in development - a light dashed ring, neither the filled live point nor the dim hollow research point. */
+    .tour-constellation .development { fill: #05060a; stroke: #c9d3e2; stroke-width: 2; stroke-dasharray: 3 3; }
     .tour-card-title { font-weight: 300; font-size: 3.1cqh; letter-spacing: 0.01em; margin: 0 0 1.6cqh; color: var(--fg); }
     .tour-card-line { font-size: 1.8cqh; color: var(--muted); margin: 0.4cqh 0; }
     .tour-card[data-kind="loading"] .tour-card-title, .tour-card[data-kind="neutral"] .tour-card-title, .tour-card[data-kind="unavailable"] .tour-card-title { font-size: 2.2cqh; color: var(--muted); }
@@ -61,7 +63,7 @@
     .tour-card-credits.is-grouped { text-align: left; line-height: 1.3; }
     .tour-card-credits.is-grouped li { margin: 0 0 0.8cqh; }
     .tour-credit-head { display: block; color: var(--fg); font-weight: 500; letter-spacing: 0.04em; }
-    #stage[data-format="9x16"] .tour-card[data-kind="constellation"] .tour-card-title { font-size: 4cqw; }
+    #stage[data-format="9x16"] .tour-card[data-kind="constellation"] .tour-card-title { font-size: 4cqw; text-wrap: balance; } /* LOT 85: the longer registry line (with "in development") breaks into two even lines, never a lone word */
     /* LOT 73: 9:16 constellation (constellation.js PORTRAIT_TEXT): >= 2.4vmin, no turned text. */
     .tour-constellation.is-portrait text { font-size: 28px; }
     .tour-constellation.is-portrait text.name { font-size: 34px; }
@@ -83,6 +85,7 @@
     .tour-roll-sky { width: 92cqw; max-height: 88cqh; }
     .tour-roll-sky .link { fill: none; stroke: rgb(45, 50, 61); stroke-width: 1.2; } /* LOT 74b: the constellation at ~20-25 % */
     .tour-roll-sky .future { fill: none; stroke: rgb(54, 59, 71); stroke-width: 1.5; }
+    .tour-roll-sky .development { stroke: rgb(62, 68, 81); stroke-dasharray: 3 3; } /* LOT 85 */
     .tour-roll-sky .live { fill: none; stroke: rgb(62, 68, 81); stroke-width: 1.8; }
     .tour-roll-sky .lit { fill: rgb(100, 110, 132); stroke: none; } /* under the text it shows at 35 % (roll.js) */
     .tour-roll-window { position: absolute; left: 0; right: 0; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%); }

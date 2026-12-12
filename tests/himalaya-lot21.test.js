@@ -127,7 +127,7 @@ describe('LOT 21: registry, texts and order', () => {
     expect(himalaya.status).toBe('live');
     expect(OBSERVATORY_REGISTRY.slice(0, 3).map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
     expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'live').map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
-    expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'development')).toHaveLength(0); // LOT 52: the 4 scoped ideas are research
+    expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'development').map((o) => o.id)).toEqual(['living-sun']); // LOT 52: the scoped ideas are research; LOT 85: Living Sun in development
     expect(OBSERVATORY_REGISTRY.find((o) => o.id === 'living-earth').gateway.enabled).toBe(true);
     expect(OBSERVATORY_REGISTRY.find((o) => o.id === 'living-protein').gateway.enabled).toBe(true);
     expect(himalaya.gateway).toBeUndefined();
@@ -172,6 +172,6 @@ describe('LOT 21: inspector "Measured" view (same typography, one key-value list
     expect(inspector).not.toContain("createElement('p', 'capability-evidence-note'");
     const css = text('styles/main.css');
     expect(css).toContain('.capability-list .capability-measured{display:grid;grid-template-columns:minmax(0,1fr);margin:6px 0 0;font-size:9px;line-height:1.5}');
-    expect(text('index.html')).toContain('./styles/main.css?v=lot36herotap1'); // LOT 36: main.css changed (#stage touch-action)
+    expect(text('index.html')).toContain('./styles/main.css?v=lot85preview1'); // LOT 36: main.css changed (#stage touch-action)
   });
 });

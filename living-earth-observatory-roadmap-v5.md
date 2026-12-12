@@ -585,6 +585,21 @@ Ordonate după raportul valoare/fricțiune. **Integrează de sus în jos.** Tot 
 **Decizii programate (notate 12 dec. 2026):**
 - **Suprafața implicită pe Earth devine VIIRS** la primul deploy care include Living Sun (testul autorului pe telefon a trecut). Până atunci implicitul rămâne Blue Marble (`deploy-himalaya-41/42`), iar VIIRS e pe butonul „Surface”. Schimbarea se face într-un lot mic separat, cu testele și statusul actualizate.
 - **Lot de teste instabile** (de reparat separat): `tour-lot74`, `tour-lot76`, `sky-lot15`, `sky-lot15b`, `tour-lot67` depășesc timpul doar sub încărcarea suitei complete; rulate singure trec.
+- **Living Sun — intrarea în observator** (fază nouă, **după SUN-03**, nu acum; decisă de autor):
+  - Pornire de la Pământ, într-o scenă ușoară (cerul real, glob simplu), nu pagina Earth completă.
+  - Camera găsește satelitul SDO în poziția reală de la momentul scenei (TLE public, NORAD 36395; satellite.js e deja în `lib/`). Sursa TLE, CORS-ul și licența se verifică la fel ca la celelalte surse. Camera se apropie și se aliniază cu axa telescopului.
+  - Apoi **zoom optic pe linia Pământ–Soare**, nu zbor lateral: imaginile SDO sunt valabile doar pe linia de vedere de lângă Pământ. Drumul și zoom-ul pot refolosi metoda logaritmică din tur (moon-camera), adaptată.
+  - „Lumina care călătorește”: rânduri tastate, în stilul din clip. Întâi timpul-lumină Soare–Pământ, calculat la momentul scenei, apoi vechimea fiecărei observații la sosire.
+  - Sosire: discul ocupă ~80 % din cadru, în HMI Continuum (lumină albă). Comutatorul de instrumente apare abia după. Legendă: „view along the Earth–Sun line, as seen by SDO”.
+  - Durată: 5–8 s prima dată, mai scurtă la revenire, sărită la cerere; o trecere simplă la `prefers-reduced-motion`.
+- **Living Sun — Gateway** (când Living Sun trece în live):
+  - Al treilea portal, în ordinea scării: Living Protein · Living Earth · Living Sun.
+  - Inel auriu-portocaliu. În interior, ultima imagine SDO reală (AIA 171 sau HMI Continuum), ca miniatură ușoară, cu „observed N min ago”. Fără date: doar geometria, marcată ca atare.
+  - Click pe portal duce la intrarea de mai sus. În Gateway nu intră nimic animat greu.
+  - Textul „CLICK OR TAP THE LIVING EARTH PORTAL TO ENTER” devine general.
+  - Pe telefon, așezarea celor trei portaluri se stabilește la implementare.
+  - Tot atunci se revede rândul „GENERATIVE SCIENCE-ART PLATFORM”, cu decizia autorului.
+- **SUN-03 — grila peste imagini:** grila heliografică se calculează din antetul fiecărei imagini, adică din poziția SDO (`CRLN_OBS`, `CRLT_OBS`, `DSUN_OBS`, `RSUN_OBS`), nu din efemerida geocentrică. În LOT 85, diferența măsurată geocentric față de SDO a fost de până la 0,0124° în L0 și 0,26″ în rază.
 
 ---
 

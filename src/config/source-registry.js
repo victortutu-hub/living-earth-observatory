@@ -316,8 +316,8 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     access: { kind: 'local-module', label: 'Bundled module (lib/, from the npm tarball) + local computation', requiresProxy: false },
     license: 'MIT License (Don Cross); astronomy-engine 2.1.19 served from lib/ (npm integrity in lib/MANIFEST.json), attribution retained.',
     privacyClass: 'local-computation',
-    visuals: ['Day/night terminator', 'Solar lighting direction', 'Moon phase, distance and libration', 'Earthshine (Earth phase angle and Earth-Moon distance)'],
-    observatories: ['living-earth', 'living-himalaya'],
+    visuals: ['Day/night terminator', 'Solar lighting direction', 'Moon phase, distance and libration', 'Earthshine (Earth phase angle and Earth-Moon distance)', 'Solar disc geometry: P, B0, Carrington L0, apparent radius (Living Sun, LOT 85)'],
+    observatories: ['living-earth', 'living-himalaya', 'living-sun'],
   }),
   celestrak: defineSource({
     title: 'CelesTrak / SGP4',

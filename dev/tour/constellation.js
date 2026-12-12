@@ -1,7 +1,9 @@
 // LOT 62: the constellation card as a drawing, laid out only from the platform registry and taxonomy (pure function).
 // One row per family, one column per physical scale between the smallest and the largest scale in use; observatories
 // on a conceptual or network scale have no physical size: they sit to the right of a divider, under their own label.
-// Live observatories are lit and named; every other status is a dim point without a name.
+// Live observatories are lit and named; every other status is a dim point without a name. LOT 85 (approved exception to the
+// freeze): an observatory in development is a point of its own - a light dashed ring, between the filled live point and the
+// dim hollow research / planned point (class 'future development').
 import { platformRegistry } from '../../src/core/platform-registry.js';
 import { PLATFORM_TAXONOMY } from '../../src/config/platform-taxonomy.js';
 
@@ -58,6 +60,8 @@ export function portraitScaleLabel(x, k, text, layout) {
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
+/** LOT 85: the class of a point: live (filled), development (light dashed ring), other statuses (dim hollow). */
+export const pointClass = (p) => (p.live ? 'live' : p.status === 'development' ? 'future development' : 'future');
 /** The layout as an SVG element (text through textContent only). */
 export function constellationSvg(layout, doc = document) {
   const { box } = layout;
@@ -84,7 +88,7 @@ export function constellationSvg(layout, doc = document) {
   for (const r of layout.rows) svg.append(make('text', { x: 8, y: r.labelY, class: 'family' }, r.label));
   for (const l of layout.links) svg.append(make('polyline', { points: l.points.map((p) => p.join(',')).join(' '), class: 'link' }));
   for (const p of layout.points) {
-    svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: p.live ? 'live' : 'future' }));
+    svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: pointClass(p) }));
     if (p.label) svg.append(make('text', { x: p.x, y: p.y + (p.label.above ? (box.portrait ? -24 : -20) : box.portrait ? 44 : 36), class: 'name' }, p.label.text));
   }
   return svg;
@@ -102,7 +106,7 @@ export function constellationBackdrop(layout, doc = document) {
   const svg = make('svg', { viewBox: `0 0 ${box.width} ${box.height}`, class: 'tour-roll-sky', preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true' });
   for (const l of layout.links) svg.append(make('polyline', { points: l.points.map((p) => p.join(',')).join(' '), class: 'link' }));
   for (const p of layout.points) {
-    svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: p.live ? 'live' : 'future' }));
+    svg.append(make('circle', { cx: p.x, cy: p.y, r: p.live ? 8 : 5, class: pointClass(p) }));
     if (p.live) svg.append(make('circle', { cx: p.x, cy: p.y, r: 8, class: 'lit', 'data-id': p.id, opacity: 0 }));
   }
   return svg;

@@ -1,0 +1,66 @@
+/* LOT 85 (SUN-01): Living Sun page. The platform's observatory look (Living Himalaya palette, Inter), amber accent. */
+:root {
+  --bg: #03060d;
+  --panel: rgba(6, 12, 22, 0.86);
+  --line: rgba(251, 191, 36, 0.18);
+  --text: #eef8ff;
+  --muted: #9bb0c4;
+  --cyan: #67e8f9;
+  --amber: #fde68a;
+  --sun: #fbbf24;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+body { overflow: hidden; }
+#sunStage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+.sun-header { position: fixed; z-index: 2; top: 22px; left: 26px; right: 26px; display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; pointer-events: none; }
+.sun-brand { max-width: 600px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+.sun-brand span { font-size: 10px; letter-spacing: 0.19em; text-transform: uppercase; color: var(--sun); }
+.sun-brand h1 { margin: 8px 0 0; font-size: clamp(20px, 2.8vw, 34px); font-weight: 300; letter-spacing: 0.08em; }
+.sun-brand p { margin: 8px 0 0; color: #c4d4e2; max-width: 560px; font-size: 13px; line-height: 1.55; }
+.sun-return { pointer-events: auto; flex: 0 0 auto; color: var(--text); text-decoration: none; border: 1px solid var(--line); padding: 11px 14px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(4, 9, 17, 0.62); }
+.sun-return:hover, .sun-return:focus-visible { border-color: var(--sun); outline: none; }
+/* Inside the Atlas the host page owns Return (history-aware) and its button sits top-left. */
+body.is-atlas-embedded .sun-return { display: none; }
+body.is-atlas-embedded .sun-header { top: 70px; }
+
+.sun-panel { position: fixed; z-index: 2; right: 26px; top: 50%; transform: translateY(-50%); width: min(400px, calc(100vw - 52px)); max-height: calc(100vh - 140px); overflow: auto; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(16px); }
+.sun-status { margin: 0 0 8px; font-size: 12px; color: #cfe9f5; line-height: 1.45; }
+.sun-status[data-state="unavailable"] { color: var(--amber); }
+.sun-claim { margin: 0 0 12px; font-size: 12px; color: var(--amber); line-height: 1.45; }
+.sun-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid rgba(103, 232, 249, 0.4); color: var(--cyan); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
+.sun-rows { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 12px; line-height: 1.4; }
+.sun-rows dt { color: var(--muted); }
+.sun-rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.sun-controls { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 12px; }
+.sun-label, .sun-switch legend { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.sun-time-row { display: flex; gap: 10px; align-items: center; }
+.sun-time-row input { flex: 1 1 auto; min-width: 0; background: rgba(3, 8, 16, 0.8); color: var(--text); border: 1px solid var(--line); padding: 5px 8px; font: inherit; font-variant-numeric: tabular-nums; color-scheme: dark; }
+.sun-time-row input[aria-invalid="true"] { border-color: rgba(253, 230, 138, 0.7); }
+.sun-button { flex: 0 0 auto; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: 11px; padding: 6px 12px; cursor: pointer; }
+.sun-button[aria-pressed="true"] { border-color: rgba(253, 230, 138, 0.6); color: var(--amber); }
+.sun-button:focus-visible, .sun-time-row input:focus-visible { outline: 1px solid var(--cyan); }
+.sun-switch { margin: 0; padding: 0; border: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.sun-switch legend { float: left; margin-right: 10px; }
+.sun-switch label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.sun-switch input { accent-color: var(--sun); }
+.sun-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+
+.sun-sources-panel { margin-top: 12px; font-size: 11px; color: var(--muted); }
+.sun-sources-panel summary { cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; }
+.sun-sources { margin: 8px 0; padding-left: 16px; display: grid; gap: 8px; line-height: 1.45; }
+.sun-sources strong { display: block; color: var(--text); font-weight: 500; }
+
+.sun-provenance { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 10px 26px; background: rgba(3, 6, 13, 0.9); border-top: 1px solid var(--line); color: #cfe9f5; font-size: 11px; letter-spacing: 0.06em; }
+
+/* Narrow screens: the panel becomes a bottom sheet, the disc stays above it. */
+@media (max-width: 760px) {
+  .sun-header { top: 14px; left: 16px; right: 16px; }
+  .sun-brand p { display: none; }
+  .sun-return-long { display: none; }
+  .sun-panel { left: 0; right: 0; top: auto; bottom: 34px; transform: none; width: auto; max-height: 44vh; padding: 12px 16px; border-left: 0; border-right: 0; }
+  .sun-provenance { padding: 8px 16px; font-size: 10px; }
+}

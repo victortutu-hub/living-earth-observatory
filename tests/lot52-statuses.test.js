@@ -29,22 +29,24 @@ const hasCode = (o) => Boolean(o.route) || SOURCES.some((s) => s.includes(`'${o.
 /** The rule: development needs code in src/ or progress. */
 export const developmentIsHonest = (o) => o.status !== 'development' || hasCode(o) || (o.roadmap?.progress || 0) > 0;
 
-describe('LOT 52: the four scoped ideas are research, not development', () => {
+describe('LOT 52: the scoped ideas are research, not development (LOT 85: Living Sun moved to development)', () => {
   it('statuses', () => {
-    for (const id of ['living-sun', 'quantum-materials', 'dynamical-systems', 'perceptual-phase']) expect(byId(id).status).toBe('research');
+    for (const id of ['quantum-materials', 'dynamical-systems', 'perceptual-phase']) expect(byId(id).status).toBe('research');
+    expect(byId('living-sun').status).toBe('development'); // LOT 85 (SUN-01): page, module, Atlas adapter and geometry in src/sun/
     for (const id of ['living-ocean', 'living-cell', 'living-brain', 'living-cosmos']) expect(byId(id).status).toBe('research');
     expect(byId('network-pulse').status).toBe('planned');
     expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'live').map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
   });
 
-  it('stages: Research scoped (Sun, Materials, Dynamics); the Phase lab keeps Research frame declared', () => {
-    expect(['living-sun', 'quantum-materials', 'dynamical-systems'].map((id) => byId(id).roadmap.stage)).toEqual(['Research scoped', 'Research scoped', 'Research scoped']);
+  it('stages: Research scoped (Materials, Dynamics); the Phase lab keeps Research frame declared; Sun in development (LOT 85)', () => {
+    expect(['quantum-materials', 'dynamical-systems'].map((id) => byId(id).roadmap.stage)).toEqual(['Research scoped', 'Research scoped']);
+    expect(byId('living-sun').roadmap.stage).toMatch(/^Development: .*geometry only, imagery pending$/);
     expect(byId('perceptual-phase').roadmap.stage).toBe('Research frame declared');
     expect(OBSERVATORY_REGISTRY.some((o) => /Development scoped/.test(o.roadmap?.stage || ''))).toBe(false);
   });
 
   it('what the Atlas shows for them: RESEARCH badge, "Research mapped", no runtime claim, never "In development"', () => {
-    for (const id of ['living-sun', 'quantum-materials', 'dynamical-systems', 'perceptual-phase']) {
+    for (const id of ['quantum-materials', 'dynamical-systems', 'perceptual-phase']) {
       const o = byId(id);
       expect(observatoryRuntimeBadge(o, null, statusLabel(o.status))).toEqual({ text: 'RESEARCH', state: 'declared', runtimeBound: false });
       expect(describeCapabilityContract(o, [])).toMatchObject({ label: 'No runtime claim', state: 'declared' });
@@ -58,7 +60,7 @@ describe('LOT 52: the four scoped ideas are research, not development', () => {
     expect(atlas).toContain("development ? `${development} in development` : null, `${research} in research`, `${planned} planned`");
     expect(atlas).toContain("counts.development ? `${counts.development} in development` : null");
     const counts = OBSERVATORY_REGISTRY.reduce((m, o) => ({ ...m, [o.status]: (m[o.status] || 0) + 1 }), {});
-    expect(counts).toEqual({ live: 3, research: 8, planned: 1 });
+    expect(counts).toEqual({ live: 3, development: 1, research: 7, planned: 1 }); // LOT 85: Living Sun in development
   });
 });
 
@@ -73,7 +75,8 @@ describe('LOT 52 guard: development needs code in src/ or progress', () => {
     expect(developmentIsHonest({ ...idea, roadmap: { progress: 5 } })).toBe(true);
     expect(developmentIsHonest({ ...idea, route: './zz.html' })).toBe(true);
     expect(developmentIsHonest({ ...byId('living-himalaya'), status: 'development' })).toBe(true); // has code in src/
-    expect(developmentIsHonest({ ...byId('living-sun'), status: 'development' })).toBe(false); // what LOT 52 corrected
+    expect(developmentIsHonest({ ...byId('quantum-materials'), status: 'development' })).toBe(false); // what LOT 52 corrected (LOT 85: was living-sun)
+    expect(developmentIsHonest(byId('living-sun'))).toBe(true); // LOT 85: code in src/sun/ and a route
   });
 
   it('the rule is documented in the module contract', () => {

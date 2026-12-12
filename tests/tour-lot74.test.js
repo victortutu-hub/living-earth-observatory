@@ -130,8 +130,8 @@ describe('LOT 74: the roll', () => {
     expect(blocks.filter((b) => b.kind === 'chapter').map((b) => b.head)).toEqual(Object.values(ROLL_CHAPTERS));
     expect(ROLL_CHAPTERS).toEqual({ moon: 'Moon', 'living-earth': 'Earth', 'living-himalaya': 'Himalaya & Everest', 'living-protein': 'Protein' });
     const at = (x) => heads.indexOf(x);
-    expect(at('Protein')).toBeLessThan(at('3 observed · 8 in research · 1 planned'));
-    expect(at('3 observed · 8 in research · 1 planned')).toBeLessThan(at('How this was filmed'));
+    expect(at('Protein')).toBeLessThan(at('3 observed · 1 in development · 7 in research · 1 planned'));
+    expect(at('3 observed · 1 in development · 7 in research · 1 planned')).toBeLessThan(at('How this was filmed'));
     expect(at('How this was filmed')).toBeLessThan(at('Methods'));
     expect(at('Methods')).toBeLessThan(at('Algorithms'));
     expect(heads.at(-2)).toBe('Original score: Mihai Victor');
@@ -269,7 +269,9 @@ describe('LOT 74: the roll', () => {
     const lit = nodes.filter((n) => n.attrs.class === 'lit').map((n) => n.attrs['data-id']);
     expect(lit.sort()).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
     for (const id of lit) expect(Object.keys(ROLL_CHAPTERS)).toContain(id);
-    expect(nodes.filter((n) => n.attrs.class === 'future')).toHaveLength(layout.points.filter((p) => !p.live).length);
+    // LOT 85: an observatory in development is 'future development' (its own dashed ring); it never lights either.
+    expect(nodes.filter((n) => /^future( development)?$/.test(n.attrs.class))).toHaveLength(layout.points.filter((p) => !p.live).length);
+    expect(nodes.filter((n) => n.attrs.class === 'future development').length).toBe(layout.points.filter((p) => p.status === 'development').length);
     // built a step per frame before the cut (no frame lays out the whole roll); each block drawn once into a canvas of its own
     const roll_ = read('dev/tour/roll.js');
     expect(roll_).toContain("section.style.visibility = 'hidden'"); expect(roll_).toContain("if (!measure) { if (t < t0) { build(); return; } prepare(); }");

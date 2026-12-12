@@ -56,7 +56,7 @@ describe('Living Himalaya: live since LOT 21 (in development from Himalaya LOT 1
         const portals = OBSERVATORY_REGISTRY.filter((item) => item.gateway).map((item) => item.id);
         expect(portals).toEqual(['living-earth', 'living-protein']);
         const routed = OBSERVATORY_REGISTRY.filter((item) => item.route).map((item) => item.id);
-        expect(routed).toEqual(['living-earth', 'living-himalaya', 'living-protein']); // LOT 21: right after its parent
+        expect(routed).toEqual(['living-earth', 'living-himalaya', 'living-protein', 'living-sun']); // LOT 21: right after its parent; LOT 85: Living Sun (in development)
     });
 });
 

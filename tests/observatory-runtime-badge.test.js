@@ -12,7 +12,10 @@ describe('runtime badge: planned observatories are not "offline"', () => {
             .toEqual({ text: 'PLANNED', state: 'declared', runtimeBound: false });
         expect(observatoryRuntimeBadge(byId('living-ocean'), { value: 'OFFLINE', state: 'offline' }, statusLabel('research')))
             .toEqual({ text: 'RESEARCH', state: 'declared', runtimeBound: false });
-        expect(observatoryRuntimeBadge(byId('living-sun'), null, statusLabel('research')).text).toBe('RESEARCH'); // LOT 52 (was in development)
+        expect(observatoryRuntimeBadge(byId('quantum-materials'), null, statusLabel('research')).text).toBe('RESEARCH'); // LOT 52 (LOT 85: was living-sun)
+        // LOT 85: Living Sun is a routed development record: its status, never a runtime state.
+        expect(observatoryRuntimeBadge(byId('living-sun'), { value: 'FALLBACK', state: 'fallback', phase: 'ready' }, statusLabel('development')))
+            .toEqual({ text: 'IN DEVELOPMENT', state: 'declared', runtimeBound: false });
     });
 
     it('a routed development record shows its status, not a runtime state', () => {
@@ -60,7 +63,8 @@ describe('runtime store tracks routed observatories only', () => {
     });
 
     it('has records for the routed observatories only', () => {
-        expect(Object.keys(observatoryRuntime.snapshot()).sort()).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
+        // LOT 85: Living Sun is routed (in development): it has a record; its badge still shows IN DEVELOPMENT.
+        expect(Object.keys(observatoryRuntime.snapshot()).sort()).toEqual(['living-earth', 'living-himalaya', 'living-protein', 'living-sun']);
         expect(observatoryRuntime.get('network-pulse')).toBeNull();
     });
 

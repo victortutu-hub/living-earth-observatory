@@ -4,6 +4,7 @@ import { platformRegistry } from '../core/platform-registry.js';
 import { createLivingEarthAtlasModule } from '../earth/living-earth-atlas-module.js';
 import { createLivingProteinAtlasModule } from '../protein/living-protein-atlas-module.js';
 import { createLivingHimalayaAtlasModule } from '../himalaya/living-himalaya-atlas-module.js';
+import { createLivingSunAtlasModule } from '../sun/living-sun-atlas-module.js'; // LOT 85 (in development)
 
 const HISTORY_KEY = '__lumiMountedObservatory';
 // Set on a child entry pushed from its parent's entry (Earth -> Himalaya):
@@ -82,7 +83,7 @@ export function acceptObservatoryMessage(event, { origin, activeSource, activeId
 
 export function initObservatoryModuleController({
   getPortalRenderer,
-  adapters = [createLivingEarthAtlasModule(), createLivingProteinAtlasModule(), createLivingHimalayaAtlasModule()],
+  adapters = [createLivingEarthAtlasModule(), createLivingProteinAtlasModule(), createLivingHimalayaAtlasModule(), createLivingSunAtlasModule()],
 } = {}) {
   const stage = document.getElementById('observatoryStage');
   const mount = document.getElementById('observatoryMount');

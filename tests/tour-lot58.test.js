@@ -109,7 +109,7 @@ describe('LOT 58: the lumi:tour/* messages', () => {
     ['id too long', { ...goTo, id: 'x'.repeat(65) }, 'bad-id'],
     ['unknown preset', { ...goTo, preset: 'sunrise-flight' }, 'unknown-preset'], // LOT 60 (intentional): 'terminator' became a tour preset
     ['a preset of another observatory', { ...goTo, preset: 'everest-day' }, 'unknown-preset'],
-    ['unknown observatory', { ...goTo, observatory: 'living-sun' }, 'unknown-observatory'],
+    ['unknown observatory', { ...goTo, observatory: 'quantum-materials' }, 'unknown-observatory'], // LOT 85: was living-sun (now in development)
     ['unknown type', { ...goTo, type: 'lumi:tour/jump' }, 'unknown-type'],
     ['not a tour type', { ...goTo, type: 'lumi:switch-observatory' }, 'unknown-type'],
     ['a reply sent as a command', { type: 'lumi:tour/ack', v: 1, id: 'r1', observatory: 'living-earth', ok: true }, 'wrong-direction'],

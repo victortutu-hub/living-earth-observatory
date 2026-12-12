@@ -175,6 +175,8 @@ export function createRoll({ stage, blocks, drawing, final, t0, sec, finalSec, v
     for (const el of svgSky.querySelectorAll('polyline, circle:not(.lit)')) {
       const cs = style(el);
       ctx.strokeStyle = cs.stroke; ctx.lineWidth = Math.max(parseFloat(cs.strokeWidth) || 1, ROLL.minLinePx / k); // LOT 74b: never thinner than minLinePx on the stage
+      const dash = cs.strokeDasharray && cs.strokeDasharray !== 'none' ? cs.strokeDasharray.split(/[\s,]+/).map(parseFloat).filter(Number.isFinite) : [];
+      ctx.setLineDash(dash); // LOT 85: the dashed ring of an observatory in development
       ctx.beginPath();
       if (el.tagName.toLowerCase() === 'polyline') { [...el.points].forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y))); } else ctx.arc(el.cx.baseVal.value, el.cy.baseVal.value, el.r.baseVal.value, 0, 2 * Math.PI);
       ctx.stroke();

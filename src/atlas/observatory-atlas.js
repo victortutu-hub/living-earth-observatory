@@ -114,7 +114,11 @@ const familyById = new Map(PLATFORM_TAXONOMY.families.map(item => [item.id,item]
           const list = createElement('div'); list.id = 'obsSparkList';
           spark.append(label,list); article.append(spark);
         }
-        if (item.route) {
+        if (item.route && item.status === 'development') {
+          // LOT 85: a routed observatory in development is a secondary preview, never styled like a live entry.
+          const link = createElement('a','obs-cta obs-cta-preview','Preview (in development)');
+          link.href = item.route; article.append(link);
+        } else if (item.route) {
           const link = createElement('a','obs-cta',`Enter ${item.title} →`);
           link.href = item.route; article.append(link);
         } else {

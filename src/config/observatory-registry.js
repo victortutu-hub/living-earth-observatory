@@ -89,7 +89,27 @@ const ROADMAP = Object.freeze({
   }),
   phase: Object.freeze({ progress: 0, stage: 'Research frame declared', next: 'Bridge perceptual studies to real material records' }),
   // LOT 52: no code in src/ and no progress yet: research, not development (rule: tests/lot52-statuses.test.js).
-  sun: Object.freeze({ progress: 0, stage: 'Research scoped', next: 'Solar activity MVP and Earth coupling' }),
+  // LOT 85 (SUN-01): development - page, module, Atlas adapter and disc geometry in src/sun/; progress from the phases
+  // of the SUN-00 audit (docs/living-sun-sun00-audit.md).
+  sun: roadmapFromCriteria({
+    stage: 'Development: page, lifecycle and disc geometry (P, B0, Carrington L0); geometry only, imagery pending',
+    next: 'SUN-02: SDO imagery access (Helioviewer through an approved proxy branch), then SUN-03 the observational disc',
+    criteria: [
+      { id: 'page-lifecycle', label: 'Page, module and Atlas adapter (module host, LOT 50 lifecycle, runtime mirror)', done: true,
+        evidence: 'living-sun.html, src/sun/living-sun-module.js, living-sun-atlas-module.js, sun-app.js, sun-runtime-state.js · test sun-lot85' },
+      { id: 'disc-geometry', label: 'Disc geometry seen from the Earth (P, B0, Carrington L0, apparent radius)', done: true,
+        evidence: 'src/sun/solar-disc-geometry.js · test sun-lot85 (SDO header values of LOT 84: |dL0| <= 0.013 deg, |dB0| <= 0.010 deg; Meeus ch. 29)' },
+      { id: 'sdo-imagery', label: 'SDO imagery with the exact observation time per image (SUN-02/03)', done: false },
+      { id: 'instrument-switch', label: 'Instrument switch on the same region (AIA 171/193/304/131, HMI continuum, magnetogram)', done: false },
+      { id: 'space-weather', label: 'Space weather from NOAA SWPC (solar wind, IMF Bz, Kp, X-ray)', done: false },
+      { id: 'active-regions', label: 'NOAA active regions on the disc', done: false },
+      { id: 'far-side', label: 'Synoptic (Carrington) map for the far side', done: false },
+      { id: 'pfss', label: 'Coronal field model (PFSS), declared as a model', done: false },
+      { id: 'earth-coupling', label: 'Earth coupling (Kp and aurora on Living Earth)', done: false },
+      { id: 'mobile', label: 'Mobile layout checked on a real phone', done: false },
+      { id: 'measured-performance', label: 'Measured performance', done: false },
+    ],
+  }),
   materials: Object.freeze({ progress: 0, stage: 'Research scoped', next: 'Crystal viewer with a first traceable dataset' }),
   dynamics: Object.freeze({ progress: 0, stage: 'Research scoped', next: 'Model registry and phase-space renderer' }),
   ocean: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Static current field and one documented story' }),
@@ -250,10 +270,11 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     features: ['Perceptual field studies', 'Material bridge', 'Declared research state'], representations: ['physical-model', 'interpretive', 'fallback'],
   }),
   futureObservatory({
-    id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'research', // LOT 52 (was development)
+    id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'development', // LOT 85 (LOT 52: research)
+    route: './living-sun.html', sources: ['astronomy'], // LOT 85: geometry only; the imagery sources come with SUN-02/03
     accent: '251,191,36', secondaryAccent: '249,115,22', provenanceTag: 'sun', roadmap: ROADMAP.sun,
-    description: 'A solar observatory planned to connect documented solar activity and space weather to the planetary scene below.',
-    features: ['Solar activity', 'Space-weather bridge', 'Earth coupling'], representations: ['observed', 'physical-model', 'interpretive', 'fallback'],
+    description: 'A solar observatory in development: today the computed geometry of the disc seen from the Earth (rotation axis, Carrington longitude, apparent size); next, SDO imagery with the observation time of each image, space weather and the coupling to the planetary scene below.',
+    features: ['Disc geometry (P, B0, L0)', 'SDO imagery (pending)', 'Space-weather bridge (planned)', 'Earth coupling (planned)'], representations: ['physical-model'],
   }),
   futureObservatory({
     id: 'quantum-materials', title: 'Quantum Materials', subtitle: 'Observatory', family: 'matter-fields', scale: 'atomic', status: 'research', // LOT 52 (was development)

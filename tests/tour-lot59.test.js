@@ -79,8 +79,8 @@ describe('LOT 59: the scenario - schema and validator', () => {
     for (const b of SCENARIO.beats) expect(forbiddenWordIn(b.caption.en), b.caption.en).toBe(null);
   });
 
-  it('the constellation line is read from the registry: 3 observed · 8 in research · 1 planned', () => {
-    expect(constellationLine()).toBe('3 observed · 8 in research · 1 planned');
+  it('the constellation line is read from the registry: 3 observed · 1 in development · 7 in research · 1 planned (LOT 85)', () => {
+    expect(constellationLine()).toBe('3 observed · 1 in development · 7 in research · 1 planned'); // LOT 85: Living Sun
     expect(constellationLine([{ status: 'live' }, { status: 'planned' }])).toBe('1 observed · 1 planned');
   });
 });
@@ -120,7 +120,7 @@ describe('LOT 59: captions - each cited source with its own status (never the mo
 
   it('a structure has no scene time: the recording time, said as such; cards read the registry', () => {
     expect(composeCaption({ beat: MECHANICS.beats[5], recordedAt }).line).toBe('Recorded 2026-12-02 · 15:00 UTC · p53 (P04637), predicted structure, expected error relative to the DNA-binding domain');
-    expect(composeCaption({ beat: SCENARIO.beats[6], recordedAt }).line).toBe('3 observed · 8 in research · 1 planned');
+    expect(composeCaption({ beat: SCENARIO.beats[6], recordedAt }).line).toBe('3 observed · 1 in development · 7 in research · 1 planned'); // LOT 85
   });
 
   it('credits: the sources the shown beats cited, the degraded ones said, the score, the recording date', () => {
