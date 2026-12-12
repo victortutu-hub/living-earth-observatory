@@ -384,7 +384,7 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     provenance: 'reported',
     provenanceNote: 'Compiled from expedition accounts (the archives of Elizabeth Hawley and later records), not measurements. Per peak: successful expeditions (claimed ascents excluded, disputed ones counted and noted), member summits (ascents, not people), first ascent year and season, total deaths, season totals',
     authority: 'The Himalayan Database (Elizabeth Hawley / Richard Salisbury et al.)',
-    endpoint: 'Local asset assets/himalaya/hdb-aggregates-<hash>.json built offline by tools/build-himalayan-db-aggregates.mjs from the author\'s licensed copy (version 2.75, Autumn–Winter 2025 update); no raw records are published',
+    endpoint: 'Local asset assets/himalaya/hdb-aggregates-<hash>.json built offline by tools/build-himalayan-db-aggregates.mjs from the author\'s licensed copy (version 2.75, Spring–Summer 2026 update); no raw records are published',
     type: 'Counts per peak and per season for the 14 eight-thousanders covered by the database',
     process: 'Show the counts in the History section of the summit panel; peaks outside the database coverage say so.',
     scope: 'Used by the Living Himalaya observatory under written permission (16 Nov 2026) for these aggregates only.',

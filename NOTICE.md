@@ -216,8 +216,8 @@ licence of this repository:
   author. Provenance: `reported` (compiled from expedition accounts, not
   measurements).
 - Credit, as shown in the observatory: “Source: The Himalayan Database ©
-  (Elizabeth Hawley / Richard Salisbury et al.), version 2.75, Autumn–Winter
-  2025 update, extracted 2026-11-16”.
+  (Elizabeth Hawley / Richard Salisbury et al.), version 2.75, Spring–Summer
+  2026 update”.
 - Link (home page only): https://www.himalayandatabase.com
 - The Himalayan Database covers Nepal and its border peaks; the six 8000 m
   peaks in Pakistan and Tibet are not covered. No Himalayan Database data are

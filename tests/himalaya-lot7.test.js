@@ -14,7 +14,7 @@ import {
   GLO30_ACCESSED, GLO30_SELECTED_ACCESSED, HIMALAYA_SELECTED_TERRAIN_PATCHES, HIMALAYA_SHARED_PATCH_POINTS,
   HIMALAYA_TERRAIN_PATCHES, getTerrainPatch, patchKeyOf,
 } from '../src/config/himalaya-terrain-patches.js';
-import { HIMALAYA_HISTORY_COVERAGE } from '../src/config/himalaya-history.js';
+import { HIMALAYA_HISTORY_ASSET, HIMALAYA_HISTORY_COVERAGE } from '../src/config/himalaya-history.js';
 import { NOT_AVAILABLE, NOT_COVERED, historyRows, isCovered } from '../src/himalaya/hdb-history.js';
 import { peakListGroups, resolveInitialFocus } from '../src/himalaya/himalaya-app.js';
 import { createLivingHimalayaAtlasModule } from '../src/himalaya/living-himalaya-atlas-module.js';
@@ -138,7 +138,7 @@ describe('History: "Not available" for the 6 vs "Not covered" for the uncovered 
     expect(NOT_AVAILABLE).toBe('Not available for this peak');
     expect(historyRows('k2', null)).toEqual([['History', NOT_COVERED, 'pending']]);
     expect(NOT_AVAILABLE).not.toBe(NOT_COVERED);
-    const asset = JSON.parse(fs.readFileSync(new URL('../assets/himalaya/hdb-aggregates-53d5c51b56.json', import.meta.url), 'utf8'));
+    const asset = JSON.parse(fs.readFileSync(new URL(`../${HIMALAYA_HISTORY_ASSET.file}`, import.meta.url) /* LOT 83: follows the current asset */, 'utf8'));
     for (const id of SELECTED) expect(Object.hasOwn(asset.peaks, id)).toBe(false);
     expect(Object.keys(HIMALAYA_HISTORY_COVERAGE)).toHaveLength(14);
     expect(ATTRIBUTIONS.find((a) => a.id === 'himalayanDatabase').note).toMatch(/Not available for this peak.*14 eight-thousanders only/);

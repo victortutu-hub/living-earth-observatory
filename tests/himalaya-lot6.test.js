@@ -126,7 +126,7 @@ describe('bundled aggregate asset and coverage', () => {
 
   it('contains only counts per peak (no names, no records), the version, the date and the table hashes', () => {
     expect(asset.provenance).toBe('reported');
-    expect(asset.source).toMatchObject({ version: '2.75', update: 'Autumn–Winter 2025', extracted: HIMALAYA_HISTORY_ASSET.extracted });
+    expect(asset.source).toMatchObject({ version: '2.75', update: 'Spring–Summer 2026', extracted: HIMALAYA_HISTORY_ASSET.extracted });
     for (const t of Object.values(asset.source.tables)) expect(t.sha256).toMatch(/^[0-9a-f]{64}$/);
     for (const [id, peak] of Object.entries(asset.peaks)) {
       const allowed = peak.covered ? ['covered', 'peakId', 'firstAscent', 'totals', 'bySeason'] : ['covered'];
@@ -159,7 +159,7 @@ describe('bundled aggregate asset and coverage', () => {
   });
 
   it('credits "The Himalayan Database ©" exactly, everywhere, and links only to the database home page', () => {
-    expect(HIMALAYA_HISTORY_CREDIT).toBe(`Source: The Himalayan Database © (Elizabeth Hawley / Richard Salisbury et al.), version 2.75, Autumn–Winter 2025 update, extracted ${HIMALAYA_HISTORY_ASSET.extracted}`);
+    expect(HIMALAYA_HISTORY_CREDIT).toBe(`Source: The Himalayan Database © (Elizabeth Hawley / Richard Salisbury et al.), version 2.75, Spring–Summer 2026 update`); // LOT 83
     expect(asset.credit).toBe(HIMALAYA_HISTORY_CREDIT);
     const source = SOURCE_DEFINITIONS.himalayanDatabase;
     expect(source.provenance).toBe('reported');

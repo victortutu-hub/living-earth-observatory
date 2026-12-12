@@ -39,10 +39,12 @@ const arg = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? 
 const SOURCE = path.resolve(ROOT, arg('--source', 'tmp/himalaya/hdb/Himalayan Database/HIMDATA'));
 const EXTRACTED = arg('--extracted', new Date().toISOString().slice(0, 10));
 const VERSION = '2.75';
-const UPDATE = 'Autumn–Winter 2025';
+const UPDATE = 'Spring–Summer 2026'; // LOT 83 (was Autumn–Winter 2025)
 const ASSET_DIR = path.join(ROOT, 'assets/himalaya');
 const CONFIG_OUT = path.join(ROOT, 'src/config/himalaya-history.js');
-export const CREDIT = `Source: The Himalayan Database © (Elizabeth Hawley / Richard Salisbury et al.), version ${VERSION}, ${UPDATE} update, extracted ${EXTRACTED}`;
+// LOT 83: the credit text is the one approved by the author for this update;
+// the extraction date stays in the asset metadata (source.extracted), not in the credit.
+export const CREDIT = `Source: The Himalayan Database © (Elizabeth Hawley / Richard Salisbury et al.), version ${VERSION}, ${UPDATE} update`;
 
 const { HIMALAYA_PEAKS } = await import(pathToFileURL(path.join(ROOT, 'src/config/himalaya-peaks.js')).href);
 const { matchPeak, aggregateExpeditions } = await import(pathToFileURL(path.join(ROOT, 'src/himalaya/hdb-aggregate-rules.js')).href);
