@@ -28,6 +28,7 @@ docs/*
 !docs/archive/
 !docs/perf/
 !docs/architecture-baseline.md
+!docs/living-sun-sun00-audit.md
 *.pdf
 *.docx
 LEO-documentation-*.md

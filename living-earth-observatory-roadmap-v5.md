@@ -582,6 +582,10 @@ Ordonate după raportul valoare/fricțiune. **Integrează de sus în jos.** Tot 
 - Editor de tur / storytelling avansat → după Gate 2.
 - Suport multi-limbă UI → după ce ai utilizatori.
 
+**Decizii programate (notate 12 dec. 2026):**
+- **Suprafața implicită pe Earth devine VIIRS** la primul deploy care include Living Sun (testul autorului pe telefon a trecut). Până atunci implicitul rămâne Blue Marble (`deploy-himalaya-41/42`), iar VIIRS e pe butonul „Surface”. Schimbarea se face într-un lot mic separat, cu testele și statusul actualizate.
+- **Lot de teste instabile** (de reparat separat): `tour-lot74`, `tour-lot76`, `sky-lot15`, `sky-lot15b`, `tour-lot67` depășesc timpul doar sub încărcarea suitei complete; rulate singure trec.
+
 ---
 
 ## 8. REGULI DE TĂIERE (pre-scrise, ca să nu negociezi cu tine sub presiune)
