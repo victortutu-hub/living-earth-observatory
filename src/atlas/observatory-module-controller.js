@@ -4,6 +4,7 @@ import { platformRegistry } from '../core/platform-registry.js';
 import { createLivingEarthAtlasModule } from '../earth/living-earth-atlas-module.js';
 import { createLivingProteinAtlasModule } from '../protein/living-protein-atlas-module.js';
 import { createLivingHimalayaAtlasModule } from '../himalaya/living-himalaya-atlas-module.js';
+import { createAtlasTransition } from '../gateway/portal-transition.js'; // LOT 89
 import { createLivingSunAtlasModule } from '../sun/living-sun-atlas-module.js'; // LOT 85 (in development)
 
 const HISTORY_KEY = '__lumiMountedObservatory';
@@ -106,6 +107,14 @@ export function initObservatoryModuleController({
     && adapterById.get(id)?.acceptsFocus?.(focus) === true;
   let activeId = null;
   let closingPromise = null;
+  // LOT 89: observatories with a tone (Living Sun) run the hero's portal transition from the Atlas too.
+  const transition = createAtlasTransition();
+  const toneOf = (id) => platformRegistry.getObservatory(id)?.portalTransition?.tone || null;
+  let enteringId = null;
+  // A module closed before is 'destroyed' and not available, so its next opening from a card leaves the Atlas for the
+  // standalone page. With a tone it opens here again: start() makes a new module context (the destroyed one stays so).
+  // The observatories without a tone keep that behaviour (LOT 89 leaves Earth and Protein unchanged).
+  const isAvailable = (id) => { const { available, lifecycle } = moduleHost.snapshot(id); return Boolean(available) || (Boolean(toneOf(id)) && lifecycle === 'destroyed'); };
   // Bumped by every switch or close; an older switch resuming after an await stops.
   let switchToken = 0;
 
@@ -117,7 +126,9 @@ export function initObservatoryModuleController({
     if (closingPromise) return closingPromise;
     if (!activeId) return null;
     const closingId = activeId;
+    const tone = toneOf(closingId);
     closingPromise = (async () => {
+      if (tone) transition.beginReturn(tone);
       stage.classList.add('is-exiting');
       await delay(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 60 : EXIT_DURATION_MS);
       await moduleHost.destroy(closingId, 'atlas-observatory-close');
@@ -129,7 +140,8 @@ export function initObservatoryModuleController({
       const renderer = getPortalRenderer?.();
       renderer?.setSuspended?.(false);
       renderer?.resetInteraction?.();
-      document.getElementById('loadingScreen')?.classList.add('hidden');
+      if (tone) transition.finishReturn(tone);
+      else document.getElementById('loadingScreen')?.classList.add('hidden');
       if (restoreHistory && history.state?.[HISTORY_KEY]) history.back();
       return moduleHost.snapshot(closingId);
     })().finally(() => { closingPromise = null; });
@@ -143,7 +155,7 @@ export function initObservatoryModuleController({
       console.warn(`[Luminomorphism] ${observatory?.title || observatory?.id || 'Observatory'} cannot be mounted here (no route or no module adapter).`);
       return false;
     }
-    if (!moduleHost.snapshot(observatory.id).available) return false;
+    if (!isAvailable(observatory.id)) return false;
     if (activeId) return true;
     activeId = observatory.id;
     stage.hidden = false;
@@ -157,6 +169,10 @@ export function initObservatoryModuleController({
 
     try {
       await moduleHost.start(activeId, { mount, focus: validFocus, time: validTime, timeNote });
+      if (toneOf(observatory.id)) {
+        await transition.beforeReveal();
+        if (activeId !== observatory.id || closingPromise) return true; // closed meanwhile
+      }
       stage.classList.add('is-visible');
       setStatus('');
       document.getElementById('loadingScreen')?.classList.add('hidden');
@@ -290,10 +306,22 @@ export function initObservatoryModuleController({
 
     const link = event.target.closest?.('a[href]');
     const observatory = resolveLinkedObservatory(link);
-    if (!observatory || !moduleHost.snapshot(observatory.id).available) return;
+    if (!observatory || !isAvailable(observatory.id)) return;
 
     event.preventDefault();
-    void enter(observatory);
+    const tone = toneOf(observatory.id);
+    if (tone) void enterWithTransition(observatory, tone);
+    else void enter(observatory);
+  }
+
+  async function enterWithTransition(observatory, tone) {
+    if (activeId || enteringId || !canMount(observatory.id)) return;
+    enteringId = observatory.id;
+    try {
+      if (await transition.enter(observatory, tone) && !(await enter(observatory))) transition.dispose();
+    } finally {
+      enteringId = null;
+    }
   }
 
   returnButton.addEventListener('click', onReturn);
@@ -364,6 +392,7 @@ export function initObservatoryModuleController({
       if (pendingFocusListener) document.removeEventListener('visibilitychange', pendingFocusListener);
       pendingFocusListener = null;
       if (activeId) await close();
+      transition.dispose();
     },
   });
 }

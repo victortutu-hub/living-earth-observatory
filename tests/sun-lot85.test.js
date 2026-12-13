@@ -191,7 +191,7 @@ describe('LOT 85: registry, page and Atlas', () => {
     expect(atlas).toContain("createElement('a','obs-cta obs-cta-preview','Preview (in development)')");
     const css = text('styles/main.css');
     expect(css).toMatch(/\.obs-cta\.obs-cta-preview\{[^}]*background:none;[^}]*border:1px dashed[^}]*box-shadow:none/);
-    expect(text('index.html')).toContain('href="./styles/main.css?v=lot85preview1"');
+    expect(text('index.html')).toContain('href="./styles/main.css?v=lot89solar1"');
   });
 
   it('LOT 85 review: in the tour constellation the development point has its own class and style', async () => {

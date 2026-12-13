@@ -145,9 +145,10 @@ const ROADMAP = Object.freeze({
 // `parent` (optional): id of an existing top-level observatory this one belongs
 // to. Children are entered from their parent, never from the gateway hero; the
 // registry contract allows one level only (see validateObservatoryRegistry).
-function futureObservatory({ id, title, subtitle, family, scale, scaleAxis = 'physical', conceptualScale = null, status, accent, secondaryAccent, description, features, representations, provenanceTag, roadmap, parent = null, route = null, sources = [] }) {
+function futureObservatory({ id, title, subtitle, family, scale, scaleAxis = 'physical', conceptualScale = null, status, accent, secondaryAccent, description, features, representations, provenanceTag, roadmap, parent = null, route = null, sources = [], portalTransition = null }) {
   return Object.freeze({
     ...(parent ? { parent } : {}),
+    ...(portalTransition ? { portalTransition: Object.freeze({ ...portalTransition }) } : {}), // LOT 89
     id,
     title,
     subtitle,
@@ -275,6 +276,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'development', // LOT 85 (LOT 52: research)
     route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy
     accent: '251,191,36', secondaryAccent: '249,115,22', provenanceTag: 'sun', roadmap: ROADMAP.sun,
+    portalTransition: { tone: 'solar' }, // LOT 89: the portal transition of the hero, in warm light (src/gateway/portal-transition.js)
     description: 'A solar observatory in development: the Sun observed by SDO in six instruments, each image with its own observation time and its heliographic grid from the image header, over the computed geometry of the disc; next, space weather and the coupling to the planetary scene below.',
     features: ['SDO imagery (AIA, HMI)', 'Grid from the image header', 'Disc geometry (P, B0, L0)', 'Space-weather bridge (planned)', 'Earth coupling (planned)'], representations: ['observed', 'physical-model'],
   }),

@@ -1,5 +1,7 @@
 import { getDefaultGatewaySlot } from './gateway-slots.js';
-import { consumeAtlasReturn, markPortalEntry } from '../portal-continuity.js';
+import { platformRegistry } from '../core/platform-registry.js';
+import { consumeAtlasReturn, consumeReturnOrigin, markPortalEntry } from '../portal-continuity.js';
+import { beginPortalEnter, finishPortalReturn, showPortalReturn } from './portal-transition.js';
 
 const INTRO_DURATION_MS = 2400;
 
@@ -94,17 +96,8 @@ export function createPortalInteraction({
     state.transitionStart = performance.now();
     state.transitionMode = 'enter';
 
-    const loadingScreen = document.getElementById('loadingScreen');
-    const loadingMark = loadingScreen?.querySelector('.loading-mark');
     const observatory = slot.observatory;
-    if (loadingMark) {
-      loadingMark.textContent = `ENTERING ${observatory.title.toUpperCase()} ${(observatory.subtitle || 'OBSERVATORY').toUpperCase()}`;
-    }
-    requestAnimationFrame(() => {
-      loadingScreen?.classList.remove('hidden');
-      document.body.classList.add('is-exiting');
-    });
-    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 260 : 1680;
+    const delay = beginPortalEnter(observatory);
     window.setTimeout(async () => {
       if (await onActivate?.(observatory, slot)) return;
       markPortalEntry(observatory.id);
@@ -115,27 +108,18 @@ export function createPortalInteraction({
   }
 
   function beginReturnTransition() {
+    const origin = consumeReturnOrigin();
     if (!consumeAtlasReturn()) return;
     const defaultSlot = getDefaultGatewaySlot(slots);
     if (!defaultSlot) return;
 
-    const loadingScreen = document.getElementById('loadingScreen');
-    const loadingMark = loadingScreen?.querySelector('.loading-mark');
     state.active = defaultSlot.index;
     state.transitionStart = performance.now();
     state.transitionMode = 'return';
-    if (loadingMark) loadingMark.textContent = 'RETURNING TO ORBITAL ATLAS';
-    loadingScreen?.classList.remove('hidden');
-    document.body.classList.add('is-returning');
-
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const revealDelay = reduced ? 90 : 860;
-    const cleanupDelay = reduced ? 280 : 1420;
-    window.setTimeout(() => loadingScreen?.classList.add('hidden'), revealDelay);
-    window.setTimeout(() => {
-      document.body.classList.remove('is-returning');
-      if (loadingMark) loadingMark.textContent = 'LUMINOMORPHISM';
-    }, cleanupDelay);
+    // LOT 89: a standalone page names itself in its Return link; its tone colours the light (Living Sun).
+    const tone = platformRegistry.getObservatory(origin)?.portalTransition?.tone || null;
+    showPortalReturn({ tone });
+    finishPortalReturn({ tone });
   }
 
   // LOT 36: the pending touch / pen tap ({ pointerId, x, y, t, slotId, scrollY }), or null.

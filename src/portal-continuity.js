@@ -2,6 +2,7 @@ const ENTRY_KEY = 'lumi.portal.entry.v1';
 const RETURN_KEY = 'lumi.portal.return.v1';
 const RETURN_HISTORY_KEY = '__lumiAtlasPortalReturn';
 const RETURN_QUERY_KEY = 'portalReturn';
+const RETURN_ORIGIN_KEY = 'portalFrom'; // LOT 89
 const RETURN_WINDOW_MS = 8_000;
 
 function readRecord(key) {
@@ -41,6 +42,20 @@ export function markPortalEntry(observatoryId) {
     );
   } catch (_) {
     // Session storage remains available when history state cannot be changed.
+  }
+}
+
+/** LOT 89: the observatory a standalone Return link names (?portalFrom=<id>), removed from the URL; null without one. */
+export function consumeReturnOrigin() {
+  try {
+    const url = new URL(location.href);
+    const origin = url.searchParams.get(RETURN_ORIGIN_KEY);
+    if (origin === null) return null;
+    url.searchParams.delete(RETURN_ORIGIN_KEY);
+    history.replaceState(history.state, '', url.href);
+    return origin;
+  } catch (_) {
+    return null;
   }
 }
 

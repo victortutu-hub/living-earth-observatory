@@ -1,0 +1,74 @@
+    #loadingScreen{
+      position:absolute;inset:0;z-index:20;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+      background:var(--bg);
+      transition:opacity .6s ease, background 1.2s ease;
+    }
+    #loadingScreen.hidden{opacity:0;pointer-events:none;}
+    #loadingScreen.hidden .loading-mark,
+    #loadingScreen.hidden .loading-bar{
+      opacity:0;
+    }
+    body.is-exiting #loadingScreen.hidden,
+    body.is-exiting #loadingScreen{
+      opacity:1;
+      pointer-events:auto;
+      background:
+        radial-gradient(circle at 50% 46%, rgba(0,229,255,.08), transparent 24%),
+        radial-gradient(circle at 50% 54%, rgba(180,124,255,.07), transparent 34%),
+        rgba(2,5,13,.98);
+      transition:opacity 1.25s cubic-bezier(.2,.8,.2,1), background 1.25s ease;
+    }
+    body.is-returning #loadingScreen{
+      opacity:1;
+      pointer-events:auto;
+      background:
+        radial-gradient(circle at 50% 46%, rgba(0,229,255,.16), transparent 18%),
+        radial-gradient(circle at 50% 54%, rgba(94,117,255,.10), transparent 38%),
+        rgba(2,5,13,.72);
+      transition:opacity 1.05s cubic-bezier(.2,.8,.2,1), background 1.05s ease;
+    }
+    body.is-exiting #stage,
+    body.is-exiting .hud{
+      opacity:0;
+      transform:scale(1.045);
+      filter:blur(12px) saturate(1.08);
+      transition:opacity 1.2s cubic-bezier(.2,.8,.2,1), transform 1.2s cubic-bezier(.2,.8,.2,1), filter 1.2s ease;
+    }
+    body.is-exiting #loadingScreen .loading-mark{
+      opacity:1;
+      transition:opacity .65s ease .72s, filter .65s ease .72s;
+      filter:drop-shadow(0 0 30px rgba(var(--cyan-rgb),.28));
+    }
+    body.is-exiting #loadingScreen .loading-bar{
+      opacity:.52;
+      transition:opacity .55s ease .92s;
+    }
+    body.is-returning #loadingScreen .loading-mark{
+      opacity:1;
+      color:rgba(216,248,255,.9);
+      filter:drop-shadow(0 0 28px rgba(var(--cyan-rgb),.34));
+    }
+    body.is-returning #loadingScreen .loading-bar{opacity:.42;}
+    body.is-returning #stage,
+    body.is-returning .hud{
+      opacity:.64;
+      transform:scale(1.025);
+      filter:blur(5px) saturate(1.06);
+      transition:opacity 1.05s cubic-bezier(.2,.8,.2,1), transform 1.05s cubic-bezier(.2,.8,.2,1), filter 1.05s ease;
+    }
+    .loading-mark{
+      font-size:clamp(16px,2.4vw,22px);font-weight:200;letter-spacing:.42em;text-indent:.42em;
+      color:rgba(230,238,255,.82);
+      transition:opacity .35s ease, filter .35s ease;
+    }
+    .loading-bar{width:min(38vw,220px);height:1px;background:rgba(220,230,255,.14);overflow:hidden;}
+    .loading-bar span{
+      display:block;height:100%;width:40%;
+      background:linear-gradient(90deg,transparent,rgba(var(--cyan-rgb),.9),transparent);
+      animation:loadingSweep 1.3s ease-in-out infinite;
+    }
+    @keyframes loadingSweep{
+      0%{transform:translateX(-120%);}
+      100%{transform:translateX(320%);}
+    }

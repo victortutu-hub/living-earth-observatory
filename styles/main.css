@@ -134,6 +134,28 @@
       filter:blur(5px) saturate(1.06);
       transition:opacity 1.05s cubic-bezier(.2,.8,.2,1), transform 1.05s cubic-bezier(.2,.8,.2,1), filter 1.05s ease;
     }
+    /* LOT 89: the same transition in warm light (Living Sun). Only colours differ; it covers the page wherever the Atlas
+       card was (fixed, under the mounted observatory), and its text is hidden while the observatory is on screen. */
+    body.portal-tone-solar #loadingScreen{position:fixed;z-index:1000;}
+    body.portal-tone-solar.is-exiting #loadingScreen.hidden,
+    body.portal-tone-solar.is-exiting #loadingScreen{
+      background:
+        radial-gradient(circle at 50% 46%, rgba(255,184,0,.08), transparent 24%),
+        radial-gradient(circle at 50% 54%, rgba(249,115,22,.07), transparent 34%),
+        rgba(2,5,13,.98);
+    }
+    body.portal-tone-solar.is-returning #loadingScreen{
+      backdrop-filter:blur(12px); /* the cards behind are not read through the text */
+      background:
+        radial-gradient(circle at 50% 46%, rgba(255,184,0,.16), transparent 18%),
+        radial-gradient(circle at 50% 54%, rgba(249,115,22,.10), transparent 38%),
+        rgba(2,5,13,.72);
+    }
+    body.portal-tone-solar.is-exiting #loadingScreen .loading-mark{filter:drop-shadow(0 0 30px rgba(var(--amber-rgb),.28));}
+    body.portal-tone-solar.is-returning #loadingScreen .loading-mark{color:rgba(255,240,208,.9);filter:drop-shadow(0 0 28px rgba(var(--amber-rgb),.34));}
+    body.portal-tone-solar .loading-bar span{background:linear-gradient(90deg,transparent,rgba(var(--amber-rgb),.9),transparent);}
+    body.portal-tone-solar .loading-mark{text-align:center;text-indent:0;padding-left:.42em;} /* two lines on a phone: centred */
+    body.portal-tone-solar.portal-mark-off #loadingScreen .loading-mark{opacity:0;transition:opacity .35s ease;}
     .loading-mark{
       font-size:clamp(16px,2.4vw,22px);font-weight:200;letter-spacing:.42em;text-indent:.42em;
       color:rgba(230,238,255,.82);

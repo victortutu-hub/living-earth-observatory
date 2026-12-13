@@ -196,7 +196,10 @@ describe('LOT 50: the full Atlas sequence, for each module', () => {
 describe('LOT 50: the UI waits on the lifecycle, never on a LIVE record', () => {
   it('the Atlas controller shows the stage once moduleHost.start resolves (lifecycle running) and reads no runtime state', () => {
     const controller = text('src/atlas/observatory-module-controller.js');
-    expect(controller).toMatch(/await moduleHost\.start\(activeId, \{ mount, focus: validFocus, time: validTime, timeNote \}\);\n\s*stage\.classList\.add\('is-visible'\);/);
+    // LOT 89: between the two, only for an observatory with a tone (Living Sun), the overlay text fades first.
+    const toned = "      if (toneOf(observatory.id)) {\n        await transition.beforeReveal();\n        if (activeId !== observatory.id || closingPromise) return true; // closed meanwhile\n      }\n";
+    expect(controller.replace(/\r\n/g, '\n').split(toned)).toHaveLength(2);
+    expect(controller.replace(/\r\n/g, '\n').replace(toned, '')).toMatch(/await moduleHost\.start\(activeId, \{ mount, focus: validFocus, time: validTime, timeNote \}\);\n\s*stage\.classList\.add\('is-visible'\);/);
     expect(controller).not.toMatch(/observatoryRuntime|\.runtime\b|state === 'live'/);
   });
 
