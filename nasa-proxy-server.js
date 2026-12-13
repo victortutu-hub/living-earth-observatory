@@ -31,12 +31,16 @@
  * Dezactivat implicit peste tot: activ doar cu H264_ENABLED=1 (doar local,
  * in .env); altfel raspunde 404.
  *
- * GET /helioviewer/{closest-image|image-header|tile|sources} - imagini SDO
+ * GET /helioviewer/{closest-image|image-header|tile|sources|frame} - imagini SDO
  * pentru Living Sun prin Helioviewer API v2 (LOT 86); lista stricta de
  * endpoint-uri si parametri, cache pe disc, limite globale si per client,
  * CORS doar https://luminomorphism.ro, https://www.luminomorphism.ro si
  * localhost/127.0.0.1. Vezi sectiunea
  * "Helioviewer" de mai jos.
+ *
+ * GET /swpc/<produs> - rezerva pentru vremea spatiala NOAA SWPC pe Living Sun
+ * (LOT 91): doar cele 10 fisiere JSON din SWPC_PRODUCTS, cu cache pe disc si
+ * aceleasi limite si CORS ca /helioviewer.
  *
  * Rutele se accepta si sub prefixul PROXY_BASE_PATH (implicit /nasaproxy,
  * cum il paseaza Passenger in cPanel): /nasaproxy/nasa-proxy == /nasa-proxy.
@@ -1046,6 +1050,10 @@ async function handleConvertToH264(req, res, {
 //   /helioviewer/image-header?id=<id intors de closest-image>
 //   /helioviewer/tile?id=<id>&x=<int>&y=<int>&scale=1.2|2.4|4.8
 //   /helioviewer/sources
+//   /helioviewer/frame?date=YYYY-MM-DDTHH:MM[:SS]Z&sourceId=10&width=512|1024   (LOT 91)
+// frame = discul intreg intr-un singur JPEG, pentru time-lapse: data se rotunjeste in
+// jos la 30 min, getClosestImage da imaginea (si ora observatiei, trimisa in
+// X-Observed-At), downloadImage (API v2) o da micsorata, colorata standard.
 // image-header si tile accepta doar id-uri obtinute prin closest-image pentru
 // unul dintre cele 6 instrumente (proxy-ul nu devine un cache Helioviewer general).
 // ---------------------------------------------------------------------
@@ -1054,7 +1062,7 @@ const HELIOVIEWER_API_BASE = 'https://api.helioviewer.org/v2';
 const HELIOVIEWER_USER_AGENT = 'LuminomorphismLab-LivingSun/1.0 (+https://luminomorphism.ro; Living Sun observatory)';
 const HELIOVIEWER_PRODUCTION_ORIGINS = Object.freeze(['https://luminomorphism.ro', 'https://www.luminomorphism.ro']);
 const HELIOVIEWER_DEV_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/;
-const HELIOVIEWER_ENDPOINTS = Object.freeze(['closest-image', 'image-header', 'tile', 'sources']);
+const HELIOVIEWER_ENDPOINTS = Object.freeze(['closest-image', 'image-header', 'tile', 'sources', 'frame']);
 // sourceId Helioviewer -> numele intors de getClosestImage (verificat la raspuns).
 const HELIOVIEWER_SOURCES = Object.freeze({
     9: Object.freeze({ sourceId: 9, name: 'AIA 131', instrument: 'SDO/AIA', measurement: '131 Å' }),
@@ -1106,6 +1114,17 @@ const HELIOVIEWER_DEFAULTS = Object.freeze({
     tileMaxFiles: 4000,
     tileMaxBytes: 300 * 1024 * 1024,
     tilePruneEvery: 20,
+    // frame (LOT 91): pasul time-lapse-ului, latimile permise, cache.
+    frameStepMs: 30 * 60 * 1000,
+    frameWidths: Object.freeze([512, 1024]),
+    frameTtlMs: 30 * DAY_MS,            // cadru stabil (vezi helioviewerFramePolicy)
+    frameRecentTtlMs: 5 * 60 * 1000,    // cadru recent: poate sosi o imagine mai apropiata
+    frameSettledAfterMs: 2 * 60 * 60 * 1000,
+    frameMaxGapMs: 5 * 60 * 1000,
+    frameGapFinalAfterMs: 7 * DAY_MS,   // dupa 7 zile o lipsa SDO nu se mai completeaza
+    frameIndexMaxFiles: 10000,
+    frameMaxFiles: 4000,
+    frameMaxBytes: 300 * 1024 * 1024,
 });
 
 /** Originea primeste ACAO pe /helioviewer doar daca e productia (cu sau fara www) sau localhost / 127.0.0.1. */
@@ -1149,6 +1168,7 @@ function parseHelioviewerRequest(endpoint, searchParams, nowMs, config = HELIOVI
         'image-header': ['id'],
         tile: ['id', 'x', 'y', 'scale'],
         sources: [],
+        frame: ['date', 'sourceId', 'width'],
     }[endpoint];
     if (!allowed) return { ok: false, status: 404, error: 'unknown-endpoint' };
     const keys = [...searchParams.keys()];
@@ -1162,7 +1182,7 @@ function parseHelioviewerRequest(endpoint, searchParams, nowMs, config = HELIOVI
 
     if (endpoint === 'sources') return { ok: true, endpoint };
 
-    if (endpoint === 'closest-image') {
+    if (endpoint === 'closest-image' || endpoint === 'frame') {
         const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?Z$/.exec(value('date'));
         if (!m) return { ok: false, status: 400, error: 'invalid-date' };
         const [year, month, day, hour, minute, second = '00'] = m.slice(1);
@@ -1175,6 +1195,12 @@ function parseHelioviewerRequest(endpoint, searchParams, nowMs, config = HELIOVI
         if (ms < config.minDateMs || ms > nowMs + config.futureSkewMs) return { ok: false, status: 400, error: 'date-out-of-range' };
         if (!/^\d{1,3}$/.test(value('sourceId')) || !HELIOVIEWER_SOURCES[Number(value('sourceId'))]) {
             return { ok: false, status: 400, error: 'source-not-allowed' };
+        }
+        if (endpoint === 'frame') {
+            const width = config.frameWidths.find(w => String(w) === value('width'));
+            if (width === undefined) return { ok: false, status: 400, error: 'width-not-allowed' };
+            const slotMs = ms - (ms % config.frameStepMs);
+            return { ok: true, endpoint, slotMs, date: `${new Date(slotMs).toISOString().slice(0, 16)}:00Z`, width, source: HELIOVIEWER_SOURCES[Number(value('sourceId'))] };
         }
         // "Acum": galeata de 5 min (cererile din aceeasi galeata impart cache-ul);
         // trecutul explicit: la minut.
@@ -1197,6 +1223,20 @@ function parseHelioviewerRequest(endpoint, searchParams, nowMs, config = HELIOVI
         return { ok: false, status: 400, error: 'tile-out-of-range' };
     }
     return { ok: true, endpoint, id: value('id'), x, y, scale };
+}
+
+/**
+ * Cat timp ramane valabila imaginea aleasa pentru un pas al time-lapse-ului.
+ * Stabila (zile): pasul are peste 2 h si imaginea e la cel mult 5 min de el, sau
+ * pasul are peste 7 zile. Altfel scurt: Helioviewer mai primeste imagini.
+ */
+function helioviewerFramePolicy(slotMs, observedAt, nowMs, config = HELIOVIEWER_DEFAULTS) {
+    const ageMs = nowMs - slotMs;
+    const gapMs = Math.abs(Date.parse(observedAt) - slotMs);
+    const settled = ageMs >= config.frameGapFinalAfterMs || (ageMs >= config.frameSettledAfterMs && gapMs <= config.frameMaxGapMs);
+    return settled
+        ? { settled, ttlMs: config.frameTtlMs, cacheControl: `public, max-age=${Math.floor(config.frameTtlMs / 1000)}` }
+        : { settled, ttlMs: config.frameRecentTtlMs, cacheControl: 'public, max-age=60' };
 }
 
 /** getClosestImage -> metadatele imaginii; null daca raspunsul nu e al sursei cerute. */
@@ -1389,6 +1429,47 @@ function pruneHelioviewerTiles(directory, { maxFiles, maxBytes }) {
 }
 
 // ---------------------------------------------------------------------
+// NOAA SWPC (LOT 91): /swpc/<produs>, rezerva pentru src/sun/swpc-client.js cand
+// browserul nu ajunge direct la services.swpc.noaa.gov. Lista EXACTA de produse,
+// fara parametri; URL-ul upstream se construieste doar din lista (fara SSRF).
+// Raspuns: plicul proxyWithCache, cu documentul SWPC neschimbat in `data`.
+// TTL = ritmul cu care intreaba clientul (2 / 5 / 10 min; un test le compara).
+// ---------------------------------------------------------------------
+
+const SWPC_API_BASE = 'https://services.swpc.noaa.gov';
+const MINUTE_MS = 60 * 1000;
+const SWPC_PRODUCTS = new Map([
+    ['products/geospace/propagated-solar-wind-1-hour.json', 2 * MINUTE_MS],
+    ['products/noaa-scales.json', 5 * MINUTE_MS],
+    ['json/goes/primary/xray-flares-7-day.json', 5 * MINUTE_MS],
+    ['json/goes/primary/xrays-6-hour.json', 5 * MINUTE_MS],
+    ['products/noaa-planetary-k-index-forecast.json', 10 * MINUTE_MS],
+    // Clientul le cere mai rar decat la 10 min (o data la deschidere); pe server raman tot 10 min.
+    ['json/goes/primary/xrays-1-day.json', 10 * MINUTE_MS],
+    ['json/goes/primary/xrays-3-day.json', 10 * MINUTE_MS],
+    ['json/goes/primary/xrays-7-day.json', 10 * MINUTE_MS],
+    ['products/geospace/propagated-solar-wind.json', 10 * MINUTE_MS],
+    ['json/rtsw/rtsw_wind_1m.json', 10 * MINUTE_MS],
+]);
+const SWPC_DEFAULTS = Object.freeze({
+    // Aceleasi limite ca /helioviewer, cu contoare proprii.
+    upstreamConcurrency: HELIOVIEWER_DEFAULTS.upstreamConcurrency,
+    upstreamMaxWaiting: HELIOVIEWER_DEFAULTS.upstreamMaxWaiting,
+    upstreamPerMinute: HELIOVIEWER_DEFAULTS.upstreamPerMinute,
+    upstreamPerHour: HELIOVIEWER_DEFAULTS.upstreamPerHour,
+    clientPerMinute: HELIOVIEWER_DEFAULTS.clientPerMinute,
+    clientMaxTracked: HELIOVIEWER_DEFAULTS.clientMaxTracked,
+    maxBytes: 12 * 1024 * 1024, // xrays-7-day are ~4,6 MB
+    timeoutMs: 7000,            // sub cele 8 s ale clientului: la esec mai apuca sa vina copia veche
+});
+
+/** Documentul SWPC, neschimbat; null daca nu e JSON cu continut (obiect sau lista). */
+function normalizeSwpc(body) {
+    const decoded = JSON.parse(body);
+    return decoded && typeof decoded === 'object' && Object.keys(decoded).length ? decoded : null;
+}
+
+// ---------------------------------------------------------------------
 // 3) SERVER
 // ---------------------------------------------------------------------
 
@@ -1412,6 +1493,7 @@ function createProxyServer({
     firmsDay: firmsDayOptions = {},
     fieldDay: fieldDayOptions = {},
     helioviewer: helioviewerOptions = {},
+    swpc: swpcOptions = {},
 } = {}) {
     const upstream = {
         cacheDirectory,
@@ -1614,6 +1696,8 @@ function createProxyServer({
     const hv = { ...HELIOVIEWER_DEFAULTS, ...helioviewerOptions };
     const hvFetch = hv.fetch || fetchHelioviewer;
     const hvLog = hv.log || (line => console.log(line));
+    // Diagnosticul de instalare merge pe stderr: pe cPanel doar stderr.log se pastreaza (LOT 91).
+    const hvDiagnostic = hv.log || (line => console.error(line));
     const hvGate = createConcurrencyGate({ max: hv.upstreamConcurrency, maxWaiting: hv.upstreamMaxWaiting });
     const hvMinuteBudget = createUpstreamBudget({ limit: hv.upstreamPerMinute, windowMs: 60 * 1000, now });
     const hvHourBudget = createUpstreamBudget({ limit: hv.upstreamPerHour, windowMs: 60 * 60 * 1000, now });
@@ -1623,6 +1707,8 @@ function createProxyServer({
     const hvInflight = new Map();
     const hvTileDirectory = path.join(cacheDirectory, 'helioviewer-tiles');
     let hvTileWrites = 0;
+    const hvFrameDirectory = path.join(cacheDirectory, 'helioviewer-frames');
+    let hvFrameWrites = 0;
     const hvNoStore = { 'Cache-Control': 'no-store' };
     const hvFail = (res, status, error, headers = {}) => sendJson(res, status, { proxySource: 'helioviewer', proxyStatus: 'error', proxyError: error }, { ...hvNoStore, ...headers });
     const hvShared = (key, fetchOnce) => {
@@ -1650,7 +1736,7 @@ function createProxyServer({
         } else {
             budget = createUpstreamBudget({ limit: hv.clientPerMinute, windowMs: 60 * 1000, now });
             while (hvClients.size >= hv.clientMaxTracked) hvClients.delete(hvClients.keys().next().value);
-            if (hv.logClientKeys) hvLog(`[helioviewer] client key ${key} (via ${via})`);
+            if (hv.logClientKeys) hvDiagnostic(`[helioviewer] client key ${key} (via ${via})`);
         }
         hvClients.set(key, budget);
         return budget.take(1);
@@ -1762,6 +1848,84 @@ function createProxyServer({
         return hvFail(res, 502, outcome.error);
     }
 
+    /** Imaginea aleasa pentru un pas (30 min) al unui instrument. -> { image, stale } | { refused } | { error }. */
+    async function hvFrameImage({ source, date, slotMs }) {
+        const cacheKey = `${source.sourceId}_${date.replace(/\D/g, '')}`;
+        const filePath = cachePath('helioviewer-frame', cacheKey, cacheDirectory);
+        const memoryKey = `helioviewer-frame:${cacheKey}`;
+        const saved = hvMemory.get(memoryKey) || readCache(filePath);
+        const ageMs = now() - Date.parse(saved?.proxyFetchedAt || '');
+        if (saved?.data && ageMs >= 0 && ageMs < helioviewerFramePolicy(slotMs, saved.data.observedAt, now(), hv).ttlMs) {
+            hvMemory.set(memoryKey, saved);
+            return { image: saved.data, stale: false };
+        }
+        const upstreamUrl = `${HELIOVIEWER_API_BASE}/getClosestImage/?date=${date}&sourceId=${source.sourceId}`;
+        const key = `frame ${upstreamUrl}`;
+        if (!hvInflight.has(key)) {
+            const refused = hvTakeUpstreamBudget();
+            if (refused) return saved?.data ? { image: saved.data, stale: true } : { refused };
+        }
+        const outcome = await hvShared(key, async () => {
+            const result = await hvUpstream(upstreamUrl, hv.maxJsonBytes);
+            if (!result.ok) return { error: result.error || 'upstream failure' };
+            let image = null;
+            try { image = normalizeHelioviewerClosest(result.body.toString('utf8'), source); } catch { image = null; }
+            if (!image) return { error: 'normalize failed' };
+            hvRememberImage(image); // image-header si tile merg si pentru imaginea cadrului
+            const entry = { proxyFetchedAt: new Date(now()).toISOString(), data: image };
+            writeCache(filePath, entry);
+            hvMemory.set(memoryKey, entry);
+            pruneCacheDirectory(cacheDirectory, 'helioviewer_frame_', { maxFiles: hv.frameIndexMaxFiles, maxBytes: Infinity });
+            return { image, stale: false };
+        });
+        return outcome.error && saved?.data ? { image: saved.data, stale: true } : outcome;
+    }
+
+    /** Un cadru intreg, micsorat (JPEG); fisierul e imuabil per id de imagine si latime. */
+    async function hvHandleFrame(request, res) {
+        const chosen = await hvFrameImage(request);
+        if (chosen.refused) return hvFail(res, 429, chosen.refused.error, { 'Retry-After': String(chosen.refused.retryAfterS) });
+        if (chosen.error) return hvFail(res, 502, chosen.error);
+        const { image, stale } = chosen;
+        const { width, date, slotMs } = request;
+        const filePath = path.join(hvFrameDirectory, `frame_${image.id}_${width}.bin`);
+        const send = (buffer, status) => {
+            res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Status, Retry-After, X-Observed-At, X-Image-Id, X-Frame-Date');
+            res.setHeader('X-Observed-At', image.observedAt); // ora observatiei, nu a pasului cerut
+            res.setHeader('X-Image-Id', image.id);
+            res.setHeader('X-Frame-Date', date);
+            hvSendTile(res, 200, buffer, stale ? 'stale-cache' : status, stale ? 'no-store' : helioviewerFramePolicy(slotMs, image.observedAt, now(), hv).cacheControl);
+        };
+        let cached = null;
+        try { cached = fs.readFileSync(filePath); } catch { cached = null; }
+        if (cached && helioviewerImageType(cached) === 'image/jpeg') return send(cached, 'cache-fresh');
+
+        const upstreamUrl = `${HELIOVIEWER_API_BASE}/downloadImage/?id=${image.id}&width=${width}&type=jpg`;
+        if (!hvInflight.has(upstreamUrl)) {
+            const refused = hvTakeUpstreamBudget();
+            if (refused) return hvFail(res, 429, refused.error, { 'Retry-After': String(refused.retryAfterS) });
+        }
+        const outcome = await hvShared(upstreamUrl, async () => {
+            const result = await hvUpstream(upstreamUrl, hv.maxTileBytes);
+            if (!result.ok) return { ok: false, error: result.error || 'upstream failure' };
+            if (helioviewerImageType(result.body) !== 'image/jpeg') return { ok: false, error: 'not-an-image' };
+            try {
+                fs.mkdirSync(hvFrameDirectory, { recursive: true });
+                const temp = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+                fs.writeFileSync(temp, result.body);
+                fs.renameSync(temp, filePath);
+                hvFrameWrites += 1;
+                if (hvFrameWrites % hv.tilePruneEvery === 1) {
+                    pruneHelioviewerTiles(hvFrameDirectory, { maxFiles: hv.frameMaxFiles, maxBytes: hv.frameMaxBytes });
+                }
+            } catch (err) {
+                console.warn('[helioviewer] frame cache write failed:', err.message);
+            }
+            return { ok: true, body: result.body };
+        });
+        return outcome.ok ? send(outcome.body, 'live') : hvFail(res, 502, outcome.error);
+    }
+
     async function handleHelioviewer(req, res, url, route, origin) {
         // CORS propriu: doar productia (cu si fara www) + localhost / 127.0.0.1 (nu ALLOWED_ORIGINS_EXTRA).
         res.removeHeader('Access-Control-Allow-Origin');
@@ -1787,6 +1951,7 @@ function createProxyServer({
         if (!request.ok) return hvFail(res, request.status, request.error);
 
         if (endpoint === 'tile') return hvHandleTile(request, res);
+        if (endpoint === 'frame') return hvHandleFrame(request, res);
         if (endpoint === 'closest-image') {
             const { source, date } = request;
             const upstreamUrl = `${HELIOVIEWER_API_BASE}/getClosestImage/?date=${date}&sourceId=${source.sourceId}`;
@@ -1808,6 +1973,85 @@ function createProxyServer({
             hvJsonOptions(hv.sourcesTtlMs, 'public, max-age=3600', 'helioviewer_sources_', 10));
     }
 
+    // NOAA SWPC (LOT 91): aceleasi reguli ca /helioviewer, cu contoare proprii.
+    const sw = { ...SWPC_DEFAULTS, ...swpcOptions };
+    const swFetch = sw.fetch || fetchHelioviewer; // GET fara redirectari, cu limita de bytes si User-Agent-ul Living Sun
+    const swLog = sw.log || (line => console.log(line));
+    const swGate = createConcurrencyGate({ max: sw.upstreamConcurrency, maxWaiting: sw.upstreamMaxWaiting });
+    const swMinuteBudget = createUpstreamBudget({ limit: sw.upstreamPerMinute, windowMs: MINUTE_MS, now });
+    const swHourBudget = createUpstreamBudget({ limit: sw.upstreamPerHour, windowMs: 60 * MINUTE_MS, now });
+    const swClients = new Map();
+    const swInflight = new Map();
+    const swFail = (res, status, error, headers = {}) => sendJson(res, status, { proxySource: 'swpc', proxyStatus: 'error', proxyError: error }, { 'Cache-Control': 'no-store', ...headers });
+    const swUpstream = {
+        ...upstream,
+        maxUpstreamBytes: sw.maxBytes,
+        fetchUpstream: async url => {
+            const run = swGate.run(async () => {
+                const started = Date.now();
+                const result = await swFetch(url, { get: upstreamGet, maxBytes: sw.maxBytes, timeoutMs: sw.timeoutMs });
+                swLog(`[swpc] upstream ${new URL(url).pathname} -> ${result.ok ? result.statusCode : result.error} ${Date.now() - started} ms ${result.body ? result.body.length : 0} B`);
+                return result;
+            });
+            const result = await (run || { ok: false, body: null, statusCode: 0, error: 'upstream-busy' });
+            return { ...result, body: result.body ? result.body.toString('utf8') : null };
+        },
+    };
+
+    function swTakeUpstreamBudget() {
+        for (const budget of [swMinuteBudget, swHourBudget]) {
+            const check = budget.canTake(1);
+            if (!check.ok) return { status: 429, error: 'upstream-rate-limited', retryAfterS: check.retryAfterS };
+        }
+        swMinuteBudget.take(1);
+        swHourBudget.take(1);
+        return null;
+    }
+
+    function swTakeClientBudget(req) {
+        const key = helioviewerClientKey(req);
+        const budget = swClients.get(key) || createUpstreamBudget({ limit: sw.clientPerMinute, windowMs: MINUTE_MS, now });
+        swClients.delete(key); // reinserat la coada: ordinea Map = LRU
+        while (swClients.size >= sw.clientMaxTracked) swClients.delete(swClients.keys().next().value);
+        swClients.set(key, budget);
+        return budget.take(1);
+    }
+
+    async function handleSwpc(req, res, url, route, origin) {
+        res.removeHeader('Access-Control-Allow-Origin');
+        res.removeHeader('Access-Control-Allow-Headers');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+        const corsOrigin = helioviewerCorsOrigin(origin);
+        if (origin && !corsOrigin) return swFail(res, 403, 'origin-not-allowed');
+        if (corsOrigin) {
+            res.setHeader('Access-Control-Allow-Origin', corsOrigin);
+            res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
+        }
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204, { 'Access-Control-Max-Age': '600' });
+            res.end();
+            return;
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') return swFail(res, 405, 'method-not-allowed', { Allow: 'GET, HEAD, OPTIONS' });
+        const product = route.startsWith('/swpc/') ? route.slice('/swpc/'.length) : '';
+        const ttlMs = SWPC_PRODUCTS.get(product);
+        if (ttlMs === undefined) return swFail(res, 404, 'unknown-product');
+        const client = swTakeClientBudget(req);
+        if (!client.ok) return swFail(res, 429, 'client-rate-limited', { 'Retry-After': String(client.retryAfterS) });
+        if (url.search) return swFail(res, 400, 'unexpected-parameter');
+        // Dedublare: cererile simultane pentru acelasi produs fac o singura cerere upstream si consuma un singur loc din buget.
+        const upstreamUrl = `${SWPC_API_BASE}/${product}`;
+        return proxyWithCache(swUpstream, res, 'swpc', product.replace(/\.json$/, ''), upstreamUrl, normalizeSwpc, {
+            ttlMs,
+            cacheControl: 'public, max-age=60',
+            beforeFetch: () => (swInflight.has(upstreamUrl) ? null : swTakeUpstreamBudget()),
+            fetchShared: (key, fetchOnce) => {
+                if (!swInflight.has(key)) swInflight.set(key, Promise.resolve().then(fetchOnce).finally(() => swInflight.delete(key)));
+                return swInflight.get(key);
+            },
+        });
+    }
+
     const server = http.createServer(async (req, res) => {
     const origin = req.headers.origin || '';
     const originAllowed = allowedOrigins.includes(origin);
@@ -1824,6 +2068,12 @@ function createProxyServer({
     // LOT 86: ramura Helioviewer, cu CORS, metode si validare proprii.
     if (route === '/helioviewer' || route.startsWith('/helioviewer/')) {
         await handleHelioviewer(req, res, url, route, origin);
+        return;
+    }
+
+    // LOT 91: ramura NOAA SWPC, cu aceleasi reguli.
+    if (route === '/swpc' || route.startsWith('/swpc/')) {
+        await handleSwpc(req, res, url, route, origin);
         return;
     }
 
@@ -2038,4 +2288,10 @@ module.exports = {
     fetchHelioviewer,
     createConcurrencyGate,
     pruneHelioviewerTiles,
+    helioviewerFramePolicy,
+    // swpc (LOT 91), exported for tests
+    SWPC_API_BASE,
+    SWPC_PRODUCTS,
+    SWPC_DEFAULTS,
+    normalizeSwpc,
 };

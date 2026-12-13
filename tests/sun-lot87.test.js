@@ -147,8 +147,9 @@ describe('LOT 87 repairs: stale-while-revalidate (field edge and title card: tes
     records.set(`sun:hv:closest:10:${date}`, { value: { proxyStatus: 'live', data: IMAGE }, storedAt: Date.now() });
     expect(await client.cachedClosest(10, date)).toEqual(IMAGE);
     expect(await client.cachedClosest(10, '2026-12-12T16:01Z')).toBeNull();
-    records.get('sun:hv:shown:10').storedAt = Date.now() - 31 * 86_400_000;
-    expect(await client.cachedClosest(10, date, { followNow: true })).toBeNull();
+    // LOT 91: records are written after the picture is shown; an old one is read by the next page.
+    records.set('sun:hv:shown:10', { value: IMAGE, storedAt: Date.now() - 31 * 86_400_000 });
+    expect(await createHelioviewerClient({ base: 'http://127.0.0.1:8798', cache }).cachedClosest(10, date, { followNow: true })).toBeNull();
   });
 
   it('the page: the cache is shown as stale before the network; tiles ignore the panel; the fade is declared', () => {

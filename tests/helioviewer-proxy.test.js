@@ -1,7 +1,7 @@
 // LOT 86 (SUN-02) — proxy branch /helioviewer/*, tested without network: a fake
 // Helioviewer fetch answers from synthetic bodies shaped like the real ones
 // (formats recorded in the SUN-00 audit, docs/living-sun-sun00-audit.md).
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import http from 'node:http';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
@@ -15,7 +15,7 @@ const {
     createProxyServer, HELIOVIEWER_API_BASE, HELIOVIEWER_USER_AGENT, HELIOVIEWER_SOURCES, HELIOVIEWER_DEFAULTS,
     helioviewerCorsOrigin, helioviewerClientKey, helioviewerClient, helioviewerTileHalfRange, parseHelioviewerRequest,
     normalizeHelioviewerClosest, normalizeHelioviewerHeader, normalizeHelioviewerSources, helioviewerImageType,
-    fetchHelioviewer, createConcurrencyGate, pruneHelioviewerTiles,
+    fetchHelioviewer, createConcurrencyGate, pruneHelioviewerTiles, helioviewerFramePolicy,
 } = proxyModule;
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 /** Fake Helioviewer: records every URL; answers by endpoint. */
-function fakeHelioviewer({ tile = PNG, tileType = 'image/png', fail = false, delayMs = 0, closest = closestBody } = {}) {
+function fakeHelioviewer({ frame = JPEG, tile = PNG, tileType = 'image/png', fail = false, delayMs = 0, closest = closestBody } = {}) {
     const calls = [];
     const fn = async (url) => {
         calls.push(url);
@@ -74,6 +74,7 @@ function fakeHelioviewer({ tile = PNG, tileType = 'image/png', fail = false, del
         if (u.pathname.endsWith('/getClosestImage/')) return ok(closest(Number(u.searchParams.get('sourceId'))), 'application/json');
         if (u.pathname.endsWith('/getJP2Header/')) return ok(HEADER_XML, 'text/xml');
         if (u.pathname.endsWith('/getTile/')) return ok(tile, tileType);
+        if (u.pathname.endsWith('/downloadImage/')) return ok(frame, 'image/jpeg');
         if (u.pathname.endsWith('/getDataSources/')) return ok(SOURCES_BODY, 'application/json');
         return { ok: false, body: null, statusCode: 404, contentType: '', error: 'HTTP 404' };
     };
@@ -487,6 +488,17 @@ describe('helioviewer: route (fake upstream)', () => {
         expect(on.log.filter((l) => l.includes('client key'))).toEqual(['[helioviewer] client key 198.51.100.7 (via x-forwarded-for)', '[helioviewer] client key 127.0.0.1 (via socket)']);
     });
 
+    it('client-key log goes to stderr (cPanel keeps only stderr.log); the upstream lines stay on stdout', async () => {
+        const out = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const { port } = await startProxy({ helioviewer: { logClientKeys: true, log: undefined } });
+            await request(port, '/helioviewer/sources', { headers: { 'X-Forwarded-For': '198.51.100.7' } });
+            expect(err.mock.calls).toEqual([['[helioviewer] client key 198.51.100.7 (via x-forwarded-for)']]);
+            expect(out.mock.calls.map(([line]) => line)).toEqual([expect.stringMatching(/^\[helioviewer\] upstream /)]);
+        } finally { out.mockRestore(); err.mockRestore(); }
+    });
+
     it('concurrency: with the gate and its queue full, the extra request fails fast as upstream-busy', async () => {
         const slow = fakeHelioviewer({ delayMs: 60 });
         const { port } = await startProxy({ fetch: slow, helioviewer: { upstreamConcurrency: 1, upstreamMaxWaiting: 1 } });
@@ -503,5 +515,98 @@ describe('helioviewer: route (fake upstream)', () => {
         expect([none.status, none.json.proxyError]).toEqual([400, "Unknown or missing 'source' parameter. Use source=eonet|gdacs|firms|firms-day|wind-day|currents-day|gvp."]);
         const legacy = await request(port, '/nasa-proxy?source=none', { headers: { Origin: 'http://127.0.0.1:8765' } });
         expect(legacy.headers['access-control-allow-methods']).toBe('GET, POST, OPTIONS');
+    });
+});
+
+// LOT 91: one whole frame for the SUN-05 time-lapse (getClosestImage + downloadImage).
+const framePath = (sourceId = 10, date = DATE, width = 1024) => `/helioviewer/frame?date=${date}&sourceId=${sourceId}&width=${width}`;
+const closestAt = (iso) => (sourceId) => JSON.stringify({ ...JSON.parse(closestBody(sourceId)), date: iso.replace('T', ' ').slice(0, 19) });
+
+describe('helioviewer/frame: validation and cache policy (pure)', () => {
+    const parse = (query) => parseHelioviewerRequest('frame', new URLSearchParams(query), NOW);
+
+    it('three parameters, each from its list; the date goes down to the 30-minute step', () => {
+        expect(parse('date=2026-12-12T15:59:59Z&sourceId=19&width=512')).toEqual({
+            ok: true, endpoint: 'frame', slotMs: Date.parse('2026-12-12T15:30:00Z'), date: '2026-12-12T15:30:00Z', width: 512, source: HELIOVIEWER_SOURCES[19],
+        });
+        expect(parse('date=2026-12-12T17:59Z&sourceId=10&width=1024').date).toBe('2026-12-12T17:30:00Z'); // "now" too
+        for (const width of ['256', '2048', '4096', '1024.0', '-512', '', 'x']) expect(parse(`date=${DATE}&sourceId=10&width=${width}`).error, width).toBe('width-not-allowed');
+        expect(parse(`date=${DATE}&sourceId=14&width=512`).error).toBe('source-not-allowed');
+        expect(parse('date=2026-12-13T00:00Z&sourceId=10&width=512').error).toBe('date-out-of-range');
+        expect(parse('date=2010-04-30T23:59Z&sourceId=10&width=512').error).toBe('date-out-of-range');
+        expect(parse(`date=${DATE}&sourceId=10`).error).toBe('missing-width');
+        for (const extra of ['layers=[10,1,100]', 'type=png', 'scale=1', 'id=1', 'events=all']) expect(parse(`date=${DATE}&sourceId=10&width=512&${extra}`).error, extra).toBe('unexpected-parameter');
+        expect(parse(`date=${DATE}&sourceId=10&width=512&width=1024`).error).toBe('duplicate-parameter');
+    });
+
+    it('days for a settled frame, minutes while a closer image may still arrive', () => {
+        const at = (hoursAgo, gapMin) => { const slot = NOW - hoursAgo * 3600000; return helioviewerFramePolicy(slot, new Date(slot - gapMin * 60000).toISOString(), NOW); };
+        expect(at(3, 1)).toEqual({ settled: true, ttlMs: 30 * 86400000, cacheControl: 'public, max-age=2592000' });
+        expect(at(0.5, 0)).toEqual({ settled: false, ttlMs: 300000, cacheControl: 'public, max-age=60' });
+        expect(at(3, 40).settled).toBe(false);       // HMI late or an SDO gap: asked again
+        expect(at(8 * 24, 40).settled).toBe(true);   // a week later the gap is final
+    });
+});
+
+describe('helioviewer/frame: route (fake upstream)', () => {
+    it('one JPEG with the observation time of the image; two upstream calls, then none', async () => {
+        const { port, fetch, cacheDirectory } = await startProxy({ clock: makeClock(NOW), fetch: fakeHelioviewer({ closest: closestAt('2026-12-12T06:30:09Z') }) });
+        const first = await request(port, framePath(), { headers: { Origin: 'https://luminomorphism.ro' } });
+        expect([first.status, first.headers['content-type'], first.headers['x-proxy-status']]).toEqual([200, 'image/jpeg', 'live']);
+        expect(first.body.equals(JPEG)).toBe(true);
+        expect(first.headers).toMatchObject({
+            'x-observed-at': '2026-12-12T06:30:09.000Z', 'x-frame-date': '2026-12-12T06:30:00Z', 'x-image-id': '194785010', 'cache-control': 'public, max-age=2592000',
+            'access-control-allow-origin': 'https://luminomorphism.ro', 'access-control-expose-headers': 'X-Proxy-Status, Retry-After, X-Observed-At, X-Image-Id, X-Frame-Date',
+        });
+        expect(fetch.calls).toEqual([
+            `${HELIOVIEWER_API_BASE}/getClosestImage/?date=2026-12-12T06:30:00Z&sourceId=10`,
+            `${HELIOVIEWER_API_BASE}/downloadImage/?id=194785010&width=1024&type=jpg`,
+        ]);
+        expect(fsSync.readdirSync(path.join(cacheDirectory, 'helioviewer-frames'))).toEqual(['frame_194785010_1024.bin']);
+        const again = await request(port, framePath(10, '2026-12-12T06:31:00Z')); // same step
+        expect(again.headers['x-proxy-status']).toBe('cache-fresh');
+        expect(fetch.calls).toHaveLength(2);
+        await request(port, framePath(10, DATE, 512)); // the same image, another width: one call
+        expect(fetch.calls.slice(2)).toEqual([`${HELIOVIEWER_API_BASE}/downloadImage/?id=194785010&width=512&type=jpg`]);
+        expect((await request(port, '/helioviewer/image-header?id=194785010')).status).toBe(200); // its grid is available
+    });
+
+    it('a recent step is asked again after 5 min, the picture only if the image changed; offline it is stale-cache', async () => {
+        const clock = makeClock(NOW);
+        const { port, fetch } = await startProxy({ clock, fetch: fakeHelioviewer({ closest: closestAt('2026-12-12T17:40:00Z') }) });
+        const recent = framePath(18, '2026-12-12T17:59Z');
+        expect((await request(port, recent)).headers['cache-control']).toBe('public, max-age=60');
+        clock.t += 6 * 60 * 1000;
+        expect((await request(port, recent)).headers['x-proxy-status']).toBe('cache-fresh');
+        expect(fetch.calls.map((u) => new URL(u).pathname.split('/')[2])).toEqual(['getClosestImage', 'downloadImage', 'getClosestImage']);
+        clock.t += 6 * 60 * 1000;
+        fetch.fail = true;
+        const stale = await request(port, recent);
+        expect([stale.status, stale.headers['x-proxy-status'], stale.headers['cache-control']]).toEqual([200, 'stale-cache', 'no-store']);
+        expect((await request(port, framePath(9))).status).toBe(502);
+    });
+
+    it('a non-JPEG answer is refused and not kept; identical concurrent frames share their upstream calls', async () => {
+        const bad = await startProxy({ fetch: fakeHelioviewer({ frame: PNG }) });
+        const r = await request(bad.port, framePath());
+        expect([r.status, r.json.proxyError]).toEqual([502, 'not-an-image']);
+        expect(fsSync.existsSync(path.join(bad.cacheDirectory, 'helioviewer-frames'))).toBe(false);
+        const slow = await startProxy({ fetch: fakeHelioviewer({ delayMs: 30 }) });
+        expect((await Promise.all([1, 2, 3].map(() => request(slow.port, framePath())))).map((x) => x.status)).toEqual([200, 200, 200]);
+        expect(slow.fetch.calls).toHaveLength(2);
+    });
+
+    it('the limits are the shared ones: global budget, client budget, concurrency; foreign origins get 403', async () => {
+        const { port } = await startProxy({ helioviewer: { upstreamPerMinute: 2 } });
+        expect((await request(port, framePath(10))).status).toBe(200);
+        const limited = await request(port, framePath(11));
+        expect([limited.status, limited.json.proxyError]).toEqual([429, 'upstream-rate-limited']);
+        expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+        const b = await startProxy({ helioviewer: { clientPerMinute: 1 } });
+        await request(b.port, framePath());
+        expect((await request(b.port, framePath())).json.proxyError).toBe('client-rate-limited');
+        expect((await request(port, framePath(), { headers: { Origin: 'https://evil.example' } })).status).toBe(403);
+        const c = await startProxy({ fetch: fakeHelioviewer({ delayMs: 60 }), helioviewer: { upstreamConcurrency: 1, upstreamMaxWaiting: 0 } });
+        expect((await Promise.all([9, 10].map((s) => request(c.port, framePath(s))))).map((x) => x.status).sort()).toEqual([200, 502]);
     });
 });

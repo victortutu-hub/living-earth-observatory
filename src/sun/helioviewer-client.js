@@ -1,10 +1,13 @@
 // LOT 87 (SUN-03): SDO imagery for Living Sun through the proxy branch /helioviewer (LOT 86). The page never calls
 // api.helioviewer.org itself (no CORS for our origin; check:origins declares it as a server-side origin). Requests go
-// through the shared request runtime (src/core/data-broker.js: per-key cache, in-flight dedupe, abort, stale-if-error).
+// through a request runtime of the shared kind (per-key cache, in-flight dedupe, abort, stale-if-error). LOT 91: its cache
+// is createBackgroundCache (src/sun/sun-cache.js): a picture is drawn first and written to the browser database after.
 //   production: the same origin, `${location.origin}/nasaproxy` (luminomorphism.ro or www, both allowed by the proxy)
 //   local:      ?proxyBase= a local http proxy (127.0.0.1 or localhost, any port), else the default local proxy below
-import { fetchBlobResource, fetchJsonResource } from '../core/data-broker.js';
 import { classifyCacheRecord, persistentCache } from '../core/runtime/persistent-cache.js';
+import { createRequestRuntime } from '../core/runtime/request-runtime.js';
+import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
+import { createBackgroundCache } from './sun-cache.js';
 
 const CACHE_MS = 30 * 86_400_000; // headers and tiles are immutable per image id
 
@@ -105,7 +108,22 @@ export function tilesForRect(rect, scale, margin = 0) {
  * Helioviewer requests for one page (one base, one signal per call). Each result carries the request runtime state
  * (LIVE / STALE) and, for JSON, the proxy's own status (live / cache-fresh / stale-cache).
  */
-export function createHelioviewerClient({ base = sunProxyBase(), fetchJson = fetchJsonResource, fetchBlob = fetchBlobResource, cache = persistentCache } = {}) {
+export function createHelioviewerClient({ base = sunProxyBase(), fetchJson = null, fetchBlob = null, cache: store = persistentCache } = {}) {
+  const cache = createBackgroundCache({ base: store });
+  const runtime = createRequestRuntime({ cache });
+  const through = (responseType) => async (key, url, options) => {
+    try {
+      return await runtime.fetchResource({ key, url, responseType, fetchOptions: { mode: 'cors' }, ...options });
+    } catch (error) {
+      // The database may have been too slow before the request: without an answer, what it holds is worth the wait.
+      if (options.signal?.aborted) throw error;
+      const record = await cache.stored(key, options);
+      if (!record || options.signal?.aborted) throw error;
+      return { data: record.value, state: RUNTIME_STATE.STALE, meta: { error: error?.runtime?.error || error?.message || String(error), updated: new Date(record.storedAt).toISOString() } };
+    }
+  };
+  fetchJson ||= through('json');
+  fetchBlob ||= through('blob');
   const json = async (key, url, ttl, signal, timeout) => {
     const result = await fetchJson(key, url, { ttl, staleTtl: 30 * 86_400_000, timeout, retries: 0, signal });
     const body = result.data || {};
@@ -138,5 +156,10 @@ export function createHelioviewerClient({ base = sunProxyBase(), fetchJson = fet
         { ttl: 30 * 86_400_000, staleTtl: 30 * 86_400_000, timeout: 20_000, retries: 1, signal });
       return { blob: result.data, state: result.state, meta: result.meta, url };
     },
+    /** The picture is on screen (or will not come): the records that arrived may be written to the browser database. */
+    storeInBackground() { cache.release(); },
+    /** @param {() => void} listener called after records were written (the cache is pruned then) */
+    onStored(listener) { cache.onStored(listener); },
+    dispose() { runtime.abortAll('living-sun-disposed'); cache.dispose(); },
   });
 }

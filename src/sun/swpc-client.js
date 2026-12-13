@@ -1,15 +1,16 @@
 // LOT 90 (SUN-04): NOAA SWPC for Living Sun, straight from the browser (services.swpc.noaa.gov answers every origin,
 // ACAO *). Requests go through a request runtime of the shared kind (timeout, abort, dedupe, stale-if-error), over a
 // cache that keeps the compact records instead of the raw products (an X-ray file is up to 4.6 MB).
-// Fallback transport: the same paths under the observatory proxy (/nasaproxy/swpc/...). The proxy has no such branch
-// yet, so it stays switched off here until its own lot.
+// Fallback transport (LOT 91): the same paths under the observatory proxy (/nasaproxy/swpc/...), asked only when the
+// direct request failed (CORS, network, 8 s without an answer). The proxy wraps the unchanged SWPC document in its usual
+// envelope; a copy it marks stale-cache is shown as stale, with its own time, and is not kept as a fresh record.
 import { persistentCache, classifyCacheRecord } from '../core/runtime/persistent-cache.js';
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { compactFlares, compactKp, compactScales, compactSpacecraft, compactWind, compactXray } from './space-weather.js';
 
 export const SWPC_ORIGIN = 'https://services.swpc.noaa.gov';
-export const SWPC_PROXY_ENABLED = false;
+export const SWPC_PROXY_ENABLED = true;
 export const SWPC_TIMEOUT_MS = 8_000;
 export const SWPC_CACHE_PREFIX = 'sun:swpc:';
 export const SWPC_CACHE_MAX_BYTES = 2 * 1024 * 1024;
@@ -33,6 +34,7 @@ export const SWPC_SERIES = Object.freeze({
 });
 
 export const swpcDirectUrl = (path) => `${SWPC_ORIGIN}/${path}`;
+const isEnvelope = (data) => data?.proxySource === 'swpc';
 export const swpcProxyUrl = (proxyBase, path) => `${proxyBase}/swpc/${path}`;
 
 /** Keys to remove so that the rest fits (oldest first; pure). */
@@ -60,8 +62,9 @@ export function createSwpcClient({ cache = persistentCache, proxyBase = null, pr
       },
       touch: (key) => cache.touch(key),
       async set(key, raw, meta) {
-        const value = seriesOf(key).compact(raw); // throws on an unexpected format: the request failed
+        const value = seriesOf(key).compact(isEnvelope(raw) ? raw.data : raw); // throws on an unexpected format: the request failed
         compacted.set(raw, value);
+        if (isEnvelope(raw) && raw.proxyStatus === 'stale-cache') return { key, value, storedAt: Date.parse(raw.proxyFetchedAt), ...meta };
         void cache.set(key, value, meta).then(prune, (error) => console.warn('[Living Sun] Space-weather cache write failed.', error));
         return { key, value, storedAt: Date.now(), ...meta };
       },
@@ -90,12 +93,14 @@ export function createSwpcClient({ cache = persistentCache, proxyBase = null, pr
             key: `${SWPC_CACHE_PREFIX}${series}`, url: url(path), ttl, staleTtl: STALE_MS, timeout: SWPC_TIMEOUT_MS, retries: 0, signal,
             forceRefresh: force, fetchOptions: { mode: 'cors', credentials: 'omit', priority: 'low' },
           });
+          const oldCopy = isEnvelope(result.data) && result.data.proxyStatus === 'stale-cache';
           const answer = {
-            data: compacted.get(result.data) || result.data, state: result.state, error: result.meta.error,
+            data: compacted.get(result.data) || result.data, state: oldCopy ? RUNTIME_STATE.STALE : result.state,
+            error: oldCopy ? result.data.proxyError || 'stale copy from the proxy' : result.meta.error,
             fetchedAt: Date.parse(result.meta.updated), via,
           };
-          if (result.state === RUNTIME_STATE.LIVE) return answer;
-          stale ||= answer;
+          if (answer.state === RUNTIME_STATE.LIVE) return answer;
+          if (!stale || answer.fetchedAt > stale.fetchedAt) stale = answer;
         } catch (error) {
           if (signal?.aborted) throw error;
           failure = error;

@@ -8,7 +8,7 @@
 // Stale-while-revalidate: a cached image is shown at once (marked stale cache) and replaced when the fresh one is ready.
 // Without imagery or cache (no proxy, no network, refused) the page goes back to the LOT 85 computed geometry and says so.
 // LOT 88: without an answer in 8 s the page says the image is delayed and goes on asking in the background (backoff); the
-// browser cache of the images is bounded (src/sun/sun-cache.js).
+// browser cache of the images is bounded (src/sun/sun-cache.js). LOT 91: it is written after the picture is on screen.
 // LOT 90: the geometry is drawn only when no image comes; until the first complete image the stage stays dark (holdStage),
 // then pictures change by a crossfade (#sunStageFade). Space weather (NOAA SWPC): src/sun/space-weather-panel.js.
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
@@ -346,6 +346,7 @@ export async function startSunApp({
   let astronomySettled = false;
   let rememberedId = null;
   const keeper = cacheKeeper || createSunCacheKeeper({ displayedId: () => selectedImage()?.id ?? null });
+  client.onStored?.(() => keeper.schedule());
   // LOT 88: waiting for the selected image. delayed: the first timeout passed (or a request failed) without an image.
   let delayed = false;
   let waitTimer = 0;
@@ -585,6 +586,7 @@ export async function startSunApp({
     if (shown !== null && kind !== shown) crossfade();
     shown = kind;
     canvas.dataset.shown = kind.split(':')[0];
+    if (kind !== 'hold') client.storeInBackground?.();
     if (observed) {
       keeper.touch(selectedImage().id);
       lastTransform = drawImagery(canvas, {
@@ -652,7 +654,6 @@ export async function startSunApp({
       if (disposed || controller.signal.aborted || tiles.get(key) !== entry) { bitmap.close?.(); return; }
       entry.bitmap = bitmap;
       entry.state = result.state;
-      keeper.schedule();
     } catch (error) {
       if (disposed || tiles.get(key) !== entry) return;
       entry.state = 'error';
@@ -704,7 +705,6 @@ export async function startSunApp({
     let entry;
     try {
       const result = await client.closestImage(item.sourceId, date, { signal: controller.signal, timeout });
-      keeper.schedule();
       entry = result.data ? { image: result.data, proxyStatus: result.proxyStatus, state: result.state, error: null }
         : { image: null, proxyStatus: result.proxyStatus, state: result.state, error: result.proxyError || 'no image' };
     } catch (error) {
@@ -964,6 +964,7 @@ export async function startSunApp({
     window.clearTimeout(waitTimer);
     cancelRetry();
     keeper.dispose();
+    client.dispose?.();
     weather.dispose();
     publisher.stop();
     return () => {};
@@ -983,6 +984,7 @@ export async function startSunApp({
     window.clearTimeout(waitTimer);
     cancelRetry();
     keeper.dispose();
+    client.dispose?.();
     weather.dispose();
     endFade();
     observer?.disconnect();

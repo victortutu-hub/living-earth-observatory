@@ -122,11 +122,12 @@ describe('LOT 90: the SWPC client', () => {
   };
   const answers = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
-  it('direct first; the proxy transport exists behind its interface and is switched off', async () => {
-    expect(SWPC_PROXY_ENABLED).toBe(false);
+  it('direct first; the proxy transport is behind the same interface (switched on in LOT 91)', async () => {
+    expect(SWPC_PROXY_ENABLED).toBe(true);
     expect(swpcDirectUrl(SWPC_SERIES.scales.path)).toBe('https://services.swpc.noaa.gov/products/noaa-scales.json');
     expect(swpcProxyUrl('https://luminomorphism.ro/nasaproxy', SWPC_SERIES.scales.path)).toBe('https://luminomorphism.ro/nasaproxy/swpc/products/noaa-scales.json');
-    expect(createSwpcClient({ cache: memoryCache(), proxyBase: 'https://x.test/nasaproxy' }).transports).toEqual(['direct']);
+    expect(createSwpcClient({ cache: memoryCache(), proxyBase: 'https://x.test/nasaproxy' }).transports).toEqual(['direct', 'proxy']);
+    expect(createSwpcClient({ cache: memoryCache() }).transports).toEqual(['direct']);
     const urls = [];
     vi.stubGlobal('fetch', vi.fn(async (url) => { urls.push(String(url)); if (String(url).startsWith('https://services')) throw new TypeError('blocked'); return answers(raw.scales); }));
     const client = createSwpcClient({ cache: memoryCache(), proxyBase: 'https://x.test/nasaproxy', proxyEnabled: true });
