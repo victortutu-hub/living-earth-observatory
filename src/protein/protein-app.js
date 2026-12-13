@@ -112,11 +112,14 @@ function setLoading(state, message) {
 export function startProteinApp({ signal, setRuntime = null } = {}) {
   const portalEntry = prepareObservatoryEntry({ observatoryId: 'living-protein', title: 'Living Protein Observatory' });
   document.body.classList.toggle('is-atlas-embedded', Boolean(portalEntry.embedded));
+  // LOT 92a: opened behind the Atlas curtain ("ENTERING LIVING PROTEIN OBSERVATORY"), the page has no second title.
+  const behindCurtain = Boolean(portalEntry.embedded) && new URLSearchParams(window.location.search).get('curtain') === '1';
+  if (behindCurtain) document.body.classList.add('behind-curtain', 'app-entered');
   const scene = createProteinScene(document.getElementById('proteinStage'));
   let activeFeatureButton = null;
   let controller = null;
   let loadVersion = 0;
-  let hasEntered = false;
+  let hasEntered = behindCurtain;
   let entryTimer = null;
   let revealTimer = null;
   let disposed = false;

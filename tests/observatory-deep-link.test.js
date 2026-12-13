@@ -71,7 +71,7 @@ function installBrowser(url, { reduced = true, state = null, hidden = false } = 
     const status = { textContent: '' };
     const returnButton = { addEventListener() {}, removeEventListener() {} };
     const cards = ['living-earth', 'living-protein', 'living-ocean', 'living-himalaya'].map((id) => ({ dataset: { observatoryId: id }, scrollIntoView: vi.fn() }));
-    const byId = { observatoryStage: stage, observatoryMount: mount, observatoryReturn: returnButton, observatoryMountStatus: status, loadingScreen: { classList: classList() } };
+    const byId = { observatoryStage: stage, observatoryMount: mount, observatoryReturn: returnButton, observatoryMountStatus: status, loadingScreen: { classList: classList(), querySelector: () => ({ textContent: '' }) } }; // LOT 92a: Living Protein writes its return text there
     globalThis.history = history;
     globalThis.window = {
         location,

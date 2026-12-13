@@ -170,7 +170,8 @@ export function initObservatoryModuleController({
     writeHistory(historyMode, activeId, validFocus, fromParent, validTime, fromAtlas);
 
     try {
-      await moduleHost.start(activeId, { mount, focus: validFocus, time: validTime, timeNote });
+      // LOT 92a: `curtain` - the ENTERING overlay covers the page: Living Protein then shows no entry title of its own.
+      await moduleHost.start(activeId, { mount, focus: validFocus, time: validTime, timeNote, curtain: document.body.classList.contains('is-exiting') });
       if (toneOf(observatory.id)) {
         const { firstView } = adapterById.get(observatory.id);
         await transition.beforeReveal(firstView ? (signal) => firstView(mount, signal) : null); // LOT 90: the curtain waits for it

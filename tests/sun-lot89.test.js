@@ -12,7 +12,7 @@ const text = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const css = text('styles/main.css');
 const before = text('tests/fixtures/portal-transition-before-lot89.css');
 const toneBlock = css.slice(css.indexOf('    /* LOT 89:'), css.indexOf('    /* LOT 90:'));
-const snowBlock = css.slice(css.indexOf('    /* LOT 90:'), css.indexOf('    .loading-mark{')); // LOT 90: Living Himalaya
+const snowBlock = css.slice(css.indexOf('    /* LOT 90:'), css.indexOf('    .loading-mark{')); // LOT 90: Living Himalaya; LOT 92a: Living Protein
 
 // A page with #loadingScreen; every change of the body classes, the overlay or the text is logged with its time.
 function fakePage({ href = 'https://example.test/', reduced = false } = {}) {
@@ -48,7 +48,7 @@ function hero(id, activated = []) {
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-describe('LOT 89: Living Earth, Living Protein and the tour keep their transition', () => {
+describe('LOT 89: Living Earth and the tour keep their transition (Living Protein until LOT 92a)', () => {
   it('the durations are those of before', () => {
     expect(PORTAL_TRANSITION).toEqual({ enterMs: 1680, enterReducedMs: 260, returnRevealMs: 860, returnRevealReducedMs: 90, returnCleanupMs: 1420, returnCleanupReducedMs: 280, overlayFadeMs: 600, markFadeMs: 350, firstViewMaxMs: 1500 });
   });
@@ -64,11 +64,11 @@ describe('LOT 89: Living Earth, Living Protein and the tour keep their transitio
     for (const selector of selectors) expect(selector).toMatch(/^body\.portal-tone-solar[. ]/);
   });
 
-  it('only Living Sun and Living Himalaya (LOT 90) declare a tone', () => {
-    expect(platformRegistry.observatories.filter((o) => o.portalTransition).map((o) => [o.id, o.portalTransition])).toEqual([['living-himalaya', { tone: 'snow' }], ['living-sun', { tone: 'solar' }]]);
+  it('only Living Sun, Living Himalaya (LOT 90) and Living Protein (LOT 92a) declare a tone', () => {
+    expect(platformRegistry.observatories.filter((o) => o.portalTransition).map((o) => [o.id, o.portalTransition])).toEqual([['living-himalaya', { tone: 'snow' }], ['living-protein', { tone: 'violet' }], ['living-sun', { tone: 'solar' }]]);
   });
 
-  for (const [id, label] of [['living-earth', 'ENTERING LIVING EARTH OBSERVATORY'], ['living-protein', 'ENTERING LIVING PROTEIN OBSERVATORY']]) {
+  for (const [id, label] of [['living-earth', 'ENTERING LIVING EARTH OBSERVATORY']]) { // Living Protein: tests/protein-lot92a.test.js
     it(`${id}: the same steps at the same times from the hero, opened after 1680 ms`, async () => {
       const page = fakePage(); const activated = []; const t0 = Date.now();
       const { press, interaction } = hero(id, activated);

@@ -199,7 +199,7 @@ describe('LOT 50: the UI waits on the lifecycle, never on a LIVE record', () => 
     // LOT 89: between the two, only for an observatory with a tone (Living Sun; LOT 90: Living Himalaya), the curtain waits for the first view and its text fades.
     const toned = "      if (toneOf(observatory.id)) {\n        const { firstView } = adapterById.get(observatory.id);\n        await transition.beforeReveal(firstView ? (signal) => firstView(mount, signal) : null); // LOT 90: the curtain waits for it\n        if (activeId !== observatory.id || closingPromise) return true; // closed meanwhile\n      }\n";
     expect(controller.replace(/\r\n/g, '\n').split(toned)).toHaveLength(2);
-    expect(controller.replace(/\r\n/g, '\n').replace(toned, '')).toMatch(/await moduleHost\.start\(activeId, \{ mount, focus: validFocus, time: validTime, timeNote \}\);\n\s*stage\.classList\.add\('is-visible'\);/);
+    expect(controller.replace(/\r\n/g, '\n').replace(toned, '')).toMatch(/await moduleHost\.start\(activeId, \{ mount, focus: validFocus, time: validTime, timeNote, curtain: document\.body\.classList\.contains\('is-exiting'\) \}\);\n\s*stage\.classList\.add\('is-visible'\);/);
     expect(controller).not.toMatch(/observatoryRuntime|\.runtime\b|state === 'live'/);
   });
 

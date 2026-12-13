@@ -97,7 +97,7 @@ export function createPortalInteraction({
     state.transitionMode = 'enter';
 
     const observatory = slot.observatory;
-    const delay = beginPortalEnter(observatory);
+    const delay = beginPortalEnter(observatory, { tone: observatory.portalTransition?.tone || null }); // LOT 92a: Living Protein
     window.setTimeout(async () => {
       if (await onActivate?.(observatory, slot)) return;
       markPortalEntry(observatory.id);

@@ -107,7 +107,7 @@ describe('LOT 90: the curtain waits for the first view', () => {
 describe('LOT 90: Living Himalaya in snow light', () => {
   const css = text('styles/main.css');
   const solar = css.slice(css.indexOf('    /* LOT 89:'), css.indexOf('    /* LOT 90:'));
-  const snow = css.slice(css.indexOf('    /* LOT 90:'), css.indexOf('    .loading-mark{'));
+  const snow = css.slice(css.indexOf('    /* LOT 90:'), css.indexOf('    /* LOT 92a:'));
   const noComments = (block) => block.replace(/\/\*[\s\S]*?\*\//g, '');
 
   it('the snow rules are the solar ones with other colours: same selectors, places, sizes and durations', () => {

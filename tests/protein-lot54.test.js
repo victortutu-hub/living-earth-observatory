@@ -123,6 +123,6 @@ describe('LOT 54 page and styles', () => {
     const checks = text('src/protein/protein-layout-checks.js');
     expect(checks).toContain('labels: proteinBarLabels(doc, win),');
     expect(checks).toContain('barText: proteinBarText(doc, win),');
-    expect(html).toContain('styles/protein.css?v=lot54protein1');
+    expect(html).toContain('styles/protein.css?v=lot92aentry1');
   });
 });

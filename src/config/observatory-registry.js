@@ -245,6 +245,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     featured: true,
     accent: '139,92,246',
     secondaryAccent: '236,72,153',
+    portalTransition: Object.freeze({ tone: 'violet' }), // LOT 92a: the portal transition in violet light, from the hero and from its Atlas card
     provenanceTag: 'protein',
     description: 'A molecular observatory built from AlphaFold model predictions and UniProt annotations, with model confidence explicitly separated from experimental evidence.',
     features: Object.freeze(['AlphaFold model structures', 'pLDDT confidence trace', 'UniProt feature coverage', 'Explicit fallback']),

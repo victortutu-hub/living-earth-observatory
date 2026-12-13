@@ -1,4 +1,5 @@
 import { mirrorChildRuntime } from '../core/observatory/child-runtime-mirror.js';
+import { waitForFirstView } from '../core/observatory/first-view.js';
 
 const PROTEIN_READY_TIMEOUT_MS = 30_000;
 
@@ -40,6 +41,8 @@ function waitForProteinHost(frame, signal) {
 export function createLivingProteinAtlasModule({ route = './living-protein.html' } = {}) {
   return Object.freeze({
     id: 'living-protein',
+    /** LOT 92a: the model is drawn, or the declared fallback trace because none comes. */
+    firstView: (mount, signal) => waitForFirstView(mount, signal, (frame) => ['partial', 'ready', 'error'].includes(frame.contentDocument.getElementById('proteinLoading').dataset.state)),
 
     async start(context, options = {}) {
       const mount = options.mount;
@@ -51,6 +54,7 @@ export function createLivingProteinAtlasModule({ route = './living-protein.html'
       const source = new URL(route, window.location.href);
       source.searchParams.set('portal', 'atlas');
       source.searchParams.set('embedded', 'atlas');
+      if (options.curtain === true) source.searchParams.set('curtain', '1'); // LOT 92a: only from the Atlas controller
       frame.className = 'atlas-observatory-frame';
       frame.title = 'Living Protein Observatory';
       frame.allow = 'fullscreen';

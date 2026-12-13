@@ -7,11 +7,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2322D3EE' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%2322D3EE' fill-opacity='.35'/%3E%3C/svg%3E" />
   <meta name="description" content="A traceable molecular observatory built from AlphaFold model predictions and UniProt annotations.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/protein.css?v=lot54protein1">
+  <link rel="stylesheet" href="./styles/protein.css?v=lot92aentry1">
   <script type="importmap">{"imports":{"three":"./lib/three@0.185.1/build/three.module.js","three/addons/":"./lib/three@0.185.1/examples/jsm/"}}</script>
 </head>
 <body>
-  <div id="appFadeOverlay" aria-hidden="true">Living Protein Observatory</div>
+  <div id="appFadeOverlay" aria-hidden="true"><div class="app-fade-kicker"></div><div class="app-fade-mark">Living Protein Observatory</div></div>
   <canvas id="proteinStage" aria-label="Interactive AlphaFold protein structure"></canvas>
   <header class="protein-bar">
     <div class="protein-brand"><span><span class="protein-brand-scope">Luminomorphism · </span>Molecular scale</span><h1>Living Protein Observatory</h1></div>
@@ -21,7 +21,7 @@
       <button type="button" class="protein-chip" data-accession="P61626" aria-pressed="false">Lysozyme C</button>
       <button type="button" class="protein-chip" data-accession="P00918" aria-pressed="false">Carbonic anhydrase 2</button>
     </div></nav>
-    <a class="protein-return" href="./index.html?portalReturn=atlas" aria-label="Return to Atlas"><span class="protein-wide-only">Return to </span>Atlas</a>
+    <a class="protein-return" href="./index.html?portalReturn=atlas&amp;portalFrom=living-protein" aria-label="Return to Atlas"><span class="protein-wide-only">Return to </span>Atlas</a>
     <div class="protein-loading" id="proteinLoading" data-state="loading" role="status"><i aria-hidden="true"></i><span id="proteinLoadingText">Preparing the AlphaFold model…</span></div>
   </header>
   <div class="protein-panels">
