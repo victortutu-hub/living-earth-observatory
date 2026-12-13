@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Living Sun Observatory</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23FBBF24' stroke-width='4'/%3E%3Cpath d='M32 6v52' stroke='%2367E8F9' stroke-width='3'/%3E%3C/svg%3E" />
-  <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, and the heliographic grid from the image header.">
+  <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, the heliographic grid from the image header, and space weather from NOAA SWPC: scales, GOES X-rays and flares, solar wind at L1, Kp.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/sun.css?v=sunLot88">
+  <link rel="stylesheet" href="./styles/sun.css?v=sunLot90">
 </head>
 <body>
   <canvas id="sunStage" aria-label="The Sun observed by SDO (loading)."></canvas>
+  <canvas id="sunStageFade" aria-hidden="true" hidden></canvas>
   <header class="sun-header">
     <div class="sun-brand">
       <span>Luminomorphism / Stellar Scale · In development</span>
@@ -19,9 +20,15 @@
     </div>
     <a class="sun-return" href="./index.html?portalReturn=atlas&amp;portalFrom=living-sun" aria-label="Return to Atlas">Return<span class="sun-return-long"> to Atlas</span></a>
   </header>
-  <aside id="sunPanel" class="sun-panel" aria-label="Instruments, observation times and view">
+  <aside id="sunPanel" class="sun-panel" aria-label="Instruments, observation times, view and space weather">
+    <div class="sun-tabs" role="tablist" aria-label="Panel">
+      <button id="sunTabImagery" class="sun-tab" type="button" role="tab" aria-selected="true" aria-controls="sunImageryView">Imagery</button>
+      <button id="sunTabWeather" class="sun-tab" type="button" role="tab" aria-selected="false" aria-controls="sunWeatherView" tabindex="-1">Space weather</button>
+    </div>
+    <p id="sunWeatherStrip" class="sun-wx-strip" aria-label="Space weather summary (NOAA SWPC)"></p>
+    <div id="sunImageryView" role="tabpanel" aria-labelledby="sunTabImagery">
     <p id="sunStatus" class="sun-status" role="status" data-state="loading">Loading…</p>
-    <p id="sunClaim" class="sun-claim"><span class="sun-tag">physical-model</span> Geometry only — no SDO image shown.</p>
+    <p id="sunClaim" class="sun-claim">Loading — no image shown yet.</p>
     <fieldset class="sun-instruments-box">
       <legend class="sun-label">Instrument · observation time (UTC) · age</legend>
       <div id="sunInstruments" class="sun-instruments" role="radiogroup" aria-label="Instrument"></div>
@@ -40,6 +47,8 @@
       <label class="sun-check"><input id="sunGrid" type="checkbox" checked> Heliographic grid (from the image header)</label>
     </div>
     <section class="sun-controls" aria-label="Scene time and orientation">
+      <div id="sunTimeHome">
+      <div id="sunTimeBox" class="sun-time-box">
       <label class="sun-label" for="sunTime">Scene time (UTC)</label>
       <div class="sun-time-row">
         <input id="sunTime" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="20" pattern="\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}( UTC)?" placeholder="YYYY-MM-DD HH:MM UTC" aria-describedby="sunTimeHint">
@@ -47,6 +56,8 @@
       </div>
       <p id="sunTimeHint" class="sun-note">24-hour UTC, e.g. 2026-12-12 15:36 UTC (Enter to apply; within the last 366 days).</p>
       <p id="sunTimeNote" class="sun-note" hidden></p>
+      </div>
+      </div>
       <fieldset class="sun-switch">
         <legend>Orientation</legend>
         <label><input type="radio" name="sunOrientation" value="sky" checked> Sky (celestial north up)</label>
@@ -64,12 +75,17 @@
       <ul id="sunSources" class="sun-sources"></ul>
       <p class="sun-note">Images: SDO AIA level 1.5 and HMI, converted to JPEG 2000 by the Helioviewer Project (LMSAL), tiles of 512 px through the observatory proxy; display scaling and colour tables are Helioviewer's standard ones per instrument, so pixel values are not calibrated radiance. Each instrument shows the image nearest to the scene time. Grid: from the header of the displayed image (decision C of the roadmap). Ephemeris (panel above): P and B0 from Astronomy Engine RotationAxis (IAU WGCCRE rotation elements); L0 from the IAU Carrington meridian W = 84.176° + 14.1844° d at the light-departure time (Archinal et al. 2011; Thompson 2006); radius 696 000 km (RSUN_REF of the SDO headers).</p>
     </details>
+    </div>
+    <div id="sunWeatherView" role="tabpanel" aria-labelledby="sunTabWeather" hidden>
+      <div id="sunWeatherTime"></div>
+      <div id="sunWeather"></div>
+    </div>
   </aside>
   <footer class="sun-provenance" role="note">Loading SDO imagery…</footer>
   <script type="module">
     import { platformRegistry } from './src/core/platform-registry.js';
     import { createObservatoryModuleHost } from './src/core/observatory/module-host.js';
-    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot88';
+    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot90';
 
     const moduleHost = createObservatoryModuleHost({
       registry: platformRegistry,

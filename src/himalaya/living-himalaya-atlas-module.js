@@ -1,6 +1,7 @@
 import { HIMALAYA_ALL_PEAK_IDS } from '../config/himalaya-peaks.js';
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
 import { mirrorChildRuntime } from '../core/observatory/child-runtime-mirror.js';
+import { waitForFirstView } from '../core/observatory/first-view.js';
 
 const HIMALAYA_READY_TIMEOUT_MS = 30_000;
 
@@ -49,6 +50,11 @@ export function createLivingHimalayaAtlasModule({ route = './living-himalaya.htm
     id: 'living-himalaya',
     parentFocus: 'himalaya',
     acceptsFocus: (focus) => HIMALAYA_ALL_PEAK_IDS.includes(focus),
+    /** LOT 90: the overview terrain in view is drawn (or there is no WebGL scene to wait for). The tour never asks. */
+    firstView: (mount, signal) => waitForFirstView(mount, signal, (frame) => {
+      const { scene } = frame.contentWindow.__livingHimalayaDebug.snapshot();
+      return !scene || (scene.overviewIdle && scene.overview.drawn > 0);
+    }),
 
     async start(context, options = {}) {
       const mount = options.mount;

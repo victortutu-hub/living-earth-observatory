@@ -27,7 +27,7 @@ export const EXTERNAL_ORIGINS = Object.freeze([
   e({ origin: 'https://eonet.gsfc.nasa.gov', role: 'data', pages: ['index', 'earth', 'himalaya', 'protein', 'sun'], note: 'NASA EONET events (requested by index and Earth; the shared src/core/data-broker.js default URL is reachable from every page; LOT 85: + sun, never requested there)' }),
   e({ origin: 'https://gibs.earthdata.nasa.gov', role: 'data', tiles: true, templates: ['https://${host}.earthdata.nasa.gov'], paths: ['/wmts/', '/wms/'], pages: ['index', 'earth'], note: 'NASA GIBS WMTS / WMS tiles (Blue Marble, Black Marble, snow, daily clouds)' }),
   e({ origin: 'https://earthquake.usgs.gov', role: 'data', pages: ['earth'], note: 'USGS earthquakes' }),
-  e({ origin: 'https://services.swpc.noaa.gov', role: 'data', pages: ['earth'], note: 'NOAA SWPC OVATION aurora' }),
+  e({ origin: 'https://services.swpc.noaa.gov', role: 'data', pages: ['earth', 'sun'], note: 'NOAA SWPC: OVATION aurora (Earth); scales, GOES X-rays and flares, solar wind, Kp (Living Sun, LOT 90)' }),
   e({ origin: 'https://celestrak.org', role: 'data', pages: ['earth'], note: 'ISS TLE' }),
   e({ origin: 'https://api.open-meteo.com', role: 'data', pages: ['earth', 'himalaya'], note: 'Open-Meteo forecast (wind; summit weather) and model metadata' }),
   e({ origin: 'https://marine-api.open-meteo.com', role: 'data', pages: ['earth'], note: 'Open-Meteo Marine currents' }),

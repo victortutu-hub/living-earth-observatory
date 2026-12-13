@@ -92,8 +92,8 @@ const ROADMAP = Object.freeze({
   // LOT 85 (SUN-01): development - page, module, Atlas adapter and disc geometry in src/sun/; progress from the phases
   // of the SUN-00 audit (docs/living-sun-sun00-audit.md). LOT 87 (SUN-03): the observational disc (SDO through the proxy).
   sun: roadmapFromCriteria({
-    stage: 'Development: SDO observational disc (six instruments, observation time per image, grid from the image header) over the disc geometry',
-    next: 'Space weather from NOAA SWPC and NOAA active regions on the disc; then the Living Sun entry (roadmap decision A)',
+    stage: 'Development: SDO observational disc (six instruments, observation time per image, grid from the image header) over the disc geometry, with a NOAA SWPC space-weather panel',
+    next: 'NOAA active regions on the disc; then the Living Sun entry (roadmap decision A)',
     criteria: [
       { id: 'page-lifecycle', label: 'Page, module and Atlas adapter (module host, LOT 50 lifecycle, runtime mirror)', done: true,
         evidence: 'living-sun.html, src/sun/living-sun-module.js, living-sun-atlas-module.js, sun-app.js, sun-runtime-state.js · test sun-lot85' },
@@ -103,7 +103,8 @@ const ROADMAP = Object.freeze({
         evidence: 'nasa-proxy-server.js /helioviewer (LOT 86), src/sun/helioviewer-client.js, sun-imagery-geometry.js, sun-app.js · tests helioviewer-proxy, sun-lot87' },
       { id: 'instrument-switch', label: 'Instrument switch on the same region (AIA 171/193/304/131, HMI continuum, magnetogram)', done: true,
         evidence: 'src/sun/sun-app.js (view centre and zoom kept across instruments) · test sun-lot87 · LOT 87 captures' },
-      { id: 'space-weather', label: 'Space weather from NOAA SWPC (solar wind, IMF Bz, Kp, X-ray)', done: false },
+      { id: 'space-weather', label: 'Space weather from NOAA SWPC (solar wind, IMF Bz, Kp, X-ray)', done: true,
+        evidence: 'src/sun/swpc-client.js, space-weather.js, space-weather-panel.js · test sun-lot90 · LOT 90 captures' },
       { id: 'active-regions', label: 'NOAA active regions on the disc', done: false },
       { id: 'far-side', label: 'Synoptic (Carrington) map for the far side', done: false },
       { id: 'pfss', label: 'Coronal field model (PFSS), declared as a model', done: false },
@@ -223,6 +224,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
   futureObservatory({
     id: 'living-himalaya', title: 'Living Himalaya', subtitle: 'Observatory', family: 'planetary', scale: 'regional', status: 'live', // LOT 21 (was development)
     parent: 'living-earth', // entered from the Earth globe, not from the hero
+    portalTransition: { tone: 'snow' }, // LOT 90: from its Atlas card, the portal transition in snow light
     route: './living-himalaya.html', sources: ['himalayaPeaks', 'himalayaTerrainGlo30', 'terrariumTiles', 'astronomy', 'openMeteoPressureLevels', 'sentinel2L2a', 'himalayanDatabase', 'himalayaRoutes', 'himalayaCamps', 'himalayaGlaciers', 'himalayaSkyNight', 'himalayaSkyTwilight', 'himalayaSkyTransition', 'himalayaSkyDay'],
     accent: '103,232,249', secondaryAccent: '99,102,241', provenanceTag: 'himalaya', roadmap: ROADMAP.himalaya,
     description: 'A regional observatory entered from a summit marker on the Earth globe: the 14 eight-thousanders and 6 selected Nepal peaks from a cited reference list on real terrain (Copernicus GLO-30 around each summit, Terrarium overview), lit by the real Sun (plus a dim sky fill) under the real sky (night observed, day interpretive), with the latest clear Sentinel-2 scene, model weather at summit height and per-peak history from The Himalayan Database © (reported; the 14 only).',
@@ -274,11 +276,11 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
   }),
   futureObservatory({
     id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'development', // LOT 85 (LOT 52: research)
-    route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy
+    route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy; LOT 90: NOAA SWPC
     accent: '251,191,36', secondaryAccent: '249,115,22', provenanceTag: 'sun', roadmap: ROADMAP.sun,
     portalTransition: { tone: 'solar' }, // LOT 89: the portal transition of the hero, in warm light (src/gateway/portal-transition.js)
-    description: 'A solar observatory in development: the Sun observed by SDO in six instruments, each image with its own observation time and its heliographic grid from the image header, over the computed geometry of the disc; next, space weather and the coupling to the planetary scene below.',
-    features: ['SDO imagery (AIA, HMI)', 'Grid from the image header', 'Disc geometry (P, B0, L0)', 'Space-weather bridge (planned)', 'Earth coupling (planned)'], representations: ['observed', 'physical-model'],
+    description: 'A solar observatory in development: the Sun observed by SDO in six instruments, each image with its own observation time and its heliographic grid from the image header, over the computed geometry of the disc, with space weather from NOAA SWPC (scales, GOES X-rays and flares, solar wind at L1, Kp observed and forecast); next, active regions and the coupling to the planetary scene below.',
+    features: ['SDO imagery (AIA, HMI)', 'Grid from the image header', 'Disc geometry (P, B0, L0)', 'Space weather (NOAA SWPC)', 'Earth coupling (planned)'], representations: ['observed', 'physical-model', 'prediction'],
   }),
   futureObservatory({
     id: 'quantum-materials', title: 'Quantum Materials', subtitle: 'Observatory', family: 'matter-fields', scale: 'atomic', status: 'research', // LOT 52 (was development)

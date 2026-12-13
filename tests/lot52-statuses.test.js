@@ -40,7 +40,7 @@ describe('LOT 52: the scoped ideas are research, not development (LOT 85: Living
 
   it('stages: Research scoped (Materials, Dynamics); the Phase lab keeps Research frame declared; Sun in development (LOT 85)', () => {
     expect(['quantum-materials', 'dynamical-systems'].map((id) => byId(id).roadmap.stage)).toEqual(['Research scoped', 'Research scoped']);
-    expect(byId('living-sun').roadmap.stage).toMatch(/^Development: SDO observational disc .*over the disc geometry$/); // LOT 87 (SUN-03)
+    expect(byId('living-sun').roadmap.stage).toMatch(/^Development: SDO observational disc .*over the disc geometry, with a NOAA SWPC space-weather panel$/); // LOT 87 (SUN-03); LOT 90
     expect(byId('perceptual-phase').roadmap.stage).toBe('Research frame declared');
     expect(OBSERVATORY_REGISTRY.some((o) => /Development scoped/.test(o.roadmap?.stage || ''))).toBe(false);
   });

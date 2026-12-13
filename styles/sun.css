@@ -93,3 +93,54 @@ body.is-atlas-embedded .sun-header { top: 70px; }
   .sun-provenance { padding: 6px 16px; font-size: 10px; letter-spacing: 0.02em; min-height: calc(5 * 1.45em + 12px); box-sizing: border-box; }
   .sun-instrument { grid-template-columns: auto auto minmax(0, 1fr); }
 }
+
+/* LOT 90 (SUN-04): the crossfade of the stage, the two views of the panel and the space-weather charts (NOAA SWPC). */
+#sunStageFade { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 1; }
+#sunStageFade[hidden] { display: none; }
+#sunStageFade.is-fading { opacity: 0; transition: opacity 0.6s ease; }
+.sun-tabs { display: flex; gap: 4px; margin: 0 0 8px; border-bottom: 1px solid var(--line); }
+.sun-tab { flex: 1 1 0; padding: 8px 10px; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.sun-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--sun); }
+.sun-tab:focus-visible, .sun-wx-chart:focus-visible { outline: 1px solid var(--cyan); outline-offset: -1px; }
+.sun-wx-strip { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 10px; font-size: 11px; color: var(--text); font-variant-numeric: tabular-nums; }
+.sun-wx-item b { color: var(--muted); font-weight: 400; }
+.sun-time-box { display: grid; gap: 8px; font-size: 12px; }
+#sunWeather { display: grid; gap: 0; }
+.sun-wx-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 7px; }
+.sun-wx-section h2 { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; font-weight: 500; }
+.sun-wx-section .sun-tag { margin: 0; }
+.sun-tag[data-kind="predicted"] { border-style: dashed; border-color: rgba(253, 230, 138, 0.6); color: var(--amber); }
+.sun-tag[data-kind="computed"] { border-style: dotted; border-color: rgba(155, 176, 196, 0.8); color: #c4d4e2; }
+.sun-wx-sub { margin: 4px 0 0; font-size: 12px; line-height: 1.6; }
+.sun-wx-sub .sun-tag { margin-right: 6px; line-height: 1.45; }
+.sun-wx-value { margin: 0; font-size: 12px; line-height: 1.45; color: #cfe9f5; }
+.sun-wx-value strong { font-size: 22px; font-weight: 400; color: var(--text); }
+.sun-wx-when[data-state="stale"], .sun-wx-when[data-state="unavailable"] { color: var(--amber); }
+.sun-wx-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sun-wx-tile { display: grid; gap: 2px; align-content: start; padding: 7px 8px; border: 1px solid var(--line); font-size: 11px; line-height: 1.35; }
+.sun-wx-tile strong { font-size: 20px; font-weight: 400; }
+.sun-wx-tile:not([data-level="0"]) { border-color: var(--amber); }
+.sun-wx-table { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.sun-wx-table th, .sun-wx-table td { padding: 3px 4px; text-align: right; font-weight: 400; border-bottom: 1px solid rgba(155, 176, 196, 0.14); white-space: nowrap; }
+.sun-wx-table th:first-child { text-align: left; padding-left: 0; }
+.sun-wx-table thead th { color: var(--muted); }
+.sun-wx-chart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.sun-wx-grid { stroke: rgba(155, 176, 196, 0.18); stroke-width: 1; }
+.sun-wx-grid.is-threshold { stroke: rgba(155, 176, 196, 0.5); stroke-dasharray: 3 3; }
+.sun-wx-axis { fill: var(--muted); font-size: 10px; }
+.sun-wx-line { fill: none; stroke: var(--sun); stroke-width: 1.5; stroke-linejoin: round; }
+.sun-wx-peak { fill: var(--text); stroke: #060c16; stroke-width: 2; }
+.sun-wx-cross, .sun-wx-now { stroke: var(--cyan); stroke-width: 1; }
+/* Observed is solid, NOAA's unfinished intervals half as strong, the forecast only an outline (never by colour alone). */
+.sun-wx-bar.is-observed, .sun-wx-key.is-observed { fill: var(--sun); background: var(--sun); }
+.sun-wx-bar.is-estimated { fill: rgba(251, 191, 36, 0.35); stroke: var(--sun); stroke-width: 1; }
+.sun-wx-bar.is-predicted { fill: none; stroke: #c4d4e2; stroke-width: 1; }
+.sun-wx-key { display: inline-block; width: 8px; height: 10px; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--sun); }
+.sun-wx-key.is-estimated { background: rgba(251, 191, 36, 0.35); }
+.sun-wx-key.is-predicted { border-color: #c4d4e2; }
+.sun-wx-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font-size: 11px; color: #c4d4e2; }
+.sun-wx-readout { min-height: 1.45em; }
+.sun-wx-credit { margin-top: 14px; }
+@media (max-width: 760px) {
+  .sun-tab { padding: 10px; } /* a finger's target */
+}

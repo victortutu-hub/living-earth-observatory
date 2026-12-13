@@ -11,6 +11,8 @@ const HISTORY_KEY = '__lumiMountedObservatory';
 // Set on a child entry pushed from its parent's entry (Earth -> Himalaya):
 // Return can then go back one entry instead of replacing it.
 const FROM_PARENT_KEY = '__lumiFromParent';
+// LOT 90: set on a child opened from its own Atlas card; Return goes back to the Atlas, not to its parent.
+const FROM_ATLAS_KEY = '__lumiFromAtlas';
 export { OBSERVATORY_ENTER_MESSAGE };
 const TIME_KEY = '__lumiTime';
 const EXIT_DURATION_MS = 520;
@@ -107,7 +109,7 @@ export function initObservatoryModuleController({
     && adapterById.get(id)?.acceptsFocus?.(focus) === true;
   let activeId = null;
   let closingPromise = null;
-  // LOT 89: observatories with a tone (Living Sun) run the hero's portal transition from the Atlas too.
+  // LOT 89: observatories with a tone (Living Sun; LOT 90: Living Himalaya) run the hero's portal transition from the Atlas too.
   const transition = createAtlasTransition();
   const toneOf = (id) => platformRegistry.getObservatory(id)?.portalTransition?.tone || null;
   let enteringId = null;
@@ -148,7 +150,7 @@ export function initObservatoryModuleController({
     return closingPromise;
   }
 
-  async function enter(observatory, { focus = null, time = null, timeNote = null, historyMode = 'push', fromParent = false } = {}) {
+  async function enter(observatory, { focus = null, time = null, timeNote = null, historyMode = 'push', fromParent = false, fromAtlas = false } = {}) {
     // Refused before any history entry or stage change: a planned observatory
     // (no route) or one without an adapter would otherwise mount an empty stage.
     if (!observatory?.id || !canMount(observatory.id)) {
@@ -165,12 +167,13 @@ export function initObservatoryModuleController({
     setStatus(`Initializing ${observatory.title} Observatory`);
     const validFocus = isValidFocus(activeId, focus) ? focus : null;
     const validTime = validateObservatoryTime(time);
-    writeHistory(historyMode, activeId, validFocus, fromParent, validTime);
+    writeHistory(historyMode, activeId, validFocus, fromParent, validTime, fromAtlas);
 
     try {
       await moduleHost.start(activeId, { mount, focus: validFocus, time: validTime, timeNote });
       if (toneOf(observatory.id)) {
-        await transition.beforeReveal();
+        const { firstView } = adapterById.get(observatory.id);
+        await transition.beforeReveal(firstView ? (signal) => firstView(mount, signal) : null); // LOT 90: the curtain waits for it
         if (activeId !== observatory.id || closingPromise) return true; // closed meanwhile
       }
       stage.classList.add('is-visible');
@@ -187,10 +190,10 @@ export function initObservatoryModuleController({
 
   // The scene time travels in history.state (never in the hash): Back/Forward
   // keep it, a reload or a shared link opens the child on "now".
-  function writeHistory(mode, id, focus, fromParent, time = null) {
+  function writeHistory(mode, id, focus, fromParent, time = null, fromAtlas = false) {
     if (mode === 'none') return;
-    const { [FROM_PARENT_KEY]: _from, [TIME_KEY]: _time, ...base } = history.state || {};
-    const state = { ...base, [HISTORY_KEY]: id, ...(fromParent ? { [FROM_PARENT_KEY]: true } : {}), ...(time ? { [TIME_KEY]: time } : {}) };
+    const { [FROM_PARENT_KEY]: _from, [FROM_ATLAS_KEY]: _atlas, [TIME_KEY]: _time, ...base } = history.state || {};
+    const state = { ...base, [HISTORY_KEY]: id, ...(fromParent ? { [FROM_PARENT_KEY]: true } : {}), ...(fromAtlas ? { [FROM_ATLAS_KEY]: true } : {}), ...(time ? { [TIME_KEY]: time } : {}) };
     if (mode === 'replace') history.replaceState(state, '', observatoryHash(id, focus));
     else history.pushState(state, '', observatoryHash(id, focus));
   }
@@ -237,9 +240,9 @@ export function initObservatoryModuleController({
     const observatory = activeId ? platformRegistry.getObservatory(activeId) : null;
     if (observatory?.parent) {
       // A child returns to its parent: one step back when it was pushed from
-      // the parent's entry, otherwise (deep link, Atlas card) the parent
-      // replaces the current entry.
-      if (history.state?.[HISTORY_KEY] === activeId && history.state?.[FROM_PARENT_KEY]) history.back();
+      // the parent's entry, otherwise (deep link) the parent replaces the
+      // current entry. Opened from its Atlas card (LOT 90) it returns there.
+      if (history.state?.[HISTORY_KEY] === activeId && (history.state?.[FROM_PARENT_KEY] || history.state?.[FROM_ATLAS_KEY])) history.back();
       else void switchTo(observatory.parent, { focus: adapterById.get(activeId)?.parentFocus || null, history: 'replace' });
       return;
     }
@@ -318,7 +321,7 @@ export function initObservatoryModuleController({
     if (activeId || enteringId || !canMount(observatory.id)) return;
     enteringId = observatory.id;
     try {
-      if (await transition.enter(observatory, tone) && !(await enter(observatory))) transition.dispose();
+      if (await transition.enter(observatory, tone) && !(await enter(observatory, { fromAtlas: Boolean(observatory.parent) }))) transition.dispose();
     } finally {
       enteringId = null;
     }
@@ -346,7 +349,7 @@ export function initObservatoryModuleController({
       // the home entry must not, or Back would not close the observatory.
       const home = new URL(window.location.href);
       home.hash = '';
-      const { [HISTORY_KEY]: _mounted, [TIME_KEY]: droppedTime, ...homeState } = history.state || {};
+      const { [HISTORY_KEY]: _mounted, [FROM_ATLAS_KEY]: _atlas, [TIME_KEY]: droppedTime, ...homeState } = history.state || {};
       history.replaceState(homeState, '', home.href);
       // A reload does not restore a parent's scene time: the child opens on
       // "now" and says so.

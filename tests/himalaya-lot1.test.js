@@ -229,7 +229,7 @@ function installBrowser(url, { state = null } = {}) {
         querySelector(selector) { return selector === 'iframe' ? this.children.find((child) => child.tagName === 'IFRAME') || null : null; },
     };
     const returnButton = { handlers: [], addEventListener(type, fn) { if (type === 'click') this.handlers.push(fn); }, removeEventListener() {}, click() { this.handlers.forEach((fn) => fn()); } };
-    const byId = { observatoryStage: stage, observatoryMount: mount, observatoryReturn: returnButton, observatoryMountStatus: { textContent: '' }, loadingScreen: { classList: classList() } };
+    const byId = { observatoryStage: stage, observatoryMount: mount, observatoryReturn: returnButton, observatoryMountStatus: { textContent: '' }, loadingScreen: { classList: classList(), querySelector: () => null } };
     globalThis.history = history;
     globalThis.window = {
         location,

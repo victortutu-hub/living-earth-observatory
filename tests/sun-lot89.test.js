@@ -11,7 +11,8 @@ import { consumeReturnOrigin } from '../src/portal-continuity.js';
 const text = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const css = text('styles/main.css');
 const before = text('tests/fixtures/portal-transition-before-lot89.css');
-const toneBlock = css.slice(css.indexOf('    /* LOT 89:'), css.indexOf('    .loading-mark{'));
+const toneBlock = css.slice(css.indexOf('    /* LOT 89:'), css.indexOf('    /* LOT 90:'));
+const snowBlock = css.slice(css.indexOf('    /* LOT 90:'), css.indexOf('    .loading-mark{')); // LOT 90: Living Himalaya
 
 // A page with #loadingScreen; every change of the body classes, the overlay or the text is logged with its time.
 function fakePage({ href = 'https://example.test/', reduced = false } = {}) {
@@ -49,22 +50,22 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe('LOT 89: Living Earth, Living Protein and the tour keep their transition', () => {
   it('the durations are those of before', () => {
-    expect(PORTAL_TRANSITION).toEqual({ enterMs: 1680, enterReducedMs: 260, returnRevealMs: 860, returnRevealReducedMs: 90, returnCleanupMs: 1420, returnCleanupReducedMs: 280, overlayFadeMs: 600, markFadeMs: 350 });
+    expect(PORTAL_TRANSITION).toEqual({ enterMs: 1680, enterReducedMs: 260, returnRevealMs: 860, returnRevealReducedMs: 90, returnCleanupMs: 1420, returnCleanupReducedMs: 280, overlayFadeMs: 600, markFadeMs: 350, firstViewMaxMs: 1500 });
   });
 
   it('the CSS without the solar rules is the CSS of before, rule for rule', () => {
     expect(toneBlock.length).toBeGreaterThan(500);
     const now = css.slice(css.indexOf('    #loadingScreen{'), css.indexOf('    body.no-webgl #loadingScreen{'));
-    expect(now.replace(toneBlock, '')).toBe(before);
+    expect(now.replace(toneBlock, '').replace(snowBlock, '')).toBe(before);
     // Nothing solar outside the block, and every rule of the block needs the solar class.
-    expect(css.replace(toneBlock, '')).not.toMatch(/portal-tone|portal-mark-off/);
+    expect(css.replace(toneBlock, '').replace(snowBlock, '')).not.toMatch(/portal-tone|portal-mark-off/);
     const selectors = toneBlock.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{[^}]*\}/g, ',').split(',').map((s) => s.trim()).filter(Boolean);
     expect(selectors.length).toBeGreaterThan(6);
     for (const selector of selectors) expect(selector).toMatch(/^body\.portal-tone-solar[. ]/);
   });
 
-  it('only Living Sun declares a tone', () => {
-    expect(platformRegistry.observatories.filter((o) => o.portalTransition).map((o) => [o.id, o.portalTransition])).toEqual([['living-sun', { tone: 'solar' }]]);
+  it('only Living Sun and Living Himalaya (LOT 90) declare a tone', () => {
+    expect(platformRegistry.observatories.filter((o) => o.portalTransition).map((o) => [o.id, o.portalTransition])).toEqual([['living-himalaya', { tone: 'snow' }], ['living-sun', { tone: 'solar' }]]);
   });
 
   for (const [id, label] of [['living-earth', 'ENTERING LIVING EARTH OBSERVATORY'], ['living-protein', 'ENTERING LIVING PROTEIN OBSERVATORY']]) {
@@ -179,7 +180,7 @@ describe('LOT 89: Living Sun, the same transition in warm light', () => {
     expect(controller).toContain('if (tone) transition.beginReturn(tone);');
     expect(controller).toContain('if (tone) transition.finishReturn(tone);');
     expect(controller).toContain('if (tone) void enterWithTransition(observatory, tone);\n    else void enter(observatory);');
-    expect(controller).toContain('if (toneOf(observatory.id)) {\n        await transition.beforeReveal();');
+    expect(controller).toContain('if (toneOf(observatory.id)) {\n        const { firstView } = adapterById.get(observatory.id);\n        await transition.beforeReveal(');
     expect(controller).toContain("return Boolean(available) || (Boolean(toneOf(id)) && lifecycle === 'destroyed');");
   });
 });

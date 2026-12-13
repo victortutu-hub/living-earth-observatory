@@ -1,5 +1,6 @@
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
 import { mirrorChildRuntime } from '../core/observatory/child-runtime-mirror.js';
+import { waitForFirstView } from '../core/observatory/first-view.js';
 
 // LOT 85 (SUN-01): Atlas adapter for Living Sun, the pattern of the Living Protein / Living Himalaya adapters: the
 // page in a same-origin iframe, ready when its own module host reports the module running, its runtime state mirrored
@@ -44,6 +45,8 @@ function waitForSunHost(frame, signal) {
 export function createLivingSunAtlasModule({ route = './living-sun.html' } = {}) {
   return Object.freeze({
     id: 'living-sun',
+    /** LOT 90: the first image (cached or fresh) is on the stage, or the geometry because none comes. */
+    firstView: (mount, signal) => waitForFirstView(mount, signal, (frame) => ['image', 'geometry'].includes(frame.contentDocument.getElementById('sunStage').dataset.shown)),
 
     async start(context, options = {}) {
       const mount = options.mount;

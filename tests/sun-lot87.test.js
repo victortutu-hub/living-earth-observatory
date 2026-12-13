@@ -188,9 +188,9 @@ describe('LOT 87: observation time and age (never simultaneous)', () => {
 describe('LOT 87: registry, sources and page', () => {
   const sun = OBSERVATORY_REGISTRY.find((o) => o.id === 'living-sun');
   it('observed imagery + physical-model geometry; helioviewerSdo credited (provisional)', () => {
-    expect(SUN_SOURCES).toEqual(['helioviewerSdo', 'astronomy']);
+    expect(SUN_SOURCES).toEqual(['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast']); // LOT 90: + NOAA SWPC
     expect(sun.sources).toEqual(SUN_SOURCES);
-    expect(sun.representations).toEqual(['observed', 'physical-model']);
+    expect(sun.representations).toEqual(['observed', 'physical-model', 'prediction']);
     expect(sun.roadmap.criteria.find((c) => c.id === 'sdo-imagery').done).toBe(true);
     expect(sun.roadmap.criteria.find((c) => c.id === 'instrument-switch').done).toBe(true);
     expect(SOURCE_DEFINITIONS.helioviewerSdo).toMatchObject({ provenance: 'observed', observatories: ['living-sun'] });
@@ -203,7 +203,7 @@ describe('LOT 87: registry, sources and page', () => {
     expect(html).toMatch(/id="sunMagLegend"[^>]*hidden/);
     const app = text('src/sun/sun-app.js');
     expect(app).toContain("'IMAGERY UNAVAILABLE — GEOMETRY ONLY'");
-    expect(app).toContain("'LOADING SDO IMAGERY — GEOMETRY ONLY'");
+    expect(app).not.toContain('LOADING SDO IMAGERY'); // LOT 90: no geometry while an image may still come
     expect(app).toContain('Not calibrated radiance.');
     expect(text('styles/sun.css')).toContain('.sun-legend[hidden] { display: none; }');
   });

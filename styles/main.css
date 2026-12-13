@@ -156,6 +156,27 @@
     body.portal-tone-solar .loading-bar span{background:linear-gradient(90deg,transparent,rgba(var(--amber-rgb),.9),transparent);}
     body.portal-tone-solar .loading-mark{text-align:center;text-indent:0;padding-left:.42em;} /* two lines on a phone: centred */
     body.portal-tone-solar.portal-mark-off #loadingScreen .loading-mark{opacity:0;transition:opacity .35s ease;}
+    /* LOT 90: the same transition in snow light (Living Himalaya): the solar rules above with other colours, nothing else. */
+    body.portal-tone-snow #loadingScreen{position:fixed;z-index:1000;}
+    body.portal-tone-snow.is-exiting #loadingScreen.hidden,
+    body.portal-tone-snow.is-exiting #loadingScreen{
+      background:
+        radial-gradient(circle at 50% 46%, rgba(226,242,255,.08), transparent 24%),
+        radial-gradient(circle at 50% 54%, rgba(103,232,249,.07), transparent 34%),
+        rgba(2,5,13,.98);
+    }
+    body.portal-tone-snow.is-returning #loadingScreen{
+      backdrop-filter:blur(12px);
+      background:
+        radial-gradient(circle at 50% 46%, rgba(226,242,255,.16), transparent 18%),
+        radial-gradient(circle at 50% 54%, rgba(103,232,249,.10), transparent 38%),
+        rgba(2,5,13,.72);
+    }
+    body.portal-tone-snow.is-exiting #loadingScreen .loading-mark{filter:drop-shadow(0 0 30px rgba(103,232,249,.28));}
+    body.portal-tone-snow.is-returning #loadingScreen .loading-mark{color:rgba(236,246,255,.9);filter:drop-shadow(0 0 28px rgba(103,232,249,.34));}
+    body.portal-tone-snow .loading-bar span{background:linear-gradient(90deg,transparent,rgba(103,232,249,.9),transparent);}
+    body.portal-tone-snow .loading-mark{text-align:center;text-indent:0;padding-left:.42em;}
+    body.portal-tone-snow.portal-mark-off #loadingScreen .loading-mark{opacity:0;transition:opacity .35s ease;}
     .loading-mark{
       font-size:clamp(16px,2.4vw,22px);font-weight:200;letter-spacing:.42em;text-indent:.42em;
       color:rgba(230,238,255,.82);

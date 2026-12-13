@@ -9,6 +9,7 @@ export const PORTAL_TRANSITION = Object.freeze({
   returnCleanupMs: 1420, returnCleanupReducedMs: 280,
   overlayFadeMs: 600, // #loadingScreen opacity once the classes are gone
   markFadeMs: 350, // .loading-mark opacity
+  firstViewMaxMs: 1500, // LOT 90: the curtain waits at most this long for the observatory's first view
 });
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -60,18 +61,28 @@ export function finishPortalReturn({ tone = null } = {}) {
  * The transition of an observatory opened from the Atlas (card, map) with a tone of its own (registry:
  * portalTransition.tone). One owner: the module controller. The text is never over the observatory: it fades before the
  * stage appears and comes after the stage has gone.
+ * LOT 90: the curtain (text included) also stays until the observatory has its first view, or firstViewMaxMs.
  */
 export function createAtlasTransition() {
   let cancelReturn = null;
   let enterTimer = 0;
   let settleEnter = null;
   let shownTone = null;
+  let viewController = null; // the wait for the first view
+  let generation = 0; // a wait that ends after another step of the transition does nothing more
   const body = () => document.body.classList;
   const wait = (ms) => new Promise((resolve) => {
     settleEnter = resolve;
     enterTimer = window.setTimeout(() => { settleEnter = null; resolve(true); }, ms);
   });
+  function useTone(tone) {
+    if (shownTone && shownTone !== tone) body().remove(toneClass(shownTone));
+    shownTone = tone;
+  }
   function cancelWait() {
+    generation += 1;
+    viewController?.abort();
+    viewController = null;
     window.clearTimeout(enterTimer);
     const settle = settleEnter;
     settleEnter = null;
@@ -80,22 +91,40 @@ export function createAtlasTransition() {
   return Object.freeze({
     /** @returns {Promise<boolean>} true: open the observatory now; false: cancelled */
     enter(observatory, tone) {
+      cancelWait();
       cancelReturn?.();
       cancelReturn = null;
       body().remove('is-returning', 'portal-mark-off');
-      shownTone = tone;
+      useTone(tone);
       return wait(beginPortalEnter(observatory, { tone }));
     },
-    /** The observatory is ready behind the overlay: the text goes first. */
-    async beforeReveal() {
+    /**
+     * The observatory runs behind the overlay: its first view is waited for, then the text goes first.
+     * @param {(signal: AbortSignal) => Promise<unknown>} [firstView]
+     */
+    async beforeReveal(firstView = null) {
       if (!body().contains('is-exiting')) return; // a deep link: no overlay
+      if (firstView) {
+        const mine = generation;
+        const controller = new AbortController();
+        viewController = controller;
+        await Promise.race([
+          firstView(controller.signal).catch((error) => { console.warn('[Luminomorphism] First view check failed.', error); }),
+          wait(PORTAL_TRANSITION.firstViewMaxMs),
+        ]);
+        if (mine !== generation) return; // closed or left meanwhile
+        controller.abort();
+        viewController = null;
+        window.clearTimeout(enterTimer);
+        settleEnter = null;
+      }
       body().add('portal-mark-off');
       await wait(reducedMotion() ? 0 : PORTAL_TRANSITION.markFadeMs);
     },
     /** The stage starts to fade: the light is behind it, the text waits. */
     beginReturn(tone) {
       cancelWait();
-      shownTone = tone;
+      useTone(tone);
       body().add('portal-mark-off');
       showPortalReturn({ tone });
       body().remove('is-exiting');

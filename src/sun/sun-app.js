@@ -9,6 +9,8 @@
 // Without imagery or cache (no proxy, no network, refused) the page goes back to the LOT 85 computed geometry and says so.
 // LOT 88: without an answer in 8 s the page says the image is delayed and goes on asking in the background (backoff); the
 // browser cache of the images is bounded (src/sun/sun-cache.js).
+// LOT 90: the geometry is drawn only when no image comes; until the first complete image the stage stays dark (holdStage),
+// then pictures change by a crossfade (#sunStageFade). Space weather (NOAA SWPC): src/sun/space-weather-panel.js.
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
 // change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
 // the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
@@ -18,16 +20,20 @@ import { SOURCE_DEFINITIONS } from '../config/source-registry.js';
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { heliographicGrid, projectHeliographic, solarDiscGeometry } from './solar-disc-geometry.js';
+import { createSpaceWeatherPanel } from './space-weather-panel.js';
 import { createSunCacheKeeper } from './sun-cache.js';
+import { formatDuration, observationAge } from './sun-format.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
 import {
   SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, SUN_TILE_PX, chooseTileScale, closestImageDate, createHelioviewerClient, instrumentProvenance,
   sunProxyBase, tilesForRect,
 } from './helioviewer-client.js';
 import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, fieldEdge, imageFrameFromHeader, skyDirections, viewTransform } from './sun-imagery-geometry.js';
+import { createSwpcClient } from './swpc-client.js';
 
+export { formatDuration, observationAge };
 export const SUN_CLOCK_INTERVAL_MS = 60_000;
-export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy']);
+export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast']);
 export const SUN_TILE_CACHE_LIMIT = 64;
 export const SUN_ZOOM_STEP = 1.6;
 export const SUN_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000]); // the last one repeats
@@ -61,24 +67,6 @@ export function imageRows(instrument, image, frame, tileScale) {
     ['Tiles shown', tileScale ? `${tileScale}″/px (Helioviewer frame, 1 au)` : '–'],
     ['Helioviewer image id', image?.id || '–'],
   ];
-}
-
-/** "34 min", "2 h 05 min", "3 d 4 h" (pure; tested). */
-export function formatDuration(ms) {
-  const minutes = Math.round(Math.abs(ms) / 60_000);
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
-  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
-}
-
-/** Age of an observation: against the clock when following now, against the scene time otherwise (pure; tested). */
-export function observationAge(observedAt, { now, sceneTime, followNow }) {
-  const t = Date.parse(observedAt);
-  if (!Number.isFinite(t)) return '';
-  if (followNow) return `observed ${formatDuration(now - t)} ago`;
-  const d = Date.parse(sceneTime) - t;
-  return Math.abs(d) < 30_000 ? 'observed at the scene time' : `observed ${formatDuration(d)} ${d > 0 ? 'before' : 'after'} the scene time`;
 }
 
 /** Spread of the observation times of the loaded images (pure; tested): they are never simultaneous. */
@@ -188,12 +176,30 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect, claim
   delete canvas.dataset.discCx;
 }
 
+// LOT 90: nothing observed to show yet and no reason to fall back: a dark stage with one quiet line.
+function holdStage(canvas, text, layoutOptions) {
+  const { ctx, width, height } = prepareCanvas(canvas);
+  const { cx, cy } = discLayout(width, height, layoutOptions);
+  ctx.font = '12px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(207, 233, 245, 0.7)';
+  ctx.fillText(text, cx, cy);
+  delete canvas.dataset.discCx;
+}
+
+/** The view of an image: where its frame lands on the canvas (also used before anything is drawn, to ask for its tiles). */
+function imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP }) {
+  const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions);
+  const t = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: view.centre, pAngleDeg: rotateP ? pAngleDeg ?? 0 : 0 });
+  return { layout, t };
+}
+
 // LOT 87: the SDO image (tiles), the grid from its header, the direction labels.
 // pAngleDeg: P of the image (the labels, in both orientations); rotateP: whether the view is turned by it (sky).
 function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg, rotateP }) {
   const { ctx, dpr, width, height } = prepareCanvas(canvas);
-  const layout = discLayout(width, height, layoutOptions);
-  const t = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: view.centre, pAngleDeg: rotateP ? pAngleDeg ?? 0 : 0 });
+  const { layout, t } = imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP });
   const k = t.pxPerArcsec;
   const a = k * Math.cos(t.theta); const b = k * Math.sin(t.theta);
   const e = layout.cx - (a * view.centre.x - b * view.centre.y);
@@ -295,15 +301,18 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
  * @param {string} [p.search] location.search (time / timeNote from the Atlas, proxyBase in development)
  * @param {() => Promise<object|null>} [p.loadAstronomy]
  * @param {object} [p.client] Helioviewer client (tests)
+ * @param {object} [p.weatherClient] SWPC client (tests)
  * @returns {Promise<() => void>} cleanup
  */
 export async function startSunApp({
   signal, setRuntime, embedded = false, search = window.location.search, loadAstronomy = loadAstronomyEngine,
   client = createHelioviewerClient({ base: sunProxyBase({ ...window.location, search, hostname: window.location.hostname, origin: window.location.origin }) }),
   cacheKeeper = null,
+  weatherClient = createSwpcClient({ proxyBase: client.base }),
 } = {}) {
   const $ = (id) => document.getElementById(id);
   const canvas = $('sunStage');
+  const fadeCanvas = $('sunStageFade');
   const panel = $('sunPanel');
   const header = document.querySelector('.sun-header');
   const footer = document.querySelector('.sun-provenance');
@@ -358,6 +367,9 @@ export async function startSunApp({
   let tileUse = 0;
   let lastTransform = null;
   let currentScale = null;
+  let revealedId = null; // the image that has been complete on screen: it stays drawn while sharper tiles load
+  let shown = null; // 'hold' | 'geometry' | 'image:<id>'
+  let weather = null;
 
   if (startTime) {
     timeNote.textContent = 'Scene time received from the Atlas.';
@@ -452,6 +464,38 @@ export async function startSunApp({
     return tilesForRect(rect, currentScale, margin).map(({ x, y }) => `${imageId}:${currentScale}:${x}:${y}`);
   }
 
+  /** What belongs on the stage: the image once it is complete, the geometry only when no image comes, else a dark hold. */
+  function stageKind(state = imageryState()) {
+    if (!astronomySettled) return 'hold'; // P is needed first: never a first frame in the wrong orientation
+    const image = selectedImage();
+    if (state === 'unavailable') return 'geometry';
+    if (image && selectedFrame()?.ok && displayedBitmaps()) {
+      if (state !== 'loading') revealedId = image.id;
+      if (revealedId === image.id) return `image:${image.id}`;
+    }
+    return state === 'delayed' ? 'geometry' : 'hold';
+  }
+
+  // The old picture fades over the new one. Started before the stage is redrawn; a fade still running is kept in it.
+  function crossfade() {
+    if (!fadeCanvas || !canvas.width || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const left = fadeCanvas.classList.contains('is-fading') ? Number(window.getComputedStyle(fadeCanvas).opacity) || 0 : 0;
+    const copy = document.createElement('canvas');
+    copy.width = canvas.width; copy.height = canvas.height;
+    const c = copy.getContext('2d');
+    c.fillStyle = '#000'; c.fillRect(0, 0, copy.width, copy.height);
+    c.drawImage(canvas, 0, 0);
+    if (left > 0.01) { c.globalAlpha = left; c.drawImage(fadeCanvas, 0, 0, copy.width, copy.height); }
+    endFade();
+    fadeCanvas.width = copy.width; fadeCanvas.height = copy.height;
+    fadeCanvas.getContext('2d').drawImage(copy, 0, 0);
+    fadeCanvas.hidden = false;
+    void fadeCanvas.offsetWidth; // opacity 1 is laid out before the transition starts
+    fadeCanvas.classList.add('is-fading');
+  }
+  function endFade() { if (fadeCanvas) { fadeCanvas.classList.remove('is-fading'); fadeCanvas.hidden = true; } }
+  fadeCanvas?.addEventListener('transitionend', endFade, { signal });
+
   function publishImagery() {
     const state = imageryState();
     publisher.update({ imagery: state });
@@ -484,12 +528,14 @@ export async function startSunApp({
           : `${instrument.label}: SDO image loaded through the observatory proxy.`;
       status.dataset.state = state;
     }
-    const observed = state === 'live' || state === 'stale' || state === 'partial' || (state !== 'unavailable' && displayedBitmaps());
+    const kind = stageKind(state);
+    const observed = kind.startsWith('image');
     claim.replaceChildren();
     const tag = document.createElement('span');
     tag.className = 'sun-tag';
     tag.textContent = observed ? 'observed' : 'physical-model';
-    claim.append(tag, document.createTextNode(observed
+    if (kind === 'hold') claim.append(document.createTextNode('Loading — no image shown yet.'));
+    else claim.append(tag, document.createTextNode(observed
       ? ` ${instrumentProvenance(instrument).replace(/^observed · /, '')}. Not calibrated radiance.`
       : ' Geometry only — no SDO image shown.'));
     provenanceNote.textContent = observed ? `${instrument.label}: ${instrument.note}.` : '';
@@ -498,6 +544,7 @@ export async function startSunApp({
     footer.textContent = observed && frame?.observedAt
       // The polarity key stays in the panel legend and the claim, so the footer keeps the same height on every instrument.
       ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit} (credit provisional)`
+      : kind === 'hold' ? 'Loading SDO imagery…'
       : 'Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · SDO imagery not shown';
     imageReadout.replaceChildren(...imageRows(instrument, image, frame, observed ? currentScale : null).flatMap(([labelText, value]) => {
       const dt = document.createElement('dt'); dt.textContent = labelText;
@@ -526,32 +573,38 @@ export async function startSunApp({
   }
 
   const render = () => {
-    if (disposed || !astronomySettled) return; // P is needed first: never a first frame in the wrong orientation
+    if (disposed || !astronomySettled) return;
+    if (selectedImage() && selectedFrame()?.ok) { // the tiles in view are asked for before anything of the image is drawn
+      lastTransform = imageryTransform(canvas, { view, layoutOptions: layoutOptions(), pAngleDeg: pForImage(), rotateP }).t;
+      currentScale = chooseTileScale(lastTransform.pxPerArcsec, Math.min(window.devicePixelRatio || 1, 2));
+      ensureTiles();
+    }
     const state = imageryState();
-    const observed = state !== 'unavailable' && selectedImage() && selectedFrame()?.ok;
-    if (observed) keeper.touch(selectedImage().id);
+    const kind = stageKind(state);
+    const observed = kind.startsWith('image');
+    if (shown !== null && kind !== shown) crossfade();
+    shown = kind;
+    canvas.dataset.shown = kind.split(':')[0];
     if (observed) {
+      keeper.touch(selectedImage().id);
       lastTransform = drawImagery(canvas, {
         view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(), rotateP,
       });
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const scale = chooseTileScale(lastTransform.pxPerArcsec, dpr);
-      canvas.dataset.tileScale = String(scale);
+      canvas.dataset.tileScale = String(currentScale);
       canvas.dataset.imageId = selectedImage().id;
       canvas.dataset.pAngleDeg = pForImage()?.toFixed(3) ?? '';
       canvas.dataset.instrument = instrument.key;
       canvas.dataset.view = `${view.zoom.toFixed(3)} ${view.centre.x.toFixed(1)} ${view.centre.y.toFixed(1)}`;
-      if (scale !== currentScale) { currentScale = scale; }
-      ensureTiles();
     } else {
-      const unavailable = state === 'unavailable';
       if (!selectedFrame()?.ok) lastTransform = null; // kept when only the tiles failed: their errors stay the state until the retry
-      drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: unavailable ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : state === 'delayed' ? 'SDO IMAGE DELAYED — GEOMETRY ONLY' : 'LOADING SDO IMAGERY — GEOMETRY ONLY' });
+      if (kind === 'hold') holdStage(canvas, `Loading ${instrument.label}…`, layoutOptions());
+      else drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: state === 'unavailable' ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : 'SDO IMAGE DELAYED — GEOMETRY ONLY' });
       canvas.dataset.instrument = instrument.key;
       delete canvas.dataset.imageId;
     }
     canvas.setAttribute('aria-label', observed
       ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}.`
+      : kind === 'hold' ? `Loading the ${instrument.label} image of the Sun.`
       : 'Solar disc geometry seen from the Earth (computed). No SDO image shown.');
   };
 
@@ -794,6 +847,8 @@ export async function startSunApp({
     updateInstrumentTimes();
     loadClosest({ keep });
     render();
+    publishImagery();
+    if (!keep) weather?.sceneChanged();
   };
 
   // ---- View: zoom about a screen point, pan by dragging; centre and zoom are kept across instruments.
@@ -808,6 +863,7 @@ export async function startSunApp({
   };
   function zoomAt(factor, sx, sy) {
     if (!lastTransform) return;
+    endFade(); // the old picture does not follow the view
     const before = lastTransform.toFrame(sx, sy);
     view.zoom = Math.max(1, Math.min(maxZoom(), view.zoom * factor));
     if (view.zoom === 1) { view.centre = { x: 0, y: 0 }; render(); return; }
@@ -840,6 +896,7 @@ export async function startSunApp({
     view.centre = { x: view.centre.x + (a.x - b.x), y: view.centre.y + (a.y - b.y) };
     clampCentre();
     drag.x = event.clientX; drag.y = event.clientY;
+    endFade();
     render();
   }, { signal });
   const endDrag = (event) => { if (drag && event.pointerId === drag.id) drag = null; };
@@ -861,12 +918,35 @@ export async function startSunApp({
   });
   gridToggle.addEventListener('change', () => { showGrid = gridToggle.checked; render(); }, { signal });
   window.addEventListener('resize', render, { signal });
+  let panelWidth = 0;
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    if (panel && panel.clientWidth !== panelWidth) { panelWidth = panel.clientWidth; weather?.sceneChanged(); } // the charts follow it
     document.body.style.setProperty('--sun-footer-h', `${Math.ceil(footer?.getBoundingClientRect().height || 0)}px`);
     render();
   }) : null;
   if (panel) observer?.observe(panel);
   if (footer) observer?.observe(footer);
+
+  // ---- The two views of the panel; the scene time belongs to both, so its box moves to the open one.
+  const tabs = [{ tab: $('sunTabImagery'), body: $('sunImageryView'), slot: $('sunTimeHome') }, { tab: $('sunTabWeather'), body: $('sunWeatherView'), slot: $('sunWeatherTime') }];
+  function openTab(index, { focus = false } = {}) {
+    tabs.forEach(({ tab, body, slot }, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+      body.hidden = i !== index;
+      if (i === index) slot.append($('sunTimeBox'));
+    });
+    if (focus) tabs[index].tab.focus();
+    if (panel) panel.scrollTop = 0;
+    weather?.setOpen(index === 1);
+  }
+  tabs.forEach(({ tab }, i) => {
+    tab.addEventListener('click', () => openTab(i), { signal });
+    tab.addEventListener('keydown', (event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') openTab(1 - i, { focus: true }); }, { signal });
+  });
+  weather = createSpaceWeatherPanel({
+    strip: $('sunWeatherStrip'), root: $('sunWeather'), client: weatherClient, scene: () => ({ sceneMs: sceneTime.getTime(), followNow }),
+  });
 
   publisher.start();
   status.textContent = 'Loading the ephemeris module…';
@@ -884,6 +964,7 @@ export async function startSunApp({
     window.clearTimeout(waitTimer);
     cancelRetry();
     keeper.dispose();
+    weather.dispose();
     publisher.stop();
     return () => {};
   }
@@ -902,6 +983,8 @@ export async function startSunApp({
     window.clearTimeout(waitTimer);
     cancelRetry();
     keeper.dispose();
+    weather.dispose();
+    endFade();
     observer?.disconnect();
     closestController?.abort();
     headerController?.abort();
