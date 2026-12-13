@@ -1,4 +1,5 @@
-/* LOT 85 (SUN-01): Living Sun page. The platform's observatory look (Living Himalaya palette, Inter), amber accent. */
+/* LOT 85 (SUN-01): Living Sun page. The platform's observatory look (Living Himalaya palette, Inter), amber accent.
+   LOT 87 (SUN-03): instrument switch with observation times, view controls, magnetogram legend, footer height. */
 :root {
   --bg: #03060d;
   --panel: rgba(6, 12, 22, 0.86);
@@ -13,14 +14,16 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
 body { overflow: hidden; }
-#sunStage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#sunStage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; background: #000; }
 
 .sun-header { position: fixed; z-index: 2; top: 22px; left: 26px; right: 26px; display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; pointer-events: none; }
-.sun-brand { max-width: 600px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+.sun-brand { position: relative; isolation: isolate; max-width: 600px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
+/* Scrim under the title: invisible on the black sky, contrast >= 4.5 on the bright photosphere (HMI, zoomed in). */
+.sun-brand::before { content: ""; position: absolute; z-index: -1; inset: -70px -130px -105px -40px; background: rgba(0, 0, 0, 0.72); mask-image: linear-gradient(to right, #000 calc(100% - 125px), rgba(0, 0, 0, 0.74) calc(100% - 88px), rgba(0, 0, 0, 0.26) calc(100% - 44px), transparent), linear-gradient(to bottom, #000 calc(100% - 100px), rgba(0, 0, 0, 0.74) calc(100% - 70px), rgba(0, 0, 0, 0.26) calc(100% - 35px), transparent); mask-composite: intersect; }
 .sun-brand span { font-size: 10px; letter-spacing: 0.19em; text-transform: uppercase; color: var(--sun); }
 .sun-brand h1 { margin: 8px 0 0; font-size: clamp(20px, 2.8vw, 34px); font-weight: 300; letter-spacing: 0.08em; }
 .sun-brand p { margin: 8px 0 0; color: #c4d4e2; max-width: 560px; font-size: 13px; line-height: 1.55; }
-.sun-return { pointer-events: auto; flex: 0 0 auto; color: var(--text); text-decoration: none; border: 1px solid var(--line); padding: 11px 14px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(4, 9, 17, 0.62); }
+.sun-return { position: relative; z-index: 1; pointer-events: auto; flex: 0 0 auto; color: var(--text); text-decoration: none; border: 1px solid var(--line); padding: 11px 14px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(4, 9, 17, 0.62); }
 .sun-return:hover, .sun-return:focus-visible { border-color: var(--sun); outline: none; }
 /* Inside the Atlas the host page owns Return (history-aware) and its button sits top-left. */
 body.is-atlas-embedded .sun-return { display: none; }
@@ -49,18 +52,45 @@ body.is-atlas-embedded .sun-header { top: 70px; }
 .sun-switch input { accent-color: var(--sun); }
 .sun-note { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
 
+.sun-status[data-state="loading"] { color: var(--muted); }
+.sun-status[data-state="stale"], .sun-status[data-state="partial"] { color: var(--amber); }
+
+.sun-instruments-box { margin: 0 0 6px; padding: 0; border: 0; }
+.sun-instruments-box legend { padding: 0; margin-bottom: 6px; }
+.sun-instruments { display: grid; gap: 3px; }
+.sun-instrument { display: grid; grid-template-columns: auto minmax(0, 7.5em) minmax(0, 1fr); gap: 8px; align-items: center; padding: 4px 6px; border: 1px solid transparent; font-size: 12px; cursor: pointer; }
+.sun-instrument:has(input:checked) { border-color: rgba(253, 230, 138, 0.45); background: rgba(251, 191, 36, 0.06); }
+.sun-instrument input { accent-color: var(--sun); margin: 0; }
+.sun-instrument-name { color: var(--text); white-space: nowrap; }
+.sun-instrument-time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
+.sun-provenance-line { color: #cfe9f5; }
+.sun-legend { display: grid; gap: 4px; margin: 8px 0 0; }
+.sun-legend[hidden] { display: none; }
+.sun-legend-bar { display: block; height: 8px; background: linear-gradient(90deg, #000, #808080, #fff); border: 1px solid var(--line); }
+.sun-legend-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+.sun-view-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 10px; }
+.sun-view-row .sun-button { min-width: 34px; }
+.sun-button:disabled { opacity: 0.4; cursor: default; }
+.sun-check { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; cursor: pointer; }
+.sun-check input { accent-color: var(--sun); margin: 0; }
+.sun-image-rows { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sun-image-rows dd { white-space: normal; }
+
 .sun-sources-panel { margin-top: 12px; font-size: 11px; color: var(--muted); }
 .sun-sources-panel summary { cursor: pointer; letter-spacing: 0.08em; text-transform: uppercase; }
 .sun-sources { margin: 8px 0; padding-left: 16px; display: grid; gap: 8px; line-height: 1.45; }
 .sun-sources strong { display: block; color: var(--text); font-weight: 500; }
 
-.sun-provenance { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 10px 26px; background: rgba(3, 6, 13, 0.9); border-top: 1px solid var(--line); color: #cfe9f5; font-size: 11px; letter-spacing: 0.06em; }
+.sun-provenance { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; padding: 8px 26px; line-height: 1.45; background: rgba(3, 6, 13, 0.9); border-top: 1px solid var(--line); color: #cfe9f5; font-size: 11px; letter-spacing: 0.06em; }
 
 /* Narrow screens: the panel becomes a bottom sheet, the disc stays above it. */
 @media (max-width: 760px) {
   .sun-header { top: 14px; left: 16px; right: 16px; }
   .sun-brand p { display: none; }
+  .sun-brand::before { inset: -14px -40px -18px -16px; mask-image: linear-gradient(to right, #000 calc(100% - 36px), rgba(0, 0, 0, 0.74) calc(100% - 25px), rgba(0, 0, 0, 0.26) calc(100% - 13px), transparent), linear-gradient(to bottom, #000 calc(100% - 16px), rgba(0, 0, 0, 0.74) calc(100% - 11px), rgba(0, 0, 0, 0.26) calc(100% - 6px), transparent); }
   .sun-return-long { display: none; }
-  .sun-panel { left: 0; right: 0; top: auto; bottom: 34px; transform: none; width: auto; max-height: 44vh; padding: 12px 16px; border-left: 0; border-right: 0; }
-  .sun-provenance { padding: 8px 16px; font-size: 10px; }
+  .sun-panel { left: 0; right: 0; top: auto; bottom: var(--sun-footer-h, 34px); transform: none; width: auto; max-height: 40vh; padding: 12px 16px; border-left: 0; border-right: 0; }
+  /* A constant footer height on phones: switching the instrument must not resize the free area (same region). */
+  .sun-provenance { padding: 6px 16px; font-size: 10px; letter-spacing: 0.02em; min-height: calc(5 * 1.45em + 12px); box-sizing: border-box; }
+  .sun-instrument { grid-template-columns: auto auto minmax(0, 1fr); }
 }

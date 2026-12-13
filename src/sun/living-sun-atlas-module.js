@@ -58,6 +58,9 @@ export function createLivingSunAtlasModule({ route = './living-sun.html' } = {})
       const time = validateObservatoryTime(options.time);
       if (time) source.searchParams.set('time', time);
       else if (options.timeNote === 'not-restored') source.searchParams.set('timeNote', 'not-restored');
+      // LOT 87: a development proxy override travels to the page (the page accepts only a local one).
+      const proxyBase = new URLSearchParams(window.location.search).get('proxyBase');
+      if (proxyBase) source.searchParams.set('proxyBase', proxyBase);
       frame.className = 'atlas-observatory-frame';
       frame.title = 'Living Sun Observatory';
       frame.allow = 'fullscreen';

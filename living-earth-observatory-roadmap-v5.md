@@ -583,7 +583,7 @@ Ordonate după raportul valoare/fricțiune. **Integrează de sus în jos.** Tot 
 - Suport multi-limbă UI → după ce ai utilizatori.
 
 **Decizii programate (notate 12 dec. 2026):**
-- **Suprafața implicită pe Earth devine VIIRS** la primul deploy care include Living Sun (testul autorului pe telefon a trecut). Până atunci implicitul rămâne Blue Marble (`deploy-himalaya-41/42`), iar VIIRS e pe butonul „Surface”. Schimbarea se face într-un lot mic separat, cu testele și statusul actualizate.
+- **Suprafața implicită pe Earth devine VIIRS** la primul deploy care include Living Sun (testul autorului pe telefon a trecut). Până atunci implicitul rămâne Blue Marble (`deploy-himalaya-41/42`), iar VIIRS e pe butonul „Surface”. Schimbarea se face într-un lot mic separat, cu testele și statusul actualizate. Notă: la deploy, verificare că tour-ul (`dev/tour`) își setează explicit suprafața, ca schimbarea implicitului să nu modifice clipul înghețat.
 - **Lot de teste instabile** (de reparat separat): `tour-lot74`, `tour-lot76`, `sky-lot15`, `sky-lot15b`, `tour-lot67` depășesc timpul doar sub încărcarea suitei complete; rulate singure trec.
 - **Living Sun — intrarea în observator** (fază nouă, **după SUN-03**, nu acum; decisă de autor):
   - Pornire de la Pământ, într-o scenă ușoară (cerul real, glob simplu), nu pagina Earth completă.
@@ -600,6 +600,27 @@ Ordonate după raportul valoare/fricțiune. **Integrează de sus în jos.** Tot 
   - Pe telefon, așezarea celor trei portaluri se stabilește la implementare.
   - Tot atunci se revede rândul „GENERATIVE SCIENCE-ART PLATFORM”, cu decizia autorului.
 - **SUN-03 — grila peste imagini:** grila heliografică se calculează din antetul fiecărei imagini, adică din poziția SDO (`CRLN_OBS`, `CRLT_OBS`, `DSUN_OBS`, `RSUN_OBS`), nu din efemerida geocentrică. În LOT 85, diferența măsurată geocentric față de SDO a fost de până la 0,0124° în L0 și 0,26″ în rază.
+- **LOT 86 (SUN-02) instalat pe server (12 dec. 2026, de autor și Tutu):**
+  - `nasa-proxy-server.js` e identic cu repo-ul (`d130f32`, sha256 `1c9843c7…f0ff`). Backup-ul e `.bak-20261212`. Repornirea s-a făcut prin `tmp/restart.txt`.
+  - Verificat în producție:
+    - `sources`: live → cache-fresh;
+    - `closest-image` AIA 171: observat 16:08:21 UTC;
+    - dală PNG: live → cache-fresh;
+    - `image-header`: 200;
+    - `getTile` și id neobținut prin closest-image: 404;
+    - `sourceId` 99: 400;
+    - `gvp`: 200;
+    - `POST convert-h264`: 404.
+  - **Amânat la deploy-ul SUN-03:** testul `X-Forwarded-For`, adică ce IP vede limita per client în jurnal (`HELIOVIEWER_LOG_CLIENT_KEYS=1`).
+- **Living Atmosphere** — proiect separat, programat **după Living Sun și după înregistrarea clipului (2 ian. 2027)**; Living Atmosphere nu se integrează înainte de filmare (2 ian. 2027).
+  - Atmosferă proprie, dezvoltată de la zero (niciun cod preluat): Hillaire 2020 implementat din articol (LUT-uri transmitanță / împrăștiere multiplă / cer), spectral pe 4–8 benzi, ozon/aerosoli/vapori din date reale, proveniență `physical-model`; spectrul solar din Living Sun ca sursă de lumină. Niveluri de calitate (telefon/desktop).
+  - Mod referință: path tracing spectral progresiv în browser + randare offline cadru cu cadru (PNG → ffmpeg) pentru clipuri; nori volumetrici marcați `reconstructed` (formă observată de sus, volum modelat).
+  - Pași:
+    1. audit + ținte de comparație (ISS, DSCOVR/EPIC);
+    2. LUT-uri cu validare numerică;
+    3. integrare glob (limb, terminator, perspectivă aeriană);
+    4. ozon/aerosoli din date;
+    5. referință/offline + nori volumetrici desktop.
 
 ---
 

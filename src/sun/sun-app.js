@@ -1,17 +1,33 @@
-// LOT 85 (SUN-01): the Living Sun page. Geometry only: the solar disc seen from the Earth at the scene time (P, B0,
-// Carrington L0, apparent radius) drawn as an outline, rotation axis and heliographic grid on a 2D canvas, marked
-// "geometry only - imagery pending". Nothing on the page is an observation (provenance: physical-model).
-// Resources: the shared Astronomy Engine runtime (src/earth/astronomy-runtime.js); every listener is tied to the module
-// signal, the clock interval and the resize observer are released by the returned cleanup (NO_UNOWNED_ASYNC_RESOURCES);
-// an Astronomy Engine load finishing after the module was disposed draws nothing (DESTROYED_IS_TERMINAL).
+// LOT 85 (SUN-01) + LOT 87 (SUN-03): the Living Sun page.
+// Observational mode (SUN-03): the solar disc seen by SDO, from Helioviewer tiles through the proxy branch /helioviewer
+// (src/sun/helioviewer-client.js), only the tiles in view, at the scale of the zoom (4.8 / 2.4 / 1.2 arcsec per px).
+// Six instruments (AIA 171/193/304/131, HMI continuum, HMI magnetogram); the switch keeps the centre and the zoom.
+// Each instrument shows its own observation time (DATE-OBS of its header) and age: the images are not simultaneous.
+// The heliographic grid comes from the header of the displayed image (src/sun/sun-imagery-geometry.js, decision C).
+// Sky mode turns the image by P on screen (Astronomy Engine at the image's observation time); the data are not changed.
+// Stale-while-revalidate: a cached image is shown at once (marked stale cache) and replaced when the fresh one is ready.
+// Without imagery or cache (no proxy, no network, refused) the page goes back to the LOT 85 computed geometry and says so.
+// Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
+// change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
+// the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
+// after dispose draws nothing and keeps nothing (DESTROYED_IS_TERMINAL).
 import { loadAstronomyEngine } from '../earth/astronomy-runtime.js';
 import { SOURCE_DEFINITIONS } from '../config/source-registry.js';
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
+import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { heliographicGrid, projectHeliographic, solarDiscGeometry } from './solar-disc-geometry.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
+import {
+  SUN_INSTRUMENTS, SUN_TILE_PX, chooseTileScale, closestImageDate, createHelioviewerClient, instrumentProvenance,
+  sunProxyBase, tilesForRect,
+} from './helioviewer-client.js';
+import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, fieldFade, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
 
 export const SUN_CLOCK_INTERVAL_MS = 60_000;
-export const SUN_SOURCES = Object.freeze(['astronomy']);
+export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy']);
+export const SUN_TILE_CACHE_LIMIT = 64;
+export const SUN_ZOOM_STEP = 1.6;
+const PAN_LIMIT_ARCSEC = 1300;
 
 const fmt = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : '–');
 const signed = (value, digits) => (Number.isFinite(value) ? `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(digits)}` : '–');
@@ -29,6 +45,45 @@ export function geometryRows(g) {
   ];
 }
 
+/** Rows of the displayed image, from its header frame and closest-image record (pure; tested). */
+export function imageRows(instrument, image, frame, tileScale) {
+  return [
+    ['Instrument', `${instrument.label} (${instrument.instrument})`],
+    ['Observed (DATE-OBS)', frame?.observedAt ? `${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC` : '–'],
+    ['L0 of the image (CRLN_OBS, seen from SDO)', frame?.ok ? `${fmt(frame.grid.l0Deg, 2)}°` : '–'],
+    ['B0 of the image (CRLT_OBS)', frame?.ok ? `${signed(frame.grid.b0Deg, 2)}°` : '–'],
+    ['Disc radius (RSUN_OBS)', frame?.ok ? `${fmt(frame.rsunObsArcsec, 1)}″` : '–'],
+    ['Carrington rotation (CAR_ROT)', frame?.carringtonRotation ? `CR ${frame.carringtonRotation}` : '–'],
+    ['Tiles shown', tileScale ? `${tileScale}″/px (Helioviewer frame, 1 au)` : '–'],
+    ['Helioviewer image id', image?.id || '–'],
+  ];
+}
+
+/** "34 min", "2 h 05 min", "3 d 4 h" (pure; tested). */
+export function formatDuration(ms) {
+  const minutes = Math.round(Math.abs(ms) / 60_000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} h ${String(minutes % 60).padStart(2, '0')} min`;
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
+}
+
+/** Age of an observation: against the clock when following now, against the scene time otherwise (pure; tested). */
+export function observationAge(observedAt, { now, sceneTime, followNow }) {
+  const t = Date.parse(observedAt);
+  if (!Number.isFinite(t)) return '';
+  if (followNow) return `observed ${formatDuration(now - t)} ago`;
+  const d = Date.parse(sceneTime) - t;
+  return Math.abs(d) < 30_000 ? 'observed at the scene time' : `observed ${formatDuration(d)} ${d > 0 ? 'before' : 'after'} the scene time`;
+}
+
+/** Spread of the observation times of the loaded images (pure; tested): they are never simultaneous. */
+export function observationSpread(times) {
+  const values = times.map((t) => Date.parse(t)).filter(Number.isFinite);
+  if (values.length < 2) return null;
+  return Math.max(...values) - Math.min(...values);
+}
+
 /** The time field (LOT 85 review): ISO, 24-hour, UTC, never the browser's locale format - "2026-12-12 15:36 UTC". */
 export function toUtcInputValue(date) {
   return `${new Date(date).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
@@ -40,7 +95,7 @@ export function fromUtcInputValue(value, now = new Date()) {
   return m ? validateObservatoryTime(`${m[1]}T${m[2]}Z`, now) : null;
 }
 
-function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect }) {
+function prepareCanvas(canvas) {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -51,20 +106,14 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect }) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (!g) return;
+  return { ctx, dpr, width, height };
+}
 
-  // The free area: left of the panel on a wide screen, above it on a narrow one.
-  // The provenance footer is not part of the free area.
-  let area = { x: 0, y: 0, w: width, h: footerRect && footerRect.top > 0 ? Math.min(height, footerRect.top) : height };
-  if (panelRect && panelRect.width > 0) {
-    if (panelRect.top > height * 0.45) area = { x: 0, y: 0, w: width, h: Math.min(area.h, panelRect.top) };
-    else area = { x: 0, y: 0, w: Math.max(width * 0.45, panelRect.left), h: area.h };
-  }
-  // Below the header; the labels reach 1.48 R above the centre ("Celestial N") and 1.25 R below it ("S").
-  const top = (headerRect?.bottom || 0) + 6;
-  const radius = Math.max(40, Math.min(area.w * 0.36, (area.h - top - 8) / 2.75));
-  const cx = area.x + area.w / 2;
-  const cy = top + radius * 1.48 + Math.max(0, (area.h - top - 8 - radius * 2.75) / 2);
+// LOT 85: the computed geometry alone (no image), the fallback of the observational mode.
+function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect, claim = 'GEOMETRY ONLY — IMAGERY PENDING' }) {
+  const { ctx, width, height } = prepareCanvas(canvas);
+  if (!g) return;
+  const { cx, cy, radius } = discLayout(width, height, { panelRect, headerRect, footerRect });
   const toCanvas = (p) => [cx + p.x * radius, cy - p.y * radius];
 
   // Disc: outline only, with a faint flat fill (not an image).
@@ -81,7 +130,6 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect }) {
   ctx.strokeStyle = 'rgba(253, 230, 138, 0.22)';
   grid.parallels.filter((line) => line.lat !== 0).forEach((line) => strokeSegments(line.segments));
   grid.meridians.forEach((line) => strokeSegments(line.segments));
-  // Equator and central meridian (L0) emphasised.
   ctx.lineWidth = 1.4;
   ctx.strokeStyle = 'rgba(253, 230, 138, 0.55)';
   grid.parallels.filter((line) => line.lat === 0).forEach((line) => strokeSegments(line.segments));
@@ -132,7 +180,97 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect }) {
   // The claim, on the disc itself.
   ctx.fillStyle = 'rgba(253, 230, 138, 0.82)';
   ctx.font = `${Math.max(11, Math.min(15, radius * 0.07))}px Inter, system-ui, sans-serif`;
-  ctx.fillText('GEOMETRY ONLY — IMAGERY PENDING', cx, cy + radius * 0.62);
+  ctx.fillText(claim, cx, cy + radius * 0.62);
+  delete canvas.dataset.discCx;
+}
+
+// LOT 87: the SDO image (tiles), the grid from its header, the direction labels.
+function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg }) {
+  const { ctx, dpr, width, height } = prepareCanvas(canvas);
+  const layout = discLayout(width, height, layoutOptions);
+  const t = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: view.centre, pAngleDeg });
+  const k = t.pxPerArcsec;
+  const a = k * Math.cos(t.theta); const b = k * Math.sin(t.theta);
+  const e = layout.cx - (a * view.centre.x - b * view.centre.y);
+  const f = layout.cy - (b * view.centre.x + a * view.centre.y);
+
+  // Tiles of the displayed image, coarse scales first (a finer tile covers a coarser one when both are there).
+  ctx.save();
+  ctx.setTransform(a * dpr, b * dpr, -b * dpr, a * dpr, e * dpr, f * dpr);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  const rect = t.frameRect(0, 0, width, height);
+  const ready = [...tiles.values()].filter((tile) => tile.imageId === image.id && tile.bitmap)
+    .sort((p, q) => q.scale - p.scale);
+  for (const tile of ready) {
+    const span = SUN_TILE_PX * tile.scale;
+    const x0 = tile.x * span; const y0 = tile.y * span;
+    if (x0 > rect.maxX || x0 + span < rect.minX || y0 > rect.maxY || y0 + span < rect.minY) continue;
+    // A hair of overlap hides the seams between neighbouring tiles.
+    ctx.drawImage(tile.bitmap, x0, y0, span + tile.scale * 0.5, span + tile.scale * 0.5);
+  }
+  ctx.restore();
+
+  if (!frame?.ok) return t;
+  const R = frame.radius;
+  const c = frame.centre;
+  const unitToScreen = (p) => t.toScreen(c.x + p.x * R, c.y - p.y * R);
+  const limbCentre = t.toScreen(c.x, c.y);
+
+  // The end of the observed field, faded along a circle (display only): no straight edge in either orientation.
+  const fade = fieldFade(image, frame);
+  const shade = ctx.createRadialGradient(limbCentre.x, limbCentre.y, fade.inner * k, limbCentre.x, limbCentre.y, fade.outer * k);
+  for (let i = 0; i <= 8; i += 1) { const u = i / 8; shade.addColorStop(u, `rgba(0, 0, 0, ${u * u * (3 - 2 * u)})`); }
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, width, height);
+  canvas.dataset.discCx = limbCentre.x.toFixed(2);
+  canvas.dataset.discCy = limbCentre.y.toFixed(2);
+  canvas.dataset.discR = (R * k).toFixed(2);
+
+  if (showGrid) {
+    const grid = heliographicGrid(frame.grid, { rotateP: false });
+    const strokeSegments = (segments) => segments.forEach((segment) => {
+      ctx.beginPath();
+      segment.forEach((p, i) => { const s = unitToScreen(p); if (i) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); });
+      ctx.stroke();
+    });
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.32)';
+    grid.parallels.filter((line) => line.lat !== 0).forEach((line) => strokeSegments(line.segments));
+    grid.meridians.forEach((line) => strokeSegments(line.segments));
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.7)';
+    grid.parallels.filter((line) => line.lat === 0).forEach((line) => strokeSegments(line.segments));
+    const centralMeridian = [];
+    for (let lat = -90; lat <= 90; lat += 2) centralMeridian.push(projectHeliographic(lat, frame.grid.l0Deg, frame.grid, { rotateP: false }));
+    strokeSegments([centralMeridian.filter((p) => p.visible)]);
+    // The limb of the header (RSUN_OBS): compared with the edge of the disc in the image (LOT 87 check).
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.75)';
+    ctx.beginPath(); ctx.arc(limbCentre.x, limbCentre.y, R * k, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // Directions: solar north from the image (up in the image), celestial north turned by -P from it.
+  const p = (pAngleDeg || 0) * Math.PI / 180;
+  const along = (ux, uyUp, r) => unitToScreen({ x: ux * r, y: uyUp * r });
+  ctx.font = '12px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const label = (text, at, colour) => {
+    if (at.x < 8 || at.y < 8 || at.x > width - 8 || at.y > height - 8) return;
+    ctx.fillStyle = 'rgba(3, 6, 13, 0.8)'; // readable on the bright photosphere (contrast >= 4.5)
+    const w = ctx.measureText(text).width + 8;
+    ctx.fillRect(at.x - w / 2, at.y - 8, w, 16);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, at.x, at.y);
+  };
+  label('Solar N', along(0, 1, 1.12), '#67e8f9');
+  if (Number.isFinite(pAngleDeg)) {
+    label('Celestial N', along(Math.sin(p), Math.cos(p), 1.3), 'rgba(207, 233, 245, 0.9)');
+    label('E', along(-Math.cos(p), Math.sin(p), 1.1), 'rgba(207, 233, 245, 0.9)');
+    label('W', along(Math.cos(p), -Math.sin(p), 1.1), 'rgba(207, 233, 245, 0.9)');
+  }
+  return t;
 }
 
 /**
@@ -140,34 +278,65 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect }) {
  * @param {AbortSignal} p.signal module signal (context.signal)
  * @param {(state: string, meta: object) => void} [p.setRuntime] context.setRuntime
  * @param {boolean} [p.embedded] mounted in the Atlas
- * @param {string} [p.search] location.search (time / timeNote from the Atlas)
+ * @param {string} [p.search] location.search (time / timeNote from the Atlas, proxyBase in development)
  * @param {() => Promise<object|null>} [p.loadAstronomy]
+ * @param {object} [p.client] Helioviewer client (tests)
  * @returns {Promise<() => void>} cleanup
  */
-export async function startSunApp({ signal, setRuntime, embedded = false, search = window.location.search, loadAstronomy = loadAstronomyEngine } = {}) {
+export async function startSunApp({
+  signal, setRuntime, embedded = false, search = window.location.search, loadAstronomy = loadAstronomyEngine,
+  client = createHelioviewerClient({ base: sunProxyBase({ ...window.location, search, hostname: window.location.hostname, origin: window.location.origin }) }),
+} = {}) {
   const $ = (id) => document.getElementById(id);
   const canvas = $('sunStage');
   const panel = $('sunPanel');
   const header = document.querySelector('.sun-header');
   const footer = document.querySelector('.sun-provenance');
   const rows = $('sunReadout');
+  const imageReadout = $('sunImageReadout');
   const status = $('sunStatus');
+  const claim = $('sunClaim');
   const timeInput = $('sunTime');
   const nowButton = $('sunTimeNow');
   const timeNote = $('sunTimeNote');
   const sources = $('sunSources');
+  const instrumentList = $('sunInstruments');
+  const spreadNote = $('sunSpread');
+  const provenanceNote = $('sunImageProvenance');
+  const legend = $('sunMagLegend');
+  const gridToggle = $('sunGrid');
+  const zoomIn = $('sunZoomIn');
+  const zoomOut = $('sunZoomOut');
+  const zoomFit = $('sunZoomFit');
   document.body.classList.toggle('is-atlas-embedded', embedded);
 
   const publisher = createSunRuntimePublisher(setRuntime);
   const params = new URLSearchParams(search || '');
   const startTime = validateObservatoryTime(params.get('time'));
+  const startInstrument = SUN_INSTRUMENTS.find((item) => item.key === params.get('instrument')) || SUN_INSTRUMENTS[0];
   let followNow = !startTime;
   let sceneTime = startTime ? new Date(startTime) : new Date();
   let rotateP = true;
+  let showGrid = true;
   let astronomy = null;
+  let astronomySettled = false;
+  let rememberedId = null;
   let geometry = null;
   let clock = 0;
   let disposed = false;
+  let instrument = startInstrument;
+  const view = { zoom: 1, centre: { x: 0, y: 0 } };
+
+  // Imagery state. closest: per instrument key -> { image, proxyStatus, state, error }; headers: per image id.
+  let closestDate = null;
+  let closestController = null;
+  const closest = new Map();
+  const headers = new Map();
+  let headerController = null;
+  const tiles = new Map(); // `${imageId}:${scale}:${x}:${y}` -> { imageId, scale, x, y, bitmap, state, error, controller, used }
+  let tileUse = 0;
+  let lastTransform = null;
+  let currentScale = null;
 
   if (startTime) {
     timeNote.textContent = 'Scene time received from the Atlas.';
@@ -183,30 +352,417 @@ export async function startSunApp({ signal, setRuntime, embedded = false, search
     const title = document.createElement('strong');
     title.textContent = `${source.title} (${source.provenance})`;
     const text = document.createElement('span');
-    text.textContent = `${source.license}`;
+    text.textContent = source.credit ? `${source.credit}. Credit status: ${source.creditStatus}. ${source.license}` : source.license;
     item.append(title, text);
     return item;
   }));
 
-  const render = () => {
-    if (disposed) return;
-    drawDisc(canvas, geometry, { rotateP, panelRect: panel?.getBoundingClientRect(), headerRect: header?.getBoundingClientRect(), footerRect: footer?.getBoundingClientRect() });
+  // The instrument switch: one radio per instrument, its observation time and age beside it.
+  const instrumentRows = new Map();
+  instrumentList.replaceChildren(...SUN_INSTRUMENTS.map((item) => {
+    const label = document.createElement('label');
+    label.className = 'sun-instrument';
+    const input = document.createElement('input');
+    input.type = 'radio';
+    input.name = 'sunInstrument';
+    input.value = item.key;
+    input.checked = item === instrument;
+    const name = document.createElement('span');
+    name.className = 'sun-instrument-name';
+    name.textContent = item.label;
+    const time = document.createElement('span');
+    time.className = 'sun-instrument-time';
+    time.textContent = '…';
+    label.title = item.note;
+    label.append(input, name, time);
+    input.addEventListener('change', () => { if (input.checked) selectInstrument(item); }, { signal });
+    instrumentRows.set(item.key, { input, time });
+    return label;
+  }));
+
+  const layoutOptions = () => ({ panelRect: panel?.getBoundingClientRect(), headerRect: header?.getBoundingClientRect(), footerRect: footer?.getBoundingClientRect() });
+  const selectedClosest = () => closest.get(instrument.key);
+  const selectedImage = () => selectedClosest()?.image || null;
+  const selectedFrame = () => { const image = selectedImage(); return image ? headers.get(image.id)?.frame || null : null; };
+  const pForImage = () => {
+    if (!rotateP) return 0;
+    const frame = selectedFrame();
+    if (!astronomy || !frame?.observedAt) return geometry?.pAngleDeg ?? 0;
+    try { return solarDiscGeometry(astronomy, new Date(frame.observedAt)).pAngleDeg; } catch (_) { return geometry?.pAngleDeg ?? 0; }
   };
 
-  const update = () => {
-    if (disposed || !astronomy) return;
-    if (followNow) sceneTime = new Date();
-    geometry = solarDiscGeometry(astronomy, sceneTime);
-    rows.replaceChildren(...geometryRows(geometry).flatMap(([label, value]) => {
-      const dt = document.createElement('dt'); dt.textContent = label;
+  function imageryState() {
+    const entry = selectedClosest();
+    if (!entry) return 'loading';
+    if (entry.error && !entry.image) return 'unavailable';
+    const image = entry.image;
+    if (!image) return 'loading';
+    const head = headers.get(image.id);
+    if (!head || head.loading) return 'loading';
+    if (head.error && !head.frame) return 'unavailable';
+    const visible = visibleTileKeys();
+    if (!visible.length) return 'loading'; // not drawn yet: the first draw computes the view and asks for its tiles
+    const states = visible.map((key) => tiles.get(key));
+    if (states.some((tile) => !tile || tile.state === 'loading')) return 'loading';
+    const loaded = states.filter((tile) => tile.bitmap);
+    if (!loaded.length) return 'unavailable';
+    const stale = entry.proxyStatus === 'stale-cache' || entry.state === RUNTIME_STATE.STALE
+      || head.proxyStatus === 'stale-cache' || head.state === RUNTIME_STATE.STALE
+      || loaded.some((tile) => tile.state === RUNTIME_STATE.STALE);
+    if (stale) return 'stale';
+    return loaded.length < states.length ? 'partial' : 'live';
+  }
+
+  // The tiles of the whole canvas, also behind the panel and the footer (no tile edge through the corona).
+  function visibleTileKeys(imageId = selectedImage()?.id) {
+    if (!imageId || !lastTransform || !currentScale) return [];
+    const rect = lastTransform.frameRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    return tilesForRect(rect, currentScale).map(({ x, y }) => `${imageId}:${currentScale}:${x}:${y}`);
+  }
+
+  function publishImagery() {
+    const state = imageryState();
+    publisher.update({ imagery: state });
+    const image = selectedImage();
+    if (state === 'live' && followNow && image.id !== rememberedId) {
+      rememberedId = image.id;
+      client.rememberShown?.(instrument.sourceId, image)?.catch?.(() => { /* a full cache only loses the next quick start */ });
+    }
+    const frame = selectedFrame();
+    if (state === 'unavailable') {
+      const error = selectedClosest()?.error || headers.get(image?.id)?.error || 'no tile could be loaded';
+      status.textContent = `SDO imagery unavailable (${error}). Showing the computed geometry instead (physical model, not an observation).`;
+      status.dataset.state = 'unavailable';
+    } else if (state === 'loading') {
+      status.textContent = `Loading ${instrument.label} through the observatory proxy…`;
+      status.dataset.state = 'loading';
+    } else {
+      status.textContent = state === 'stale'
+        ? selectedClosest()?.revalidating
+          ? `${instrument.label}: shown from the browser cache (stale) while a fresh image is requested.`
+          : `${instrument.label}: shown from a stale cache (the proxy or the network could not refresh it).`
+        : state === 'partial'
+          ? `${instrument.label}: some tiles in view could not be loaded (shown dark).`
+          : `${instrument.label}: SDO image loaded through the observatory proxy.`;
+      status.dataset.state = state;
+    }
+    const observed = state === 'live' || state === 'stale' || state === 'partial';
+    claim.replaceChildren();
+    const tag = document.createElement('span');
+    tag.className = 'sun-tag';
+    tag.textContent = observed ? 'observed' : 'physical-model';
+    claim.append(tag, document.createTextNode(observed
+      ? ` ${instrumentProvenance(instrument).replace(/^observed · /, '')}. Not calibrated radiance.`
+      : ' Geometry only — no SDO image shown.'));
+    provenanceNote.textContent = observed ? `${instrument.label}: ${instrument.note}.` : '';
+    legend.hidden = !(observed && instrument.kind === 'magnetogram');
+    const credit = SOURCE_DEFINITIONS.helioviewerSdo.credit;
+    footer.textContent = observed && frame?.observedAt
+      // The polarity key stays in the panel legend and the claim, so the footer keeps the same height on every instrument.
+      ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit} (credit provisional)`
+      : 'Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · SDO imagery not shown';
+    imageReadout.replaceChildren(...imageRows(instrument, image, frame, observed ? currentScale : null).flatMap(([labelText, value]) => {
+      const dt = document.createElement('dt'); dt.textContent = labelText;
       const dd = document.createElement('dd'); dd.textContent = value;
       return [dt, dd];
     }));
+    for (const button of [zoomIn, zoomOut, zoomFit]) button.disabled = !observed;
+  }
+
+  function updateInstrumentTimes() {
+    const now = Date.now();
+    const times = [];
+    for (const item of SUN_INSTRUMENTS) {
+      const entry = closest.get(item.key);
+      const row = instrumentRows.get(item.key);
+      if (!entry) { row.time.textContent = '…'; continue; }
+      if (!entry.image) { row.time.textContent = entry.error ? 'unavailable' : '…'; continue; }
+      const observedAt = headers.get(entry.image.id)?.frame?.observedAt || entry.image.observedAt;
+      times.push(observedAt);
+      const stale = entry.proxyStatus === 'stale-cache' || entry.state === RUNTIME_STATE.STALE ? ' · stale cache' : '';
+      row.time.textContent = `${observedAt.slice(11, 19)} UTC · ${observationAge(observedAt, { now, sceneTime: sceneTime.toISOString(), followNow })}${stale}`;
+    }
+    const spread = observationSpread(times);
+    spreadNote.textContent = spread === null ? ''
+      : `Not simultaneous: each instrument shows its own nearest image; the observation times above span ${formatDuration(spread)} (HMI images reach Helioviewer later than AIA).`;
+  }
+
+  const render = () => {
+    if (disposed || !astronomySettled) return; // P is needed first: never a first frame in the wrong orientation
+    const state = imageryState();
+    const observed = state !== 'unavailable' && selectedImage() && selectedFrame()?.ok;
+    if (observed) {
+      lastTransform = drawImagery(canvas, {
+        view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(),
+      });
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const scale = chooseTileScale(lastTransform.pxPerArcsec, dpr);
+      canvas.dataset.tileScale = String(scale);
+      canvas.dataset.imageId = selectedImage().id;
+      canvas.dataset.instrument = instrument.key;
+      canvas.dataset.view = `${view.zoom.toFixed(3)} ${view.centre.x.toFixed(1)} ${view.centre.y.toFixed(1)}`;
+      if (scale !== currentScale) { currentScale = scale; }
+      ensureTiles();
+    } else {
+      const unavailable = state === 'unavailable';
+      lastTransform = null;
+      drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: unavailable ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : 'LOADING SDO IMAGERY — GEOMETRY ONLY' });
+      canvas.dataset.instrument = instrument.key;
+      delete canvas.dataset.imageId;
+    }
+    canvas.setAttribute('aria-label', observed
+      ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}.`
+      : 'Solar disc geometry seen from the Earth (computed). No SDO image shown.');
+  };
+
+  // ---- Tiles: only the visible ones, at the zoom's scale; decoded once, bounded cache, closed on eviction.
+  function ensureTiles() {
+    if (disposed) return;
+    const image = selectedImage();
+    if (!image || !lastTransform || !currentScale) return;
+    let started = false;
+    for (const key of visibleTileKeys()) {
+      const existing = tiles.get(key);
+      if (existing) { existing.used = ++tileUse; continue; }
+      const [, , x, y] = key.split(':');
+      loadTile(image.id, currentScale, Number(x), Number(y), key);
+      started = true;
+    }
+    if (started) publishImagery();
+  }
+
+  function evictTiles() {
+    if (tiles.size <= SUN_TILE_CACHE_LIMIT) return;
+    const keep = new Set(visibleTileKeys());
+    const candidates = [...tiles.entries()].filter(([key, tile]) => !keep.has(key) && tile.state !== 'loading').sort((p, q) => p[1].used - q[1].used);
+    while (tiles.size > SUN_TILE_CACHE_LIMIT && candidates.length) {
+      const [key, tile] = candidates.shift();
+      tile.bitmap?.close?.();
+      tiles.delete(key);
+    }
+  }
+
+  function loadTile(imageId, scale, x, y, key) {
+    const promise = requestTile(imageId, scale, x, y, key);
+    const entry = tiles.get(key);
+    if (entry) entry.promise = promise;
+    return promise;
+  }
+
+  async function requestTile(imageId, scale, x, y, key) {
+    const controller = new AbortController();
+    const entry = { imageId, scale, x, y, bitmap: null, state: 'loading', error: null, controller, used: ++tileUse };
+    tiles.set(key, entry);
+    try {
+      const result = await client.tile(imageId, x, y, scale, { signal: controller.signal });
+      const bitmap = await createImageBitmap(result.blob);
+      if (disposed || controller.signal.aborted || tiles.get(key) !== entry) { bitmap.close?.(); return; }
+      entry.bitmap = bitmap;
+      entry.state = result.state;
+    } catch (error) {
+      if (disposed || tiles.get(key) !== entry) return;
+      entry.state = 'error';
+      entry.error = error?.name === 'AbortError' ? 'aborted' : (error?.message || String(error));
+      if (controller.signal.aborted) { tiles.delete(key); return; }
+    }
+    entry.controller = null;
+    evictTiles();
+    render();
+    publishImagery();
+  }
+
+  function abortTilesOf(imageId) {
+    for (const [key, tile] of tiles) {
+      if (tile.imageId === imageId && tile.state === 'loading') { tile.controller?.abort(); tiles.delete(key); }
+    }
+  }
+
+  // ---- Closest images (all six: their times are shown beside the switch) and the header of the displayed one.
+  // keep: the "Now" refresh keeps the shown images until their successors arrive; an explicit time change clears them
+  // (an image of another time is never shown under the new scene time).
+  async function loadClosest({ keep = false } = {}) {
+    const date = closestImageDate(sceneTime, { followNow });
+    if (date === closestDate && closest.size) return;
+    closestDate = date;
+    closestController?.abort();
+    const controller = new AbortController();
+    closestController = controller;
+    if (!keep) {
+      const previous = selectedImage()?.id;
+      if (previous) abortTilesOf(previous);
+      closest.clear();
+    }
+    publishImagery();
+    updateInstrumentTimes();
+    const current = () => !disposed && controller === closestController;
+    await Promise.all(SUN_INSTRUMENTS.map(async (item) => {
+      if (!closest.get(item.key)?.image) {
+        const cached = await client.cachedClosest?.(item.sourceId, date, { followNow }).catch(() => null);
+        if (!current()) return;
+        if (cached) showClosest(item, { image: cached, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, error: null, revalidating: true });
+      }
+      let entry;
+      try {
+        const result = await client.closestImage(item.sourceId, date, { signal: controller.signal });
+        entry = result.data ? { image: result.data, proxyStatus: result.proxyStatus, state: result.state, error: null }
+          : { image: null, proxyStatus: result.proxyStatus, state: result.state, error: result.proxyError || 'no image' };
+      } catch (error) {
+        if (error?.name === 'AbortError' || controller.signal.aborted) return;
+        entry = { image: null, proxyStatus: 'error', state: RUNTIME_STATE.OFFLINE, error: error?.runtime?.error || error?.message || String(error) };
+      }
+      if (!current()) return;
+      const shown = closest.get(item.key);
+      const keepShown = () => showClosest(item, { ...shown, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, revalidating: false, error: entry.error });
+      if (!entry.image && shown?.image) { keepShown(); return; }
+      // The displayed image stays until its successor is complete (header and every tile in view).
+      if (item.key === instrument.key && shown?.image && shown.image.id !== entry.image?.id
+        && [...tiles.values()].some((tile) => tile.imageId === shown.image.id && tile.bitmap)) {
+        const ready = await prepareImage(entry.image, controller.signal);
+        if (!current()) return;
+        if (!ready && item.key === instrument.key) { entry.error = 'the fresh image could not be loaded completely'; keepShown(); return; }
+        abortTilesOf(shown.image.id);
+      }
+      showClosest(item, entry);
+    }));
+  }
+
+  function showClosest(item, entry) {
+    closest.set(item.key, entry);
+    updateInstrumentTimes();
+    if (item.key === instrument.key) loadHeader();
+  }
+
+  /** Loads the header and the tiles in view of an image that is not displayed yet. @returns {Promise<boolean>} complete */
+  async function prepareImage(image, abortSignal) {
+    const onAbort = () => abortTilesOf(image.id);
+    abortSignal.addEventListener('abort', onAbort, { once: true });
+    try {
+      if (!headers.get(image.id)?.frame) {
+        const result = await client.imageHeader(image.id, { signal: abortSignal });
+        const frame = result.data ? imageFrameFromHeader(image, result.data) : null;
+        if (disposed || abortSignal.aborted || !frame?.ok) return false;
+        headers.set(image.id, { frame, proxyStatus: result.proxyStatus, state: result.state, loading: false });
+      }
+      const keys = visibleTileKeys(image.id);
+      await Promise.all(keys.map((key) => {
+        if (tiles.has(key)) return tiles.get(key).promise;
+        const [, , x, y] = key.split(':');
+        return loadTile(image.id, currentScale, Number(x), Number(y), key);
+      }));
+      const complete = !disposed && keys.every((key) => tiles.get(key)?.bitmap);
+      if (!complete) for (const key of keys) if (tiles.get(key)?.state === 'error') tiles.delete(key); // may be retried
+      return complete;
+    } catch (_) {
+      return false;
+    } finally {
+      abortSignal.removeEventListener('abort', onAbort);
+    }
+  }
+
+  async function loadHeader() {
+    const image = selectedImage();
+    if (!image || disposed) { render(); publishImagery(); return; }
+    const existing = headers.get(image.id);
+    if (existing && (existing.frame || existing.loading)) { render(); publishImagery(); return; }
+    headerController?.abort();
+    const controller = new AbortController();
+    headerController = controller;
+    headers.set(image.id, { loading: true });
+    publishImagery();
+    let entry;
+    try {
+      const result = await client.imageHeader(image.id, { signal: controller.signal });
+      const frame = result.data ? imageFrameFromHeader(image, result.data) : null;
+      entry = frame?.ok
+        ? { frame, proxyStatus: result.proxyStatus, state: result.state, loading: false }
+        : { frame: null, error: frame?.reason || result.proxyError || 'no header', loading: false };
+    } catch (error) {
+      if (error?.name === 'AbortError' || controller.signal.aborted) { headers.delete(image.id); return; }
+      entry = { frame: null, error: error?.runtime?.error || error?.message || String(error), loading: false };
+    }
+    if (disposed) return;
+    headers.set(image.id, entry);
+    updateInstrumentTimes();
+    render();
+    publishImagery();
+  }
+
+  function selectInstrument(item) {
+    if (item === instrument) return;
+    const previous = selectedImage()?.id;
+    instrument = item; // view (centre, zoom) unchanged: the same region with another instrument
+    if (previous && previous !== selectedImage()?.id) abortTilesOf(previous);
+    canvas.dataset.instrument = item.key;
+    loadHeader();
+  }
+
+  const update = ({ keep = false } = {}) => {
+    if (disposed) return;
+    if (followNow) sceneTime = new Date();
+    if (astronomy) {
+      geometry = solarDiscGeometry(astronomy, sceneTime);
+      rows.replaceChildren(...geometryRows(geometry).flatMap(([label, value]) => {
+        const dt = document.createElement('dt'); dt.textContent = label;
+        const dd = document.createElement('dd'); dd.textContent = value;
+        return [dt, dd];
+      }));
+    }
     if (document.activeElement !== timeInput) timeInput.value = toUtcInputValue(sceneTime);
     nowButton.setAttribute('aria-pressed', String(followNow));
-    canvas.setAttribute('aria-label', `Solar disc geometry seen from the Earth at ${geometry.time.slice(0, 16).replace('T', ' ')} UTC: P ${signed(geometry.pAngleDeg, 2)}°, B0 ${signed(geometry.b0Deg, 2)}°, L0 ${fmt(geometry.l0Deg, 2)}°. Geometry only, imagery pending.`);
+    updateInstrumentTimes();
+    loadClosest({ keep });
     render();
   };
+
+  // ---- View: zoom about a screen point, pan by dragging; centre and zoom are kept across instruments.
+  const maxZoom = () => {
+    const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    return Math.max(1, (1 / 0.6) / dpr / (layout.radius / HV_NOMINAL_RADIUS_ARCSEC));
+  };
+  const clampCentre = () => {
+    view.centre.x = Math.max(-PAN_LIMIT_ARCSEC, Math.min(PAN_LIMIT_ARCSEC, view.centre.x));
+    view.centre.y = Math.max(-PAN_LIMIT_ARCSEC, Math.min(PAN_LIMIT_ARCSEC, view.centre.y));
+  };
+  function zoomAt(factor, sx, sy) {
+    if (!lastTransform) return;
+    const before = lastTransform.toFrame(sx, sy);
+    view.zoom = Math.max(1, Math.min(maxZoom(), view.zoom * factor));
+    if (view.zoom === 1) { view.centre = { x: 0, y: 0 }; render(); return; }
+    const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
+    const probe = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: { x: 0, y: 0 }, pAngleDeg: pForImage() });
+    const at = probe.toFrame(sx, sy);
+    view.centre = { x: before.x - at.x, y: before.y - at.y };
+    clampCentre();
+    render();
+  }
+  const anchorPoint = () => { const l = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions()); return [l.cx, l.cy]; };
+  zoomIn.addEventListener('click', () => zoomAt(SUN_ZOOM_STEP, ...anchorPoint()), { signal });
+  zoomOut.addEventListener('click', () => zoomAt(1 / SUN_ZOOM_STEP, ...anchorPoint()), { signal });
+  zoomFit.addEventListener('click', () => { view.zoom = 1; view.centre = { x: 0, y: 0 }; render(); }, { signal });
+  canvas.addEventListener('wheel', (event) => {
+    if (!lastTransform) return;
+    event.preventDefault();
+    zoomAt(Math.exp(-event.deltaY * 0.0015), event.offsetX, event.offsetY);
+  }, { signal, passive: false });
+  let drag = null;
+  canvas.addEventListener('pointerdown', (event) => {
+    if (!lastTransform || view.zoom <= 1) return;
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    canvas.setPointerCapture?.(event.pointerId);
+  }, { signal });
+  canvas.addEventListener('pointermove', (event) => {
+    if (!drag || event.pointerId !== drag.id || !lastTransform) return;
+    const a = lastTransform.toFrame(drag.x, drag.y);
+    const b = lastTransform.toFrame(event.clientX, event.clientY);
+    view.centre = { x: view.centre.x + (a.x - b.x), y: view.centre.y + (a.y - b.y) };
+    clampCentre();
+    drag.x = event.clientX; drag.y = event.clientY;
+    render();
+  }, { signal });
+  const endDrag = (event) => { if (drag && event.pointerId === drag.id) drag = null; };
+  canvas.addEventListener('pointerup', endDrag, { signal });
+  canvas.addEventListener('pointercancel', endDrag, { signal });
 
   timeInput.addEventListener('change', () => {
     const value = fromUtcInputValue(timeInput.value);
@@ -221,35 +777,46 @@ export async function startSunApp({ signal, setRuntime, embedded = false, search
   document.querySelectorAll('input[name="sunOrientation"]').forEach((input) => {
     input.addEventListener('change', () => { rotateP = input.value === 'sky'; update(); }, { signal });
   });
+  gridToggle.addEventListener('change', () => { showGrid = gridToggle.checked; render(); }, { signal });
   window.addEventListener('resize', render, { signal });
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(render) : null;
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    document.body.style.setProperty('--sun-footer-h', `${Math.ceil(footer?.getBoundingClientRect().height || 0)}px`);
+    render();
+  }) : null;
   if (panel) observer?.observe(panel);
+  if (footer) observer?.observe(footer);
 
   publisher.start();
   status.textContent = 'Loading the ephemeris module…';
+  publishImagery();
+  loadClosest();
   astronomy = await loadAstronomy();
-  if (signal?.aborted) {
+  astronomySettled = true;
+  if (signal?.aborted || disposed) {
     disposed = true;
     observer?.disconnect();
+    closestController?.abort();
+    headerController?.abort();
     publisher.stop();
     return () => {};
   }
+  publisher.update({ astronomy: astronomy ? 'loaded' : 'unavailable' });
   if (!astronomy) {
-    publisher.update({ astronomy: 'unavailable' });
-    status.textContent = 'Astronomy Engine unavailable: no geometry can be computed. Imagery is pending as well.';
-    status.dataset.state = 'unavailable';
-  } else {
-    publisher.update({ astronomy: 'loaded' });
-    status.textContent = 'Geometry only — imagery pending. Computed from an ephemeris (physical model); nothing here is an observation.';
-    status.dataset.state = 'geometry';
-    update();
-    clock = window.setInterval(() => { if (followNow) update(); }, SUN_CLOCK_INTERVAL_MS);
+    timeNote.textContent = 'Astronomy Engine unavailable: no ephemeris geometry, and the sky orientation (P) cannot be computed; images are shown with solar north up.';
+    timeNote.hidden = false;
+    rotateP = false;
   }
+  update();
+  clock = window.setInterval(() => { if (followNow) update({ keep: true }); else updateInstrumentTimes(); }, SUN_CLOCK_INTERVAL_MS);
 
   return () => {
     disposed = true;
     window.clearInterval(clock);
     observer?.disconnect();
+    closestController?.abort();
+    headerController?.abort();
+    for (const tile of tiles.values()) { tile.controller?.abort(); tile.bitmap?.close?.(); }
+    tiles.clear();
     publisher.stop();
   };
 }

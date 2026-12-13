@@ -5,24 +5,40 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Living Sun Observatory</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23FBBF24' stroke-width='4'/%3E%3Cpath d='M32 6v52' stroke='%2367E8F9' stroke-width='3'/%3E%3C/svg%3E" />
-  <meta name="description" content="Living Sun Observatory, in development: the geometry of the solar disc seen from the Earth at the scene time (position angle P, B0, Carrington longitude L0, apparent radius), computed with Astronomy Engine. Geometry only; solar imagery is pending.">
+  <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, and the heliographic grid from the image header.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/sun.css?v=sunLot85b">
+  <link rel="stylesheet" href="./styles/sun.css?v=sunLot87">
 </head>
 <body>
-  <canvas id="sunStage" aria-label="Solar disc geometry seen from the Earth. Geometry only, imagery pending."></canvas>
+  <canvas id="sunStage" aria-label="The Sun observed by SDO (loading)."></canvas>
   <header class="sun-header">
     <div class="sun-brand">
       <span>Luminomorphism / Stellar Scale · In development</span>
       <h1>Living Sun Observatory</h1>
-      <p>The solar disc as seen from the Earth at the scene time: its rotation axis (P, B0), the Carrington longitude of its centre (L0) and its apparent size. Computed geometry only; SDO imagery comes in a later step.</p>
+      <p>The Sun observed by the Solar Dynamics Observatory: six instruments, each with its own observation time, and the heliographic grid of each image from its header. Images processed for display by the Helioviewer Project.</p>
     </div>
     <a class="sun-return" href="./index.html?portalReturn=atlas" aria-label="Return to Atlas">Return<span class="sun-return-long"> to Atlas</span></a>
   </header>
-  <aside id="sunPanel" class="sun-panel" aria-label="Disc geometry and scene time">
+  <aside id="sunPanel" class="sun-panel" aria-label="Instruments, observation times and view">
     <p id="sunStatus" class="sun-status" role="status" data-state="loading">Loading…</p>
-    <p class="sun-claim"><span class="sun-tag">physical-model</span> Geometry only — imagery pending. No observation is shown.</p>
-    <dl id="sunReadout" class="sun-rows"></dl>
+    <p id="sunClaim" class="sun-claim"><span class="sun-tag">physical-model</span> Geometry only — no SDO image shown.</p>
+    <fieldset class="sun-instruments-box">
+      <legend class="sun-label">Instrument · observation time (UTC) · age</legend>
+      <div id="sunInstruments" class="sun-instruments" role="radiogroup" aria-label="Instrument"></div>
+    </fieldset>
+    <p id="sunSpread" class="sun-note"></p>
+    <p id="sunImageProvenance" class="sun-note sun-provenance-line"></p>
+    <div id="sunMagLegend" class="sun-legend" hidden>
+      <span class="sun-legend-bar" aria-hidden="true"></span>
+      <span class="sun-legend-labels"><span>− negative (inward)</span><span>0</span><span>+ positive (outward)</span></span>
+      <span class="sun-note">Line-of-sight field, greyscale clipped for display by Helioviewer (the range is not in the header).</span>
+    </div>
+    <div class="sun-view-row" role="group" aria-label="View">
+      <button id="sunZoomOut" class="sun-button" type="button" aria-label="Zoom out" disabled>−</button>
+      <button id="sunZoomFit" class="sun-button" type="button" disabled>Fit</button>
+      <button id="sunZoomIn" class="sun-button" type="button" aria-label="Zoom in" disabled>+</button>
+      <label class="sun-check"><input id="sunGrid" type="checkbox" checked> Heliographic grid (from the image header)</label>
+    </div>
     <section class="sun-controls" aria-label="Scene time and orientation">
       <label class="sun-label" for="sunTime">Scene time (UTC)</label>
       <div class="sun-time-row">
@@ -36,19 +52,24 @@
         <label><input type="radio" name="sunOrientation" value="sky" checked> Sky (celestial north up)</label>
         <label><input type="radio" name="sunOrientation" value="solar"> Solar north up</label>
       </fieldset>
-      <p class="sun-note">Grid: heliographic (Carrington) every 15°; equator and central meridian (L0) brighter. Far-side pole: dashed axis.</p>
+      <p class="sun-note">The images come with solar north up (CROTA2 = 0); the sky orientation turns them on screen by the position angle P at their observation time (a rotation, the data are not changed). Grid: Carrington every 15°, from the SDO position in the image header (CRLN_OBS, CRLT_OBS, RSUN_OBS); equator and central meridian brighter; the cyan circle is the header's limb. The observed field ends near 1.26 solar radii; its edge is faded to black for display. Drag to pan and scroll to zoom when zoomed in.</p>
     </section>
+    <dl id="sunImageReadout" class="sun-rows sun-image-rows"></dl>
+    <details class="sun-sources-panel">
+      <summary>Ephemeris: the disc seen from the Earth</summary>
+      <dl id="sunReadout" class="sun-rows"></dl>
+    </details>
     <details class="sun-sources-panel">
       <summary>Sources &amp; method</summary>
       <ul id="sunSources" class="sun-sources"></ul>
-      <p class="sun-note">P and B0: Sun's pole from Astronomy Engine RotationAxis (IAU WGCCRE rotation elements). L0: IAU Carrington meridian W = 84.176° + 14.1844° d at the light-departure time (Archinal et al. 2011; Thompson 2006). Radius: 696 000 km (RSUN_REF of the SDO headers).</p>
+      <p class="sun-note">Images: SDO AIA level 1.5 and HMI, converted to JPEG 2000 by the Helioviewer Project (LMSAL), tiles of 512 px through the observatory proxy; display scaling and colour tables are Helioviewer's standard ones per instrument, so pixel values are not calibrated radiance. Each instrument shows the image nearest to the scene time. Grid: from the header of the displayed image (decision C of the roadmap). Ephemeris (panel above): P and B0 from Astronomy Engine RotationAxis (IAU WGCCRE rotation elements); L0 from the IAU Carrington meridian W = 84.176° + 14.1844° d at the light-departure time (Archinal et al. 2011; Thompson 2006); radius 696 000 km (RSUN_REF of the SDO headers).</p>
     </details>
   </aside>
-  <footer class="sun-provenance" role="note">Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · solar imagery pending</footer>
+  <footer class="sun-provenance" role="note">Loading SDO imagery…</footer>
   <script type="module">
     import { platformRegistry } from './src/core/platform-registry.js';
     import { createObservatoryModuleHost } from './src/core/observatory/module-host.js';
-    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot85';
+    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot87';
 
     const moduleHost = createObservatoryModuleHost({
       registry: platformRegistry,

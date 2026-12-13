@@ -501,7 +501,7 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['Volcano markers', 'Eruption recency colour'],
     observatories: ['living-earth'],
   }),
-  // LOT 86 (SUN-02): declared with the proxy branch; no page requests it yet (SUN-03 will).
+  // LOT 86 (SUN-02): declared with the proxy branch. LOT 87 (SUN-03): requested by Living Sun through it.
   helioviewerSdo: defineSource({
     title: 'SDO imagery via Helioviewer',
     provenance: 'observed',
@@ -510,13 +510,13 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     endpoint: 'Proxy /nasaproxy/helioviewer/{closest-image, image-header, tile, sources} -> https://api.helioviewer.org/v2/ (getClosestImage, getJP2Header, getTile, getDataSources)',
     type: 'Closest image metadata (id, observation time), FITS keywords of the JP2 header (SDO position: CRLN_OBS, CRLT_OBS, DSUN_OBS, RSUN_OBS), 512 px PNG tiles',
     process: 'The proxy validates every parameter against a fixed list (AIA 131/171/193/304, HMI continuum, HMI magnetogram), builds the Helioviewer URL itself and caches tiles and headers per image id (immutable, ~30 days).',
-    scope: 'Served only by the proxy branch /helioviewer (LOT 86); not requested by any page yet (Living Sun SUN-03).',
+    scope: 'Requested by Living Sun (LOT 87) only through the proxy branch /helioviewer (LOT 86): six closest images, the header of the displayed one and its visible tiles.',
     access: { kind: 'proxy-feed', label: 'Helioviewer API through the observatory proxy (no CORS for our origin upstream)', requiresProxy: true },
     license: 'SDO data: NASA open data policy; Helioviewer Project credit retained.',
     credit: 'Courtesy of NASA/SDO and the AIA and HMI science teams; images via the Helioviewer Project (helioviewer.org)',
     creditStatus: 'provisional: to be confirmed with the Helioviewer team (de confirmat)',
     privacyClass: 'public',
-    visuals: ['Living Sun solar disc imagery (SUN-03, pending)'],
+    visuals: ['Living Sun solar disc: AIA 171 / 193 / 304 / 131, HMI continuum and magnetogram tiles', 'Observation time and age per instrument', 'Heliographic grid from the image header'],
     observatories: ['living-sun'],
   }),
   himalayaPeaks: defineSource({
@@ -754,7 +754,7 @@ export const INITIAL_SOURCE_STATUS = Object.freeze({
   openMeteoEra5: { value: 'OBSERVATORY', state: 'declared', updated: null },
   openMeteoMarineArchive: { value: 'OBSERVATORY', state: 'declared', updated: null },
   gvp: { value: 'OBSERVATORY', state: 'declared', updated: null },
-  helioviewerSdo: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'imagery-pending' }, // LOT 86
+  helioviewerSdo: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'imagery-not-requested' }, // LOT 86; LOT 87: the Living Sun page writes its own runtime
   himalayaPeaks: { value: 'LOCAL ASSET', state: 'declared', updated: null },
   himalayaTerrainGlo30: { value: 'LOCAL ASSET', state: 'declared', updated: null },
   terrariumTiles: { value: 'TILES', state: 'declared', updated: null },

@@ -160,23 +160,24 @@ describe('LOT 85: page helpers', () => {
 
 describe('LOT 85: registry, page and Atlas', () => {
   const sun = OBSERVATORY_REGISTRY.find((o) => o.id === 'living-sun');
-  it('in development, routed, geometry from Astronomy Engine only, no gateway, progress from criteria', () => {
-    expect(sun).toMatchObject({ status: 'development', route: './living-sun.html', sources: ['astronomy'], representations: ['physical-model'] });
+  // LOT 87 (SUN-03) adds the SDO imagery: sources, representations and progress follow it (tests/sun-lot87.test.js).
+  it('in development, routed, no gateway, progress from criteria (LOT 87: + SDO imagery)', () => {
+    expect(sun).toMatchObject({ status: 'development', route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy'], representations: ['observed', 'physical-model'] });
     expect(sun.gateway).toBeUndefined();
     expect(sun.roadmap.progressSource).toBe('criteria');
-    expect(sun.roadmap.criteria.filter((c) => c.done).map((c) => c.id)).toEqual(['page-lifecycle', 'disc-geometry']);
-    expect(sun.roadmap.progress).toBe(18);
+    expect(sun.roadmap.criteria.filter((c) => c.done).map((c) => c.id)).toEqual(['page-lifecycle', 'disc-geometry', 'sdo-imagery', 'instrument-switch']);
+    expect(sun.roadmap.progress).toBe(36);
     expect(SOURCE_DEFINITIONS.astronomy.observatories).toContain('living-sun');
     expect(PAGES.sun).toBe('living-sun.html');
   });
 
-  it('the page: one module host, one module URL, the geometry-only claim, versioned stylesheet', () => {
+  it('the page: one module host, one module URL, the geometry-only claim until imagery loads, versioned stylesheet', () => {
     const html = text('living-sun.html');
     expect(html).toContain("window.LUMINOMORPHISM_SUN = Object.freeze({ moduleHost });");
-    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot85';");
-    expect(html).toContain('href="./styles/sun.css?v=sunLot85b"');
-    expect(html).toContain('Geometry only — imagery pending. No observation is shown.');
-    expect(text('src/sun/sun-app.js')).toContain("ctx.fillText('GEOMETRY ONLY — IMAGERY PENDING'");
+    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot87';");
+    expect(html).toContain('href="./styles/sun.css?v=sunLot87"');
+    expect(html).toContain('<span class="sun-tag">physical-model</span> Geometry only — no SDO image shown.');
+    expect(text('src/sun/sun-app.js')).toContain("claim = 'GEOMETRY ONLY — IMAGERY PENDING'");
   });
 
   it('the Atlas controller mounts it with its own adapter', () => {

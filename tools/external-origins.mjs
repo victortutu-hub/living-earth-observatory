@@ -39,7 +39,7 @@ export const EXTERNAL_ORIGINS = Object.freeze([
   e({ origin: 'https://www.ebi.ac.uk', role: 'doc-link', paths: ['/pdbe/entry/'], note: 'PDBe entry pages linked from the experimental context (LOT 53; never requested)' }),
   // --- Proxy (our own).
   e({ origin: 'https://luminomorphism.ro', role: 'proxy', paths: ['/nasaproxy'], pages: ['earth'], note: 'production proxy (FIRMS, GVP, GDACS, ERA5 / SMOC history, H.264 conversion)' }),
-  e({ origin: 'http://127.0.0.1:8787', role: 'proxy', pages: ['earth'], note: 'local development proxy (nasa-proxy-server.js)' }),
+  e({ origin: 'http://127.0.0.1:8787', role: 'proxy', pages: ['earth', 'sun'], note: 'local development proxy (nasa-proxy-server.js); LOT 87: + sun (Helioviewer branch; production uses the page origin /nasaproxy)' }),
   // --- Upstreams of our proxy (server-side only; LOT 86).
   e({ origin: 'https://api.helioviewer.org', role: 'server', servedBy: 'nasa-proxy-server.js', paths: ['/v2/'], note: 'Helioviewer API v2 (SDO imagery for Living Sun), requested only by the proxy branch /helioviewer (no CORS for our origin upstream); named in the source registry' }),
   // --- Origins that come from responses (not written in code): declared with their parent API.

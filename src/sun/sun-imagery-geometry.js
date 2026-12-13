@@ -1,0 +1,165 @@
+// LOT 87 (SUN-03): geometry of the displayed SDO image, from ITS OWN HEADER (roadmap decision C), never from the
+// geocentric ephemeris. Pure functions, no DOM.
+//
+// Frames
+//   FITS image (header): arcsec = CRVAL + CDELT (pixel - CRPIX), pixel rows going north (CROTA2 = 0: solar north up).
+//   Helioviewer frame: the tiles' frame, arcsec normalised to 1 au (Helioviewer rescales every image to the size it
+//     would have seen from 1 au: closest-image `scale` = CDELT x DSUN_OBS / 1 au), x west, y DOWN (south), origin at
+//     the image reference pixel (refPixelX / refPixelY of the closest-image record). A tile (x, y) at scale s covers
+//     [x, x + 1] x [y, y + 1] times 512 s arcsec.
+//   Screen: CSS px. Sky mode turns the image by the position angle P (a rotation on screen, the data are not changed).
+// The grid uses the SDO position from the header: L0 = CRLN_OBS, B0 = CRLT_OBS, disc radius = RSUN_OBS / CDELT1
+// image pixels (RSUN_OBS is asin(RSUN_REF / DSUN_OBS), the Sun seen from SDO), centre where the FITS arcsec are 0.
+
+export const AU_M = 149_597_870_700;
+// The solar radius of the SDO headers (RSUN_REF = 696 000 km) seen from 1 au: the disc radius in the Helioviewer frame.
+export const HV_NOMINAL_RADIUS_ARCSEC = Math.asin(696_000_000 / AU_M) * (180 / Math.PI) * 3600;
+
+const REQUIRED = Object.freeze(['DATE-OBS', 'CDELT1', 'CDELT2', 'CRPIX1', 'CRPIX2', 'RSUN_OBS', 'DSUN_OBS', 'CRLN_OBS', 'CRLT_OBS']);
+const finite = (value) => typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * The displayed image's frame from its header and its closest-image record.
+ * @param {{scale: number, refPixelX: number, refPixelY: number}} image closest-image data
+ * @param {{keywords: object}} header image-header data
+ * @returns {{ok: true, centre: {x: number, y: number}, radius: number, grid: {pAngleDeg: number, b0Deg: number, l0Deg: number},
+ *   observedAt: string, carringtonRotation: number|null, radiusFromDistanceArcsec: number, rsunObsArcsec: number}
+ *   | {ok: false, reason: string}}
+ */
+export function imageFrameFromHeader(image, header) {
+  const k = header?.keywords || {};
+  const missing = REQUIRED.filter((key) => key === 'DATE-OBS' ? typeof k[key] !== 'string' : !finite(k[key]));
+  if (missing.length) return { ok: false, reason: `header-missing-${missing.join(',')}` };
+  if (!finite(image?.scale) || !finite(image?.refPixelX) || !finite(image?.refPixelY)) return { ok: false, reason: 'image-record-incomplete' };
+  // Helioviewer delivers SDO with solar north up; a rotated image would need its own rotation convention: refused.
+  if (Math.abs(k.CROTA2 || 0) > 0.01) return { ok: false, reason: 'header-rotation-not-zero' };
+  const sunPxX = k.CRPIX1 - (k.CRVAL1 || 0) / k.CDELT1;
+  const sunPxY = k.CRPIX2 - (k.CRVAL2 || 0) / k.CDELT2;
+  const hvPerPx = image.scale;
+  const observedMs = Date.parse(/[zZ]$|[+-]\d\d:\d\d$/.test(k['DATE-OBS']) ? k['DATE-OBS'] : `${k['DATE-OBS']}Z`);
+  return {
+    ok: true,
+    centre: { x: (sunPxX - image.refPixelX) * hvPerPx, y: -(sunPxY - image.refPixelY) * hvPerPx },
+    radius: (k.RSUN_OBS / k.CDELT1) * hvPerPx,
+    grid: { pAngleDeg: 0, b0Deg: k.CRLT_OBS, l0Deg: k.CRLN_OBS },
+    observedAt: Number.isFinite(observedMs) ? new Date(observedMs).toISOString() : null,
+    carringtonRotation: finite(k.CAR_ROT) ? k.CAR_ROT : null,
+    radiusFromDistanceArcsec: finite(k.RSUN_REF) ? Math.asin(k.RSUN_REF / k.DSUN_OBS) * (180 / Math.PI) * 3600 : null,
+    rsunObsArcsec: k.RSUN_OBS,
+  };
+}
+
+/**
+ * The observed field ends at the detector edge (about 1.26 solar radii for SDO): nothing exists beyond it, and a square
+ * field turned by P shows as an oblique cut through the corona. The page fades the image to black along a circle that
+ * stays inside the field in every orientation (display only, said in the panel).
+ * @param {{scale: number, refPixelX: number, refPixelY: number, width?: number, height?: number}} image
+ * @param {{centre: {x: number, y: number}, radius: number}} frame
+ * @returns {{inner: number, outer: number}} arcsec from the disc centre (Helioviewer frame)
+ */
+export function fieldFade(image, frame) {
+  const w = image.width || 4096; const h = image.height || 4096;
+  const west = (w - image.refPixelX) * image.scale - frame.centre.x;
+  const east = image.refPixelX * image.scale + frame.centre.x;
+  const north = (h - image.refPixelY) * image.scale + frame.centre.y;
+  const south = image.refPixelY * image.scale - frame.centre.y;
+  const outer = Math.min(west, east, north, south) * 0.995;
+  return { inner: Math.max(frame.radius * 1.02, outer - frame.radius * 0.12), outer };
+}
+
+/**
+ * Where the disc goes when it fits the free area (LOT 85 layout): left of the panel on a wide screen, above it on a
+ * narrow one, below the header, above the provenance footer; room for the labels above and below the disc.
+ */
+export function discLayout(width, height, { panelRect = null, headerRect = null, footerRect = null } = {}) {
+  let area = { x: 0, y: 0, w: width, h: footerRect && footerRect.top > 0 ? Math.min(height, footerRect.top) : height };
+  if (panelRect && panelRect.width > 0) {
+    if (panelRect.top > height * 0.45) area = { x: 0, y: 0, w: width, h: Math.min(area.h, panelRect.top) };
+    else area = { x: 0, y: 0, w: Math.max(width * 0.45, panelRect.left), h: area.h };
+  }
+  const top = (headerRect?.bottom || 0) + 6;
+  const radius = Math.max(40, Math.min(area.w * 0.36, (area.h - top - 8) / 2.75));
+  const cx = area.x + area.w / 2;
+  const cy = top + radius * 1.48 + Math.max(0, (area.h - top - 8 - radius * 2.75) / 2);
+  return { cx, cy, radius, area };
+}
+
+/**
+ * Screen transform of the Helioviewer frame. The view keeps its centre (a Helioviewer point) on the anchor (the fitted
+ * disc centre) and its zoom (1 = the disc fits) when the instrument changes; sky mode turns the frame by P on screen
+ * (counter-clockwise for P > 0, the solar north pole towards the east).
+ * @param {{anchor: {x: number, y: number}, fitRadiusPx: number, zoom: number, centre: {x: number, y: number}, pAngleDeg: number}} v
+ */
+export function viewTransform({ anchor, fitRadiusPx, zoom = 1, centre = { x: 0, y: 0 }, pAngleDeg = 0 }) {
+  const k = (fitRadiusPx / HV_NOMINAL_RADIUS_ARCSEC) * zoom; // CSS px per arcsec
+  const theta = -pAngleDeg * Math.PI / 180; // canvas y is down: a visual counter-clockwise turn is a negative angle
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const toScreen = (hx, hy) => {
+    const dx = hx - centre.x; const dy = hy - centre.y;
+    return { x: anchor.x + (dx * cos - dy * sin) * k, y: anchor.y + (dx * sin + dy * cos) * k };
+  };
+  const toFrame = (sx, sy) => {
+    const X = (sx - anchor.x) / k; const Y = (sy - anchor.y) / k;
+    return { x: centre.x + X * cos + Y * sin, y: centre.y - X * sin + Y * cos };
+  };
+  return Object.freeze({
+    pxPerArcsec: k, theta, toScreen, toFrame,
+    /** Bounding rectangle, in the Helioviewer frame, of a screen rectangle. */
+    frameRect(x0, y0, x1, y1) {
+      const corners = [toFrame(x0, y0), toFrame(x1, y0), toFrame(x0, y1), toFrame(x1, y1)];
+      return {
+        minX: Math.min(...corners.map((c) => c.x)), maxX: Math.max(...corners.map((c) => c.x)),
+        minY: Math.min(...corners.map((c) => c.y)), maxY: Math.max(...corners.map((c) => c.y)),
+      };
+    },
+  });
+}
+
+/**
+ * Edge of the disc measured in an image (LOT 87 check of the grid limb): along `rays` rays from the expected centre,
+ * the radius of the steepest brightness drop within [0.85, 1.15] x the expected radius. Returns the median deviation
+ * from the expected radius, in pixels of the measured image, and `profileEdgePx`: the steepest drop of the azimuthal
+ * median profile (robust where bright structures inside an EUV disc beat the limb on single rays). `luminance(x, y)`
+ * reads the image.
+ */
+export function measureLimb(luminance, { cx, cy, radius, rays = 180, inner = 0.85, outer = 1.15 }) {
+  const deviations = [];
+  // The azimuthal median profile: robust where bright features inside the disc (EUV active regions)
+  // give single rays a steeper drop than the limb itself.
+  const steps = [];
+  for (let r = radius * inner; r <= radius * outer; r += 0.5) steps.push({ r, values: [] });
+  for (let i = 0; i < rays; i += 1) {
+    const a = (2 * Math.PI * i) / rays;
+    let best = null;
+    let previous = null;
+    for (let k = 0; k < steps.length; k += 1) {
+      const r = steps[k].r;
+      const value = luminance(cx + r * Math.cos(a), cy + r * Math.sin(a));
+      if (value !== null && value !== undefined) steps[k].values.push(value);
+      if (value === null || value === undefined) { previous = null; continue; }
+      if (previous !== null) {
+        const drop = previous.value - value;
+        if (!best || drop > best.drop) best = { drop, r: r - 0.25 };
+      }
+      previous = { value };
+    }
+    if (best && best.drop > 0) deviations.push(best.r - radius);
+  }
+  if (!deviations.length) return null;
+  const sorted = [...deviations].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const q1 = sorted[Math.floor(sorted.length / 4)];
+  const q3 = sorted[Math.floor((3 * sorted.length) / 4)];
+  const profile = steps.map(({ r, values }) => {
+    const v = [...values].sort((x, y) => x - y);
+    return { r, value: v.length ? v[Math.floor(v.length / 2)] : null };
+  });
+  let edge = null;
+  for (let k = 1; k < profile.length; k += 1) {
+    if (profile[k].value === null || profile[k - 1].value === null) continue;
+    const drop = profile[k - 1].value - profile[k].value;
+    if (!edge || drop > edge.drop) edge = { drop, r: profile[k].r - 0.25 };
+  }
+  return { medianPx: median, q1Px: q1, q3Px: q3, rays: deviations.length, profileEdgePx: edge && edge.drop > 0 ? edge.r - radius : null };
+}
