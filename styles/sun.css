@@ -17,13 +17,12 @@ body { overflow: hidden; }
 #sunStage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; background: #000; }
 
 .sun-header { position: fixed; z-index: 2; top: 22px; left: 26px; right: 26px; display: flex; justify-content: space-between; gap: 20px; align-items: flex-start; pointer-events: none; }
-.sun-brand { position: relative; isolation: isolate; max-width: 600px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
-/* Scrim under the title: invisible on the black sky, contrast >= 4.5 on the bright photosphere (HMI, zoomed in). */
-.sun-brand::before { content: ""; position: absolute; z-index: -1; inset: -70px -130px -105px -40px; background: rgba(0, 0, 0, 0.72); mask-image: linear-gradient(to right, #000 calc(100% - 125px), rgba(0, 0, 0, 0.74) calc(100% - 88px), rgba(0, 0, 0, 0.26) calc(100% - 44px), transparent), linear-gradient(to bottom, #000 calc(100% - 100px), rgba(0, 0, 0, 0.74) calc(100% - 70px), rgba(0, 0, 0, 0.26) calc(100% - 35px), transparent); mask-composite: intersect; }
+/* LOT 88: the title is a card like the panel, only as large as its text (contrast >= 4.5 on every instrument). */
+.sun-brand { width: fit-content; max-width: 600px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(16px); }
 .sun-brand span { font-size: 10px; letter-spacing: 0.19em; text-transform: uppercase; color: var(--sun); }
 .sun-brand h1 { margin: 8px 0 0; font-size: clamp(20px, 2.8vw, 34px); font-weight: 300; letter-spacing: 0.08em; }
 .sun-brand p { margin: 8px 0 0; color: #c4d4e2; max-width: 560px; font-size: 13px; line-height: 1.55; }
-.sun-return { position: relative; z-index: 1; pointer-events: auto; flex: 0 0 auto; color: var(--text); text-decoration: none; border: 1px solid var(--line); padding: 11px 14px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(4, 9, 17, 0.62); }
+.sun-return { pointer-events: auto; flex: 0 0 auto; color: var(--text); text-decoration: none; border: 1px solid var(--line); padding: 11px 14px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; background: rgba(4, 9, 17, 0.62); }
 .sun-return:hover, .sun-return:focus-visible { border-color: var(--sun); outline: none; }
 /* Inside the Atlas the host page owns Return (history-aware) and its button sits top-left. */
 body.is-atlas-embedded .sun-return { display: none; }
@@ -31,7 +30,7 @@ body.is-atlas-embedded .sun-header { top: 70px; }
 
 .sun-panel { position: fixed; z-index: 2; right: 26px; top: 50%; transform: translateY(-50%); width: min(400px, calc(100vw - 52px)); max-height: calc(100vh - 140px); overflow: auto; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(16px); }
 .sun-status { margin: 0 0 8px; font-size: 12px; color: #cfe9f5; line-height: 1.45; }
-.sun-status[data-state="unavailable"] { color: var(--amber); }
+.sun-status[data-state="unavailable"], .sun-status[data-state="delayed"] { color: var(--amber); }
 .sun-claim { margin: 0 0 12px; font-size: 12px; color: var(--amber); line-height: 1.45; }
 .sun-tag { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid rgba(103, 232, 249, 0.4); color: var(--cyan); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; }
 .sun-rows { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; font-size: 12px; line-height: 1.4; }
@@ -87,7 +86,7 @@ body.is-atlas-embedded .sun-header { top: 70px; }
 @media (max-width: 760px) {
   .sun-header { top: 14px; left: 16px; right: 16px; }
   .sun-brand p { display: none; }
-  .sun-brand::before { inset: -14px -40px -18px -16px; mask-image: linear-gradient(to right, #000 calc(100% - 36px), rgba(0, 0, 0, 0.74) calc(100% - 25px), rgba(0, 0, 0, 0.26) calc(100% - 13px), transparent), linear-gradient(to bottom, #000 calc(100% - 16px), rgba(0, 0, 0, 0.74) calc(100% - 11px), rgba(0, 0, 0, 0.26) calc(100% - 6px), transparent); }
+  .sun-brand { padding: 9px 12px; }
   .sun-return-long { display: none; }
   .sun-panel { left: 0; right: 0; top: auto; bottom: var(--sun-footer-h, 34px); transform: none; width: auto; max-height: 40vh; padding: 12px 16px; border-left: 0; border-right: 0; }
   /* A constant footer height on phones: switching the instrument must not resize the free area (same region). */

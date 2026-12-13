@@ -9,6 +9,9 @@ import { classifyCacheRecord, persistentCache } from '../core/runtime/persistent
 const CACHE_MS = 30 * 86_400_000; // headers and tiles are immutable per image id
 
 export const SUN_LOCAL_PROXY = 'http://127.0.0.1:8787';
+// LOT 88: the first answer is waited for 8 s; later attempts (in the background) may take the proxy's full time.
+export const SUN_FIRST_TIMEOUT_MS = 8_000;
+export const SUN_RETRY_TIMEOUT_MS = 20_000;
 export const SUN_TILE_PX = 512;
 export const SUN_TILE_SCALES = Object.freeze([4.8, 2.4, 1.2]); // arcsec / px, Helioviewer frame (normalised to 1 au)
 // The image field: 4096 px x 0.6"/px, tiles centred on the Sun (the proxy refuses anything outside this range).
@@ -81,16 +84,17 @@ export function chooseTileScale(cssPxPerArcsec, dpr = 1, maxUpsample = 1.5) {
  * Tiles intersecting a rectangle of the Helioviewer frame (arcsec from the Sun's centre, x west, y down = south).
  * @param {{minX: number, maxX: number, minY: number, maxY: number}} rect
  * @param {number} scale
+ * @param {number} [margin] extra tiles on every side (never outside the image: the source has no such tiles)
  * @returns {Array<{x: number, y: number}>}
  */
-export function tilesForRect(rect, scale) {
+export function tilesForRect(rect, scale, margin = 0) {
   const span = SUN_TILE_PX * scale;
   const half = tileHalfRange(scale);
   const clamp = (value) => Math.max(-half, Math.min(half - 1, value));
-  const x0 = clamp(Math.floor(rect.minX / span));
-  const x1 = clamp(Math.floor(rect.maxX / span));
-  const y0 = clamp(Math.floor(rect.minY / span));
-  const y1 = clamp(Math.floor(rect.maxY / span));
+  const x0 = clamp(Math.floor(rect.minX / span) - margin);
+  const x1 = clamp(Math.floor(rect.maxX / span) + margin);
+  const y0 = clamp(Math.floor(rect.minY / span) - margin);
+  const y1 = clamp(Math.floor(rect.maxY / span) + margin);
   if (rect.maxX < -half * span || rect.minX > half * span || rect.maxY < -half * span || rect.minY > half * span) return [];
   const tiles = [];
   for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) tiles.push({ x, y });
@@ -102,18 +106,18 @@ export function tilesForRect(rect, scale) {
  * (LIVE / STALE) and, for JSON, the proxy's own status (live / cache-fresh / stale-cache).
  */
 export function createHelioviewerClient({ base = sunProxyBase(), fetchJson = fetchJsonResource, fetchBlob = fetchBlobResource, cache = persistentCache } = {}) {
-  const json = async (key, url, ttl, signal) => {
-    const result = await fetchJson(key, url, { ttl, staleTtl: 30 * 86_400_000, timeout: 20_000, retries: 1, signal });
+  const json = async (key, url, ttl, signal, timeout) => {
+    const result = await fetchJson(key, url, { ttl, staleTtl: 30 * 86_400_000, timeout, retries: 0, signal });
     const body = result.data || {};
     return { data: body.data || null, proxyStatus: body.proxyStatus || 'unknown', proxyError: body.proxyError || null, state: result.state, meta: result.meta, url };
   };
   return Object.freeze({
     base,
-    closestImage(sourceId, date, { signal } = {}) {
-      return json(`sun:hv:closest:${sourceId}:${date}`, closestImageUrl(base, sourceId, date), 60_000, signal);
+    closestImage(sourceId, date, { signal, timeout = SUN_FIRST_TIMEOUT_MS } = {}) {
+      return json(`sun:hv:closest:${sourceId}:${date}`, closestImageUrl(base, sourceId, date), 60_000, signal, timeout);
     },
-    imageHeader(id, { signal } = {}) {
-      return json(`sun:hv:header:${id}`, imageHeaderUrl(base, id), 30 * 86_400_000, signal);
+    imageHeader(id, { signal, timeout = SUN_FIRST_TIMEOUT_MS } = {}) {
+      return json(`sun:hv:header:${id}`, imageHeaderUrl(base, id), 30 * 86_400_000, signal, timeout);
     },
     /**
      * Stale-while-revalidate: the closest-image record already in the browser cache, without the network. An explicit

@@ -3,6 +3,7 @@ import { createEarthMaterial, createEarthMaterialPBR, setSurfaceMesoDefine, sync
 import { createEarthRoughnessTexture } from './earth-roughness.js';
 import { INTERPRETIVE_MATERIAL_SOURCE, createSurfaceMaterialLodConfig, describeInterpretiveMaterial, interpretiveMaterialStatusText, surfaceMaterialDebugModeFromSearch, surfaceMaterialDiagnosticGainFromSearch } from './surface-material-lod.js';
 import { composeProvenanceStatus } from './temporal-provenance.js';
+import { initialSurfaceSource } from './surface-default.js';
 import { surfaceVisualCaseFromSearch, surfaceVisualOverridesFromSearch } from './surface-visual-lock.js';
 import { BUNDLED_BLUE_MARBLE_WIDTH, NIGHT_LIGHTS_FALLBACK_LABEL } from './earth-textures.js';
 import { makeNightLightsMat } from './night-lights.js';
@@ -96,7 +97,8 @@ export function createEarthLayers({
     const isAbort = (error) => error?.name === 'AbortError' || gibsController.signal.aborted;
     // LOT 46: what is under the regional detail: the GIBS level on the globe, or the bundled (local) fallback texture.
     let surfaceBase = 'local fallback texture';
-    // LOT 78: the surface source, Blue Marble (default) or the opt-in VIIRS day (?surface=viirs or the Surface button).
+    // LOT 78: the surface source, Blue Marble or the VIIRS day. It starts on Blue Marble (the VIIRS day is drawn over it) and
+    // the page opens on initialSurfaceSource() (LOT 88: VIIRS, except the tour without a surface).
     let surfaceSource = 'blue-marble';
     let blueMarbleEvent = null; // the last Blue Marble event, its line shown again when Blue Marble is back
     function reportSurface(event) {
@@ -528,7 +530,7 @@ export function createEarthLayers({
     }
     const surfaceReady = startSurface(surfaceLevels);
 
-    // LOT 78: "Yesterday (VIIRS)": the observed true colour of the latest complete UTC day (gibs-surface.js), opt-in.
+    // LOT 78: "Yesterday (VIIRS)": the observed true colour of the latest complete UTC day (gibs-surface.js).
     // Loaded on first use, owned by gibsController (aborted on dispose, never applied after it). While it is shown:
     // the static clouds are masked where the day is observed (setObservedSurfaceListener -> cloud-shaders.js), the
     // regional Blue Marble detail is suspended, the surface line gives the day and its provenance.
@@ -602,7 +604,7 @@ export function createEarthLayers({
     }
     const toggleSurfaceSource = () => setSurfaceSource(surfaceSource === 'viirs' ? 'blue-marble' : 'viirs');
     updateSurfaceSourceUi();
-    if (new URLSearchParams(window.location.search).get('surface') === 'viirs') setSurfaceSource('viirs');
+    if (!surfaceVisualCase && initialSurfaceSource(window.location) === 'viirs') setSurfaceSource('viirs'); // LOT 88
 
 
     const atmosphereMat = makeAtmosphereMat(THREE);

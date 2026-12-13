@@ -6,7 +6,7 @@ import {
   SUN_INSTRUMENTS, SUN_LOCAL_PROXY, SUN_TILE_SCALES, chooseTileScale, closestImageDate, closestImageUrl,
   createHelioviewerClient, imageHeaderUrl, instrumentProvenance, sunProxyBase, tileHalfRange, tileUrl, tilesForRect,
 } from '../src/sun/helioviewer-client.js';
-import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, fieldFade, imageFrameFromHeader, measureLimb, viewTransform } from '../src/sun/sun-imagery-geometry.js';
+import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, imageFrameFromHeader, measureLimb, viewTransform } from '../src/sun/sun-imagery-geometry.js';
 import { SUN_RUNTIME_REASONS, sunRuntimeState } from '../src/sun/sun-runtime-state.js';
 import { SUN_SOURCES, formatDuration, observationAge, observationSpread } from '../src/sun/sun-app.js';
 import { OBSERVATORY_REGISTRY } from '../src/config/observatory-registry.js';
@@ -62,6 +62,10 @@ describe('LOT 87: Helioviewer client (proxy only)', () => {
     expect([tileHalfRange(4.8), tileHalfRange(2.4), tileHalfRange(1.2)]).toEqual([1, 1, 2]);
     expect(tilesForRect({ minX: -1000, maxX: 1000, minY: -1000, maxY: 1000 }, 2.4)).toHaveLength(4);
     expect(tilesForRect({ minX: 100, maxX: 500, minY: -200, maxY: 200 }, 1.2)).toEqual([{ x: 0, y: -1 }, { x: 0, y: 0 }]);
+    // One tile of margin, clamped to the tiles that exist (4 at 2.4"/px, 16 at 1.2"/px).
+    expect(tilesForRect({ minX: 100, maxX: 500, minY: -200, maxY: 200 }, 1.2, 1)).toHaveLength(12);
+    expect(tilesForRect({ minX: -3000, maxX: 3000, minY: -3000, maxY: 3000 }, 1.2, 1)).toHaveLength(16);
+    expect(tilesForRect({ minX: -1400, maxX: 1400, minY: -1400, maxY: 1400 }, 2.4, 1)).toHaveLength(4);
     expect(tilesForRect({ minX: 5000, maxX: 6000, minY: 0, maxY: 10 }, 1.2)).toEqual([]);
   });
 
@@ -130,18 +134,7 @@ describe('LOT 87: geometry from the displayed image header (decision C)', () => 
   });
 });
 
-describe('LOT 87 repairs: field edge, stale-while-revalidate, title scrim', () => {
-  it('the fade ends inside the observed field in every orientation, and starts outside the limb', () => {
-    const frame = imageFrameFromHeader(IMAGE, HEADER);
-    const { inner, outer } = fieldFade(IMAGE, frame);
-    expect(outer).toBeLessThan(2047.5 * IMAGE.scale);
-    expect(outer / frame.radius).toBeGreaterThan(1.24);
-    expect(inner / frame.radius).toBeGreaterThan(1.1);
-    // An off-centre Sun: the nearest side decides.
-    const off = fieldFade(IMAGE, { ...frame, centre: { x: 100, y: 0 } });
-    expect(off.outer).toBeLessThan(outer - 90);
-  });
-
+describe('LOT 87 repairs: stale-while-revalidate (field edge and title card: tests/sun-lot88.test.js)', () => {
   it('cached closest image: "now" takes the last image shown live, an explicit time only its own record', async () => {
     const records = new Map();
     const cache = { get: async (key) => records.get(key) || null, set: async (key, value) => { records.set(key, { key, value, storedAt: Date.now() }); } };
@@ -164,8 +157,7 @@ describe('LOT 87 repairs: field edge, stale-while-revalidate, title scrim', () =
     expect(app.indexOf('client.cachedClosest?.(')).toBeLessThan(app.indexOf('client.closestImage('));
     expect(app).toContain("state: RUNTIME_STATE.STALE, error: null, revalidating: true");
     expect(app).toContain('lastTransform.frameRect(0, 0, canvas.clientWidth, canvas.clientHeight)');
-    expect(text('living-sun.html')).toContain('its edge is faded to black for display');
-    expect(text('styles/sun.css')).toContain('.sun-brand::before');
+    expect(text('living-sun.html')).toContain('only its last 0.04 solar radii are faded to black for display');
   });
 });
 

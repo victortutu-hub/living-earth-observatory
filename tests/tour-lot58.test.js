@@ -336,7 +336,11 @@ describe('LOT 58: guards - dev/ never reaches production', () => {
       expect(source, file).toContain("import { startTourAdapter } from '../core/tour-gate.js';");
     }
     const importers = listJs('src').filter((f) => /tour-gate\.js['"]/.test(text(f)));
-    expect(importers.sort()).toEqual(Object.keys(pages).sort());
+    // LOT 88: src/earth/surface-default.js reads the two predicates only (the surface the tour opens with); it starts nothing.
+    const predicateOnly = 'src/earth/surface-default.js';
+    expect(importers.sort()).toEqual([...Object.keys(pages), predicateOnly].sort());
+    expect(text(predicateOnly)).toContain("import { isTourHost, tourRequested } from '../core/tour-gate.js';");
+    expect(text(predicateOnly)).not.toMatch(/startTourAdapter|import\(/);
   });
 
   it('check:imports declares the one dynamic import into dev/ and passes', () => {

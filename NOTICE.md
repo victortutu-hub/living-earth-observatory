@@ -49,7 +49,7 @@ policies:
 - NASA GIBS (WMTS): Blue Marble Next Generation surface, VIIRS Black Marble
   annual night lights (2016) and MODIS Terra NDSI Snow Cover (daily). The
   GIBS daily cloud snapshot is temporarily paused (not shown).
-  Optional surface "Yesterday (VIIRS)" (LOT 78): VIIRS NOAA-21 and NOAA-20
+  Surface "Yesterday (VIIRS)" (LOT 78; the default since LOT 88): VIIRS NOAA-21 and NOAA-20
   Corrected Reflectance True Color of the latest complete UTC day (observed,
   a daily mosaic of several passes; areas without data are drawn as dimmed,
   hatched Blue Marble). We acknowledge the use of imagery provided by services

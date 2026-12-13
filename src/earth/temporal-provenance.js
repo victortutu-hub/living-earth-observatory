@@ -52,7 +52,7 @@ export const EARTH_TEMPORAL_LAYERS = Object.freeze({
     sun: createTemporalDescriptor({ temporalType: 'physical-model', sceneTimeCompatibility: 'yes' }),
     moon: createTemporalDescriptor({ temporalType: 'physical-model', sceneTimeCompatibility: 'yes' }),
     blueMarble: createTemporalDescriptor({ temporalType: 'static-reference', sceneTimeCompatibility: 'static' }),
-    // LOT 78: the opt-in "Yesterday (VIIRS)" surface: observed, the latest complete UTC day (not the scene day).
+    // LOT 78: the "Yesterday (VIIRS)" surface: observed, the latest complete UTC day (not the scene day).
     viirsSurface: createTemporalDescriptor({ temporalType: 'observed', sceneTimeCompatibility: 'latest-only' }),
     blackMarble: createTemporalDescriptor({ temporalType: 'observed', sourceTime: '2016-01-01T00:00:00Z', sceneTimeCompatibility: 'static' }),
     etopo: createTemporalDescriptor({ temporalType: 'static-reference', sceneTimeCompatibility: 'static' }),

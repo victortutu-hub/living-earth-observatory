@@ -75,15 +75,15 @@ describe('LOT 78: provenance', () => {
     expect(SOURCE_DEFINITIONS.gibsViirs.license).toContain("We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).");
     expect(INITIAL_SOURCE_STATUS.gibsViirs.state).toBe('declared');
     expect(read('src/config/observatory-registry.js')).toContain("'gibsViirs', // LOT 78");
-    expect(read('NOTICE.md')).toMatch(/Optional surface "Yesterday \(VIIRS\)" \(LOT 78\)/);
+    expect(read('NOTICE.md')).toMatch(/Surface "Yesterday \(VIIRS\)" \(LOT 78; the default since LOT 88\)/);
   });
 });
 
-describe('LOT 78: the page (Blue Marble by default)', () => {
+describe('LOT 78: the page', () => {
   const layers = read('src/earth/earth-layers.js');
-  it('the source: Blue Marble unless ?surface=viirs or the button; a visual lock stays on Blue Marble', () => {
+  it('the source: opened on initialSurfaceSource (LOT 88) or set by the button; a visual lock stays on Blue Marble', () => {
     expect(layers).toContain("let surfaceSource = 'blue-marble';");
-    expect(layers).toContain("if (new URLSearchParams(window.location.search).get('surface') === 'viirs') setSurfaceSource('viirs');");
+    expect(layers).toContain("if (!surfaceVisualCase && initialSurfaceSource(window.location) === 'viirs') setSurfaceSource('viirs');");
     expect(layers).toContain("surfaceSource = next === 'viirs' && !surfaceVisualCase ? 'viirs' : 'blue-marble';");
     const html = read('earth-eonet-relief.html');
     expect(html).toContain('<button id="surfaceSourceBtn" type="button" aria-pressed="false"');

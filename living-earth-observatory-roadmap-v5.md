@@ -583,7 +583,7 @@ Ordonate după raportul valoare/fricțiune. **Integrează de sus în jos.** Tot 
 - Suport multi-limbă UI → după ce ai utilizatori.
 
 **Decizii programate (notate 12 dec. 2026):**
-- **Suprafața implicită pe Earth devine VIIRS** la primul deploy care include Living Sun (testul autorului pe telefon a trecut). Până atunci implicitul rămâne Blue Marble (`deploy-himalaya-41/42`), iar VIIRS e pe butonul „Surface”. Schimbarea se face într-un lot mic separat, cu testele și statusul actualizate. Notă: la deploy, verificare că tour-ul (`dev/tour`) își setează explicit suprafața, ca schimbarea implicitului să nu modifice clipul înghețat.
+- **Suprafața implicită pe Earth este VIIRS** (Lot 88, 13 dec. 2026, pregătită pentru `deploy-himalaya-43`, primul cu Living Sun; testul autorului pe telefon a trecut). Butonul „Surface” trece pe Blue Marble. **Excepție temporară:** deschisă de tur (gazdă locală + `?tour=1`) fără `surface`, pagina rămâne pe Blue Marble (`src/earth/surface-default.js`), pentru că `dev/tour` nu își setează explicit suprafața, iar clipul înghețat nu trebuie să se schimbe. **După filmare (2 ian. 2027):** trecem la varianta B — turul cere explicit suprafața (`surface=blue-marble` sau `surface=viirs`), pagina acceptă ambele valori, iar excepția se șterge.
 - **Lot de teste instabile** (de reparat separat): `tour-lot74`, `tour-lot76`, `sky-lot15`, `sky-lot15b`, `tour-lot67` depășesc timpul doar sub încărcarea suitei complete; rulate singure trec.
 - **Living Sun — intrarea în observator** (fază nouă, **după SUN-03**, nu acum; decisă de autor):
   - Pornire de la Pământ, într-o scenă ușoară (cerul real, glob simplu), nu pagina Earth completă.

@@ -227,6 +227,28 @@ export function createPersistentCache() {
       .sort((a, b) => (b.storedAt || 0) - (a.storedAt || 0));
   }
 
+  /**
+   * Records under one key prefix, with their size (LOT 88: bounded caches of one observatory). Reads only that key
+   * range and does not load the values into the memory layer.
+   */
+  async function listPrefix(prefix) {
+    if (!prefix) throw new TypeError('listPrefix requires a key prefix.');
+    const found = new Map();
+    const add = (record) => found.set(record.key, { key: record.key, storedAt: record.storedAt, sizeBytes: estimateValueBytes(record.value), value: record.value });
+    const db = await database();
+    if (db) {
+      const records = await new Promise((resolve) => {
+        const transaction = db.transaction(STORE_NAME, 'readonly');
+        const request = transaction.objectStore(STORE_NAME).getAll(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+        request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+        request.onerror = () => resolve([]);
+      });
+      records.forEach(add);
+    }
+    for (const [key, record] of memory) if (key.startsWith(prefix)) add(record);
+    return [...found.values()];
+  }
+
   async function removeMatching(matcher) {
     const matches = typeof matcher === 'function'
       ? matcher
@@ -275,6 +297,7 @@ export function createPersistentCache() {
     touch,
     remove,
     removeMatching,
+    listPrefix,
     list,
     clear,
     ready,

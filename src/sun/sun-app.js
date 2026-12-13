@@ -7,6 +7,8 @@
 // Sky mode turns the image by P on screen (Astronomy Engine at the image's observation time); the data are not changed.
 // Stale-while-revalidate: a cached image is shown at once (marked stale cache) and replaced when the fresh one is ready.
 // Without imagery or cache (no proxy, no network, refused) the page goes back to the LOT 85 computed geometry and says so.
+// LOT 88: without an answer in 8 s the page says the image is delayed and goes on asking in the background (backoff); the
+// browser cache of the images is bounded (src/sun/sun-cache.js).
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
 // change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
 // the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
@@ -16,17 +18,19 @@ import { SOURCE_DEFINITIONS } from '../config/source-registry.js';
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { heliographicGrid, projectHeliographic, solarDiscGeometry } from './solar-disc-geometry.js';
+import { createSunCacheKeeper } from './sun-cache.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
 import {
-  SUN_INSTRUMENTS, SUN_TILE_PX, chooseTileScale, closestImageDate, createHelioviewerClient, instrumentProvenance,
+  SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, SUN_TILE_PX, chooseTileScale, closestImageDate, createHelioviewerClient, instrumentProvenance,
   sunProxyBase, tilesForRect,
 } from './helioviewer-client.js';
-import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, fieldFade, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
+import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, fieldEdge, imageFrameFromHeader, skyDirections, viewTransform } from './sun-imagery-geometry.js';
 
 export const SUN_CLOCK_INTERVAL_MS = 60_000;
 export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy']);
 export const SUN_TILE_CACHE_LIMIT = 64;
 export const SUN_ZOOM_STEP = 1.6;
+export const SUN_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000]); // the last one repeats
 const PAN_LIMIT_ARCSEC = 1300;
 
 const fmt = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : '–');
@@ -185,10 +189,11 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect, claim
 }
 
 // LOT 87: the SDO image (tiles), the grid from its header, the direction labels.
-function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg }) {
+// pAngleDeg: P of the image (the labels, in both orientations); rotateP: whether the view is turned by it (sky).
+function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg, rotateP }) {
   const { ctx, dpr, width, height } = prepareCanvas(canvas);
   const layout = discLayout(width, height, layoutOptions);
-  const t = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: view.centre, pAngleDeg });
+  const t = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: view.centre, pAngleDeg: rotateP ? pAngleDeg ?? 0 : 0 });
   const k = t.pxPerArcsec;
   const a = k * Math.cos(t.theta); const b = k * Math.sin(t.theta);
   const e = layout.cx - (a * view.centre.x - b * view.centre.y);
@@ -209,6 +214,22 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
     // A hair of overlap hides the seams between neighbouring tiles.
     ctx.drawImage(tile.bitmap, x0, y0, span + tile.scale * 0.5, span + tile.scale * 0.5);
   }
+  // Only the last band of the detector's square is softened, in the image's own (turned) frame: no hard straight edge,
+  // the corona and the corners stay as delivered.
+  if (frame?.ok) {
+    const { minX, maxX, minY, maxY, band } = fieldEdge(image, frame);
+    const soften = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+      const shade = ctx.createLinearGradient(x0, y0, x1, y1);
+      for (let i = 0; i <= 8; i += 1) { const u = i / 8; shade.addColorStop(u, `rgba(0, 0, 0, ${u * u * (3 - 2 * u)})`); }
+      ctx.fillStyle = shade;
+      ctx.fillRect(rx, ry, rw, rh);
+    };
+    const o = band; // a little beyond the side too
+    soften(maxX - band, 0, maxX, 0, maxX - band, minY - o, band + o, maxY - minY + 2 * o);
+    soften(minX + band, 0, minX, 0, minX - o, minY - o, band + o, maxY - minY + 2 * o);
+    soften(0, maxY - band, 0, maxY, minX - o, maxY - band, maxX - minX + 2 * o, band + o);
+    soften(0, minY + band, 0, minY, minX - o, minY - o, maxX - minX + 2 * o, band + o);
+  }
   ctx.restore();
 
   if (!frame?.ok) return t;
@@ -216,13 +237,6 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
   const c = frame.centre;
   const unitToScreen = (p) => t.toScreen(c.x + p.x * R, c.y - p.y * R);
   const limbCentre = t.toScreen(c.x, c.y);
-
-  // The end of the observed field, faded along a circle (display only): no straight edge in either orientation.
-  const fade = fieldFade(image, frame);
-  const shade = ctx.createRadialGradient(limbCentre.x, limbCentre.y, fade.inner * k, limbCentre.x, limbCentre.y, fade.outer * k);
-  for (let i = 0; i <= 8; i += 1) { const u = i / 8; shade.addColorStop(u, `rgba(0, 0, 0, ${u * u * (3 - 2 * u)})`); }
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, 0, width, height);
   canvas.dataset.discCx = limbCentre.x.toFixed(2);
   canvas.dataset.discCy = limbCentre.y.toFixed(2);
   canvas.dataset.discR = (R * k).toFixed(2);
@@ -251,7 +265,6 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
   }
 
   // Directions: solar north from the image (up in the image), celestial north turned by -P from it.
-  const p = (pAngleDeg || 0) * Math.PI / 180;
   const along = (ux, uyUp, r) => unitToScreen({ x: ux * r, y: uyUp * r });
   ctx.font = '12px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
@@ -266,9 +279,10 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
   };
   label('Solar N', along(0, 1, 1.12), '#67e8f9');
   if (Number.isFinite(pAngleDeg)) {
-    label('Celestial N', along(Math.sin(p), Math.cos(p), 1.3), 'rgba(207, 233, 245, 0.9)');
-    label('E', along(-Math.cos(p), Math.sin(p), 1.1), 'rgba(207, 233, 245, 0.9)');
-    label('W', along(Math.cos(p), -Math.sin(p), 1.1), 'rgba(207, 233, 245, 0.9)');
+    const { north, east, west } = skyDirections(pAngleDeg);
+    label('Celestial N', along(north.x, north.y, 1.3), 'rgba(207, 233, 245, 0.9)');
+    label('E', along(east.x, east.y, 1.1), 'rgba(207, 233, 245, 0.9)');
+    label('W', along(west.x, west.y, 1.1), 'rgba(207, 233, 245, 0.9)');
   }
   return t;
 }
@@ -286,6 +300,7 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
 export async function startSunApp({
   signal, setRuntime, embedded = false, search = window.location.search, loadAstronomy = loadAstronomyEngine,
   client = createHelioviewerClient({ base: sunProxyBase({ ...window.location, search, hostname: window.location.hostname, origin: window.location.origin }) }),
+  cacheKeeper = null,
 } = {}) {
   const $ = (id) => document.getElementById(id);
   const canvas = $('sunStage');
@@ -321,6 +336,12 @@ export async function startSunApp({
   let astronomy = null;
   let astronomySettled = false;
   let rememberedId = null;
+  const keeper = cacheKeeper || createSunCacheKeeper({ displayedId: () => selectedImage()?.id ?? null });
+  // LOT 88: waiting for the selected image. delayed: the first timeout passed (or a request failed) without an image.
+  let delayed = false;
+  let waitTimer = 0;
+  let retryTimer = 0;
+  let retryCount = 0;
   let geometry = null;
   let clock = 0;
   let disposed = false;
@@ -384,14 +405,24 @@ export async function startSunApp({
   const selectedClosest = () => closest.get(instrument.key);
   const selectedImage = () => selectedClosest()?.image || null;
   const selectedFrame = () => { const image = selectedImage(); return image ? headers.get(image.id)?.frame || null : null; };
+  // P at the observation time of the image; null when unknown (no sky directions are claimed then).
   const pForImage = () => {
-    if (!rotateP) return 0;
     const frame = selectedFrame();
-    if (!astronomy || !frame?.observedAt) return geometry?.pAngleDeg ?? 0;
-    try { return solarDiscGeometry(astronomy, new Date(frame.observedAt)).pAngleDeg; } catch (_) { return geometry?.pAngleDeg ?? 0; }
+    if (!astronomy || !frame?.observedAt) return geometry?.pAngleDeg ?? null;
+    try { return solarDiscGeometry(astronomy, new Date(frame.observedAt)).pAngleDeg; } catch (_) { return geometry?.pAngleDeg ?? null; }
   };
 
+  const isTimeout = (error) => /timeout|timed out/i.test(String(error || ''));
+  const displayedBitmaps = () => { const id = selectedImage()?.id; return Boolean(id) && [...tiles.values()].some((tile) => tile.imageId === id && tile.bitmap); };
   function imageryState() {
+    const state = loadState();
+    if (state === 'loading') return delayed ? 'delayed' : 'loading';
+    if (state === 'unavailable' && isTimeout(selectedClosest()?.error || headers.get(selectedImage()?.id)?.error || firstTileError())) return 'delayed';
+    return state;
+  }
+  const firstTileError = () => { const key = visibleTileKeys().find((item) => tiles.get(item)?.error); return key ? tiles.get(key).error : null; };
+
+  function loadState() {
     const entry = selectedClosest();
     if (!entry) return 'loading';
     if (entry.error && !entry.image) return 'unavailable';
@@ -414,15 +445,17 @@ export async function startSunApp({
   }
 
   // The tiles of the whole canvas, also behind the panel and the footer (no tile edge through the corona).
-  function visibleTileKeys(imageId = selectedImage()?.id) {
+  // The rectangle is taken after the turn by P. margin: the neighbours loaded ahead (they do not hold the state back).
+  function visibleTileKeys(imageId = selectedImage()?.id, margin = 0) {
     if (!imageId || !lastTransform || !currentScale) return [];
     const rect = lastTransform.frameRect(0, 0, canvas.clientWidth, canvas.clientHeight);
-    return tilesForRect(rect, currentScale).map(({ x, y }) => `${imageId}:${currentScale}:${x}:${y}`);
+    return tilesForRect(rect, currentScale, margin).map(({ x, y }) => `${imageId}:${currentScale}:${x}:${y}`);
   }
 
   function publishImagery() {
     const state = imageryState();
     publisher.update({ imagery: state });
+    watchWait(state);
     const image = selectedImage();
     if (state === 'live' && followNow && image.id !== rememberedId) {
       rememberedId = image.id;
@@ -431,8 +464,13 @@ export async function startSunApp({
     const frame = selectedFrame();
     if (state === 'unavailable') {
       const error = selectedClosest()?.error || headers.get(image?.id)?.error || 'no tile could be loaded';
-      status.textContent = `SDO imagery unavailable (${error}). Showing the computed geometry instead (physical model, not an observation).`;
+      status.textContent = `SDO imagery unavailable (${error}). Showing the computed geometry instead (physical model, not an observation); retrying in the background.`;
       status.dataset.state = 'unavailable';
+    } else if (state === 'delayed') {
+      status.textContent = displayedBitmaps()
+        ? `${instrument.label}: the sharper tiles are delayed; the image already loaded stays on screen, still trying in the background.`
+        : `${instrument.label} is delayed: no complete answer within ${SUN_FIRST_TIMEOUT_MS / 1000} s. Showing the computed geometry meanwhile (physical model, not an observation); still trying in the background.`;
+      status.dataset.state = 'delayed';
     } else if (state === 'loading') {
       status.textContent = `Loading ${instrument.label} through the observatory proxy…`;
       status.dataset.state = 'loading';
@@ -446,7 +484,7 @@ export async function startSunApp({
           : `${instrument.label}: SDO image loaded through the observatory proxy.`;
       status.dataset.state = state;
     }
-    const observed = state === 'live' || state === 'stale' || state === 'partial';
+    const observed = state === 'live' || state === 'stale' || state === 'partial' || (state !== 'unavailable' && displayedBitmaps());
     claim.replaceChildren();
     const tag = document.createElement('span');
     tag.className = 'sun-tag';
@@ -491,22 +529,24 @@ export async function startSunApp({
     if (disposed || !astronomySettled) return; // P is needed first: never a first frame in the wrong orientation
     const state = imageryState();
     const observed = state !== 'unavailable' && selectedImage() && selectedFrame()?.ok;
+    if (observed) keeper.touch(selectedImage().id);
     if (observed) {
       lastTransform = drawImagery(canvas, {
-        view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(),
+        view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(), rotateP,
       });
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const scale = chooseTileScale(lastTransform.pxPerArcsec, dpr);
       canvas.dataset.tileScale = String(scale);
       canvas.dataset.imageId = selectedImage().id;
+      canvas.dataset.pAngleDeg = pForImage()?.toFixed(3) ?? '';
       canvas.dataset.instrument = instrument.key;
       canvas.dataset.view = `${view.zoom.toFixed(3)} ${view.centre.x.toFixed(1)} ${view.centre.y.toFixed(1)}`;
       if (scale !== currentScale) { currentScale = scale; }
       ensureTiles();
     } else {
       const unavailable = state === 'unavailable';
-      lastTransform = null;
-      drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: unavailable ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : 'LOADING SDO IMAGERY — GEOMETRY ONLY' });
+      if (!selectedFrame()?.ok) lastTransform = null; // kept when only the tiles failed: their errors stay the state until the retry
+      drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: unavailable ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : state === 'delayed' ? 'SDO IMAGE DELAYED — GEOMETRY ONLY' : 'LOADING SDO IMAGERY — GEOMETRY ONLY' });
       canvas.dataset.instrument = instrument.key;
       delete canvas.dataset.imageId;
     }
@@ -521,7 +561,7 @@ export async function startSunApp({
     const image = selectedImage();
     if (!image || !lastTransform || !currentScale) return;
     let started = false;
-    for (const key of visibleTileKeys()) {
+    for (const key of new Set([...visibleTileKeys(), ...visibleTileKeys(image.id, 1)])) { // in view first, then one tile around
       const existing = tiles.get(key);
       if (existing) { existing.used = ++tileUse; continue; }
       const [, , x, y] = key.split(':');
@@ -533,7 +573,7 @@ export async function startSunApp({
 
   function evictTiles() {
     if (tiles.size <= SUN_TILE_CACHE_LIMIT) return;
-    const keep = new Set(visibleTileKeys());
+    const keep = new Set(visibleTileKeys(undefined, 1));
     const candidates = [...tiles.entries()].filter(([key, tile]) => !keep.has(key) && tile.state !== 'loading').sort((p, q) => p[1].used - q[1].used);
     while (tiles.size > SUN_TILE_CACHE_LIMIT && candidates.length) {
       const [key, tile] = candidates.shift();
@@ -559,11 +599,13 @@ export async function startSunApp({
       if (disposed || controller.signal.aborted || tiles.get(key) !== entry) { bitmap.close?.(); return; }
       entry.bitmap = bitmap;
       entry.state = result.state;
+      keeper.schedule();
     } catch (error) {
       if (disposed || tiles.get(key) !== entry) return;
       entry.state = 'error';
-      entry.error = error?.name === 'AbortError' ? 'aborted' : (error?.message || String(error));
+      entry.error = error?.name === 'AbortError' ? 'aborted' : (error?.runtime?.error || error?.message || String(error));
       if (controller.signal.aborted) { tiles.delete(key); return; }
+      scheduleRetry();
     }
     entry.controller = null;
     evictTiles();
@@ -585,6 +627,8 @@ export async function startSunApp({
     if (date === closestDate && closest.size) return;
     closestDate = date;
     closestController?.abort();
+    cancelRetry();
+    if (!keep) newWait();
     const controller = new AbortController();
     closestController = controller;
     if (!keep) {
@@ -594,36 +638,72 @@ export async function startSunApp({
     }
     publishImagery();
     updateInstrumentTimes();
+    await Promise.all(SUN_INSTRUMENTS.map((item) => refreshClosest(item, date, controller)));
+  }
+
+  async function refreshClosest(item, date, controller, timeout = SUN_FIRST_TIMEOUT_MS) {
     const current = () => !disposed && controller === closestController;
-    await Promise.all(SUN_INSTRUMENTS.map(async (item) => {
-      if (!closest.get(item.key)?.image) {
-        const cached = await client.cachedClosest?.(item.sourceId, date, { followNow }).catch(() => null);
-        if (!current()) return;
-        if (cached) showClosest(item, { image: cached, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, error: null, revalidating: true });
-      }
-      let entry;
-      try {
-        const result = await client.closestImage(item.sourceId, date, { signal: controller.signal });
-        entry = result.data ? { image: result.data, proxyStatus: result.proxyStatus, state: result.state, error: null }
-          : { image: null, proxyStatus: result.proxyStatus, state: result.state, error: result.proxyError || 'no image' };
-      } catch (error) {
-        if (error?.name === 'AbortError' || controller.signal.aborted) return;
-        entry = { image: null, proxyStatus: 'error', state: RUNTIME_STATE.OFFLINE, error: error?.runtime?.error || error?.message || String(error) };
-      }
+    if (!closest.get(item.key)?.image) {
+      const cached = await client.cachedClosest?.(item.sourceId, date, { followNow }).catch(() => null);
       if (!current()) return;
-      const shown = closest.get(item.key);
-      const keepShown = () => showClosest(item, { ...shown, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, revalidating: false, error: entry.error });
-      if (!entry.image && shown?.image) { keepShown(); return; }
-      // The displayed image stays until its successor is complete (header and every tile in view).
-      if (item.key === instrument.key && shown?.image && shown.image.id !== entry.image?.id
-        && [...tiles.values()].some((tile) => tile.imageId === shown.image.id && tile.bitmap)) {
-        const ready = await prepareImage(entry.image, controller.signal);
-        if (!current()) return;
-        if (!ready && item.key === instrument.key) { entry.error = 'the fresh image could not be loaded completely'; keepShown(); return; }
-        abortTilesOf(shown.image.id);
-      }
-      showClosest(item, entry);
-    }));
+      if (cached && !closest.get(item.key)?.image) showClosest(item, { image: cached, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, error: null, revalidating: true });
+    }
+    let entry;
+    try {
+      const result = await client.closestImage(item.sourceId, date, { signal: controller.signal, timeout });
+      keeper.schedule();
+      entry = result.data ? { image: result.data, proxyStatus: result.proxyStatus, state: result.state, error: null }
+        : { image: null, proxyStatus: result.proxyStatus, state: result.state, error: result.proxyError || 'no image' };
+    } catch (error) {
+      if (error?.name === 'AbortError' || controller.signal.aborted) return;
+      entry = { image: null, proxyStatus: 'error', state: RUNTIME_STATE.OFFLINE, error: error?.runtime?.error || error?.message || String(error) };
+    }
+    if (!current()) return;
+    if (entry.error) scheduleRetry();
+    const shown = closest.get(item.key);
+    const keepShown = () => showClosest(item, { ...shown, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, revalidating: false, error: entry.error });
+    if (!entry.image && shown?.image) { keepShown(); return; }
+    // The displayed image stays until its successor is complete (header and every tile in view).
+    if (item.key === instrument.key && shown?.image && shown.image.id !== entry.image?.id
+      && [...tiles.values()].some((tile) => tile.imageId === shown.image.id && tile.bitmap)) {
+      const ready = await prepareImage(entry.image, controller.signal);
+      if (!current()) return;
+      if (!ready && item.key === instrument.key) { entry.error = 'the fresh image could not be loaded completely'; keepShown(); scheduleRetry(); return; }
+      abortTilesOf(shown.image.id);
+    }
+    showClosest(item, entry);
+  }
+
+  // ---- Waiting and retrying (LOT 88). One timer says "delayed" after the first timeout; one timer retries what failed.
+  function newWait() { delayed = false; window.clearTimeout(waitTimer); waitTimer = 0; }
+  function watchWait(state) {
+    if (disposed) return;
+    if (state === 'loading') {
+      if (!waitTimer) waitTimer = window.setTimeout(() => { waitTimer = 0; delayed = true; render(); publishImagery(); }, SUN_FIRST_TIMEOUT_MS);
+      return;
+    }
+    window.clearTimeout(waitTimer); waitTimer = 0;
+    if (state === 'live' || state === 'stale' || state === 'partial') delayed = false;
+    else if (state === 'unavailable') delayed = true; // the next attempts run behind the message, not behind "Loading"
+    if (state === 'live') { retryCount = 0; }
+  }
+  function cancelRetry() { window.clearTimeout(retryTimer); retryTimer = 0; }
+  function scheduleRetry() {
+    if (disposed || retryTimer) return;
+    const wait = SUN_RETRY_DELAYS_MS[Math.min(retryCount, SUN_RETRY_DELAYS_MS.length - 1)];
+    retryCount += 1;
+    retryTimer = window.setTimeout(() => { retryTimer = 0; retryFailed(); }, wait);
+  }
+  function retryFailed() {
+    if (disposed || !closestController) return;
+    const controller = closestController;
+    for (const item of SUN_INSTRUMENTS) if (closest.get(item.key)?.error) refreshClosest(item, closestDate, controller, SUN_RETRY_TIMEOUT_MS);
+    const image = selectedImage();
+    if (!image) return;
+    if (headers.get(image.id)?.error) loadHeader(SUN_RETRY_TIMEOUT_MS);
+    let dropped = false;
+    for (const [key, tile] of tiles) if (tile.imageId === image.id && tile.state === 'error') { tiles.delete(key); dropped = true; }
+    if (dropped) render();
   }
 
   function showClosest(item, entry) {
@@ -659,7 +739,7 @@ export async function startSunApp({
     }
   }
 
-  async function loadHeader() {
+  async function loadHeader(timeout = SUN_FIRST_TIMEOUT_MS) {
     const image = selectedImage();
     if (!image || disposed) { render(); publishImagery(); return; }
     const existing = headers.get(image.id);
@@ -671,7 +751,7 @@ export async function startSunApp({
     publishImagery();
     let entry;
     try {
-      const result = await client.imageHeader(image.id, { signal: controller.signal });
+      const result = await client.imageHeader(image.id, { signal: controller.signal, timeout });
       const frame = result.data ? imageFrameFromHeader(image, result.data) : null;
       entry = frame?.ok
         ? { frame, proxyStatus: result.proxyStatus, state: result.state, loading: false }
@@ -682,6 +762,7 @@ export async function startSunApp({
     }
     if (disposed) return;
     headers.set(image.id, entry);
+    if (entry.error) scheduleRetry();
     updateInstrumentTimes();
     render();
     publishImagery();
@@ -690,6 +771,7 @@ export async function startSunApp({
   function selectInstrument(item) {
     if (item === instrument) return;
     const previous = selectedImage()?.id;
+    newWait();
     instrument = item; // view (centre, zoom) unchanged: the same region with another instrument
     if (previous && previous !== selectedImage()?.id) abortTilesOf(previous);
     canvas.dataset.instrument = item.key;
@@ -730,7 +812,7 @@ export async function startSunApp({
     view.zoom = Math.max(1, Math.min(maxZoom(), view.zoom * factor));
     if (view.zoom === 1) { view.centre = { x: 0, y: 0 }; render(); return; }
     const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
-    const probe = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: { x: 0, y: 0 }, pAngleDeg: pForImage() });
+    const probe = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: { x: 0, y: 0 }, pAngleDeg: rotateP ? pForImage() ?? 0 : 0 });
     const at = probe.toFrame(sx, sy);
     view.centre = { x: before.x - at.x, y: before.y - at.y };
     clampCentre();
@@ -797,6 +879,11 @@ export async function startSunApp({
     observer?.disconnect();
     closestController?.abort();
     headerController?.abort();
+    for (const tile of tiles.values()) { tile.controller?.abort(); tile.bitmap?.close?.(); }
+    tiles.clear();
+    window.clearTimeout(waitTimer);
+    cancelRetry();
+    keeper.dispose();
     publisher.stop();
     return () => {};
   }
@@ -812,6 +899,9 @@ export async function startSunApp({
   return () => {
     disposed = true;
     window.clearInterval(clock);
+    window.clearTimeout(waitTimer);
+    cancelRetry();
+    keeper.dispose();
     observer?.disconnect();
     closestController?.abort();
     headerController?.abort();

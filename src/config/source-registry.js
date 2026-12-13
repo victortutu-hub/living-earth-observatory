@@ -89,7 +89,7 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['Earth portal base texture', 'Continental and ocean surface color', 'Fallback replacement state'],
     observatories: ['living-earth'],
   }),
-  // LOT 78: the opt-in "Yesterday (VIIRS)" surface of the Earth Observatory (Blue Marble stays the default).
+  // LOT 78: the "Yesterday (VIIRS)" surface of the Earth Observatory (LOT 88: the default; Blue Marble on the Surface button).
   gibsViirs: defineSource({
     title: 'NASA GIBS VIIRS true colour (yesterday)',
     provenance: 'observed',
@@ -98,11 +98,11 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     endpoint: 'WMTS GetTile · VIIRS_NOAA21_CorrectedReflectance_TrueColor (VIIRS_NOAA20_… where NOAA-21 has no data) · EPSG:4326 250m, level z3 (10 x 5 tiles of 36°), TIME = the latest complete UTC day',
     type: 'JPEG tiles 512 x 512 (black = no data), combined per pixel, drawn as a 4096 x 2048 equirectangular texture with a 1024 x 512 coverage mask',
     process: 'Fetch the NOAA-21 tiles through the shared request runtime, the NOAA-20 tile only where NOAA-21 has gaps; combine per pixel in a worker; feather the edge of the observed area and draw over Blue Marble (dimmed x0.75 and hatched on the day side by the shader, as captured like the observed day); close to the globe, the same per-tile rule on finer tiles (z4-z6) of the visible area; mask the static clouds where the day is observed (the same feathered weight, in globe coordinates), keep them over the gaps in the same reflectance convention; show the day side as captured (the inverse of the tone mapping, no bloom).',
-    scope: 'Opt-in (Surface button or ?surface=viirs); loaded on first use.',
+    scope: 'Default surface (LOT 88), loaded with the page over Blue Marble; the Surface button switches to Blue Marble.',
     access: { kind: 'public-wmts', label: 'Public NASA WMTS', requiresProxy: false },
     license: "NASA Open Data policy. We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).",
     privacyClass: 'public',
-    visuals: ["Earth surface (opt-in): yesterday's observed true colour", 'Static cloud layer masked where the day is observed'],
+    visuals: ["Earth surface (default): yesterday's observed true colour", 'Static cloud layer masked where the day is observed'],
     observatories: ['living-earth'],
   }),
   alpha: defineSource({

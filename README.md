@@ -95,7 +95,7 @@ The real key stays local. `.env` and `proxy-cache/` are ignored by Git.
 - Uses GDACS as an intelligent fallback or temporary primary data source.
 - Integrates USGS earthquakes into the shared `Earthquakes` category.
 - Adds NASA FIRMS wildfire hotspots through the local proxy.
-- Shows the NASA GIBS Blue Marble surface and the observed VIIRS Black Marble annual night lights (2016), with local fallbacks. The NASA GIBS daily cloud snapshot is **temporarily paused** (`DAILY_CLOUDS_ENABLED = false` in `src/earth/cloud-system.js`); a procedural cloud layer is shown instead.
+- Opens on the observed NASA GIBS VIIRS true colour of the latest complete UTC day (gaps and fallback: Blue Marble; the Surface button switches to Blue Marble) and shows the observed VIIRS Black Marble annual night lights (2016), with local fallbacks. The NASA GIBS daily cloud snapshot is **temporarily paused** (`DAILY_CLOUDS_ENABLED = false` in `src/earth/cloud-system.js`); a procedural cloud layer is shown instead.
 - Loads the relief as KTX2 (R16F metres + Zstd) by default; append `?noktx2` only to exercise the raw `.r16f.bin` fallback.
 - No Service Worker is active (see “Offline And Cache Behaviour”).
 - Optional layers: wind particles (Open-Meteo; `prediction` live, ERA5 `reconstructed` for past days), ocean currents (Open-Meteo Marine; `prediction` live, SMOC `physical-model` for past days), Smithsonian GVP volcanoes (`observed`, catalog as published today) and Snow & ice (NASA GIBS MODIS Terra NDSI, `observed`, daily).

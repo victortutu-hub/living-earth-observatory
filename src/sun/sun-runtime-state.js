@@ -22,11 +22,12 @@ export const SUN_RUNTIME_REASONS = Object.freeze({
   observed: 'observed-imagery',
   stale: 'imagery-stale-cache',
   unavailable: 'imagery-unavailable',
+  delayed: 'imagery-delayed',
   incomplete: 'imagery-incomplete',
 });
 
 /**
- * @param {{ astronomy?: 'loading'|'loaded'|'unavailable', imagery?: 'pending'|'loading'|'live'|'stale'|'partial'|'unavailable' }} s
+ * @param {{ astronomy?: 'loading'|'loaded'|'unavailable', imagery?: 'pending'|'loading'|'live'|'stale'|'partial'|'unavailable'|'delayed' }} s
  * @returns {{ state: string, phase: string, reasons: string[], reason: string }}
  */
 export function sunRuntimeState(s = {}) {
@@ -36,6 +37,10 @@ export function sunRuntimeState(s = {}) {
   if (s.imagery === 'partial') return finish(RUNTIME_STATE.FALLBACK, RUNTIME_PHASE.READY, [R.incomplete]);
   if (s.imagery === 'unavailable') {
     return finish(RUNTIME_STATE.FALLBACK, RUNTIME_PHASE.READY, s.astronomy === 'unavailable' ? [R.astronomy, R.unavailable] : [R.geometry, R.unavailable]);
+  }
+  // LOT 88: no answer within the first timeout; the geometry is the view, the requests go on in the background.
+  if (s.imagery === 'delayed') {
+    return finish(RUNTIME_STATE.FALLBACK, RUNTIME_PHASE.READY, s.astronomy === 'unavailable' ? [R.astronomy, R.delayed] : [R.geometry, R.delayed]);
   }
   if (s.imagery === 'loading') return finish(RUNTIME_STATE.FALLBACK, RUNTIME_PHASE.LOADING, [R.imageryLoading]);
   if (s.astronomy === 'unavailable') return finish(RUNTIME_STATE.FALLBACK, RUNTIME_PHASE.READY, [R.astronomy, R.imagery]);

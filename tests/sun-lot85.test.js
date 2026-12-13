@@ -174,8 +174,8 @@ describe('LOT 85: registry, page and Atlas', () => {
   it('the page: one module host, one module URL, the geometry-only claim until imagery loads, versioned stylesheet', () => {
     const html = text('living-sun.html');
     expect(html).toContain("window.LUMINOMORPHISM_SUN = Object.freeze({ moduleHost });");
-    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot87';");
-    expect(html).toContain('href="./styles/sun.css?v=sunLot87"');
+    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot88';");
+    expect(html).toContain('href="./styles/sun.css?v=sunLot88"');
     expect(html).toContain('<span class="sun-tag">physical-model</span> Geometry only — no SDO image shown.');
     expect(text('src/sun/sun-app.js')).toContain("claim = 'GEOMETRY ONLY — IMAGERY PENDING'");
   });

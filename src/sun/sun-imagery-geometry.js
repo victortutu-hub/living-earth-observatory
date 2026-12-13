@@ -49,22 +49,23 @@ export function imageFrameFromHeader(image, header) {
   };
 }
 
+export const FIELD_FADE_SOLAR_RADII = 0.04;
+
 /**
- * The observed field ends at the detector edge (about 1.26 solar radii for SDO): nothing exists beyond it, and a square
- * field turned by P shows as an oblique cut through the corona. The page fades the image to black along a circle that
- * stays inside the field in every orientation (display only, said in the panel).
+ * The square of the detector in the Helioviewer frame (its sides about 1.26 solar radii from the disc centre for SDO):
+ * nothing was observed beyond it. The page softens only a narrow band inside its sides (display only, said in the
+ * panel); the corners and everything inside the band are shown as delivered (LOT 88: no circular limit).
  * @param {{scale: number, refPixelX: number, refPixelY: number, width?: number, height?: number}} image
- * @param {{centre: {x: number, y: number}, radius: number}} frame
- * @returns {{inner: number, outer: number}} arcsec from the disc centre (Helioviewer frame)
+ * @param {{radius: number}} frame
+ * @returns {{minX: number, maxX: number, minY: number, maxY: number, band: number}} arcsec, x west, y down
  */
-export function fieldFade(image, frame) {
+export function fieldEdge(image, frame) {
   const w = image.width || 4096; const h = image.height || 4096;
-  const west = (w - image.refPixelX) * image.scale - frame.centre.x;
-  const east = image.refPixelX * image.scale + frame.centre.x;
-  const north = (h - image.refPixelY) * image.scale + frame.centre.y;
-  const south = image.refPixelY * image.scale - frame.centre.y;
-  const outer = Math.min(west, east, north, south) * 0.995;
-  return { inner: Math.max(frame.radius * 1.02, outer - frame.radius * 0.12), outer };
+  return {
+    minX: -image.refPixelX * image.scale, maxX: (w - image.refPixelX) * image.scale,
+    minY: -(h - image.refPixelY) * image.scale, maxY: image.refPixelY * image.scale,
+    band: frame.radius * FIELD_FADE_SOLAR_RADII,
+  };
 }
 
 /**
@@ -114,6 +115,15 @@ export function viewTransform({ anchor, fitRadiusPx, zoom = 1, centre = { x: 0, 
       };
     },
   });
+}
+
+/**
+ * Sky directions in the image's own frame (solar north up, x west, y up; unit vectors): celestial north is P away from
+ * solar north, whatever the orientation on screen (the view turns image and directions together).
+ */
+export function skyDirections(pAngleDeg) {
+  const p = pAngleDeg * Math.PI / 180;
+  return { north: { x: Math.sin(p), y: Math.cos(p) }, east: { x: -Math.cos(p), y: Math.sin(p) }, west: { x: Math.cos(p), y: -Math.sin(p) } };
 }
 
 /**
