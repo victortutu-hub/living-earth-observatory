@@ -59,8 +59,12 @@ function request(port, requestPath, { method = 'GET', headers = {} } = {}) {
 
 describe('swpc proxy: the allow-list', () => {
     it('is exactly what the client asks for, each with the client refresh rhythm (2 / 5 / 10 min)', () => {
-        expect([...SWPC_PRODUCTS.keys()].sort()).toEqual(Object.values(SWPC_SERIES).map((s) => s.path).sort());
-        for (const { path: product, ttl } of Object.values(SWPC_SERIES)) expect(SWPC_PRODUCTS.get(product), product).toBe(Math.min(ttl, 10 * MIN));
+        // LOT 95: two products are asked only directly (directOnly) until a later proxy lot adds them to the list.
+        const series = Object.values(SWPC_SERIES);
+        const proxied = series.filter((s) => !s.directOnly);
+        expect(series.filter((s) => s.directOnly).map((s) => s.path)).toEqual(['json/solar_regions.json', 'json/edited_events.json']);
+        expect([...SWPC_PRODUCTS.keys()].sort()).toEqual(proxied.map((s) => s.path).sort());
+        for (const { path: product, ttl } of proxied) expect(SWPC_PRODUCTS.get(product), product).toBe(Math.min(ttl, 10 * MIN));
         expect([...new Set(SWPC_PRODUCTS.values())]).toEqual([2 * MIN, 5 * MIN, 10 * MIN]);
         for (const key of ['upstreamConcurrency', 'upstreamMaxWaiting', 'upstreamPerMinute', 'upstreamPerHour', 'clientPerMinute']) expect(SWPC_DEFAULTS[key], key).toBe(HELIOVIEWER_DEFAULTS[key]);
         expect(normalizeSwpc('[]')).toBe(null);

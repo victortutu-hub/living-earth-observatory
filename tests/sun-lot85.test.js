@@ -162,11 +162,11 @@ describe('LOT 85: registry, page and Atlas', () => {
   const sun = OBSERVATORY_REGISTRY.find((o) => o.id === 'living-sun');
   // LOT 87 (SUN-03) adds the SDO imagery: sources, representations and progress follow it (tests/sun-lot87.test.js).
   it('in development, routed, no gateway, progress from criteria (LOT 87: + SDO imagery)', () => {
-    expect(sun).toMatchObject({ status: 'development', route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast'], representations: ['observed', 'physical-model', 'prediction'] });
+    expect(sun).toMatchObject({ status: 'development', route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions'], representations: ['observed', 'physical-model', 'prediction', 'reported'] });
     expect(sun.gateway).toBeUndefined();
     expect(sun.roadmap.progressSource).toBe('criteria');
-    expect(sun.roadmap.criteria.filter((c) => c.done).map((c) => c.id)).toEqual(['page-lifecycle', 'disc-geometry', 'sdo-imagery', 'instrument-switch', 'space-weather']); // LOT 90: + space weather
-    expect(sun.roadmap.progress).toBe(45);
+    expect(sun.roadmap.criteria.filter((c) => c.done).map((c) => c.id)).toEqual(['page-lifecycle', 'disc-geometry', 'sdo-imagery', 'instrument-switch', 'space-weather', 'active-regions']); // LOT 90: + space weather; LOT 95: + active regions
+    expect(sun.roadmap.progress).toBe(55);
     expect(SOURCE_DEFINITIONS.astronomy.observatories).toContain('living-sun');
     expect(PAGES.sun).toBe('living-sun.html');
   });
@@ -174,8 +174,8 @@ describe('LOT 85: registry, page and Atlas', () => {
   it('the page: one module host, one module URL, no claim before an image or the geometry is shown (LOT 90), versioned stylesheet', () => {
     const html = text('living-sun.html');
     expect(html).toContain("window.LUMINOMORPHISM_SUN = Object.freeze({ moduleHost });");
-    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot93';");
-    expect(html).toContain('href="./styles/sun.css?v=sunLot93"');
+    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot95';");
+    expect(html).toContain('href="./styles/sun.css?v=sunLot95"');
     expect(html).toMatch(/id="sunClaim" class="sun-claim">Loading — no image shown yet\./);
     expect(text('src/sun/sun-app.js')).toContain("claim = 'GEOMETRY ONLY — IMAGERY PENDING'");
   });

@@ -3,10 +3,13 @@
 // wait after a failure, never while the page is hidden and never because of a drawn frame. The large X-ray day and the
 // list that names the spacecraft are asked for only once the panel is opened. A past scene uses the 3- or 7-day files;
 // outside them nothing is requested and the panel says so.
+// LOT 95: extraSeries are asked for on the same timer for the active regions on the disc (sun-app.js), whose days go back
+// further than those of this panel; the flare list shows the region where NOAA's edited event list names one.
 // DESTROYED_IS_TERMINAL: dispose() aborts the requests and nothing is drawn after it.
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { formatDuration } from './sun-format.js';
 import { SWPC_SERIES } from './swpc-client.js';
+import { flareRegion, regionName } from './active-regions.js';
 import {
   DAY_MS, HOUR_MS, KP_INTERVAL_MS, L1_DISTANCE_KM, gScale, kpAt, mergeRows, rowAt, sceneCoverage, spacecraftAt, windAt, xrayAt, xrayClass,
 } from './space-weather.js';
@@ -50,8 +53,10 @@ export function neededSeries(coverage, { open, sceneMs, now }) {
  * @param {HTMLElement} p.root the panel body
  * @param {object} p.client createSwpcClient()
  * @param {() => {sceneMs: number, followNow: boolean}} p.scene
+ * @param {() => string[]} [p.extraSeries] series asked for besides those of the panel
+ * @param {() => void} [p.onSeries] an answer came (or failed)
  */
-export function createSpaceWeatherPanel({ strip, root, client, scene, now = () => Date.now() }) {
+export function createSpaceWeatherPanel({ strip, root, client, scene, now = () => Date.now(), extraSeries = () => [], onSeries = () => {} }) {
   const controller = new AbortController();
   const series = new Map(); // name -> { data, state, error, fetchedAt, nextAt, fails, loading }
   let open = false;
@@ -68,7 +73,7 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
     const t = s.followNow ? now() : s.sceneMs;
     return { t, live: s.followNow, coverage: sceneCoverage(t, { followNow: s.followNow, now: now() }) };
   };
-  const needed = () => { const v = view(); return neededSeries(v.coverage, { open, sceneMs: v.t, now: now() }); };
+  const needed = () => { const v = view(); return [...new Set([...neededSeries(v.coverage, { open, sceneMs: v.t, now: now() }), ...extraSeries()])]; };
 
   async function load(name) {
     const entry = entryOf(name);
@@ -81,7 +86,7 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
         void client.cached(name).catch(() => null).then((cached) => {
           if (disposed || !cached || entry.data) return;
           Object.assign(entry, cached);
-          render();
+          render(); onSeries();
         });
       }
       const answer = await client.fetch(name, { signal: controller.signal });
@@ -100,7 +105,7 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
     entry.nextAt = entry.fails
       ? now() + SWPC_RETRY_MS[Math.min(entry.fails - 1, SWPC_RETRY_MS.length - 1)]
       : Math.max(now() + SWPC_TICK_MS, entry.fetchedAt + SWPC_SERIES[name].ttl);
-    render();
+    render(); onSeries();
   }
 
   function tick() {
@@ -143,7 +148,7 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
     return {
       ...v,
       scales: v.coverage === 'now' ? entryOf('scales').data : null, scalesState: worst('scales'),
-      xray: xrayAt(xrayRows(v), entryOf('flares').data?.flares, v.t, v), xrayState: worst(xName), flaresState: worst('flares'),
+      xray: xrayAt(xrayRows(v), entryOf('flares').data?.flares, v.t, v), xrayState: worst(xName), flaresState: worst('flares'), flareRegions: entryOf('flareRegions').data,
       xrayDayLoading: v.coverage === 'now' && !entryOf('xray1d').data,
       satellite: (entryOf('xray6h').data || entryOf('xray3d').data || entryOf('xray7d').data)?.satellite ?? null,
       wind: windAt(entryOf(windName).data?.rows, v.t, v), windState: worst(windName),
@@ -216,6 +221,8 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
     return text;
   }
 
+  const regionCell = (flare, m) => { const region = flareRegion(flare, m.flareRegions); return el('td', region ? {} : { title: 'position not given by GOES' }, region ? regionName(region) : '–'); };
+
   function xraySection(m) {
     const { rows, value, flares, from, to } = m.xray;
     if (!rows.length) return section('X-ray flux, 24 h', [], m.xrayState === 'live' || m.xrayState === 'stale' ? el('p', { class: 'sun-note' }, NOT_AVAILABLE) : missing(m.xrayState));
@@ -247,15 +254,15 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
     }, T, H - B, `Log scale, classes A to X. Dots: flare peaks. Point at the chart to read a value.${m.xrayDayLoading ? ' The first 18 h are still loading.' : rows[0][0] - from > HOUR_MS ? ` The series starts at ${utc(rows[0][0])}.` : ''}`);
     const flareTable = flares.length
       ? el('table', { class: 'sun-wx-table' },
-        el('thead', {}, el('tr', {}, ...['Flare', 'Begin', 'Peak', 'End'].map((h) => el('th', { scope: 'col' }, h)))),
+        el('thead', {}, el('tr', {}, ...['Flare', 'Begin', 'Peak', 'End', 'Region'].map((h) => el('th', { scope: 'col' }, h)))),
         el('tbody', {}, ...flares.slice(0, 6).map((f) => el('tr', {}, el('th', { scope: 'row' }, f.peakClass || '–'),
-          el('td', {}, `${dayLabel(f.begin)} ${hm(f.begin)}`), el('td', {}, f.peak === null ? '–' : hm(f.peak)), el('td', {}, f.end === null ? 'in progress' : hm(f.end))))))
+          el('td', {}, `${dayLabel(f.begin)} ${hm(f.begin)}`), el('td', {}, f.peak === null ? '–' : hm(f.peak)), el('td', {}, f.end === null ? 'in progress' : hm(f.end)), regionCell(f, m)))))
       : el('p', { class: 'sun-note' }, m.flaresState === 'live' || m.flaresState === 'stale' ? 'No flare listed by NOAA in these 24 h.' : missing(m.flaresState).textContent);
     return section('X-ray flux, 24 h', ['observed'],
       el('p', { class: 'sun-wx-value' }, el('strong', {}, value ? xrayClass(value[1]) : '–'), value ? ` class ${m.live ? 'now' : 'at the scene time'} · GOES-${m.satellite ?? '?'}, 0.1–0.8 nm` : ` ${m.live ? '' : 'no measurement at the scene time'}`),
       chart, text, seriesLine(m.xrayState, value?.[0] ?? null, m),
       el('p', { class: 'sun-wx-sub' }, `Flares begun in these 24 h${flares.length > 6 ? ` (latest 6 of ${flares.length})` : ''}, UTC${m.flaresState === 'stale' ? ' · stale cache' : ''}`), flareTable,
-      el('p', { class: 'sun-note' }, 'GOES measures the whole disc as one value: it does not give a flare’s position on the Sun.'));
+      el('p', { class: 'sun-note' }, `GOES measures the whole disc as one value: it does not give a flare’s position on the Sun. Region: ${m.flareRegions ? 'the number in NOAA’s edited event list (reported); “–” where it names none (position not given by GOES)' : 'NOAA’s edited event list is not loaded'}.`));
   }
 
   function windSection(m) {
@@ -340,6 +347,10 @@ export function createSpaceWeatherPanel({ strip, root, client, scene, now = () =
   tick();
 
   return Object.freeze({
+    /** A series as it stands: its compact record and 'live' | 'stale' | 'unavailable' | 'loading'. */
+    series: (name) => ({ data: entryOf(name).data, state: worst(name) }),
+    /** Asks now for what is needed and not in hand. */
+    refresh() { tick(); },
     setOpen(value) { open = value; render({ force: true }); tick(); },
     /** The scene time changed, or the panel has a new width. */
     sceneChanged() { if (!disposed) { render({ force: true }); tick(); } },

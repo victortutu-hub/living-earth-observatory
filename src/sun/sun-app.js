@@ -13,6 +13,8 @@
 // then pictures change by a crossfade (#sunStageFade). Space weather (NOAA SWPC): src/sun/space-weather-panel.js.
 // LOT 93 (SUN-05): the time-lapse of the last 24 h (sun-timelapse-panel.js). While it is open the stage shows its frame: one
 // whole image as delivered, never two mixed (no crossfade either); without a frame the still image stays.
+// LOT 95 (SUN-06): the NOAA active regions, turned to the time of the image on the stage and projected with its header
+// (active-regions.js, active-regions-panel.js); hidden while the time-lapse plays, back on a paused frame.
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
 // change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
 // the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
@@ -23,8 +25,11 @@ import { validateObservatoryTime } from '../core/observatory/observatory-message
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { heliographicGrid, projectHeliographic, solarDiscGeometry } from './solar-disc-geometry.js';
 import { createSpaceWeatherPanel } from './space-weather-panel.js';
+import { DAY_MS, sceneCoverage } from './space-weather.js';
+import { regionsOnDisc, reportAt } from './active-regions.js';
+import { createRegionsPanel, drawRegions, regionUnder } from './active-regions-panel.js';
 import { createSunCacheKeeper } from './sun-cache.js';
-import { createLapsePanel } from './sun-timelapse-panel.js';
+import { SUN_LAPSE_NARROW, createLapsePanel } from './sun-timelapse-panel.js';
 import { formatDuration, observationAge } from './sun-format.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
 import {
@@ -36,7 +41,9 @@ import { createSwpcClient } from './swpc-client.js';
 
 export { formatDuration, observationAge };
 export const SUN_CLOCK_INTERVAL_MS = 60_000;
-export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast']);
+export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions']);
+const REGION_FILE_MS = 32 * DAY_MS; // NOAA keeps about 30 days of region reports: nothing is asked for an older scene
+const CLICK_PX = 6; // a longer move of the pointer is a drag
 export const SUN_TILE_CACHE_LIMIT = 64;
 export const SUN_ZOOM_STEP = 1.6;
 export const SUN_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000]); // the last one repeats
@@ -201,7 +208,7 @@ function imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP }) {
 // LOT 87: the SDO image (tiles), the grid from its header, the direction labels.
 // pAngleDeg: P of the image (the labels, in both orientations); rotateP: whether the view is turned by it (sky).
 // LOT 93: picture: a whole frame of the time-lapse instead of the tiles, over the same field (fieldEdge).
-function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP }) {
+function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP, labelBoxes = [] }) {
   const { ctx, dpr, width, height } = prepareCanvas(canvas);
   const { layout, t } = imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP });
   const k = t.pxPerArcsec;
@@ -285,6 +292,7 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null
     ctx.fillStyle = 'rgba(3, 6, 13, 0.8)'; // readable on the bright photosphere (contrast >= 4.5)
     const w = ctx.measureText(text).width + 8;
     ctx.fillRect(at.x - w / 2, at.y - 8, w, 16);
+    labelBoxes.push({ x0: at.x - w / 2, y0: at.y - 8, x1: at.x + w / 2, y1: at.y + 8 });
     ctx.fillStyle = colour;
     ctx.fillText(text, at.x, at.y);
   };
@@ -334,6 +342,7 @@ export async function startSunApp({
   const provenanceNote = $('sunImageProvenance');
   const legend = $('sunMagLegend');
   const gridToggle = $('sunGrid');
+  const regionToggle = $('sunRegionsToggle');
   const zoomIn = $('sunZoomIn');
   const zoomOut = $('sunZoomOut');
   const zoomFit = $('sunZoomFit');
@@ -376,6 +385,10 @@ export async function startSunApp({
   let revealedId = null; // the image that has been complete on screen: it stays drawn while sharper tiles load
   let shown = null; // 'hold' | 'geometry' | 'image:<id>'
   let weather = null;
+  let regionsPanel = null;
+  let showRegions = true;
+  let regionHits = []; // what the pointer can pick on the stage
+  let reportL0 = null; // { validAt, l0Deg } of the report in use
   let lapse = null;
 
   if (startTime) {
@@ -603,16 +616,62 @@ export async function startSunApp({
       : `Not simultaneous: each instrument shows its own nearest image; the observation times above span ${formatDuration(spread)} (HMI images reach Helioviewer later than AIA).`;
   }
 
+  // ---- Active regions (LOT 95). The stage time is the observation time of the picture, never the scene time.
+  function stageGeometry() {
+    const frame = lapse?.view();
+    if (frame) return { playing: frame.playing, grid: frame.exact && !frame.playing ? frame.frame : null };
+    return { playing: false, grid: shown?.startsWith('image') ? selectedFrame() : null };
+  }
+  const sceneMs = () => (followNow ? Date.now() : sceneTime.getTime());
+  const regionFileCovers = () => Date.now() - sceneMs() <= REGION_FILE_MS && sceneMs() <= Date.now() + 60_000;
+  function regionModel() {
+    const { playing, grid } = stageGeometry();
+    // A paused frame of the time-lapse is its own moment: the report (and the flares) known then.
+    const at = lapse?.view() && grid ? Math.min(sceneMs(), Date.parse(grid.observedAt)) : sceneMs();
+    const base = { enabled: showRegions, report: null, regions: [], imageMs: null, sceneMs: at, playing, range: null, flares: null, flaresState: 'loading' };
+    if (!weather || !regionFileCovers()) return { ...base, state: weather ? 'none' : 'loading' };
+    const { data, state } = weather.series('regions');
+    if (!data) return { ...base, state };
+    const report = reportAt(data, at);
+    if (!report) return { ...base, state: 'none', range: [data.days[0].validAt, data.days.filter((d) => d.validAt <= Date.now()).at(-1)?.validAt ?? data.days[0].validAt] };
+    if (astronomy && reportL0?.validAt !== report.validAt) reportL0 = { validAt: report.validAt, l0Deg: solarDiscGeometry(astronomy, new Date(report.validAt)).l0Deg };
+    const imageMs = grid?.observedAt ? Date.parse(grid.observedAt) : null;
+    const events = weather.series('flareRegions');
+    return {
+      ...base, state, report, imageMs, flares: events.data, flaresState: events.state,
+      regions: imageMs === null ? report.regions : regionsOnDisc(report, { imageMs, grid: grid.grid, reportL0Deg: reportL0?.l0Deg ?? null }),
+    };
+  }
+  function paintRegions(labelBoxes) {
+    regionHits = [];
+    const { grid } = stageGeometry();
+    if (showRegions && grid?.ok && lastTransform) {
+      const model = regionModel();
+      const rects = [panel, header?.querySelector('.sun-brand'), header?.querySelector('.sun-return'), footer].map((node) => node?.getBoundingClientRect())
+        .filter((r) => r?.width > 0).map((r) => ({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom }));
+      if (model.imageMs !== null) {
+        regionHits = drawRegions(canvas, {
+          regions: model.regions, selected: regionsPanel?.selected ?? null, short: window.matchMedia(SUN_LAPSE_NARROW).matches, obstacles: [...rects, ...labelBoxes],
+          toScreen: (p) => lastTransform.toScreen(grid.centre.x + p.x * grid.radius, grid.centre.y - p.y * grid.radius),
+        });
+      }
+    }
+    canvas.dataset.regions = regionHits.map((h) => h.region).join(' ');
+    regionsPanel?.render();
+  }
+
   function renderLapse(frame) {
     endFade();
     shown = 'lapse';
     client.storeInBackground?.();
     const pAngleDeg = pForImage();
+    const labelBoxes = [];
     lastTransform = drawImagery(canvas, {
-      view, layoutOptions: layoutOptions(), frame: frame.frame, tiles, picture: frame.picture, image: frame.image, showGrid: showGrid && frame.exact && !frame.playing, pAngleDeg, rotateP,
+      labelBoxes, view, layoutOptions: layoutOptions(), frame: frame.frame, tiles, picture: frame.picture, image: frame.image, showGrid: showGrid && frame.exact && !frame.playing, pAngleDeg, rotateP,
     });
     Object.assign(canvas.dataset, { shown: 'lapse', imageId: frame.id, observedAt: frame.observedAt, pAngleDeg: pAngleDeg?.toFixed(3) ?? '', instrument: instrument.key, grid: String(showGrid && frame.exact && !frame.playing) });
     delete canvas.dataset.tileScale;
+    paintRegions(labelBoxes);
     canvas.setAttribute('aria-label', `${instrument.label} images of the Sun by SDO, time-lapse${frame.playing ? ' (playing)' : `, frame observed ${frame.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, processed for display by the Helioviewer Project.`);
   }
 
@@ -633,10 +692,11 @@ export async function startSunApp({
     shown = kind;
     canvas.dataset.shown = kind.split(':')[0];
     if (kind !== 'hold') client.storeInBackground?.();
+    const labelBoxes = [];
     if (observed) {
       keeper.touch(selectedImage().id);
       lastTransform = drawImagery(canvas, {
-        view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(), rotateP,
+        labelBoxes, view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(), rotateP,
       });
       canvas.dataset.tileScale = String(currentScale);
       canvas.dataset.imageId = selectedImage().id;
@@ -650,6 +710,7 @@ export async function startSunApp({
       canvas.dataset.instrument = instrument.key;
       delete canvas.dataset.imageId;
     }
+    paintRegions(labelBoxes);
     canvas.setAttribute('aria-label', observed
       ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}.`
       : kind === 'hold' ? `Loading the ${instrument.label} image of the Sun.`
@@ -896,6 +957,7 @@ export async function startSunApp({
     render();
     publishImagery();
     if (!keep) weather?.sceneChanged();
+    regionsPanel?.render();
   };
 
   // ---- View: zoom about a screen point, pan by dragging; centre and zoom are kept across instruments.
@@ -931,12 +993,23 @@ export async function startSunApp({
     zoomAt(Math.exp(-event.deltaY * 0.0015), event.offsetX, event.offsetY);
   }, { signal, passive: false });
   let drag = null;
+  let press = null; // where the pointer went down, to tell a click from a drag
+  const pick = (x, y, touch) => regionUnder(regionHits, x, y, touch ? 22 : 12);
   canvas.addEventListener('pointerdown', (event) => {
+    press = { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' };
     if (!lastTransform || view.zoom <= 1) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture?.(event.pointerId);
   }, { signal });
+  canvas.addEventListener('click', (event) => {
+    if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_PX) return;
+    const region = pick(event.clientX, event.clientY, press?.touch);
+    if (region === null) return;
+    openTab(0);
+    regionsPanel.select(region);
+  }, { signal });
   canvas.addEventListener('pointermove', (event) => {
+    if (!drag) canvas.style.cursor = pick(event.clientX, event.clientY, false) === null ? '' : 'pointer';
     if (!drag || event.pointerId !== drag.id || !lastTransform) return;
     const a = lastTransform.toFrame(drag.x, drag.y);
     const b = lastTransform.toFrame(event.clientX, event.clientY);
@@ -965,6 +1038,7 @@ export async function startSunApp({
     input.addEventListener('change', () => { rotateP = input.value === 'sky'; update(); }, { signal });
   });
   gridToggle.addEventListener('change', () => { showGrid = gridToggle.checked; render(); }, { signal });
+  regionToggle.addEventListener('change', () => { showRegions = regionToggle.checked; render(); regionsPanel.render(); weather.refresh(); }, { signal });
   window.addEventListener('resize', render, { signal });
   let panelWidth = 0;
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -977,6 +1051,7 @@ export async function startSunApp({
 
   // ---- The two views of the panel; the scene time belongs to both, so its box moves to the open one.
   const tabs = [{ tab: $('sunTabImagery'), body: $('sunImageryView'), slot: $('sunTimeHome') }, { tab: $('sunTabWeather'), body: $('sunWeatherView'), slot: $('sunWeatherTime') }];
+  let weatherOpen = false;
   function openTab(index, { focus = false } = {}) {
     tabs.forEach(({ tab, body, slot }, i) => {
       tab.setAttribute('aria-selected', String(i === index));
@@ -986,7 +1061,8 @@ export async function startSunApp({
     });
     if (focus) tabs[index].tab.focus();
     if (panel) panel.scrollTop = 0;
-    weather?.setOpen(index === 1);
+    weatherOpen = index === 1;
+    weather?.setOpen(weatherOpen);
   }
   tabs.forEach(({ tab }, i) => {
     tab.addEventListener('click', () => openTab(i), { signal });
@@ -994,7 +1070,13 @@ export async function startSunApp({
   });
   weather = createSpaceWeatherPanel({
     strip: $('sunWeatherStrip'), root: $('sunWeather'), client: weatherClient, scene: () => ({ sceneMs: sceneTime.getTime(), followNow }),
+    extraSeries: () => {
+      const regions = showRegions && regionFileCovers();
+      return [...(regions ? ['regions'] : []), ...((regions && regionsPanel?.selected) || (weatherOpen && sceneCoverage(sceneMs(), { followNow, now: Date.now() }) !== 'none') ? ['flareRegions'] : [])];
+    },
+    onSeries: () => { if (lapse?.view()?.playing) regionsPanel?.render(); else render(); },
   });
+  regionsPanel = createRegionsPanel({ root: $('sunRegions'), model: regionModel, signal, onSelect: () => { render(); weather.refresh(); } });
 
   lapse = createLapsePanel({
     client, signal, instrument: () => instrument, sceneMs: () => sceneTime.getTime(), onFrameReady: (id) => keeper.touch(id),

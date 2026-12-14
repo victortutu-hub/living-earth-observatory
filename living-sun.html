@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Living Sun Observatory</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23FBBF24' stroke-width='4'/%3E%3Cpath d='M32 6v52' stroke='%2367E8F9' stroke-width='3'/%3E%3C/svg%3E" />
-  <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, the heliographic grid from the image header, and space weather from NOAA SWPC: scales, GOES X-rays and flares, solar wind at L1, Kp.">
+  <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, the heliographic grid from the image header, the NOAA active regions, and space weather from NOAA SWPC: scales, GOES X-rays and flares, solar wind at L1, Kp.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/sun.css?v=sunLot93">
+  <link rel="stylesheet" href="./styles/sun.css?v=sunLot95">
 </head>
 <body>
   <canvas id="sunStage" aria-label="The Sun observed by SDO (loading)."></canvas>
@@ -65,7 +65,9 @@
       <button id="sunZoomFit" class="sun-button" type="button" disabled>Fit</button>
       <button id="sunZoomIn" class="sun-button" type="button" aria-label="Zoom in" disabled>+</button>
       <label class="sun-check"><input id="sunGrid" type="checkbox" checked> Heliographic grid (from the image header)</label>
+      <label class="sun-check"><input id="sunRegionsToggle" type="checkbox" checked> Active regions (NOAA)</label>
     </div>
+    <section id="sunRegions" class="sun-regions" aria-label="NOAA active regions"></section>
     <section class="sun-controls" aria-label="Scene time and orientation">
       <div id="sunTimeHome">
       <div id="sunTimeBox" class="sun-time-box">
@@ -93,7 +95,7 @@
     <details class="sun-sources-panel">
       <summary>Sources &amp; method</summary>
       <ul id="sunSources" class="sun-sources"></ul>
-      <p class="sun-note">Images: SDO AIA level 1.5 and HMI, converted to JPEG 2000 by the Helioviewer Project (LMSAL), tiles of 512 px through the observatory proxy; display scaling and colour tables are Helioviewer's standard ones per instrument, so pixel values are not calibrated radiance. Each instrument shows the image nearest to the scene time. Grid: from the header of the displayed image (decision C of the roadmap). Ephemeris (panel above): P and B0 from Astronomy Engine RotationAxis (IAU WGCCRE rotation elements); L0 from the IAU Carrington meridian W = 84.176° + 14.1844° d at the light-departure time (Archinal et al. 2011; Thompson 2006); radius 696 000 km (RSUN_REF of the SDO headers).</p>
+      <p class="sun-note">Images: SDO AIA level 1.5 and HMI, converted to JPEG 2000 by the Helioviewer Project (LMSAL), tiles of 512 px through the observatory proxy; display scaling and colour tables are Helioviewer's standard ones per instrument, so pixel values are not calibrated radiance. Each instrument shows the image nearest to the scene time. Grid: from the header of the displayed image (decision C of the roadmap). Ephemeris (panel above): P and B0 from Astronomy Engine RotationAxis (IAU WGCCRE rotation elements); L0 from the IAU Carrington meridian W = 84.176° + 14.1844° d at the light-departure time (Archinal et al. 2011; Thompson 2006); radius 696 000 km (RSUN_REF of the SDO headers). Active regions: the last NOAA report valid at or before the scene time (its positions are valid at 24:00 UTC of its day); Carrington longitude from the reported distance to the central meridian, turned to the observation time of the image with the sidereal rate 2.894 − 0.428 sin²φ − 0.370 sin⁴φ µrad/s (Howard, Harvey &amp; Forgach 1990, Solar Physics 130, 295) and projected with the header of the image, as the grid is.</p>
     </details>
     </div>
     <div id="sunWeatherView" role="tabpanel" aria-labelledby="sunTabWeather" hidden>
@@ -105,7 +107,7 @@
   <script type="module">
     import { platformRegistry } from './src/core/platform-registry.js';
     import { createObservatoryModuleHost } from './src/core/observatory/module-host.js';
-    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot93';
+    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot95';
 
     const moduleHost = createObservatoryModuleHost({
       registry: platformRegistry,

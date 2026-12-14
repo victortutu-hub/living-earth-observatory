@@ -7,6 +7,7 @@
 import { persistentCache, classifyCacheRecord } from '../core/runtime/persistent-cache.js';
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
+import { compactFlareRegions, compactRegions } from './active-regions.js';
 import { compactFlares, compactKp, compactScales, compactSpacecraft, compactWind, compactXray } from './space-weather.js';
 
 export const SWPC_ORIGIN = 'https://services.swpc.noaa.gov';
@@ -18,6 +19,7 @@ const MIN = 60_000;
 const CACHE_WAIT_MS = 400;
 const STALE_MS = 7 * 86_400_000;
 
+// directOnly (LOT 95): the proxy does not know these two products yet (its list of files is fixed), so it is not asked.
 // ttl: how long an answer counts as fresh; the panel asks again on that rhythm (space-weather-panel.js).
 export const SWPC_SERIES = Object.freeze({
   scales: { path: 'products/noaa-scales.json', ttl: 5 * MIN, compact: compactScales },
@@ -27,6 +29,8 @@ export const SWPC_SERIES = Object.freeze({
   xray6h: { path: 'json/goes/primary/xrays-6-hour.json', ttl: 5 * MIN, compact: compactXray },
   xray1d: { path: 'json/goes/primary/xrays-1-day.json', ttl: 5 * 60 * MIN, compact: compactXray }, // then 6-hour files on top
   spacecraft: { path: 'json/rtsw/rtsw_wind_1m.json', ttl: 6 * 60 * MIN, compact: compactSpacecraft },
+  regions: { path: 'json/solar_regions.json', ttl: 30 * MIN, compact: compactRegions, directOnly: true }, // about 30 days of reports
+  flareRegions: { path: 'json/edited_events.json', ttl: 15 * MIN, compact: compactFlareRegions, directOnly: true },
   // Only for a past scene.
   xray3d: { path: 'json/goes/primary/xrays-3-day.json', ttl: 30 * MIN, compact: compactXray },
   xray7d: { path: 'json/goes/primary/xrays-7-day.json', ttl: 30 * MIN, compact: compactXray },
@@ -84,10 +88,11 @@ export function createSwpcClient({ cache = persistentCache, proxyBase = null, pr
     transports: Object.freeze(transports.map((t) => t.via)),
     /** @returns {Promise<{data: object, state: string, error: string|null, fetchedAt: number, via: string}>} LIVE or STALE; throws without any */
     async fetch(series, { signal, force = false } = {}) {
-      const { path, ttl } = SWPC_SERIES[series];
+      const { path, ttl, directOnly } = SWPC_SERIES[series];
       let stale = null;
       let failure = null;
       for (const { via, url } of transports) {
+        if (directOnly && via === 'proxy') continue;
         try {
           const result = await runtime.fetchResource({
             key: `${SWPC_CACHE_PREFIX}${series}`, url: url(path), ttl, staleTtl: STALE_MS, timeout: SWPC_TIMEOUT_MS, retries: 0, signal,

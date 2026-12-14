@@ -170,3 +170,24 @@ body.is-atlas-embedded .sun-header { top: 70px; }
   .sun-lapse .sun-button { padding: 10px 14px; }
   .sun-lapse-cursor input { height: 28px; }
 }
+
+/* LOT 95 (SUN-06): the NOAA active regions: the list, and the details of the chosen one. */
+.sun-regions { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 7px; font-size: 12px; }
+.sun-regions[hidden], .sun-regions [hidden] { display: none; }
+.sun-regions h2 { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; }
+.sun-regions .sun-tag { margin-right: 6px; }
+.sun-tag[data-kind="reported"] { border-color: rgba(253, 230, 138, 0.6); color: var(--amber); }
+.sun-regions-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sun-region { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 5px 8px; border: 1px solid transparent; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; font-variant-numeric: tabular-nums; }
+.sun-region b { font-weight: 500; white-space: nowrap; }
+.sun-region span { color: #c4d4e2; text-align: right; }
+.sun-region:hover { border-color: var(--line); }
+.sun-region[aria-expanded="true"] { border-color: var(--cyan); background: rgba(103, 232, 249, 0.07); }
+.sun-region:focus-visible { outline: 1px solid var(--cyan); }
+.sun-region-detail { display: grid; gap: 7px; padding: 10px; border: 1px solid rgba(103, 232, 249, 0.35); }
+.sun-region-detail:focus { outline: none; }
+.sun-region-detail h3 { margin: 0; font-size: 14px; font-weight: 500; color: var(--cyan); }
+.sun-region-detail .sun-rows dd { white-space: normal; }
+@media (max-width: 760px) {
+  .sun-region { padding: 10px 8px; }
+}

@@ -92,8 +92,8 @@ const ROADMAP = Object.freeze({
   // LOT 85 (SUN-01): development - page, module, Atlas adapter and disc geometry in src/sun/; progress from the phases
   // of the SUN-00 audit (docs/living-sun-sun00-audit.md). LOT 87 (SUN-03): the observational disc (SDO through the proxy).
   sun: roadmapFromCriteria({
-    stage: 'Development: SDO observational disc (six instruments, observation time per image, grid from the image header) over the disc geometry, with a NOAA SWPC space-weather panel',
-    next: 'NOAA active regions on the disc; then the Living Sun entry (roadmap decision A)',
+    stage: 'Development: SDO observational disc (six instruments, observation time per image, grid from the image header) over the disc geometry, with the NOAA active regions and a NOAA SWPC space-weather panel',
+    next: 'The Living Sun entry (roadmap decision A)',
     criteria: [
       { id: 'page-lifecycle', label: 'Page, module and Atlas adapter (module host, LOT 50 lifecycle, runtime mirror)', done: true,
         evidence: 'living-sun.html, src/sun/living-sun-module.js, living-sun-atlas-module.js, sun-app.js, sun-runtime-state.js · test sun-lot85' },
@@ -105,7 +105,8 @@ const ROADMAP = Object.freeze({
         evidence: 'src/sun/sun-app.js (view centre and zoom kept across instruments) · test sun-lot87 · LOT 87 captures' },
       { id: 'space-weather', label: 'Space weather from NOAA SWPC (solar wind, IMF Bz, Kp, X-ray)', done: true,
         evidence: 'src/sun/swpc-client.js, space-weather.js, space-weather-panel.js · test sun-lot90 · LOT 90 captures' },
-      { id: 'active-regions', label: 'NOAA active regions on the disc', done: false },
+      { id: 'active-regions', label: 'NOAA active regions on the disc', done: true,
+        evidence: 'src/sun/active-regions.js, active-regions-panel.js · test sun-lot95 · LOT 95 check on HMI continuum and magnetogram (12 and 8 Dec 2026)' },
       { id: 'far-side', label: 'Synoptic (Carrington) map for the far side', done: false },
       { id: 'pfss', label: 'Coronal field model (PFSS), declared as a model', done: false },
       { id: 'earth-coupling', label: 'Earth coupling (Kp and aurora on Living Earth)', done: false },
@@ -277,11 +278,11 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
   }),
   futureObservatory({
     id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'development', // LOT 85 (LOT 52: research)
-    route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy; LOT 90: NOAA SWPC
+    route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy; LOT 90: NOAA SWPC; LOT 95: NOAA active regions
     accent: '251,191,36', secondaryAccent: '249,115,22', provenanceTag: 'sun', roadmap: ROADMAP.sun,
     portalTransition: { tone: 'solar' }, // LOT 89: the portal transition of the hero, in warm light (src/gateway/portal-transition.js)
-    description: 'A solar observatory in development: the Sun observed by SDO in six instruments, each image with its own observation time and its heliographic grid from the image header, over the computed geometry of the disc, with space weather from NOAA SWPC (scales, GOES X-rays and flares, solar wind at L1, Kp observed and forecast); next, active regions and the coupling to the planetary scene below.',
-    features: ['SDO imagery (AIA, HMI)', 'Grid from the image header', 'Disc geometry (P, B0, L0)', 'Space weather (NOAA SWPC)', 'Earth coupling (planned)'], representations: ['observed', 'physical-model', 'prediction'],
+    description: 'A solar observatory in development: the Sun observed by SDO in six instruments, each image with its own observation time and its heliographic grid from the image header, over the computed geometry of the disc, with the NOAA active regions turned to the time of each image and space weather from NOAA SWPC (scales, GOES X-rays and flares, solar wind at L1, Kp observed and forecast); next, the coupling to the planetary scene below.',
+    features: ['SDO imagery (AIA, HMI)', 'Grid from the image header', 'Disc geometry (P, B0, L0)', 'Active regions (NOAA)', 'Space weather (NOAA SWPC)', 'Earth coupling (planned)'], representations: ['observed', 'physical-model', 'prediction', 'reported'],
   }),
   futureObservatory({
     id: 'quantum-materials', title: 'Quantum Materials', subtitle: 'Observatory', family: 'matter-fields', scale: 'atomic', status: 'research', // LOT 52 (was development)

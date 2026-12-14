@@ -554,6 +554,24 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['NOAA scales forecast, 3 days', 'Kp forecast, 3 days'],
     observatories: ['living-sun'],
   }),
+  // LOT 95 (SUN-06): what NOAA's forecasters compile from observatory reports: reported, not a measurement of ours.
+  swpcRegions: defineSource({
+    title: 'NOAA SWPC active regions (Solar Region Summary)',
+    provenance: 'reported',
+    provenanceNote: 'Number, location, area, spot count, McIntosh and magnetic class as compiled by NOAA / USAF; the region of a flare only where NOAA\'s edited event list names one. Computed here: the position at the time of the image (differential rotation, Howard, Harvey & Forgach 1990). Predicted by NOAA: the flare probabilities in the same report',
+    authority: 'NOAA / NWS Space Weather Prediction Center, jointly with the U.S. Air Force',
+    endpoint: 'https://services.swpc.noaa.gov/ json/solar_regions.json, json/edited_events.json',
+    type: 'One record per region and day (about the last 30 days), whole degrees, valid at 24:00 UTC of the day; the edited event list with the region number where it is known',
+    process: 'Requested directly by the browser (not yet through the proxy), every 30 min and only while the regions are shown; the event list when a region or the space-weather panel is open. The last report valid at or before the scene time is turned to the observation time of the image and projected with the image\'s own header.',
+    scope: 'Markers, labels, list and details of Living Sun; the region column of its flare list. Without a report no region is drawn; regions beyond the limb are listed, not drawn.',
+    access: { kind: 'public-feed', label: 'Public NOAA JSON, direct (CORS open)', requiresProxy: false },
+    license: 'US Government work, public domain.',
+    credit: 'NOAA / NWS Space Weather Prediction Center',
+    creditStatus: 'public domain; credit kept',
+    privacyClass: 'public',
+    visuals: ['Active region markers and numbers on the solar disc', 'Region details (class, area, spots, NOAA flare probabilities, attributed flares)', 'Region column of the GOES flare list'],
+    observatories: ['living-sun'],
+  }),
   himalayaPeaks: defineSource({
     title: 'Himalaya eight-thousanders (reference list)',
     provenance: 'observed',
@@ -792,6 +810,7 @@ export const INITIAL_SOURCE_STATUS = Object.freeze({
   helioviewerSdo: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'imagery-not-requested' }, // LOT 86; LOT 87: the Living Sun page writes its own runtime
   swpcObserved: { value: 'OBSERVATORY', state: 'declared', updated: null }, // LOT 90
   swpcForecast: { value: 'OBSERVATORY', state: 'declared', updated: null }, // LOT 90
+  swpcRegions: { value: 'OBSERVATORY', state: 'declared', updated: null }, // LOT 95
   himalayaPeaks: { value: 'LOCAL ASSET', state: 'declared', updated: null },
   himalayaTerrainGlo30: { value: 'LOCAL ASSET', state: 'declared', updated: null },
   terrariumTiles: { value: 'TILES', state: 'declared', updated: null },
