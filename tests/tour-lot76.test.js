@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as A from '../lib/astronomy-engine@2.1.19/esm/astronomy.js';
 import { citedSources, composeCaption, offByDesign, primaryOnScreen } from '../dev/tour/captions.js';
 import { validateScenario } from '../dev/tour/scenario.js';
@@ -18,6 +18,21 @@ const SCENARIO = JSON.parse(read('dev/tour/scenario.json'));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const DESCENT = SCENARIO.beats.find((b) => b.preset === 'himalaya-descent');
 const AT = new Date('2026-12-05T08:31:31Z');
+
+/** LOT 94: runs `fn` on a controlled clock (setTimeout and performance.now, the two the pre-flight reads), 1 ms at a time, so the
+ *  frames sampled do not depend on how busy the machine is. Fails if it is not done within `limitMs` of that clock. */
+async function onFakeClock(fn, limitMs = 10000) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    let settled = false;
+    const result = fn().finally(() => { settled = true; });
+    result.catch(() => {}); // reported by the await below
+    let ms = 0;
+    for (; !settled && ms < limitMs; ms++) await vi.advanceTimersByTimeAsync(1);
+    if (!settled) throw new Error(`not done within ${limitMs} ms of the controlled clock`);
+    return await result;
+  } finally { vi.useRealTimers(); }
+}
 
 const earthFrame = (status) => ({
   observatory: 'living-earth', scene: { sceneTime: '2026-12-05T08:32:00Z', runtime: { pending: status.pending || [] } },
@@ -76,19 +91,19 @@ describe('LOT 76: the pre-flight reads the caption main layer over the whole pre
       frameState: async () => (module === 'living-earth' && n++ < 2 ? ready(module, [{ id: 'terrariumTiles', status: FAR }, { id: 'etopo', status: { state: 'fallback', value: 'FALLBACK', reason: 'relief-unavailable' } }]) : ready(module)),
       destroy: async () => {},
     }) };
-    const r = await runPreflight({ scenario: SCENARIO, slots, recordedAt: AT, limits: { eonetMs: 50, surfaceMs: 50, satelliteMs: 50, sampleMs: 10, shotScale: 0.005 } }); // 40 ms of each 8 s shot
+    const r = await onFakeClock(() => runPreflight({ scenario: SCENARIO, slots, recordedAt: AT, limits: { eonetMs: 50, surfaceMs: 50, satelliteMs: 50, sampleMs: 10, shotScale: 0.005 } })); // 40 ms of each 8 s shot; the descent: 6 frames in its 60 ms + the last
     expect(r.ok).toBe(false);
-    expect(r.missing.find((m) => m.includes('himalaya-descent'))).toMatch(/^living-earth caption main layer \(himalaya-descent\): "fallback" in \d+ of \d+ frames: terrariumTiles declared "not shown at this distance", etopo fallback "FALLBACK" \(relief-unavailable\)$/);
+    expect(r.missing.find((m) => m.includes('himalaya-descent'))).toMatch(/^living-earth caption main layer \(himalaya-descent\): "fallback" in 2 of 7 frames: terrariumTiles declared "not shown at this distance", etopo fallback "FALLBACK" \(relief-unavailable\)$/);
     expect(r.warm.filter((w) => w.what.startsWith('caption main layer')).map((w) => [w.what, w.ok])).toEqual(expect.arrayContaining([['caption main layer (terminator)', true], ['caption main layer (eonet-event)', true], ['caption main layer (himalaya-descent)', false]]));
   });
   it('the frames of a shot as on screen: a move from its cut (during the preset), a prepared shot from its ready; then its length', async () => {
     const slot = (log) => { let k = 0; return { frameState: async () => { log.push(k); return { k: k++ }; } }; };
     const preset = () => new Promise((r) => setTimeout(() => r({ ok: true }), 60));
-    const move = await framesOfShot(slot([]), preset(), { during: true, shotMs: 150, everyMs: 10 });
-    const prepared = await framesOfShot(slot([]), preset(), { during: false, shotMs: 150, everyMs: 10 });
+    const move = await onFakeClock(() => framesOfShot(slot([]), preset(), { during: true, shotMs: 150, everyMs: 10 }));
+    const prepared = await onFakeClock(() => framesOfShot(slot([]), preset(), { during: false, shotMs: 150, everyMs: 10 }));
     expect(move.frames[0].k).toBe(0); // the first frame of the move is checked (r1: "fallback" 1.5-3 s into the descent)
     expect(prepared.frames[0].k).toBeGreaterThan(0); // Everest loading before its ready is not on screen (preroll)
-    expect(move.frames.length).toBeGreaterThanOrEqual(5); expect(prepared.frames.length).toBeGreaterThanOrEqual(5); // about 15 each (timers vary under load)
+    expect(move.frames).toHaveLength(15); expect(prepared.frames).toHaveLength(15); // 150 ms, one every 10 ms
     expect(read('dev/tour/preflight.js')).toContain("during: ['move', 'dip'].includes(shot.transition)");
   });
   it('primaryProblem: null when one of the layers is on screen', () => {

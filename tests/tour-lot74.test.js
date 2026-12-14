@@ -234,13 +234,14 @@ describe('LOT 74: the roll', () => {
   it('the tick follows the frames one for one, whatever the jitter of the frame times (phase locked at the first frame)', () => {
     for (const offset of [0, 0.2, 0.49, 0.51, 0.8]) {
       const t0 = 48; const first = t0 + offset / 60; const phase = (((first - t0) * 60) % 1 + 1) % 1;
-      let prev = -1;
+      let prev = -1; const wrong = []; // LOT 94: every frame checked, one expect per offset (18,000 expect calls cost seconds on a busy machine)
       for (let f = 0; f < 3600; f++) {
         const jitter = (((f * 7919) % 13) - 6) / 1000; // +-6 ms
         const k = rollTick(first + f / 60 + jitter, t0, phase);
-        if (prev >= 0) expect(k - prev).toBe(1);
+        if (prev >= 0 && k - prev !== 1) wrong.push({ f, step: k - prev });
         prev = k;
       }
+      expect(wrong, `offset ${offset}`).toEqual([]);
     }
   });
 
@@ -374,13 +375,15 @@ describe('LOT 74: How this was filmed - the evidence', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lot74-'));
     try {
       const input = path.join(dir, 'final.webm');
-      const g = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=1062x1890:r=30:d=1', '-c:v', 'libvpx', '-y', input], { encoding: 'utf8' });
+      // LOT 94: one frame. The export refuses on the picture size alone; 30 VP8 frames cost ~20 s of CPU on every core, which made this
+      // test pass its 30 s on a busy machine and held up the tests that ran beside it.
+      const g = spawnSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=1062x1890:r=30', '-frames:v', '1', '-c:v', 'libvpx', '-y', input], { encoding: 'utf8' });
       expect(g.status, g.stderr).toBe(0);
       const r = spawnSync(process.execPath, [path.join(ROOT, 'dev/tour/export-clip.mjs'), input, '--out', path.join(dir, 'out')], { encoding: 'utf8' });
       expect(r.status).toBe(3); expect(r.stderr).toMatch(/export refused \(final file[^]*would be scaled 1062x1890 -> 1080x1920/);
       expect(fs.existsSync(path.join(dir, 'out'))).toBe(false);
     } finally { fs.rmSync(dir, { recursive: true }); }
-  }, 30000); // ffmpeg twice
+  }, 30000); // ffmpeg, then the export command (ffprobe)
   it('transitions in the browser (opacity), the camera on computed paths, distances real, time compressed in the flight', () => {
     expect(read('dev/tour/slots.js')).toMatch(/transition = .*opacity/);
     expect(read('dev/tour/moon/moon-scene.js')).toContain('real kilometres');

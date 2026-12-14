@@ -198,13 +198,13 @@ describe('LOT 15 assets', () => {
     const data = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
     expect(data.length / 4).toBe(SKY_STARS_ASSET.count);
     expect(SKY_STARS_ASSET.count).toBe(8870);
-    let last = -Infinity;
+    let last = -Infinity; const wrong = []; // LOT 94: every star checked, one expect (17,740 expect calls cost seconds on a busy machine)
     for (let i = 0; i < SKY_STARS_ASSET.count; i++) {
       const v = data[i * 4 + 2];
-      expect(v).toBeLessThanOrEqual(6.5);
-      expect(v).toBeGreaterThanOrEqual(last);
+      if (!(v <= 6.5 && v >= last)) wrong.push({ i, v, last });
       last = v;
     }
+    expect(wrong).toEqual([]);
     expect(data[2]).toBeCloseTo(-1.44, 2); // Sirius
     expect(SKY_STARS_ASSET.frame).toMatch(/J2000/);
     expect(SKY_STARS_ASSET.source.license).toBe('CC BY-SA 4.0');

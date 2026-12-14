@@ -280,14 +280,13 @@ describe('LOT 15b: sky brightness models (V band)', () => {
 
   it('exposure: E = 0.18 / L_ref, monotonic as the Sun sinks and limited to [E_min, E_max]', () => {
     const basis = localBasis(86.92521, 27.98806, CENTER);
-    let previous = 0;
+    let previous = 0; const wrong = []; // LOT 94: every altitude checked, one expect
     for (let alt = 70; alt >= -40; alt -= 0.5) {
       const s = skyState({ sunAzimuthDeg: 250, sunAltitudeDeg: alt, heightM: 8848.86, basis });
-      expect(s.exposure, `sun ${alt}`).toBeGreaterThanOrEqual(previous * (1 - 1e-12));
-      expect(s.exposure).toBeLessThanOrEqual(SKY_MODEL.exposure.eMax);
-      expect(s.exposure).toBeGreaterThanOrEqual(SKY_MODEL.exposure.eMin);
+      if (!(s.exposure >= previous * (1 - 1e-12) && s.exposure <= SKY_MODEL.exposure.eMax && s.exposure >= SKY_MODEL.exposure.eMin)) wrong.push({ alt, exposure: s.exposure, previous });
       previous = s.exposure;
     }
+    expect(wrong).toEqual([]);
     expect(exposureFor(1e-9)).toBe(SKY_MODEL.exposure.eMax);
     expect(exposureFor(1e12)).toBe(SKY_MODEL.exposure.eMin);
     expect(exposureFor(1)).toBeCloseTo(0.18, 12);

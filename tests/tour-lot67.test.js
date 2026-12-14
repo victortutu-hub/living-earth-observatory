@@ -60,6 +60,7 @@ describe('LOT 67: positions and phases, real km', () => {
 describe('LOT 67: the camera', () => {
   it('the opening: the whole crater in the frame, never closer than 140 m per screen pixel (16:9, 1080 lines)', () => {
     const r = 106 / MOON_RADIUS_KM;
+    const wrong = []; // LOT 94: every point checked, one expect (5,000 expect calls with a message cost seconds on a busy machine)
     for (let T = 0; T <= MOON_TIMELINE.flightAt + 1e-9; T += 0.1) {
       for (const portrait of [false, true]) {
         const pose = moonPose(state, T, portrait);
@@ -67,11 +68,13 @@ describe('LOT 67: the camera', () => {
           const d = V.add(V.scale(site.up, Math.cos(r)), V.add(V.scale(site.east, Math.sin(a * V.DEG)), site.north, Math.cos(a * V.DEG)), Math.sin(r));
           const p = V.add(state.moonKm, state.fromBody(V.scale(d, MOON_RADIUS_KM)));
           const n = ndc(pose, p, portrait ? 9 / 16 : 16 / 9);
-          expect(Math.max(Math.abs(n[0]), Math.abs(n[1])), `T ${T} ${portrait}`).toBeLessThan(0.95);
-          expect((V.length(V.add(p, pose.position, -1)) * 1000 * 2 * Math.tan((pose.fov * V.DEG) / 2)) / (portrait ? 1920 : 1080)).toBeGreaterThan(140);
+          const edge = Math.max(Math.abs(n[0]), Math.abs(n[1]));
+          const mPerPx = (V.length(V.add(p, pose.position, -1)) * 1000 * 2 * Math.tan((pose.fov * V.DEG) / 2)) / (portrait ? 1920 : 1080);
+          if (!(edge < 0.95 && mPerPx > 140)) wrong.push({ T, portrait, a, edge, mPerPx });
         }
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it('the Earth enters and stays in the frame; the camera stays above the ground', () => {
