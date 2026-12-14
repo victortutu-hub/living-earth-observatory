@@ -196,8 +196,10 @@ export function createHelioviewerClient({ base = sunProxyBase(), fetchJson = nul
     },
     async tile(id, x, y, scale, { signal } = {}) {
       const url = tileUrl(base, id, x, y, scale);
-      const result = await fetchBlob(`sun:hv:tile:${id}:${scale}:${x}:${y}`, url,
-        { ttl: 30 * 86_400_000, staleTtl: 30 * 86_400_000, timeout: 20_000, retries: 1, signal });
+      const ask = () => fetchBlob(`sun:hv:tile:${id}:${scale}:${x}:${y}`, url,
+        { ttl: 30 * 86_400_000, staleTtl: 30 * 86_400_000, timeout: 20_000, retries: 0, signal });
+      // One more try at once; not after a refusal (4xx). LOT 96: the wait of a 429 is the page's, which shows the geometry and says so.
+      const result = await ask().catch((error) => { const code = error?.cause?.status; if (signal?.aborted || (code >= 400 && code < 500)) throw error; return ask(); });
       return { blob: result.data, state: result.state, meta: result.meta, url };
     },
     /**

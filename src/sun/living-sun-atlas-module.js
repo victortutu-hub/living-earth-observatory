@@ -64,6 +64,7 @@ export function createLivingSunAtlasModule({ route = './living-sun.html' } = {})
       // LOT 87: a development proxy override travels to the page (the page accepts only a local one).
       const proxyBase = new URLSearchParams(window.location.search).get('proxyBase');
       if (proxyBase) source.searchParams.set('proxyBase', proxyBase);
+      if (new URLSearchParams(window.location.search).get('debug') === '1') source.searchParams.set('debug', '1'); // LOT 96
       frame.className = 'atlas-observatory-frame';
       frame.title = 'Living Sun Observatory';
       frame.allow = 'fullscreen';

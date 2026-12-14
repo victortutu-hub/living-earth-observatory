@@ -6,8 +6,133 @@
   <title>Living Sun Observatory</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23FBBF24' stroke-width='4'/%3E%3Cpath d='M32 6v52' stroke='%2367E8F9' stroke-width='3'/%3E%3C/svg%3E" />
   <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, the heliographic grid from the image header, the NOAA active regions, and space weather from NOAA SWPC: scales, GOES X-rays and flares, solar wind at L1, Kp.">
+  <script>
+    // LOT 96: written in the page itself, in old syntax, so it works when a file of the page does not load or is not understood.
+    // 1. Three small functions that Chromium before 100 does not have. 2. If the page's code has not started in 8 s, the stage
+    // says so (an outline, the reason, a Reload button); a file that failed is asked for once more by one reload.
+    // 3. ?debug=1 only: the errors and the times of the first view, on the page.
+    (function () {
+      var started = Date.now(); var lines = []; var box = null; var reason = '';
+      var stopped = false;
+      var debug = /[?&]debug=1(&|$)/.test(location.search);
+      if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true, value: function (i) { i = Math.trunc(i) || 0; return this[i < 0 ? this.length + i : i]; } });
+      if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function () { while (this.lastChild) this.removeChild(this.lastChild); this.append.apply(this, arguments); };
+      if (window.AbortSignal && !AbortSignal.prototype.throwIfAborted) AbortSignal.prototype.throwIfAborted = function () { if (this.aborted) throw this.reason || new DOMException('Aborted', 'AbortError'); };
+
+      function say(text) {
+        if (!debug) return;
+        lines.push(((Date.now() - started) / 1000).toFixed(2) + ' s  ' + String(text).slice(0, 600));
+        if (lines.length > 120) lines.splice(20, 1); // the first ones matter most
+        if (!box && document.body) {
+          box = document.createElement('pre'); box.id = 'sunDebug';
+          box.style.cssText = 'position:fixed;z-index:9;left:0;right:0;top:0;max-height:38vh;overflow:auto;margin:0;padding:8px;background:rgba(0,0,0,.88);color:#b9ffcf;font:11px/1.4 monospace;white-space:pre-wrap;word-break:break-word;user-select:text;-webkit-user-select:text';
+          document.body.appendChild(box);
+        }
+        if (box) box.textContent = lines.join('\n');
+      }
+      function problem(text) { reason = reason || text; say('ERROR ' + text); }
+      var told = function (error) { return error && (error.stack || error.message) || String(error); };
+      window.addEventListener('error', function (event) {
+        var t = event.target;
+        if (t && t !== window && t.tagName) {
+          if (t.tagName === 'SCRIPT') fileFailed(); else problem('not loaded: ' + (t.href || t.src || t.tagName));
+        } else problem(event.message + ' (' + (event.filename || '') + ':' + (event.lineno || 0) + ') ' + (event.error ? told(event.error) : ''));
+      }, true);
+      window.addEventListener('unhandledrejection', function (event) { problem('unhandled: ' + told(event.reason)); });
+
+      function fileFailed() {
+        problem('a file of the page could not be loaded');
+        var again = null;
+        try { again = sessionStorage.getItem('sun-reloaded'); sessionStorage.setItem('sun-reloaded', '1'); } catch (e) { again = '1'; }
+        if (debug || again) outline(); else location.reload();
+      }
+      // ?debug=1: which file of the page does not come: the module and all it imports, asked for one by one.
+      function checkFiles() {
+        var done = {}; var waiting = 0; var bad = 0; var count = 0;
+        say('checking the files of the page…');
+        function check(url) {
+          if (done[url]) return; done[url] = true; waiting += 1; count += 1;
+          var t = Date.now(); var late = setTimeout(function () { say('FILE no answer in 8 s: ' + url); bad += 1; }, 8000);
+          fetch(url).then(function (r) {
+            return r.text().then(function (code) {
+              var type = r.headers.get('content-type') || '';
+              if (!r.ok || !/javascript/.test(type)) { bad += 1; say('FILE HTTP ' + r.status + ' ' + type + ' ' + (Date.now() - t) + ' ms: ' + url); return; }
+              var found; var imports = /(?:from|import)\s*['"](\.[^'"]+)['"]/g;
+              while ((found = imports.exec(code))) check(new URL(found[1], url).href);
+            });
+          }).catch(function (error) { bad += 1; say('FILE ' + error.message + ': ' + url); }).then(function () {
+            clearTimeout(late); waiting -= 1;
+            if (!waiting) say('files checked: ' + count + ', with problems: ' + bad);
+          });
+        }
+        Array.prototype.forEach.call(document.querySelectorAll('script[type=module]'), function (script) {
+          var found; var imports = /from '(\.[^']+)'/g;
+          while ((found = imports.exec(script.textContent))) check(new URL(found[1], location.href).href);
+        });
+      }
+      var outlined = false;
+      function outline() {
+        if (outlined) return;
+        var canvas = document.getElementById('sunStage'); var status = document.getElementById('sunStatus'); var claim = document.getElementById('sunClaim');
+        if (!canvas || (canvas.dataset.shown && !(stopped && canvas.dataset.shown === 'hold'))) return; // the page's own code is running: the stage is its own
+        outlined = true;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2); var w = canvas.clientWidth; var h = canvas.clientHeight; var narrow = w <= 760;
+        var r = Math.min(w * (narrow ? 0.36 : 0.22), h * (narrow ? 0.16 : 0.3)); var x = narrow ? w / 2 : w * 0.39; var y = h * (narrow ? 0.34 : 0.56);
+        canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+        var c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.strokeStyle = 'rgba(251,191,36,.9)'; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke();
+        c.fillStyle = 'rgba(253,230,138,.9)'; c.font = '12px Inter, system-ui, sans-serif'; c.textAlign = 'center';
+        c.fillText('OUTLINE ONLY — PAGE NOT STARTED', x, y);
+        claim.textContent = 'Outline only — no ephemeris and no SDO image shown.';
+        status.dataset.state = 'unavailable';
+        status.textContent = 'The page has not started' + (reason ? ' (' + reason.split('\n')[0].slice(0, 200) + ')' : ': its files are still loading') + '. ';
+        var button = document.createElement('button'); button.type = 'button'; button.className = 'sun-button'; button.textContent = 'Reload';
+        button.onclick = function () { location.reload(); };
+        status.appendChild(button);
+        say('stage: outline, the page has not started');
+        if (debug && !stopped) checkFiles();
+      }
+      window.addEventListener('sun-not-started', function (event) { stopped = true; problem(told(event.detail)); outline(); });
+      // A style file that does not come holds back the drawing and every script after it: from here on the page does not wait for it.
+      function freeStyles() {
+        Array.prototype.slice.call(document.querySelectorAll('link[rel=stylesheet]')).forEach(function (link) {
+          if (link.sheet) return;
+          problem('no answer in 8 s: ' + link.href);
+          var again = document.createElement('link'); again.rel = 'stylesheet'; again.href = link.href + (link.href.indexOf('?') < 0 ? '?' : '&') + 'again=1';
+          link.parentNode.replaceChild(again, link);
+        });
+      }
+      setTimeout(function () { freeStyles(); setTimeout(outline, 1000); }, 8000);
+
+      var ready = false;
+      document.addEventListener('readystatechange', function () { // 'interactive' comes before the modules, also when one never loads
+        if (ready) return; ready = true;
+        var canvas = document.getElementById('sunStage'); var status = document.getElementById('sunStatus'); var seen = {}; var last = '';
+        var watch = new MutationObserver(function () {
+          var shown = canvas.dataset.shown;
+          if (shown) { try { sessionStorage.removeItem('sun-reloaded'); } catch (e) { /* private mode */ } if (!debug) { watch.disconnect(); return; } }
+          if (shown && !seen[shown]) { seen[shown] = 1; say('first ' + shown + ' on the stage' + (shown === 'image' ? ' <<< FIRST IMAGE' : '')); }
+        });
+        watch.observe(canvas, { attributes: true, attributeFilter: ['data-shown'] });
+        if (!debug) return;
+        say(navigator.userAgent);
+        say('viewport ' + innerWidth + 'x' + innerHeight + ' dpr ' + devicePixelRatio + ' memory ' + (navigator.deviceMemory || '?') + ' GB, online ' + navigator.onLine + ', hidden ' + document.hidden);
+        say('HTML ready');
+        new MutationObserver(function () { var text = status.textContent; if (text !== last) { last = text; say('status: ' + text); } }).observe(status, { childList: true, characterData: true, subtree: true });
+        document.addEventListener('lumi:request-diagnostic', function (event) {
+          var d = event.detail || {}; var name = String(d.key || '').replace('sun:', '');
+          if (d.error || !/tile/.test(name) || !seen.image) say((d.error ? 'FAILED ' : 'ok ') + name + ' ' + (d.latencyMs == null ? '' : d.latencyMs + ' ms ') + (d.cache || '') + (d.error ? ' ' + d.error : ''));
+        });
+        ['error', 'warn'].forEach(function (kind) {
+          var original = console[kind];
+          console[kind] = function () { say('console.' + kind + ': ' + Array.prototype.map.call(arguments, told).join(' ')); original.apply(console, arguments); };
+        });
+        window.addEventListener('load', function () { say('all files loaded'); });
+      });
+    })();
+  </script>
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/sun.css?v=sunLot95">
+  <link rel="stylesheet" href="./styles/sun.css?v=sunLot96">
 </head>
 <body>
   <canvas id="sunStage" aria-label="The Sun observed by SDO (loading)."></canvas>
@@ -107,7 +232,7 @@
   <script type="module">
     import { platformRegistry } from './src/core/platform-registry.js';
     import { createObservatoryModuleHost } from './src/core/observatory/module-host.js';
-    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot95';
+    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot96';
 
     const moduleHost = createObservatoryModuleHost({
       registry: platformRegistry,
@@ -116,6 +241,7 @@
     window.LUMINOMORPHISM_SUN = Object.freeze({ moduleHost });
     moduleHost.start('living-sun').catch((error) => {
       console.error('[Living Sun] Module host failed to start.', error);
+      window.dispatchEvent(new CustomEvent('sun-not-started', { detail: error })); // LOT 96: said on the stage
     });
     window.addEventListener('pagehide', () => moduleHost.destroy('living-sun', 'pagehide'), { once: true });
   </script>

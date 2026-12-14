@@ -25,8 +25,10 @@ const tag = (kind) => el('span', { class: 'sun-tag', 'data-kind': kind }, kind);
  */
 export function drawRegions(canvas, { regions, toScreen, selected, short, obstacles }) {
   const ctx = canvas.getContext('2d');
-  const width = canvas.clientWidth; const height = canvas.clientHeight;
   ctx.save();
+  try { return draw(ctx, canvas.clientWidth, canvas.clientHeight, { regions, toScreen, selected, short, obstacles }); } finally { ctx.restore(); }
+}
+function draw(ctx, width, height, { regions, toScreen, selected, short, obstacles }) {
   ctx.font = FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -60,7 +62,6 @@ export function drawRegions(canvas, { regions, toScreen, selected, short, obstac
     ctx.fillStyle = colour;
     ctx.fillText(text, (box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2 + 0.5);
   });
-  ctx.restore();
   return items.map(({ r, x, y }, i) => ({ region: r.region, x, y, box: boxes[i] }));
 }
 
@@ -96,7 +97,7 @@ export function createRegionsPanel({ root, model, onSelect, signal }) {
   const apart = (from, to) => `${formatDuration(Math.abs(to - from))} ${to >= from ? 'before' : 'after'}`;
   function whenText(m) {
     if (m.state === 'loading') return 'Loading the region report from NOAA SWPC…';
-    if (m.state === 'unavailable') return 'No answer from NOAA SWPC and nothing in the browser cache. No region is shown; retrying in the background.';
+    if (m.state === 'unavailable') return 'Active regions unavailable. No answer from NOAA SWPC and nothing in the browser cache. No region is shown; retrying in the background.';
     if (m.state === 'none') return `Not available for this scene time${m.range ? `: NOAA’s file holds the reports valid from ${utc(m.range[0])} to ${utc(m.range[1])}` : ': NOAA’s file holds about the last 30 days'}. No region is shown.`;
     return `NOAA report of ${reportDay(m.report)}, positions valid at ${utc(m.report.validAt)}, ${m.imageMs === null ? `${apart(m.report.validAt, m.sceneMs)} the scene time` : `${apart(m.report.validAt, m.imageMs)} the image`} · ${m.state === 'stale' ? 'stale cache' : 'live'}${m.playing ? '. The labels return when the time-lapse is paused' : ''}.`;
   }
@@ -132,8 +133,19 @@ export function createRegionsPanel({ root, model, onSelect, signal }) {
     ];
   }
 
-  /** Rebuilt only when something changed: the stage is redrawn while panning and once per frame of the time-lapse. */
+  /** Never throws (LOT 96): a failure is said here, and the Sun stays on the stage. */
   function render() {
+    try { build(); } catch (error) {
+      if (drawn !== 'failed') console.error('[Living Sun] Active regions failed; the Sun goes on without them.', error);
+      drawn = 'failed';
+      when.textContent = 'Active regions unavailable: the NOAA data could not be shown.';
+      when.dataset.state = 'unavailable';
+      list.replaceChildren(); detail.replaceChildren();
+      detail.hidden = true; method.hidden = true;
+    }
+  }
+  /** Rebuilt only when something changed: the stage is redrawn while panning and once per frame of the time-lapse. */
+  function build() {
     const m = model();
     root.hidden = !m.enabled;
     if (!m.enabled) { drawn = ''; return; }

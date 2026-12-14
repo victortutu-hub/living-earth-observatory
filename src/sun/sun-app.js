@@ -15,6 +15,10 @@
 // whole image as delivered, never two mixed (no crossfade either); without a frame the still image stays.
 // LOT 95 (SUN-06): the NOAA active regions, turned to the time of the image on the stage and projected with its header
 // (active-regions.js, active-regions-panel.js); hidden while the time-lapse plays, back on a paused frame.
+// LOT 96: the Sun comes first and alone. The images are asked for before anything of NOAA; the active regions and the space
+// weather are asked for and drawn behind safely(): their failure leaves the disc on the stage. Without the ephemeris in
+// 8 s the page goes on without it (a plain outline, or the image with solar north up) and takes it when it comes. After a
+// 429 nothing is asked again before the time the proxy gave (Retry-After).
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
 // change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
 // the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
@@ -46,8 +50,14 @@ const REGION_FILE_MS = 32 * DAY_MS; // NOAA keeps about 30 days of region report
 const CLICK_PX = 6; // a longer move of the pointer is a drag
 export const SUN_TILE_CACHE_LIMIT = 64;
 export const SUN_ZOOM_STEP = 1.6;
+/** The wait a refused request was given (HTTP 429), in ms; null for any other failure (pure; tested). */
+export function rateLimitWaitMs(error) {
+  for (let e = error; e; e = e.cause) if (e.status === 429) return Math.min(RATE_LIMIT_MAX_WAIT_MS, Number.isFinite(e.retryAfter) ? e.retryAfter : 0);
+  return null;
+}
 export const SUN_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000]); // the last one repeats
 const PAN_LIMIT_ARCSEC = 1300;
+const RATE_LIMIT_MAX_WAIT_MS = 60 * 60_000; // the proxy's longest window is one hour
 
 const fmt = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : '–');
 const signed = (value, digits) => (Number.isFinite(value) ? `${value >= 0 ? '+' : '−'}${Math.abs(value).toFixed(digits)}` : '–');
@@ -114,8 +124,22 @@ function prepareCanvas(canvas) {
 // LOT 85: the computed geometry alone (no image), the fallback of the observational mode.
 function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect, claim = 'GEOMETRY ONLY — IMAGERY PENDING' }) {
   const { ctx, width, height } = prepareCanvas(canvas);
-  if (!g) return;
   const { cx, cy, radius } = discLayout(width, height, { panelRect, headerRect, footerRect });
+  delete canvas.dataset.discCx;
+  const write = () => { // the claim, on the disc itself
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(253, 230, 138, 0.82)';
+    ctx.font = `${Math.max(11, Math.min(15, radius * 0.07))}px Inter, system-ui, sans-serif`;
+    ctx.fillText(claim, cx, cy + radius * 0.62);
+  };
+  if (!g) { // LOT 96: no ephemeris: only the outline, without any direction or grid
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+    write();
+    return;
+  }
   const toCanvas = (p) => [cx + p.x * radius, cy - p.y * radius];
 
   // Disc: outline only, with a faint flat fill (not an image).
@@ -179,11 +203,7 @@ function drawDisc(canvas, g, { rotateP, panelRect, headerRect, footerRect, claim
   ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(...toCanvas(sky(0, 1.07))); ctx.lineTo(...toCanvas(sky(0, 1.34))); ctx.stroke();
 
-  // The claim, on the disc itself.
-  ctx.fillStyle = 'rgba(253, 230, 138, 0.82)';
-  ctx.font = `${Math.max(11, Math.min(15, radius * 0.07))}px Inter, system-ui, sans-serif`;
-  ctx.fillText(claim, cx, cy + radius * 0.62);
-  delete canvas.dataset.discCx;
+  write();
 }
 
 // LOT 90: nothing observed to show yet and no reason to fall back: a dark stage with one quiet line.
@@ -390,6 +410,18 @@ export async function startSunApp({
   let regionHits = []; // what the pointer can pick on the stage
   let reportL0 = null; // { validAt, l0Deg } of the report in use
   let lapse = null;
+  let firstView = false; // the stage has shown an image or the geometry: only then are the NOAA regions asked for
+  let retryAt = 0; // when the next retry runs
+  let waitUntil = 0; // after a 429: no retry before this time
+
+  // LOT 96: what belongs to NOAA never stops the Sun. One message per part in the console (and in ?debug=1).
+  const faults = new Set();
+  function safely(part, task, fallback = null) {
+    try { return task(); } catch (error) {
+      if (!faults.has(part)) { faults.add(part); console.error(`[Living Sun] ${part} failed; the Sun goes on without it.`, error); }
+      return fallback;
+    }
+  }
 
   if (startTime) {
     timeNote.textContent = 'Scene time received from the Atlas.';
@@ -528,13 +560,14 @@ export async function startSunApp({
     }
     const frame = selectedFrame();
     if (state === 'unavailable') {
-      const error = selectedClosest()?.error || headers.get(image?.id)?.error || 'no tile could be loaded';
-      status.textContent = `SDO imagery unavailable (${error}). Showing the computed geometry instead (physical model, not an observation); retrying in the background.`;
+      const error = selectedClosest()?.error || headers.get(image?.id)?.error || firstTileError() || 'no tile could be loaded';
+      const limited = waitUntil > Date.now();
+      status.textContent = `SDO imagery unavailable (${limited ? 'too many requests, HTTP 429' : error}). ${geometry ? 'Showing the computed geometry instead (physical model, not an observation)' : 'Showing only an outline of the disc'}; ${limited ? `the next try is at ${new Date(Math.max(waitUntil, retryTimer ? retryAt : 0)).toISOString().slice(11, 19)} UTC, when the proxy allows it` : 'retrying in the background'}.`;
       status.dataset.state = 'unavailable';
     } else if (state === 'delayed') {
       status.textContent = displayedBitmaps()
         ? `${instrument.label}: the sharper tiles are delayed; the image already loaded stays on screen, still trying in the background.`
-        : `${instrument.label} is delayed: no complete answer within ${SUN_FIRST_TIMEOUT_MS / 1000} s. Showing the computed geometry meanwhile (physical model, not an observation); still trying in the background.`;
+        : `${instrument.label} is delayed: no complete answer within ${SUN_FIRST_TIMEOUT_MS / 1000} s. Showing ${geometry ? 'the computed geometry meanwhile (physical model, not an observation)' : 'only an outline of the disc'}; still trying in the background.`;
       status.dataset.state = 'delayed';
     } else if (state === 'loading') {
       status.textContent = `Loading ${instrument.label} through the observatory proxy…`;
@@ -556,6 +589,7 @@ export async function startSunApp({
     tag.className = 'sun-tag';
     tag.textContent = observed ? 'observed' : 'physical-model';
     if (kind === 'hold') claim.append(document.createTextNode('Loading — no image shown yet.'));
+    else if (!observed && !geometry) claim.append(document.createTextNode('Outline only — no ephemeris and no SDO image shown.'));
     else claim.append(tag, document.createTextNode(observed
       ? ` ${instrumentProvenance(instrument).replace(/^observed · /, '')}. Not calibrated radiance.`
       : ' Geometry only — no SDO image shown.'));
@@ -566,7 +600,8 @@ export async function startSunApp({
       // The polarity key stays in the panel legend and the claim, so the footer keeps the same height on every instrument.
       ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit} (credit provisional)`
       : kind === 'hold' ? 'Loading SDO imagery…'
-      : 'Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · SDO imagery not shown';
+      : geometry ? 'Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · SDO imagery not shown'
+      : 'Outline of the disc only · no ephemeris · SDO imagery not shown';
     imageReadout.replaceChildren(...imageRows(instrument, image, frame, observed ? currentScale : null).flatMap(([labelText, value]) => {
       const dt = document.createElement('dt'); dt.textContent = labelText;
       const dd = document.createElement('dd'); dd.textContent = value;
@@ -629,7 +664,7 @@ export async function startSunApp({
     // A paused frame of the time-lapse is its own moment: the report (and the flares) known then.
     const at = lapse?.view() && grid ? Math.min(sceneMs(), Date.parse(grid.observedAt)) : sceneMs();
     const base = { enabled: showRegions, report: null, regions: [], imageMs: null, sceneMs: at, playing, range: null, flares: null, flaresState: 'loading' };
-    if (!weather || !regionFileCovers()) return { ...base, state: weather ? 'none' : 'loading' };
+    if (!weather || !regionFileCovers()) return { ...base, state: weather ? 'none' : faults.has('Space weather') ? 'unavailable' : 'loading' };
     const { data, state } = weather.series('regions');
     if (!data) return { ...base, state };
     const report = reportAt(data, at);
@@ -644,6 +679,11 @@ export async function startSunApp({
   }
   function paintRegions(labelBoxes) {
     regionHits = [];
+    safely('Active regions on the disc', () => hitRegions(labelBoxes));
+    canvas.dataset.regions = regionHits.map((h) => h.region).join(' ');
+    regionsPanel?.render(); // a failure inside it is said in the panel
+  }
+  function hitRegions(labelBoxes) {
     const { grid } = stageGeometry();
     if (showRegions && grid?.ok && lastTransform) {
       const model = regionModel();
@@ -656,8 +696,6 @@ export async function startSunApp({
         });
       }
     }
-    canvas.dataset.regions = regionHits.map((h) => h.region).join(' ');
-    regionsPanel?.render();
   }
 
   function renderLapse(frame) {
@@ -706,11 +744,12 @@ export async function startSunApp({
     } else {
       if (!selectedFrame()?.ok) lastTransform = null; // kept when only the tiles failed: their errors stay the state until the retry
       if (kind === 'hold') holdStage(canvas, `Loading ${instrument.label}…`, layoutOptions());
-      else drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: state === 'unavailable' ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : 'SDO IMAGE DELAYED — GEOMETRY ONLY' });
+      else drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: !geometry ? 'OUTLINE ONLY — NO EPHEMERIS, NO IMAGE' : state === 'unavailable' ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : 'SDO IMAGE DELAYED — GEOMETRY ONLY' });
       canvas.dataset.instrument = instrument.key;
       delete canvas.dataset.imageId;
     }
     paintRegions(labelBoxes);
+    if (kind !== 'hold' && !firstView) { firstView = true; safely('Space weather', () => weather?.refresh()); }
     canvas.setAttribute('aria-label', observed
       ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}.`
       : kind === 'hold' ? `Loading the ${instrument.label} image of the Sun.`
@@ -766,7 +805,7 @@ export async function startSunApp({
       entry.state = 'error';
       entry.error = error?.name === 'AbortError' ? 'aborted' : (error?.runtime?.error || error?.message || String(error));
       if (controller.signal.aborted) { tiles.delete(key); return; }
-      scheduleRetry();
+      scheduleRetry(error);
     }
     entry.controller = null;
     evictTiles();
@@ -810,16 +849,18 @@ export async function startSunApp({
       if (cached && !closest.get(item.key)?.image) showClosest(item, { image: cached, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, error: null, revalidating: true });
     }
     let entry;
+    let failure = null;
     try {
       const result = await client.closestImage(item.sourceId, date, { signal: controller.signal, timeout });
       entry = result.data ? { image: result.data, proxyStatus: result.proxyStatus, state: result.state, error: null }
         : { image: null, proxyStatus: result.proxyStatus, state: result.state, error: result.proxyError || 'no image' };
     } catch (error) {
       if (error?.name === 'AbortError' || controller.signal.aborted) return;
+      failure = error;
       entry = { image: null, proxyStatus: 'error', state: RUNTIME_STATE.OFFLINE, error: error?.runtime?.error || error?.message || String(error) };
     }
     if (!current()) return;
-    if (entry.error) scheduleRetry();
+    if (entry.error) scheduleRetry(failure);
     const shown = closest.get(item.key);
     const keepShown = () => showClosest(item, { ...shown, proxyStatus: 'stale-cache', state: RUNTIME_STATE.STALE, revalidating: false, error: entry.error });
     if (!entry.image && shown?.image) { keepShown(); return; }
@@ -848,11 +889,14 @@ export async function startSunApp({
     if (state === 'live') { retryCount = 0; }
   }
   function cancelRetry() { window.clearTimeout(retryTimer); retryTimer = 0; }
-  function scheduleRetry() {
-    if (disposed || retryTimer) return;
-    const wait = SUN_RETRY_DELAYS_MS[Math.min(retryCount, SUN_RETRY_DELAYS_MS.length - 1)];
-    retryCount += 1;
-    retryTimer = window.setTimeout(() => { retryTimer = 0; retryFailed(); }, wait);
+  function scheduleRetry(error = null) {
+    if (disposed) return;
+    const asked = rateLimitWaitMs(error);
+    if (asked !== null && Date.now() + asked > waitUntil) { waitUntil = Date.now() + asked; cancelRetry(); } // not before the proxy allows it
+    if (retryTimer) return;
+    const wait = Math.max(SUN_RETRY_DELAYS_MS[Math.min(retryCount, SUN_RETRY_DELAYS_MS.length - 1)], waitUntil - Date.now());
+    retryAt = Date.now() + wait;
+    retryTimer = window.setTimeout(() => { retryTimer = 0; retryCount += 1; retryFailed(); }, wait); // one step per round, however many requests failed in it
   }
   function retryFailed() {
     if (disposed || !closestController) return;
@@ -910,6 +954,7 @@ export async function startSunApp({
     headers.set(image.id, { loading: true });
     publishImagery();
     let entry;
+    let failure = null;
     try {
       const result = await client.imageHeader(image.id, { signal: controller.signal, timeout });
       const frame = result.data ? imageFrameFromHeader(image, result.data) : null;
@@ -918,11 +963,12 @@ export async function startSunApp({
         : { frame: null, error: frame?.reason || result.proxyError || 'no header', loading: false };
     } catch (error) {
       if (error?.name === 'AbortError' || controller.signal.aborted) { headers.delete(image.id); return; }
+      failure = error;
       entry = { frame: null, error: error?.runtime?.error || error?.message || String(error), loading: false };
     }
     if (disposed) return;
     headers.set(image.id, entry);
-    if (entry.error) scheduleRetry();
+    if (entry.error) scheduleRetry(failure);
     updateInstrumentTimes();
     render();
     publishImagery();
@@ -956,7 +1002,7 @@ export async function startSunApp({
     loadClosest({ keep });
     render();
     publishImagery();
-    if (!keep) weather?.sceneChanged();
+    if (!keep) safely('Space weather', () => weather?.sceneChanged());
     regionsPanel?.render();
   };
 
@@ -1006,7 +1052,7 @@ export async function startSunApp({
     const region = pick(event.clientX, event.clientY, press?.touch);
     if (region === null) return;
     openTab(0);
-    regionsPanel.select(region);
+    regionsPanel?.select(region);
   }, { signal });
   canvas.addEventListener('pointermove', (event) => {
     if (!drag) canvas.style.cursor = pick(event.clientX, event.clientY, false) === null ? '' : 'pointer';
@@ -1038,16 +1084,24 @@ export async function startSunApp({
     input.addEventListener('change', () => { rotateP = input.value === 'sky'; update(); }, { signal });
   });
   gridToggle.addEventListener('change', () => { showGrid = gridToggle.checked; render(); }, { signal });
-  regionToggle.addEventListener('change', () => { showRegions = regionToggle.checked; render(); regionsPanel.render(); weather.refresh(); }, { signal });
+  regionToggle.addEventListener('change', () => { showRegions = regionToggle.checked; render(); safely('Space weather', () => weather?.refresh()); }, { signal });
   window.addEventListener('resize', render, { signal });
   let panelWidth = 0;
   const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-    if (panel && panel.clientWidth !== panelWidth) { panelWidth = panel.clientWidth; weather?.sceneChanged(); } // the charts follow it
+    if (panel && panel.clientWidth !== panelWidth) { panelWidth = panel.clientWidth; safely('Space weather', () => weather?.sceneChanged()); } // the charts follow it
     document.body.style.setProperty('--sun-footer-h', `${Math.ceil(footer?.getBoundingClientRect().height || 0)}px`);
     render();
   }) : null;
   if (panel) observer?.observe(panel);
   if (footer) observer?.observe(footer);
+
+  // The images are asked for before anything else of the page is built.
+  publisher.start();
+  status.textContent = 'Loading the ephemeris module…';
+  holdStage(canvas, `Loading ${instrument.label}…`, layoutOptions()); // the page's code runs: never an empty black stage
+  canvas.dataset.shown = 'hold';
+  publishImagery();
+  loadClosest();
 
   // ---- The two views of the panel; the scene time belongs to both, so its box moves to the open one.
   const tabs = [{ tab: $('sunTabImagery'), body: $('sunImageryView'), slot: $('sunTimeHome') }, { tab: $('sunTabWeather'), body: $('sunWeatherView'), slot: $('sunWeatherTime') }];
@@ -1062,21 +1116,21 @@ export async function startSunApp({
     if (focus) tabs[index].tab.focus();
     if (panel) panel.scrollTop = 0;
     weatherOpen = index === 1;
-    weather?.setOpen(weatherOpen);
+    safely('Space weather', () => weather?.setOpen(weatherOpen));
   }
   tabs.forEach(({ tab }, i) => {
     tab.addEventListener('click', () => openTab(i), { signal });
     tab.addEventListener('keydown', (event) => { if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') openTab(1 - i, { focus: true }); }, { signal });
   });
-  weather = createSpaceWeatherPanel({
+  weather = safely('Space weather', () => createSpaceWeatherPanel({
     strip: $('sunWeatherStrip'), root: $('sunWeather'), client: weatherClient, scene: () => ({ sceneMs: sceneTime.getTime(), followNow }),
     extraSeries: () => {
-      const regions = showRegions && regionFileCovers();
-      return [...(regions ? ['regions'] : []), ...((regions && regionsPanel?.selected) || (weatherOpen && sceneCoverage(sceneMs(), { followNow, now: Date.now() }) !== 'none') ? ['flareRegions'] : [])];
+      const regions = firstView && showRegions && regionFileCovers();
+      return [...(regions ? ['regions'] : []), ...((regions && regionsPanel?.selected) || (firstView && weatherOpen && sceneCoverage(sceneMs(), { followNow, now: Date.now() }) !== 'none') ? ['flareRegions'] : [])];
     },
     onSeries: () => { if (lapse?.view()?.playing) regionsPanel?.render(); else render(); },
-  });
-  regionsPanel = createRegionsPanel({ root: $('sunRegions'), model: regionModel, signal, onSelect: () => { render(); weather.refresh(); } });
+  }));
+  regionsPanel = safely('Active regions', () => createRegionsPanel({ root: $('sunRegions'), model: regionModel, signal, onSelect: () => { render(); safely('Space weather', () => weather?.refresh()); } }));
 
   lapse = createLapsePanel({
     client, signal, instrument: () => instrument, sceneMs: () => sceneTime.getTime(), onFrameReady: (id) => keeper.touch(id),
@@ -1084,11 +1138,10 @@ export async function startSunApp({
     onChange: () => { render(); publishImagery(); },
   });
 
-  publisher.start();
-  status.textContent = 'Loading the ephemeris module…';
-  publishImagery();
-  loadClosest();
-  astronomy = await loadAstronomy();
+  let engineTimer = 0;
+  const engine = Promise.resolve(loadAstronomy()).catch((error) => { console.error('[Living Sun] The ephemeris module failed.', error); return null; });
+  astronomy = await Promise.race([engine, new Promise((resolve) => { engineTimer = window.setTimeout(resolve, SUN_FIRST_TIMEOUT_MS, null); })]);
+  window.clearTimeout(engineTimer);
   astronomySettled = true;
   if (signal?.aborted || disposed) {
     disposed = true;
@@ -1101,7 +1154,7 @@ export async function startSunApp({
     cancelRetry();
     keeper.dispose();
     client.dispose?.();
-    weather.dispose(); lapse.dispose();
+    weather?.dispose(); lapse.dispose();
     publisher.stop();
     return () => {};
   }
@@ -1110,6 +1163,14 @@ export async function startSunApp({
     timeNote.textContent = 'Astronomy Engine unavailable: no ephemeris geometry, and the sky orientation (P) cannot be computed; images are shown with solar north up.';
     timeNote.hidden = false;
     rotateP = false;
+    engine.then((late) => { // it was only slow
+      if (!late || disposed) return;
+      astronomy = late;
+      timeNote.hidden = true;
+      rotateP = document.querySelector('input[name="sunOrientation"]:checked')?.value !== 'solar';
+      publisher.update({ astronomy: 'loaded' });
+      update();
+    });
   }
   update();
   clock = window.setInterval(() => { if (followNow) update({ keep: true }); else updateInstrumentTimes(); }, SUN_CLOCK_INTERVAL_MS);
@@ -1121,7 +1182,7 @@ export async function startSunApp({
     cancelRetry();
     keeper.dispose();
     client.dispose?.();
-    weather.dispose(); lapse.dispose();
+    weather?.dispose(); lapse.dispose();
     endFade();
     observer?.disconnect();
     closestController?.abort();
