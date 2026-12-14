@@ -1,12 +1,14 @@
 // LOT 95 (SUN-06): the NOAA active regions on the disc of Living Sun. No network; the samples are NOAA's own records.
 import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as Astronomy from '../lib/astronomy-engine@2.1.19/esm/astronomy.js';
 import { SOURCE_DEFINITIONS } from '../src/config/source-registry.js';
 import {
   compactFlareRegions, compactRegions, driftCarrington, flareRegion, flaresOfRegion, locationText, magneticText, placeLabels,
   regionName, regionsOnDisc, reportAt, siderealDegPerDay,
 } from '../src/sun/active-regions.js';
 import { createRegionsPanel, regionUnder } from '../src/sun/active-regions-panel.js';
+import { solarDiscGeometry } from '../src/sun/solar-disc-geometry.js';
 import { compactFlares } from '../src/sun/space-weather.js';
 import { createSwpcClient } from '../src/sun/swpc-client.js';
 
@@ -82,6 +84,18 @@ describe('LOT 95: the position at the time of the image', () => {
     for (const [i, r] of report.regions.entries()) { expect(later[i] - r.west).toBeGreaterThan(6); expect(later[i] - r.west).toBeLessThan(7.2); expect(earlier[i]).toBeLessThan(r.west); }
     const day = regionsOnDisc(report, { imageMs: report.validAt + 36 * HOUR, grid: grid(36), reportL0Deg: 60 });
     expect(day.map((r) => [r.region, r.onDisc])).toEqual([[4587, true], [4588, true], [4591, true], [4590, false]]);
+  });
+
+  it('LOT 97: seen from the Earth the rotation is synodic: the sidereal rate less the Earth’s own motion', () => {
+    for (const [start, earth] of [['2026-01-03', 1.019], ['2026-07-06', 0.953], ['2026-12-12', 1.016]]) {
+      const t0 = at(`${start}T00:00:00Z`);
+      const l0 = (ms) => solarDiscGeometry(Astronomy, new Date(ms)).l0Deg;
+      for (const lat of [0, 15, -30]) {
+        const day = { validAt: t0, regions: [{ ...report.regions[0], lat, west: -20 }] };
+        const [r] = regionsOnDisc(day, { imageMs: t0 + 24 * HOUR, grid: { b0Deg: 0, l0Deg: l0(t0 + 24 * HOUR) }, reportL0Deg: l0(t0) });
+        expect(siderealDegPerDay(lat) - (r.westAtImage + 20), `${start} lat ${lat}`).toBeCloseTo(earth, 1);
+      }
+    }
   });
 
   it('without the ephemeris NOAA’s own Carrington longitude is used; without both there is no position', () => {
@@ -187,7 +201,7 @@ describe('LOT 95: the list and the details', () => {
 });
 
 describe('LOT 95: the source', () => {
-  it('direct only: the proxy, which does not know these files, is never asked; a kept report comes back as stale', async () => {
+  it('direct first, the proxy only after a failure (LOT 97); a kept report comes back as stale', async () => {
     const records = new Map(); const urls = [];
     const cache = { get: async (k) => records.get(k) || null, set: async (k, value, meta) => { records.set(k, { key: k, value, storedAt: Date.now(), sizeBytes: 1, ...meta }); }, touch: async () => {}, listPrefix: async () => [...records.values()], remove: async (k) => records.delete(k) };
     let online = false;
@@ -196,10 +210,11 @@ describe('LOT 95: the source', () => {
     await expect(client.fetch('regions')).rejects.toThrow();
     online = true;
     expect(await client.fetch('regions', { force: true })).toMatchObject({ state: 'live', via: 'direct', data: record });
+    expect(urls.map((u) => new URL(u).host)).toEqual(['services.swpc.noaa.gov', 'x.test', 'services.swpc.noaa.gov']);
     await vi.waitFor(() => expect(records.size).toBe(1));
     online = false;
     expect(await client.fetch('regions', { force: true })).toMatchObject({ state: 'stale', data: record });
-    expect(new Set(urls)).toEqual(new Set(['https://services.swpc.noaa.gov/json/solar_regions.json']));
+    expect(new Set(urls)).toEqual(new Set(['https://services.swpc.noaa.gov/json/solar_regions.json', 'https://x.test/nasaproxy/swpc/json/solar_regions.json']));
   });
 
   it('registered as reported, public domain; the toggle is on and apart from the grid', () => {

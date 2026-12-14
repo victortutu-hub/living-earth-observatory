@@ -8,7 +8,9 @@
 //   longitude with L0 at the time of the report; the region then drifts in the Carrington frame (14.1844 deg/day) by the
 //   differential rotation of small magnetic features, Howard, Harvey & Forgach 1990 (Solar Physics 130, 295), sidereal:
 //     omega = 2.894 - 0.428 sin^2(lat) - 0.370 sin^4(lat)  microrad/s
-//   and is projected with L0 and B0 of the image's own header, as the grid is (projectHeliographic).
+//   Seen from the Earth that is the synodic rate: L0 of the image falls by 14.1844 less the Earth's own motion (0.9856 deg/day
+//   on average, 1.02 in early January), so the distance from the central meridian grows by omega less that motion.
+//   It is projected with L0 and B0 of the image's own header, as the grid is (projectHeliographic).
 //   NOAA gives whole degrees for the middle of the group: the label is as good as that, not better.
 import { DAY_MS, swpcTime } from './space-weather.js';
 import { projectHeliographic } from './solar-disc-geometry.js';

@@ -8,6 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import proxyModule from '../nasa-proxy-server.js';
 import { SWPC_SERIES, createSwpcClient } from '../src/sun/swpc-client.js';
+import { compactFlareRegions, compactRegions } from '../src/sun/active-regions.js';
 import { compactKp, compactWind } from '../src/sun/space-weather.js';
 
 const { createProxyServer, HELIOVIEWER_DEFAULTS, SWPC_API_BASE, SWPC_DEFAULTS, SWPC_PRODUCTS, normalizeSwpc } = proxyModule;
@@ -58,14 +59,14 @@ function request(port, requestPath, { method = 'GET', headers = {} } = {}) {
 }
 
 describe('swpc proxy: the allow-list', () => {
-    it('is exactly what the client asks for, each with the client refresh rhythm (2 / 5 / 10 min)', () => {
-        // LOT 95: two products are asked only directly (directOnly) until a later proxy lot adds them to the list.
+    it('is exactly what the client asks for, each with the client refresh rhythm (at most 10 min, regions 30, events 15)', () => {
         const series = Object.values(SWPC_SERIES);
-        const proxied = series.filter((s) => !s.directOnly);
-        expect(series.filter((s) => s.directOnly).map((s) => s.path)).toEqual(['json/solar_regions.json', 'json/edited_events.json']);
-        expect([...SWPC_PRODUCTS.keys()].sort()).toEqual(proxied.map((s) => s.path).sort());
-        for (const { path: product, ttl } of proxied) expect(SWPC_PRODUCTS.get(product), product).toBe(Math.min(ttl, 10 * MIN));
-        expect([...new Set(SWPC_PRODUCTS.values())]).toEqual([2 * MIN, 5 * MIN, 10 * MIN]);
+        const daily = { 'json/solar_regions.json': 30 * MIN, 'json/edited_events.json': 15 * MIN }; // LOT 97
+        expect([...SWPC_PRODUCTS.keys()].sort()).toEqual(series.map((s) => s.path).sort());
+        for (const { path: product, ttl } of series) {
+            expect(SWPC_PRODUCTS.get(product), product).toBe(daily[product] ?? Math.min(ttl, 10 * MIN));
+            if (daily[product]) expect(ttl).toBe(daily[product]);
+        }
         for (const key of ['upstreamConcurrency', 'upstreamMaxWaiting', 'upstreamPerMinute', 'upstreamPerHour', 'clientPerMinute']) expect(SWPC_DEFAULTS[key], key).toBe(HELIOVIEWER_DEFAULTS[key]);
         expect(normalizeSwpc('[]')).toBe(null);
         expect(normalizeSwpc('"down"')).toBe(null);
@@ -151,6 +152,28 @@ describe('swpc client with NOAA blocked: the data come through the real proxy se
             set: async (key, value, meta) => { const r = { ...meta, key, value, storedAt: Date.now() }; records.set(key, r); return r; },
         };
     };
+    it('LOT 97: the active regions and the events come through the proxy too, the same as direct', async () => {
+        const regions = JSON.parse(readFileSync(new URL('./fixtures/swpc-regions-2026-12-14.json', import.meta.url), 'utf8'));
+        const { port, fetch: upstream, clock } = await startProxy();
+        const network = globalThis.fetch;
+        vi.stubGlobal('fetch', async (url, options) => {
+            if (String(url).startsWith(SWPC_API_BASE)) throw new TypeError('Failed to fetch');
+            return network(url, options);
+        });
+        for (const [series, body, compact, ttlMin] of [['regions', regions.regions, compactRegions, 30], ['flareRegions', regions.events, compactFlareRegions, 15]]) {
+            upstream.body = body;
+            const ask = () => createSwpcClient({ cache: memoryCache(), proxyBase: `http://127.0.0.1:${port}/nasaproxy` }).fetch(series);
+            expect(await ask(), series).toMatchObject({ state: 'live', via: 'proxy', data: compact(body) });
+            const calls = upstream.calls.length;
+            clock.offset += (ttlMin - 1) * MIN;
+            await ask();
+            expect(upstream.calls.length, series).toBe(calls);
+            clock.offset += 2 * MIN;
+            await ask();
+            expect(upstream.calls.length, series).toBe(calls + 1);
+        }
+    });
+
     it('same values as direct; a stale copy of the proxy stays stale and is not kept as fresh', async () => {
         const { port, fetch: upstream, clock } = await startProxy({ fetch: fakeSwpc({ body: raw.kp }) });
         const network = globalThis.fetch;

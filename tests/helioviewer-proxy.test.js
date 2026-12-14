@@ -340,7 +340,7 @@ describe('helioviewer: route (fake upstream)', () => {
     });
 
     it('tiles: only for images resolved by closest-image; live then from disk; immutable 30-day cache', async () => {
-        const { port, fetch, cacheDirectory } = await startProxy();
+        const { port, fetch, cacheDirectory } = await startProxy({ clock: makeClock(Date.now() + 1000) }); // a file time has fractions of a ms: just written, it can be ahead of Date.now()
         expect((await request(port, tilePath('194785010'))).json).toMatchObject({ proxyStatus: 'error', proxyError: 'unknown-image' });
         expect((await request(port, '/helioviewer/image-header?id=194785010')).status).toBe(404);
         expect(fetch.calls).toEqual([]);
