@@ -49,6 +49,15 @@ export function imageFrameFromHeader(image, header) {
   };
 }
 
+/**
+ * LOT 93: the closest-image record of a frame known only by its header (the time-lapse route gives no record):
+ * Helioviewer's scale is CDELT x DSUN_OBS / 1 au and its reference pixel is CRPIX (equal to the records of LOT 87).
+ */
+export function imageRecordFromHeader(id, header) {
+  const k = header?.keywords || {};
+  return { id: String(id), scale: (k.CDELT1 * k.DSUN_OBS) / AU_M, refPixelX: k.CRPIX1, refPixelY: k.CRPIX2, width: k.NAXIS1 || 4096, height: k.NAXIS2 || 4096 };
+}
+
 export const FIELD_FADE_SOLAR_RADII = 0.04;
 
 /**

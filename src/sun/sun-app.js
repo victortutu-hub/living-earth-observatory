@@ -11,6 +11,8 @@
 // browser cache of the images is bounded (src/sun/sun-cache.js). LOT 91: it is written after the picture is on screen.
 // LOT 90: the geometry is drawn only when no image comes; until the first complete image the stage stays dark (holdStage),
 // then pictures change by a crossfade (#sunStageFade). Space weather (NOAA SWPC): src/sun/space-weather-panel.js.
+// LOT 93 (SUN-05): the time-lapse of the last 24 h (sun-timelapse-panel.js). While it is open the stage shows its frame: one
+// whole image as delivered, never two mixed (no crossfade either); without a frame the still image stays.
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
 // change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
 // the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
@@ -22,6 +24,7 @@ import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { heliographicGrid, projectHeliographic, solarDiscGeometry } from './solar-disc-geometry.js';
 import { createSpaceWeatherPanel } from './space-weather-panel.js';
 import { createSunCacheKeeper } from './sun-cache.js';
+import { createLapsePanel } from './sun-timelapse-panel.js';
 import { formatDuration, observationAge } from './sun-format.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
 import {
@@ -197,7 +200,8 @@ function imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP }) {
 
 // LOT 87: the SDO image (tiles), the grid from its header, the direction labels.
 // pAngleDeg: P of the image (the labels, in both orientations); rotateP: whether the view is turned by it (sky).
-function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg, rotateP }) {
+// LOT 93: picture: a whole frame of the time-lapse instead of the tiles, over the same field (fieldEdge).
+function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP }) {
   const { ctx, dpr, width, height } = prepareCanvas(canvas);
   const { layout, t } = imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP });
   const k = t.pxPerArcsec;
@@ -211,7 +215,8 @@ function drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGri
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   const rect = t.frameRect(0, 0, width, height);
-  const ready = [...tiles.values()].filter((tile) => tile.imageId === image.id && tile.bitmap)
+  if (picture) { const f = fieldEdge(image, frame); ctx.drawImage(picture, f.minX, f.minY, f.maxX - f.minX, f.maxY - f.minY); }
+  const ready = picture ? [] : [...tiles.values()].filter((tile) => tile.imageId === image.id && tile.bitmap)
     .sort((p, q) => q.scale - p.scale);
   for (const tile of ready) {
     const span = SUN_TILE_PX * tile.scale;
@@ -371,6 +376,7 @@ export async function startSunApp({
   let revealedId = null; // the image that has been complete on screen: it stays drawn while sharper tiles load
   let shown = null; // 'hold' | 'geometry' | 'image:<id>'
   let weather = null;
+  let lapse = null;
 
   if (startTime) {
     timeNote.textContent = 'Scene time received from the Atlas.';
@@ -418,11 +424,11 @@ export async function startSunApp({
   const selectedClosest = () => closest.get(instrument.key);
   const selectedImage = () => selectedClosest()?.image || null;
   const selectedFrame = () => { const image = selectedImage(); return image ? headers.get(image.id)?.frame || null : null; };
-  // P at the observation time of the image; null when unknown (no sky directions are claimed then).
+  // P at the observation time of the image on the stage; null when unknown (no sky directions are claimed then).
   const pForImage = () => {
-    const frame = selectedFrame();
-    if (!astronomy || !frame?.observedAt) return geometry?.pAngleDeg ?? null;
-    try { return solarDiscGeometry(astronomy, new Date(frame.observedAt)).pAngleDeg; } catch (_) { return geometry?.pAngleDeg ?? null; }
+    const observedAt = lapse?.view()?.observedAt || selectedFrame()?.observedAt;
+    if (!astronomy || !observedAt) return geometry?.pAngleDeg ?? null;
+    try { return solarDiscGeometry(astronomy, new Date(observedAt)).pAngleDeg; } catch (_) { return geometry?.pAngleDeg ?? null; }
   };
 
   const isTimeout = (error) => /timeout|timed out/i.test(String(error || ''));
@@ -499,8 +505,9 @@ export async function startSunApp({
 
   function publishImagery() {
     const state = imageryState();
-    publisher.update({ imagery: state });
+    if (!lapse?.view()) publisher.update({ imagery: state });
     watchWait(state);
+    if (astronomySettled && lapse?.view()) { publishLapse(); return; }
     const image = selectedImage();
     if (state === 'live' && followNow && image.id !== rememberedId) {
       rememberedId = image.id;
@@ -555,6 +562,29 @@ export async function startSunApp({
     for (const button of [zoomIn, zoomOut, zoomFit]) button.disabled = !observed;
   }
 
+  /** The texts of the page while a frame of the time-lapse is on the stage. */
+  function publishLapse() {
+    const frame = lapse.view();
+    const stale = frame.state === RUNTIME_STATE.STALE;
+    publisher.update({ imagery: stale ? 'stale' : 'live' });
+    const text = stale ? `${instrument.label}, time-lapse: this frame comes from a stale cache.` : `${instrument.label}, time-lapse: SDO images loaded through the observatory proxy.`;
+    if (status.textContent !== text) status.textContent = text; // a live region: not repeated at every frame
+    status.dataset.state = stale ? 'stale' : 'live';
+    const tag = document.createElement('span');
+    tag.className = 'sun-tag';
+    tag.textContent = 'observed';
+    claim.replaceChildren(tag, ` ${instrumentProvenance(instrument).replace(/^observed · /, '')}. Not calibrated radiance.`);
+    provenanceNote.textContent = `${instrument.label}: ${instrument.note}.`;
+    legend.hidden = instrument.kind !== 'magnetogram';
+    footer.textContent = `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit} (credit provisional)`;
+    imageReadout.replaceChildren(...imageRows(instrument, { id: frame.id }, frame.exact ? frame.frame : { observedAt: frame.observedAt }, null).flatMap(([labelText, value]) => {
+      const dt = document.createElement('dt'); dt.textContent = labelText === 'Tiles shown' ? 'Frame shown' : labelText;
+      const dd = document.createElement('dd'); dd.textContent = labelText === 'Tiles shown' ? `time-lapse, whole field, ${frame.width} px` : value;
+      return [dt, dd];
+    }));
+    for (const button of [zoomIn, zoomOut, zoomFit]) button.disabled = false;
+  }
+
   function updateInstrumentTimes() {
     const now = Date.now();
     const times = [];
@@ -573,8 +603,23 @@ export async function startSunApp({
       : `Not simultaneous: each instrument shows its own nearest image; the observation times above span ${formatDuration(spread)} (HMI images reach Helioviewer later than AIA).`;
   }
 
+  function renderLapse(frame) {
+    endFade();
+    shown = 'lapse';
+    client.storeInBackground?.();
+    const pAngleDeg = pForImage();
+    lastTransform = drawImagery(canvas, {
+      view, layoutOptions: layoutOptions(), frame: frame.frame, tiles, picture: frame.picture, image: frame.image, showGrid: showGrid && frame.exact && !frame.playing, pAngleDeg, rotateP,
+    });
+    Object.assign(canvas.dataset, { shown: 'lapse', imageId: frame.id, observedAt: frame.observedAt, pAngleDeg: pAngleDeg?.toFixed(3) ?? '', instrument: instrument.key, grid: String(showGrid && frame.exact && !frame.playing) });
+    delete canvas.dataset.tileScale;
+    canvas.setAttribute('aria-label', `${instrument.label} images of the Sun by SDO, time-lapse${frame.playing ? ' (playing)' : `, frame observed ${frame.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, processed for display by the Helioviewer Project.`);
+  }
+
   const render = () => {
     if (disposed || !astronomySettled) return;
+    const lapseFrame = lapse?.view();
+    if (lapseFrame) { renderLapse(lapseFrame); return; }
     if (selectedImage() && selectedFrame()?.ok) { // the tiles in view are asked for before anything of the image is drawn
       lastTransform = imageryTransform(canvas, { view, layoutOptions: layoutOptions(), pAngleDeg: pForImage(), rotateP }).t;
       currentScale = chooseTileScale(lastTransform.pxPerArcsec, Math.min(window.devicePixelRatio || 1, 2));
@@ -583,7 +628,8 @@ export async function startSunApp({
     const state = imageryState();
     const kind = stageKind(state);
     const observed = kind.startsWith('image');
-    if (shown !== null && kind !== shown) crossfade();
+    delete canvas.dataset.observedAt; delete canvas.dataset.grid; // of a time-lapse frame
+    if (shown !== null && shown !== 'lapse' && kind !== shown) crossfade();
     shown = kind;
     canvas.dataset.shown = kind.split(':')[0];
     if (kind !== 'hold') client.storeInBackground?.();
@@ -828,6 +874,7 @@ export async function startSunApp({
     instrument = item; // view (centre, zoom) unchanged: the same region with another instrument
     if (previous && previous !== selectedImage()?.id) abortTilesOf(previous);
     canvas.dataset.instrument = item.key;
+    lapse?.restart();
     loadHeader();
   }
 
@@ -910,9 +957,10 @@ export async function startSunApp({
     followNow = false;
     sceneTime = new Date(value);
     timeNote.hidden = true;
+    lapse.close();
     update();
   }, { signal });
-  nowButton.addEventListener('click', () => { followNow = true; timeNote.hidden = true; update(); }, { signal });
+  nowButton.addEventListener('click', () => { followNow = true; timeNote.hidden = true; lapse.close(); update(); }, { signal });
   document.querySelectorAll('input[name="sunOrientation"]').forEach((input) => {
     input.addEventListener('change', () => { rotateP = input.value === 'sky'; update(); }, { signal });
   });
@@ -948,6 +996,12 @@ export async function startSunApp({
     strip: $('sunWeatherStrip'), root: $('sunWeather'), client: weatherClient, scene: () => ({ sceneMs: sceneTime.getTime(), followNow }),
   });
 
+  lapse = createLapsePanel({
+    client, signal, instrument: () => instrument, sceneMs: () => sceneTime.getTime(), onFrameReady: (id) => keeper.touch(id),
+    stillGeometry: () => { const image = selectedImage(); const frame = selectedFrame(); return image && frame?.ok ? { image, frame } : null; },
+    onChange: () => { render(); publishImagery(); },
+  });
+
   publisher.start();
   status.textContent = 'Loading the ephemeris module…';
   publishImagery();
@@ -965,7 +1019,7 @@ export async function startSunApp({
     cancelRetry();
     keeper.dispose();
     client.dispose?.();
-    weather.dispose();
+    weather.dispose(); lapse.dispose();
     publisher.stop();
     return () => {};
   }
@@ -985,7 +1039,7 @@ export async function startSunApp({
     cancelRetry();
     keeper.dispose();
     client.dispose?.();
-    weather.dispose();
+    weather.dispose(); lapse.dispose();
     endFade();
     observer?.disconnect();
     closestController?.abort();

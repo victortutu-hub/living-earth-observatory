@@ -3,6 +3,7 @@
 // header and the "last shown" record that points to them); the displayed image is never removed.
 // The records live in the shared persistent cache (src/core/runtime/persistent-cache.js); only keys under sun:hv: are
 // read or removed here. DESTROYED_IS_TERMINAL: nothing runs after dispose().
+// LOT 93: the frames of the time-lapse are images like the others, under the same limit (48 frames: about 5 MB).
 // LOT 91: the image never waits for the browser database (createBackgroundCache below): what arrived is kept in memory
 // at once, written after the picture is on screen, one record at a time when the page is idle.
 import { classifyCacheRecord, persistentCache } from '../core/runtime/persistent-cache.js';
@@ -22,8 +23,8 @@ const WRITES_PER_PRUNE = 16;
 /** Image id of a cache key or record (null: not tied to one image). */
 function imageIdOf({ key, value }) {
   const parts = key.slice(SUN_CACHE_PREFIX.length).split(':');
-  if (parts[0] === 'tile' || parts[0] === 'header') return parts[1];
-  if (parts[0] === 'shown') return String(value?.id ?? '');
+  if (parts[0] === 'tile' || parts[0] === 'header' || parts[0] === 'framejpg') return parts[1];
+  if (parts[0] === 'shown' || parts[0] === 'frame') return String(value?.id ?? '');
   return null;
 }
 

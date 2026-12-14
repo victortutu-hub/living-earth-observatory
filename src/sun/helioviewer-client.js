@@ -6,6 +6,7 @@
 //   local:      ?proxyBase= a local http proxy (127.0.0.1 or localhost, any port), else the default local proxy below
 import { classifyCacheRecord, persistentCache } from '../core/runtime/persistent-cache.js';
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
+import { runtimeControl } from '../core/runtime/runtime-control.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { createBackgroundCache } from './sun-cache.js';
 
@@ -66,6 +67,49 @@ export function closestImageDate(date, { followNow = false } = {}) {
 export const closestImageUrl = (base, sourceId, date) => `${base}/helioviewer/closest-image?${new URLSearchParams({ date, sourceId: String(sourceId) })}`;
 export const imageHeaderUrl = (base, id) => `${base}/helioviewer/image-header?${new URLSearchParams({ id: String(id) })}`;
 export const tileUrl = (base, id, x, y, scale) => `${base}/helioviewer/tile?${new URLSearchParams({ id: String(id), x: String(x), y: String(y), scale: String(scale) })}`;
+
+export const frameUrl = (base, sourceId, date, width) => `${base}/helioviewer/frame?${new URLSearchParams({ date, sourceId: String(sourceId), width: String(width) })}`;
+
+// LOT 93: an image belongs to a step of the time-lapse only within 15 min of it (half of the 30 min step). Farther, the
+// step has no image of its own: a gap of SDO, or an image Helioviewer has not received yet. It is marked, never filled.
+export const SUN_FRAME_MAX_OFFSET_MS = 15 * 60_000;
+export const frameIsMissing = (slot, observedAt) => !(Math.abs(Date.parse(observedAt) - Date.parse(slot)) <= SUN_FRAME_MAX_OFFSET_MS);
+
+/** How long the proxy lets an answer be reused (ms), from its Cache-Control; nothing said or no-store: not at all. */
+export function cacheControlMs(value) {
+  const seconds = /no-store/.test(value || '') ? null : /max-age=(\d+)/.exec(value || '');
+  return seconds ? Number(seconds[1]) * 1000 : 0;
+}
+
+/**
+ * One frame of the time-lapse: the JPEG and the headers that say which observation it is. Documented exception to the
+ * shared request runtime (AGENTS.md, NO_DIRECT_FETCH): its answers carry no response headers, and here the observation
+ * time, the image id and Retry-After exist only there. The offline control, the timeout and the abort are the same.
+ */
+async function fetchFrame(url, { signal, timeout }) {
+  runtimeControl.assertNetworkAllowed(url);
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal.reason);
+  if (signal?.aborted) abort(); else signal?.addEventListener('abort', abort, { once: true });
+  const timer = setTimeout(() => controller.abort(new DOMException(`Timeout after ${timeout}ms`, 'TimeoutError')), timeout);
+  try {
+    const response = await fetch(url, { mode: 'cors', signal: controller.signal });
+    if (!response.ok) {
+      const retryAfter = Number(response.headers.get('retry-after') || NaN);
+      throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status, retryAfterMs: Number.isFinite(retryAfter) ? retryAfter * 1000 : null });
+    }
+    const observedAt = response.headers.get('x-observed-at');
+    const imageId = response.headers.get('x-image-id');
+    if (!imageId || !Number.isFinite(Date.parse(observedAt || ''))) throw Object.assign(new Error('frame without its observation time'), { status: 422 });
+    return {
+      blob: await response.blob(), imageId, observedAt: new Date(observedAt).toISOString(),
+      stale: response.headers.get('x-proxy-status') === 'stale-cache', reuseMs: cacheControlMs(response.headers.get('cache-control')),
+    };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
 
 /** Largest tile index on each side of the Sun's centre at a scale: indices run over [-half, half - 1]. */
 export function tileHalfRange(scale) {
@@ -155,6 +199,44 @@ export function createHelioviewerClient({ base = sunProxyBase(), fetchJson = nul
       const result = await fetchBlob(`sun:hv:tile:${id}:${scale}:${x}:${y}`, url,
         { ttl: 30 * 86_400_000, staleTtl: 30 * 86_400_000, timeout: 20_000, retries: 1, signal });
       return { blob: result.data, state: result.state, meta: result.meta, url };
+    },
+    /**
+     * LOT 93: the frame of one step (30 min) of the time-lapse. In the browser cache: a small record per step (image id,
+     * observation time, how long the choice holds) and the JPEG per image id, pruned together with that image.
+     * @returns {Promise<{missing: boolean, imageId: string, observedAt: string, blob: Blob|null, state: string, cached: boolean}>}
+     */
+    async frame(sourceId, slot, width, { signal, timeout = SUN_RETRY_TIMEOUT_MS } = {}) {
+      const key = `sun:hv:frame:${sourceId}:${slot}`;
+      const jpegKey = (id) => `sun:hv:framejpg:${id}:${width}`;
+      const result = async (value, read, state) => {
+        const about = { missing: frameIsMissing(slot, value.observedAt), imageId: value.id, observedAt: value.observedAt, state, cached: true };
+        if (about.missing) return { ...about, blob: null };
+        const jpeg = await read(jpegKey(value.id));
+        return jpeg?.value ? { ...about, blob: jpeg.value } : null;
+      };
+      const record = await cache.get(key);
+      if (record?.value?.freshUntil > Date.now()) {
+        const held = await result(record.value, (k) => cache.get(k), RUNTIME_STATE.LIVE);
+        if (held) return held;
+      }
+      signal?.throwIfAborted();
+      let answer;
+      try {
+        answer = await fetchFrame(frameUrl(base, sourceId, slot, width), { signal, timeout });
+      } catch (error) {
+        if (signal?.aborted || error?.status === 429) throw error; // asked again after the wait
+        const old = await cache.stored(key, { staleTtl: CACHE_MS });
+        const held = old && await result(old.value, (k) => cache.stored(k, { staleTtl: CACHE_MS }), RUNTIME_STATE.STALE);
+        if (!held) throw error;
+        return held;
+      }
+      const { blob, imageId, observedAt, stale, reuseMs } = answer;
+      const missing = frameIsMissing(slot, observedAt);
+      if (!stale) {
+        if (!missing) cache.set(jpegKey(imageId), blob, { sourceTime: observedAt, responseType: 'blob' });
+        cache.set(key, { id: imageId, observedAt, freshUntil: Date.now() + reuseMs }, { sourceTime: observedAt, responseType: 'json' });
+      }
+      return { missing, imageId, observedAt, blob: missing ? null : blob, state: stale ? RUNTIME_STATE.STALE : RUNTIME_STATE.LIVE, cached: false };
     },
     /** The picture is on screen (or will not come): the records that arrived may be written to the browser database. */
     storeInBackground() { cache.release(); },

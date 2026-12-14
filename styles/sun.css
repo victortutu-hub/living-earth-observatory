@@ -144,3 +144,29 @@ body.is-atlas-embedded .sun-header { top: 70px; }
 @media (max-width: 760px) {
   .sun-tab { padding: 10px; } /* a finger's target */
 }
+
+/* LOT 93 (SUN-05): the time-lapse. A step with an image is a full bar, one without is a low hollow box (not by colour alone). */
+.sun-lapse { margin: 0 0 12px; font-size: 12px; }
+.sun-lapse-body { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); }
+.sun-lapse-body[hidden], .sun-lapse [hidden] { display: none; }
+.sun-lapse-time { margin: 0; min-height: 1.5em; font-variant-numeric: tabular-nums; }
+.sun-lapse-cursor { display: grid; gap: 2px; }
+.sun-lapse-steps { display: flex; gap: 1px; align-items: flex-end; height: 12px; margin: 0 7px; }
+.sun-lapse-steps i { flex: 1 1 0; height: 2px; background: rgba(155, 176, 196, 0.45); }
+.sun-lapse-steps i[data-status="ready"] { height: 12px; background: var(--sun); }
+.sun-lapse-steps i[data-status="missing"], .sun-lapse-steps i[data-status="failed"] { height: 7px; background: none; border: 1px solid #c4d4e2; }
+.sun-lapse-steps i[data-status="failed"] { border-style: dotted; }
+.sun-lapse-steps i[data-current] { background: var(--cyan); }
+.sun-lapse-cursor input { width: 100%; margin: 0; accent-color: var(--sun); }
+.sun-lapse-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.sun-lapse-row .sun-button { min-width: 64px; }
+.sun-lapse-row select { background: #060c16; color: var(--text); border: 1px solid var(--line); padding: 5px 6px; font: inherit; font-size: 11px; color-scheme: dark; }
+.sun-lapse progress { width: 100%; height: 4px; border: 0; background: rgba(155, 176, 196, 0.25); accent-color: var(--sun); }
+.sun-lapse progress::-webkit-progress-bar { background: rgba(155, 176, 196, 0.25); }
+.sun-lapse progress::-webkit-progress-value { background: var(--sun); }
+.sun-lapse progress::-moz-progress-bar { background: var(--sun); }
+.sun-lapse select:focus-visible, .sun-lapse input:focus-visible { outline: 1px solid var(--cyan); }
+@media (max-width: 760px) {
+  .sun-lapse .sun-button { padding: 10px 14px; }
+  .sun-lapse-cursor input { height: 28px; }
+}

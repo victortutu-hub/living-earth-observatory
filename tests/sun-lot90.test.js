@@ -263,7 +263,7 @@ describe('LOT 90: sources and page', () => {
   it('no geometry while an image may still come: the stage holds, then crossfades', () => {
     const app = text('src/sun/sun-app.js');
     expect(app).toContain("return state === 'delayed' ? 'geometry' : 'hold';");
-    expect(app).toContain('if (shown !== null && kind !== shown) crossfade();');
+    expect(app).toContain("if (shown !== null && shown !== 'lapse' && kind !== shown) crossfade();"); // LOT 93: never around a time-lapse frame
     expect(text('styles/sun.css')).toContain('#sunStageFade.is-fading { opacity: 0; transition: opacity 0.6s ease; }');
   });
 });

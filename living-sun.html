@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%23FBBF24' stroke-width='4'/%3E%3Cpath d='M32 6v52' stroke='%2367E8F9' stroke-width='3'/%3E%3C/svg%3E" />
   <meta name="description" content="Living Sun Observatory, in development: the Sun observed by NASA's Solar Dynamics Observatory (AIA 171, 193, 304, 131 Å, HMI continuum and magnetogram) through the Helioviewer Project, each image with its own observation time, the heliographic grid from the image header, and space weather from NOAA SWPC: scales, GOES X-rays and flares, solar wind at L1, Kp.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/sun.css?v=sunLot90">
+  <link rel="stylesheet" href="./styles/sun.css?v=sunLot93">
 </head>
 <body>
   <canvas id="sunStage" aria-label="The Sun observed by SDO (loading)."></canvas>
@@ -29,6 +29,26 @@
     <div id="sunImageryView" role="tabpanel" aria-labelledby="sunTabImagery">
     <p id="sunStatus" class="sun-status" role="status" data-state="loading">Loading…</p>
     <p id="sunClaim" class="sun-claim">Loading — no image shown yet.</p>
+    <section id="sunLapse" class="sun-lapse" aria-label="Time-lapse of the last 24 hours">
+      <button id="sunLapseToggle" class="sun-button" type="button" aria-expanded="false" aria-controls="sunLapseBody">Time-lapse · last 24 h</button>
+      <div id="sunLapseBody" class="sun-lapse-body" hidden>
+        <p id="sunLapseTime" class="sun-lapse-time"></p>
+        <div class="sun-lapse-cursor">
+          <div id="sunLapseSteps" class="sun-lapse-steps" aria-hidden="true"></div>
+          <input id="sunLapseCursor" type="range" min="0" max="47" step="1" value="47" aria-label="Frame of the time-lapse" disabled>
+        </div>
+        <div class="sun-lapse-row">
+          <button id="sunLapsePlay" class="sun-button" type="button" disabled>Play</button>
+          <label>Speed <select id="sunLapseSpeed"><option value="2">2 frames/s</option><option value="4" selected>4 frames/s</option><option value="8">8 frames/s</option></select></label>
+          <label class="sun-check"><input id="sunLapseLoop" type="checkbox" checked> Loop</label>
+        </div>
+        <progress id="sunLapseProgress" max="48" value="0" aria-label="Frames loaded"></progress>
+        <p id="sunLapseCount" class="sun-note"></p>
+        <p id="sunLapseStatus" class="sun-note" role="status"></p>
+        <button id="sunLapseRetry" class="sun-button" type="button" hidden>Try again</button>
+        <p id="sunLapseNote" class="sun-note"></p>
+      </div>
+    </section>
     <fieldset class="sun-instruments-box">
       <legend class="sun-label">Instrument · observation time (UTC) · age</legend>
       <div id="sunInstruments" class="sun-instruments" role="radiogroup" aria-label="Instrument"></div>
@@ -85,7 +105,7 @@
   <script type="module">
     import { platformRegistry } from './src/core/platform-registry.js';
     import { createObservatoryModuleHost } from './src/core/observatory/module-host.js';
-    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot91';
+    import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot93';
 
     const moduleHost = createObservatoryModuleHost({
       registry: platformRegistry,
