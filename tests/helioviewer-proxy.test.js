@@ -20,7 +20,7 @@ const {
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16, 1)]);
-const NAMES = { 9: 'AIA 131', 10: 'AIA 171', 11: 'AIA 193', 13: 'AIA 304', 18: 'HMI Int', 19: 'HMI Mag' };
+const NAMES = { 4: 'LASCO C2', 9: 'AIA 131', 10: 'AIA 171', 11: 'AIA 193', 13: 'AIA 304', 18: 'HMI Int', 19: 'HMI Mag' };
 const closestBody = (sourceId, id = String(194785000 + sourceId)) => JSON.stringify({
     id, date: '2026-12-12 06:59:21', name: NAMES[sourceId], scale: 0.5909445805153535, scaleCorrection: 1.0153,
     width: 4096, height: 4096, refPixelX: 2048.5, refPixelY: 2048.5, offsetX: 0, offsetY: 0, rotation: 0,
@@ -48,7 +48,7 @@ const HEADER_XML = `<?xml version="1.0" encoding="utf-8"?>
 </meta>`;
 const leaf = (sourceId) => ({ name: 'x', label: 'Measurement', nickname: NAMES[sourceId], sourceId, layeringOrder: 1, start: '2010-06-02 00:05:36', end: '2026-12-12 07:01:05' });
 const SOURCES_BODY = JSON.stringify({
-    SOHO: { children: { EIT: { children: { 171: { nickname: 'EIT 171', sourceId: 0 } } } } },
+    SOHO: { children: { EIT: { children: { 171: { nickname: 'EIT 171', sourceId: 0 } } }, LASCO: { children: { C2: { children: { 'white-light': leaf(4) } } } } } }, // LOT 98: + LASCO C2
     SDO: { children: {
         AIA: { children: { 131: leaf(9), 171: leaf(10), 193: leaf(11), 304: leaf(13), 335: { nickname: 'AIA 335', sourceId: 14 } } },
         HMI: { children: { continuum: leaf(18), magnetogram: leaf(19) } },
@@ -140,9 +140,9 @@ describe('helioviewer: strict request validation (pure)', () => {
         expect(parse('sources', '')).toEqual({ ok: true, endpoint: 'sources' });
     });
 
-    it('the instrument list is exactly AIA 131/171/193/304, HMI continuum and HMI magnetogram', () => {
-        expect(Object.keys(HELIOVIEWER_SOURCES).map(Number)).toEqual([9, 10, 11, 13, 18, 19]);
-        expect(Object.values(HELIOVIEWER_SOURCES).map((s) => s.name)).toEqual(['AIA 131', 'AIA 171', 'AIA 193', 'AIA 304', 'HMI Int', 'HMI Mag']);
+    it('the instrument list is exactly AIA 131/171/193/304, HMI continuum and HMI magnetogram (LOT 98: + LASCO C2)', () => {
+        expect(Object.keys(HELIOVIEWER_SOURCES).map(Number)).toEqual([4, 9, 10, 11, 13, 18, 19]);
+        expect(Object.values(HELIOVIEWER_SOURCES).map((s) => s.name)).toEqual(['LASCO C2', 'AIA 131', 'AIA 171', 'AIA 193', 'AIA 304', 'HMI Int', 'HMI Mag']);
         for (const id of ['0', '8', '12', '14', '17', '20', '100', 'abc', '10.0', '-10', ' 10', '010x']) {
             expect(parse('closest-image', `date=${DATE}&sourceId=${encodeURIComponent(id)}`).error, id).toBe('source-not-allowed');
         }
@@ -233,8 +233,8 @@ describe('helioviewer: CORS policy, client key, normalizers (pure)', () => {
 
     it('sources keeps only the six instruments; image type by signature', () => {
         const { sources } = normalizeHelioviewerSources(SOURCES_BODY);
-        expect(sources.map((s) => s.sourceId)).toEqual([9, 10, 11, 13, 18, 19]);
-        expect(sources[1]).toMatchObject({ name: 'AIA 171', nickname: 'AIA 171', start: '2010-06-02 00:05:36' });
+        expect(sources.map((s) => s.sourceId)).toEqual([4, 9, 10, 11, 13, 18, 19]); // LOT 98: + LASCO C2
+        expect(sources[2]).toMatchObject({ name: 'AIA 171', nickname: 'AIA 171', start: '2010-06-02 00:05:36' });
         expect(normalizeHelioviewerSources(JSON.stringify({ SDO: { AIA: leaf(10) } }))).toBe(null);
         expect(helioviewerImageType(PNG)).toBe('image/png');
         expect(helioviewerImageType(JPEG)).toBe('image/jpeg');
@@ -403,7 +403,7 @@ describe('helioviewer: route (fake upstream)', () => {
         expect(header.headers['cache-control']).toBe('public, max-age=2592000, immutable');
         expect(second.fetch.calls).toEqual([`${HELIOVIEWER_API_BASE}/getJP2Header/?id=${id}`]);
         const sources = await request(second.port, '/helioviewer/sources');
-        expect(sources.json.data.sources.map((s) => s.sourceId)).toEqual([9, 10, 11, 13, 18, 19]);
+        expect(sources.json.data.sources.map((s) => s.sourceId)).toEqual([4, 9, 10, 11, 13, 18, 19]);
         expect(sources.headers['cache-control']).toBe('public, max-age=3600');
         expect(second.fetch.calls.at(-1)).toBe(`${HELIOVIEWER_API_BASE}/getDataSources/?verbose=true`);
         expect((await request(second.port, '/helioviewer/sources')).json.proxyStatus).toBe('cache-fresh');

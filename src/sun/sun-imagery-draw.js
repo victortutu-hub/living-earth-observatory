@@ -30,7 +30,10 @@ export function imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotat
 // LOT 87: the SDO image (tiles), the grid from its header, the direction labels.
 // pAngleDeg: P of the image (the labels, in both orientations); rotateP: whether the view is turned by it (sky).
 // LOT 93: picture: a whole frame of the time-lapse instead of the tiles, over the same field (fieldEdge).
-export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP, labelBoxes = [] }) {
+// LOT 98: corona: a SOHO/LASCO C2 image under the SDO one ({ frame: coronaFrameFromHeader(), tiles: [{x, y, scale, bitmap}]
+// or picture: a whole frame }), placed with its own header: its Sun (CRPIX) on the Sun of the SDO header, at its own
+// scale. Nothing is drawn between the edge of the SDO field and the C2 occulter: that gap stays dark and is marked.
+export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP, labelBoxes = [], corona = null }) {
   const { ctx, dpr, width, height } = prepareCanvas(canvas);
   const { layout, t } = imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP });
   const k = t.pxPerArcsec;
@@ -44,6 +47,17 @@ export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   const rect = t.frameRect(0, 0, width, height);
+  const sun = frame?.ok ? frame.centre : { x: 0, y: 0 };
+  if (corona?.frame?.ok) { // under everything of SDO
+    const cf = corona.frame;
+    const dx = sun.x - cf.centre.x; const dy = sun.y - cf.centre.y;
+    if (corona.picture) ctx.drawImage(corona.picture, cf.field.minX + dx, cf.field.minY + dy, cf.field.maxX - cf.field.minX, cf.field.maxY - cf.field.minY);
+    for (const tile of corona.picture ? [] : corona.tiles || []) {
+      if (!tile.bitmap) continue;
+      const span = SUN_TILE_PX * tile.scale;
+      ctx.drawImage(tile.bitmap, tile.x * span + dx, tile.y * span + dy, span + tile.scale * 0.5, span + tile.scale * 0.5);
+    }
+  }
   if (picture) { const f = fieldEdge(image, frame); ctx.drawImage(picture, f.minX, f.minY, f.maxX - f.minX, f.maxY - f.minY); }
   const ready = picture ? [] : [...tiles.values()].filter((tile) => tile.imageId === image.id && tile.bitmap)
     .sort((p, q) => q.scale - p.scale);
@@ -118,12 +132,32 @@ export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture
     ctx.fillStyle = colour;
     ctx.fillText(text, at.x, at.y);
   };
-  label('Solar N', along(0, 1, 1.12), '#67e8f9');
+  // At least `px` CSS pixels outside the limb: on a small disc (the C2 fit) the labels do not pile up on each other;
+  // on a disc of ~120 px or more the radii are the same as before.
+  const out = (radii, px) => Math.max(radii, 1 + px / Math.max(1e-6, R * k));
+  label('Solar N', along(0, 1, out(1.12, 14)), '#67e8f9');
   if (Number.isFinite(pAngleDeg)) {
     const { north, east, west } = skyDirections(pAngleDeg);
-    label('Celestial N', along(north.x, north.y, 1.3), 'rgba(207, 233, 245, 0.9)');
-    label('E', along(east.x, east.y, 1.1), 'rgba(207, 233, 245, 0.9)');
-    label('W', along(west.x, west.y, 1.1), 'rgba(207, 233, 245, 0.9)');
+    label('Celestial N', along(north.x, north.y, out(1.3, 34)), 'rgba(207, 233, 245, 0.9)');
+    label('E', along(east.x, east.y, out(1.1, 12)), 'rgba(207, 233, 245, 0.9)');
+    label('W', along(west.x, west.y, out(1.1, 12)), 'rgba(207, 233, 245, 0.9)');
+  }
+  delete canvas.dataset.coronaOcculterR;
+  if (corona?.frame?.ok && corona.frame.occulterRadii) {
+    // The C2 occulter (HV_ROCC_INNER of its header, in solar radii), dashed; the band between it and the edge of the SDO field
+    // is the real gap of the two instruments: nothing observed there is shown, nothing is filled in.
+    const occ = corona.frame.occulterRadii;
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+    ctx.beginPath(); ctx.arc(limbCentre.x, limbCentre.y, occ * corona.frame.radius * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    canvas.dataset.coronaOcculterR = (occ * corona.frame.radius * k).toFixed(2);
+    const edge = fieldEdge(image, frame);
+    const fieldRadii = Math.min(edge.maxX - c.x, c.x - edge.minX, edge.maxY - c.y, c.y - edge.minY) / R; // SDO field, along its axes
+    label('gap · no data', along(0, -1, (fieldRadii + occ) / 2), 'rgba(207, 233, 245, 0.9)');
+    label(`C2 occulter · ${occ.toFixed(1)} R☉`, along(0, -1, occ + 0.24), 'rgba(253, 230, 138, 0.95)');
   }
   return t;
 }

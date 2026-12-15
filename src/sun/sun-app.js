@@ -19,6 +19,10 @@
 // weather are asked for and drawn behind safely(): their failure leaves the disc on the stage. Without the ephemeris in
 // 8 s the page goes on without it (a plain outline, or the image with solar north up) and takes it when it comes. After a
 // 429 nothing is asked again before the time the proxy gave (Retry-After).
+// LOT 98 (SUN-07): the extended corona, SOHO/LASCO C2, under the SDO disc after its switch (off by default: nothing of it
+// is asked for before). Each C2 image is placed with its own header on the Sun of the SDO header; its occulter and the gap
+// to the SDO field are marked, never filled. Its observation time is said apart from the SDO one (not simultaneous); an
+// image farther than SUN_CORONA_MAX_OFFSET_MS from the scene time is not drawn. Fit widens to about 6 solar radii.
 // Resources: listeners on the module signal; one AbortController per imagery load (aborted on time change, instrument
 // change of its tiles, dispose); decoded tiles are ImageBitmaps in a bounded cache, closed on eviction and on dispose;
 // the clock interval and the resize observers are released by the cleanup (NO_UNOWNED_ASYNC_RESOURCES); work finishing
@@ -37,16 +41,16 @@ import { SUN_LAPSE_NARROW, createLapsePanel } from './sun-timelapse-panel.js';
 import { formatDuration, observationAge } from './sun-format.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
 import {
-  SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, chooseTileScale, closestImageDate, createHelioviewerClient, instrumentProvenance,
-  sunProxyBase, tilesForRect,
+  SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, chooseTileScale, closestImageDate,
+  coronaProvenance, createHelioviewerClient, instrumentProvenance, sunProxyBase, tilesForRect,
 } from './helioviewer-client.js';
-import { HV_NOMINAL_RADIUS_ARCSEC, discLayout, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
+import { HV_NOMINAL_RADIUS_ARCSEC, coronaFitZoom, coronaFrameFromHeader, discLayout, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
 import { drawImagery, imageryTransform, prepareCanvas } from './sun-imagery-draw.js'; // LOT 99: shared with the flight (src/gateway/sun-flight.js)
 import { createSwpcClient } from './swpc-client.js';
 
 export { formatDuration, observationAge };
 export const SUN_CLOCK_INTERVAL_MS = 60_000;
-export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions']);
+export const SUN_SOURCES = Object.freeze(['helioviewerSdo', 'helioviewerLasco', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions']);
 const REGION_FILE_MS = 32 * DAY_MS; // NOAA keeps about 30 days of region reports: nothing is asked for an older scene
 const CLICK_PX = 6; // a longer move of the pointer is a drag
 export const SUN_TILE_CACHE_LIMIT = 64;
@@ -58,6 +62,7 @@ export function rateLimitWaitMs(error) {
 }
 export const SUN_RETRY_DELAYS_MS = Object.freeze([2_000, 5_000, 15_000, 30_000, 60_000]); // the last one repeats
 const PAN_LIMIT_ARCSEC = 1300;
+const CORONA_PAN_LIMIT_ARCSEC = 6100; // LOT 98: the C2 field (1024 px x 11.9" / 2)
 const RATE_LIMIT_MAX_WAIT_MS = 60 * 60_000; // the proxy's longest window is one hour
 
 const fmt = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : '–');
@@ -88,6 +93,31 @@ export function imageRows(instrument, image, frame, tileScale) {
     ['Tiles shown', tileScale ? `${tileScale}″/px (Helioviewer frame, 1 au)` : '–'],
     ['Helioviewer image id', image?.id || '–'],
   ];
+}
+
+/**
+ * LOT 98: what the corona box says (pure; tested). c: { on, loading, error, image, far, headerError, tiles, shown, sdo, sdoLabel, sceneMs }.
+ * @returns {{ text: string, observed: boolean, offerTime: string|null }} offerTime: the C2 time the page can move to
+ */
+export function coronaMessage(c) {
+  if (!c.on) return { text: '', observed: false, offerTime: null };
+  const utc = (iso) => `${iso.slice(0, 19).replace('T', ' ')} UTC`;
+  if (c.error) return { text: `LASCO C2 unavailable (${c.error}). Turn the switch off and on to try again.`, observed: false, offerTime: null };
+  if (!c.image) return { text: 'Loading LASCO C2 through the observatory proxy…', observed: false, offerTime: null };
+  if (c.far) {
+    const gap = c.sceneMs - Date.parse(c.image.observedAt);
+    return {
+      text: `No LASCO C2 image within ${SUN_CORONA_MAX_OFFSET_MS / 3_600_000} h of the scene time: the nearest one at Helioviewer was observed ${utc(c.image.observedAt)}, ${formatDuration(Math.abs(gap))} ${gap >= 0 ? 'before' : 'after'} it (C2 reaches Helioviewer days after SDO). Nothing is drawn around the disc.`,
+      observed: false, offerTime: c.image.observedAt,
+    };
+  }
+  if (c.headerError) return { text: `LASCO C2: the image header could not be loaded (${c.headerError}); not drawn without it.`, observed: false, offerTime: null };
+  if (!c.shown) return { text: c.tiles ? `Loading LASCO C2 (${c.tiles} of 4 tiles)…` : 'Loading LASCO C2…', observed: false, offerTime: null };
+  const spread = c.sdo ? Math.abs(Date.parse(c.sdo) - Date.parse(c.image.observedAt)) : null;
+  return {
+    text: ` SOHO/LASCO C2 white light, processed for display by the Helioviewer Project · observed ${utc(c.image.observedAt)} · not simultaneous with ${c.sdoLabel}${spread === null ? '' : ` (${formatDuration(spread)} apart)`}${c.tiles < 4 ? ` · ${4 - c.tiles} of its 4 tiles could not be loaded (dark)` : ''} · ${SOURCE_DEFINITIONS.helioviewerLasco.credit}.`,
+    observed: true, offerTime: null,
+  };
 }
 
 /** Spread of the observation times of the loaded images (pure; tested): they are never simultaneous. */
@@ -246,6 +276,10 @@ export async function startSunApp({
   const zoomIn = $('sunZoomIn');
   const zoomOut = $('sunZoomOut');
   const zoomFit = $('sunZoomFit');
+  const coronaToggle = $('sunCorona');
+  const coronaBox = $('sunCoronaBox');
+  const coronaStatus = $('sunCoronaStatus');
+  const coronaGo = $('sunCoronaGo');
   document.body.classList.toggle('is-atlas-embedded', embedded);
 
   const publisher = createSunRuntimePublisher(setRuntime);
@@ -271,6 +305,10 @@ export async function startSunApp({
   let disposed = false;
   let instrument = startInstrument;
   const view = { zoom: 1, centre: { x: 0, y: 0 } };
+  // LOT 98: the extended corona. entry: closest C2 image of corona.date; head: its header frame; tiles: `${x}:${y}` -> tile.
+  let coronaOn = false;
+  let coronaFitView = false; // Fit with the corona: its zoom follows the size of the stage
+  const corona = { date: null, controller: null, entry: null, head: null, tiles: new Map() };
 
   // Imagery state. closest: per instrument key -> { image, proxyStatus, state, error }; headers: per image id.
   let closestDate = null;
@@ -476,9 +514,10 @@ export async function startSunApp({
     provenanceNote.textContent = observed ? `${instrument.label}: ${instrument.note}.` : '';
     legend.hidden = !(observed && instrument.kind === 'magnetogram');
     const credit = SOURCE_DEFINITIONS.helioviewerSdo.credit;
+    const still = observed ? coronaStill() : null;
     footer.textContent = observed && frame?.observedAt
       // The polarity key stays in the panel legend and the claim, so the footer keeps the same height on every instrument.
-      ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit} (credit provisional)`
+      ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit} (credit provisional)${still ? coronaFooter(still.image.observedAt) : ''}`
       : kind === 'hold' ? 'Loading SDO imagery…'
       : geometry ? 'Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · SDO imagery not shown'
       : 'Outline of the disc only · no ephemeris · SDO imagery not shown';
@@ -488,23 +527,31 @@ export async function startSunApp({
       return [dt, dd];
     }));
     for (const button of [zoomIn, zoomOut, zoomFit]) button.disabled = !observed;
+    publishCorona();
   }
+  /** LOT 98: the C2 part of the footer: its own time, not simultaneous, its own credit. */
+  // Short: the claim and the C2 status carry the full provenance; a long footer would push the panel up on a phone.
+  const coronaFooter = (observedAt) => ` · ${SUN_CORONA.label} ${observedAt.slice(0, 19).replace('T', ' ')} UTC (not simultaneous) · observed · SOHO (ESA/NASA)`;
 
   /** The texts of the page while a frame of the time-lapse is on the stage. */
   function publishLapse() {
     const frame = lapse.view();
     const stale = frame.state === RUNTIME_STATE.STALE;
     publisher.update({ imagery: stale ? 'stale' : 'live' });
-    const text = stale ? `${instrument.label}, time-lapse: this frame comes from a stale cache.` : `${instrument.label}, time-lapse: SDO images loaded through the observatory proxy.`;
+    const text = stale ? `${frame.corona ? SUN_CORONA.label : instrument.label}, time-lapse: this frame comes from a stale cache.`
+      : frame.corona ? `${SUN_CORONA.label} time-lapse with the ${instrument.label} frame of each step, loaded through the observatory proxy.`
+      : `${instrument.label}, time-lapse: SDO images loaded through the observatory proxy.`;
     if (status.textContent !== text) status.textContent = text; // a live region: not repeated at every frame
     status.dataset.state = stale ? 'stale' : 'live';
     const tag = document.createElement('span');
     tag.className = 'sun-tag';
     tag.textContent = 'observed';
-    claim.replaceChildren(tag, ` ${instrumentProvenance(instrument).replace(/^observed · /, '')}. Not calibrated radiance.`);
-    provenanceNote.textContent = `${instrument.label}: ${instrument.note}.`;
+    claim.replaceChildren(tag, ` ${instrumentProvenance(instrument).replace(/^observed · /, '')}${frame.corona ? `; around it ${coronaProvenance().replace(/^observed · /, '')}, not simultaneous` : ''}. Not calibrated radiance.`);
+    provenanceNote.textContent = `${instrument.label}: ${instrument.note}.${frame.corona ? ` ${SUN_CORONA.label}: ${SUN_CORONA.note}.` : ''}`;
     legend.hidden = instrument.kind !== 'magnetogram';
-    footer.textContent = `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit} (credit provisional)`;
+    footer.textContent = frame.corona
+      ? `${frame.aiaObservedAt ? `${instrument.label} · ${frame.aiaObservedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit} (credit provisional)` : `no ${instrument.label} frame for this step`}${coronaFooter(frame.corona.observedAt)}`
+      : `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit} (credit provisional)`;
     imageReadout.replaceChildren(...imageRows(instrument, { id: frame.id }, frame.exact ? frame.frame : { observedAt: frame.observedAt }, null).flatMap(([labelText, value]) => {
       const dt = document.createElement('dt'); dt.textContent = labelText === 'Tiles shown' ? 'Frame shown' : labelText;
       const dd = document.createElement('dd'); dd.textContent = labelText === 'Tiles shown' ? `time-lapse, whole field, ${frame.width} px` : value;
@@ -584,19 +631,24 @@ export async function startSunApp({
     client.storeInBackground?.();
     const pAngleDeg = pForImage();
     const labelBoxes = [];
+    if (coronaFitView) view.zoom = minZoom();
     lastTransform = drawImagery(canvas, {
-      labelBoxes, view, layoutOptions: layoutOptions(), frame: frame.frame, tiles, picture: frame.picture, image: frame.image, showGrid: showGrid && frame.exact && !frame.playing, pAngleDeg, rotateP,
+      labelBoxes, view, layoutOptions: layoutOptions(), frame: frame.frame, tiles: frame.picture ? tiles : new Map(), picture: frame.picture, image: frame.image, showGrid: showGrid && frame.exact && !frame.playing, pAngleDeg, rotateP,
+      corona: frame.corona ? { frame: frame.corona.frame, picture: frame.corona.picture } : null,
     });
-    Object.assign(canvas.dataset, { shown: 'lapse', imageId: frame.id, observedAt: frame.observedAt, pAngleDeg: pAngleDeg?.toFixed(3) ?? '', instrument: instrument.key, grid: String(showGrid && frame.exact && !frame.playing) });
+    Object.assign(canvas.dataset, { shown: 'lapse', imageId: frame.id, observedAt: frame.observedAt, pAngleDeg: pAngleDeg?.toFixed(3) ?? '', instrument: instrument.key, grid: String(showGrid && frame.exact && !frame.playing), corona: frame.corona?.id || '' });
     delete canvas.dataset.tileScale;
     paintRegions(labelBoxes);
-    canvas.setAttribute('aria-label', `${instrument.label} images of the Sun by SDO, time-lapse${frame.playing ? ' (playing)' : `, frame observed ${frame.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, processed for display by the Helioviewer Project.`);
+    canvas.setAttribute('aria-label', frame.corona
+      ? `Time-lapse of the outer corona seen by SOHO/LASCO C2${frame.playing ? ' (playing)' : `, frame observed ${frame.corona.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, around the ${instrument.label} frame of the same step by SDO (${frame.aiaObservedAt ? 'not simultaneous' : 'none for this step'}), processed for display by the Helioviewer Project.`
+      : `${instrument.label} images of the Sun by SDO, time-lapse${frame.playing ? ' (playing)' : `, frame observed ${frame.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, processed for display by the Helioviewer Project.`);
   }
 
   const render = () => {
     if (disposed || !astronomySettled) return;
     const lapseFrame = lapse?.view();
     if (lapseFrame) { renderLapse(lapseFrame); return; }
+    if (coronaFitView) view.zoom = minZoom(); // LOT 98: Fit with the corona follows the size of the stage
     if (selectedImage() && selectedFrame()?.ok) { // the tiles in view are asked for before anything of the image is drawn
       lastTransform = imageryTransform(canvas, { view, layoutOptions: layoutOptions(), pAngleDeg: pForImage(), rotateP }).t;
       currentScale = chooseTileScale(lastTransform.pxPerArcsec, Math.min(window.devicePixelRatio || 1, 2));
@@ -613,9 +665,12 @@ export async function startSunApp({
     const labelBoxes = [];
     if (observed) {
       keeper.touch(selectedImage().id);
+      const still = coronaStill();
       lastTransform = drawImagery(canvas, {
         labelBoxes, view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(), rotateP,
+        corona: still ? { frame: still.frame, tiles: still.tiles } : null,
       });
+      canvas.dataset.corona = still?.image.id || '';
       canvas.dataset.tileScale = String(currentScale);
       canvas.dataset.imageId = selectedImage().id;
       canvas.dataset.pAngleDeg = pForImage()?.toFixed(3) ?? '';
@@ -627,11 +682,12 @@ export async function startSunApp({
       else drawDisc(canvas, geometry, { rotateP, ...layoutOptions(), claim: !geometry ? 'OUTLINE ONLY — NO EPHEMERIS, NO IMAGE' : state === 'unavailable' ? 'IMAGERY UNAVAILABLE — GEOMETRY ONLY' : 'SDO IMAGE DELAYED — GEOMETRY ONLY' });
       canvas.dataset.instrument = instrument.key;
       delete canvas.dataset.imageId;
+      canvas.dataset.corona = '';
     }
     paintRegions(labelBoxes);
     if (kind !== 'hold' && !firstView) { firstView = true; safely('Space weather', () => weather?.refresh()); }
     canvas.setAttribute('aria-label', observed
-      ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}.`
+      ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}${coronaStill() ? `; around it the outer corona seen by SOHO/LASCO C2, observed ${coronaStill().image.observedAt.slice(0, 16).replace('T', ' ')} UTC (not simultaneous), with its occulter and the gap to the SDO field marked` : ''}.`
       : kind === 'hold' ? `Loading the ${instrument.label} image of the Sun.`
       : 'Solar disc geometry seen from the Earth (computed). No SDO image shown.');
   };
@@ -865,6 +921,119 @@ export async function startSunApp({
     loadHeader();
   }
 
+  // ---- Extended corona (LOT 98): the closest C2 image of the scene time, its header and its 4 tiles, only while switched on.
+  const coronaFar = (image) => !(Math.abs(Date.parse(image.observedAt) - sceneMs()) <= SUN_CORONA_MAX_OFFSET_MS);
+  const coronaTilesOf = (id) => [...corona.tiles.values()].filter((tile) => tile.id === id && tile.bitmap);
+  /** What goes around the still image now: { image, frame, tiles } or null. */
+  function coronaStill() {
+    const image = corona.entry?.image;
+    const frame = corona.head?.frame;
+    if (!coronaOn || !image || !frame?.ok || coronaFar(image)) return null;
+    const tiles = coronaTilesOf(image.id);
+    return tiles.length ? { image, frame, tiles } : null;
+  }
+  function dropCoronaTiles(keepId = null) {
+    for (const [key, tile] of corona.tiles) {
+      if (tile.id === keepId && tile.state !== 'loading') continue;
+      tile.bitmap?.close?.();
+      corona.tiles.delete(key);
+    }
+  }
+  function stopCorona() {
+    corona.controller?.abort();
+    corona.controller = null;
+    corona.date = null;
+    corona.entry = null;
+    corona.head = null;
+    dropCoronaTiles();
+  }
+  async function loadCorona() {
+    if (!coronaOn || disposed) return;
+    const date = closestImageDate(sceneTime, { followNow });
+    const held = corona.entry?.image;
+    if (date === corona.date && held && (coronaFar(held) || (corona.head?.frame && coronaTilesOf(held.id).length === SUN_CORONA_TILES.length))) return;
+    corona.date = date;
+    corona.controller?.abort();
+    for (const [key, tile] of corona.tiles) if (tile.state !== 'ready') { tile.bitmap?.close?.(); corona.tiles.delete(key); } // what was on its way is asked again
+    const controller = new AbortController();
+    corona.controller = controller;
+    const live = () => !disposed && coronaOn && corona.controller === controller;
+    const reason = (error) => error?.runtime?.error || error?.message || String(error);
+    if (corona.entry?.error) corona.entry = null;
+    publishCorona();
+    let entry;
+    try {
+      const result = await client.closestImage(SUN_CORONA.sourceId, date, { signal: controller.signal, timeout: SUN_RETRY_TIMEOUT_MS });
+      entry = result.data ? { image: result.data, error: null } : { image: null, error: result.proxyError || 'no image' };
+    } catch (error) {
+      if (!live()) return;
+      entry = { image: null, error: reason(error) };
+    }
+    if (!live()) return;
+    if (entry.image?.id !== held?.id) { dropCoronaTiles(); corona.head = null; }
+    corona.entry = entry;
+    if (entry.image && !coronaFar(entry.image)) {
+      if (!corona.head?.frame) {
+        corona.head = { loading: true };
+        publishCorona();
+        try {
+          const result = await client.imageHeader(entry.image.id, { signal: controller.signal, timeout: SUN_RETRY_TIMEOUT_MS });
+          const frame = result.data ? coronaFrameFromHeader(result.data) : null;
+          corona.head = frame?.ok ? { frame } : { error: frame?.reason || result.proxyError || 'no header' };
+        } catch (error) {
+          if (!live()) return;
+          corona.head = { error: reason(error) };
+        }
+        if (!live()) return;
+      }
+      if (corona.head.frame) await Promise.all(SUN_CORONA_TILES.map(({ x, y }) => loadCoronaTile(entry.image.id, x, y, controller)));
+      if (!live()) return;
+    }
+    render();
+    publishImagery();
+  }
+  async function loadCoronaTile(id, x, y, controller) {
+    const key = `${x}:${y}`;
+    if (corona.tiles.get(key)?.id === id && corona.tiles.get(key).state === 'ready') return;
+    corona.tiles.get(key)?.bitmap?.close?.();
+    const entry = { id, x, y, scale: SUN_CORONA.tileScale, bitmap: null, state: 'loading', error: null };
+    corona.tiles.set(key, entry);
+    try {
+      const result = await client.tile(id, x, y, SUN_CORONA.tileScale, { signal: controller.signal });
+      const bitmap = await createImageBitmap(result.blob);
+      if (disposed || corona.tiles.get(key) !== entry || controller.signal.aborted) { bitmap.close?.(); return; }
+      entry.bitmap = bitmap;
+      entry.state = 'ready';
+    } catch (error) {
+      if (corona.tiles.get(key) !== entry) return;
+      if (controller.signal.aborted) { corona.tiles.delete(key); return; }
+      entry.state = 'error';
+      entry.error = error?.runtime?.error || error?.message || String(error);
+    }
+    if (!disposed && corona.controller === controller) { render(); publishImagery(); } // the tiles show as they come (and the footer names C2)
+  }
+  function coronaState() {
+    const image = corona.entry?.image || null;
+    const tiles = image ? coronaTilesOf(image.id).length : 0;
+    return {
+      on: coronaOn, error: corona.entry?.error || null, image, far: image ? coronaFar(image) : false, headerError: corona.head?.error || null, tiles,
+      shown: Boolean(image) && canvas.dataset.corona === image.id, sdo: selectedFrame()?.observedAt || null, sdoLabel: instrument.label, sceneMs: sceneMs(),
+    };
+  }
+  function publishCorona() {
+    coronaBox.hidden = !coronaOn;
+    if (!coronaOn) return;
+    if (lapse?.view()) return; // the time-lapse says its own C2 times
+    const { text, observed, offerTime } = coronaMessage(coronaState());
+    const tag = document.createElement('span');
+    tag.className = 'sun-tag';
+    tag.textContent = 'observed';
+    const plain = !observed && !shown?.startsWith('image') && coronaStill() ? 'LASCO C2 is drawn only around an SDO image; none is on the stage yet.' : text;
+    if (coronaStatus.textContent !== (observed ? `observed${text}` : plain)) coronaStatus.replaceChildren(...(observed ? [tag, text] : [plain]));
+    coronaGo.hidden = !offerTime;
+    coronaGo.dataset.time = offerTime || '';
+  }
+
   const update = ({ keep = false } = {}) => {
     if (disposed) return;
     if (followNow) sceneTime = new Date();
@@ -880,6 +1049,7 @@ export async function startSunApp({
     nowButton.setAttribute('aria-pressed', String(followNow));
     updateInstrumentTimes();
     loadClosest({ keep });
+    loadCorona();
     render();
     publishImagery();
     if (!keep) safely('Space weather', () => weather?.sceneChanged());
@@ -892,16 +1062,22 @@ export async function startSunApp({
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     return Math.max(1, (1 / 0.6) / dpr / (layout.radius / HV_NOMINAL_RADIUS_ARCSEC));
   };
+  // LOT 98: with the corona the view may go out to its Fit (about 6 solar radii); without it the disc fit stays the limit.
+  const minZoom = () => (coronaOn ? coronaFitZoom(discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions())) : 1);
   const clampCentre = () => {
-    view.centre.x = Math.max(-PAN_LIMIT_ARCSEC, Math.min(PAN_LIMIT_ARCSEC, view.centre.x));
-    view.centre.y = Math.max(-PAN_LIMIT_ARCSEC, Math.min(PAN_LIMIT_ARCSEC, view.centre.y));
+    const limit = coronaOn ? CORONA_PAN_LIMIT_ARCSEC : PAN_LIMIT_ARCSEC;
+    view.centre.x = Math.max(-limit, Math.min(limit, view.centre.x));
+    view.centre.y = Math.max(-limit, Math.min(limit, view.centre.y));
   };
+  function fitView() { view.zoom = minZoom(); view.centre = { x: 0, y: 0 }; coronaFitView = coronaOn; }
   function zoomAt(factor, sx, sy) {
     if (!lastTransform) return;
     endFade(); // the old picture does not follow the view
     const before = lastTransform.toFrame(sx, sy);
-    view.zoom = Math.max(1, Math.min(maxZoom(), view.zoom * factor));
-    if (view.zoom === 1) { view.centre = { x: 0, y: 0 }; render(); return; }
+    const least = minZoom();
+    view.zoom = Math.max(least, Math.min(maxZoom(), view.zoom * factor));
+    if (view.zoom === least) { fitView(); render(); return; }
+    coronaFitView = false;
     const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
     const probe = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: { x: 0, y: 0 }, pAngleDeg: rotateP ? pForImage() ?? 0 : 0 });
     const at = probe.toFrame(sx, sy);
@@ -912,7 +1088,7 @@ export async function startSunApp({
   const anchorPoint = () => { const l = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions()); return [l.cx, l.cy]; };
   zoomIn.addEventListener('click', () => zoomAt(SUN_ZOOM_STEP, ...anchorPoint()), { signal });
   zoomOut.addEventListener('click', () => zoomAt(1 / SUN_ZOOM_STEP, ...anchorPoint()), { signal });
-  zoomFit.addEventListener('click', () => { view.zoom = 1; view.centre = { x: 0, y: 0 }; render(); }, { signal });
+  zoomFit.addEventListener('click', () => { fitView(); render(); }, { signal });
   canvas.addEventListener('wheel', (event) => {
     if (!lastTransform) return;
     event.preventDefault();
@@ -923,7 +1099,7 @@ export async function startSunApp({
   const pick = (x, y, touch) => regionUnder(regionHits, x, y, touch ? 22 : 12);
   canvas.addEventListener('pointerdown', (event) => {
     press = { x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' };
-    if (!lastTransform || view.zoom <= 1) return;
+    if (!lastTransform || view.zoom <= minZoom()) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     canvas.setPointerCapture?.(event.pointerId);
   }, { signal });
@@ -941,6 +1117,7 @@ export async function startSunApp({
     const b = lastTransform.toFrame(event.clientX, event.clientY);
     view.centre = { x: view.centre.x + (a.x - b.x), y: view.centre.y + (a.y - b.y) };
     clampCentre();
+    coronaFitView = false;
     drag.x = event.clientX; drag.y = event.clientY;
     endFade();
     render();
@@ -964,6 +1141,26 @@ export async function startSunApp({
     input.addEventListener('change', () => { rotateP = input.value === 'sky'; update(); }, { signal });
   });
   gridToggle.addEventListener('change', () => { showGrid = gridToggle.checked; render(); }, { signal });
+  coronaToggle.addEventListener('change', () => {
+    coronaOn = coronaToggle.checked;
+    if (coronaOn) fitView(); // Fit widens to the corona
+    else { stopCorona(); if (view.zoom < 1 || coronaFitView) { view.zoom = 1; view.centre = { x: 0, y: 0 }; } coronaFitView = false; clampCentre(); }
+    canvas.dataset.coronaOn = String(coronaOn);
+    endFade();
+    lapse?.restart();
+    loadCorona();
+    render();
+    publishImagery();
+  }, { signal });
+  coronaGo.addEventListener('click', () => { // the scene time moves to the C2 image (the SDO images follow it)
+    const value = coronaGo.dataset.time;
+    if (!value) return;
+    followNow = false;
+    sceneTime = new Date(value);
+    timeNote.hidden = true;
+    lapse.close();
+    update();
+  }, { signal });
   regionToggle.addEventListener('change', () => { showRegions = regionToggle.checked; render(); safely('Space weather', () => weather?.refresh()); }, { signal });
   window.addEventListener('resize', render, { signal });
   let panelWidth = 0;
@@ -1015,6 +1212,9 @@ export async function startSunApp({
   lapse = createLapsePanel({
     client, signal, instrument: () => instrument, sceneMs: () => sceneTime.getTime(), onFrameReady: (id) => keeper.touch(id),
     stillGeometry: () => { const image = selectedImage(); const frame = selectedFrame(); return image && frame?.ok ? { image, frame } : null; },
+    // LOT 98: with the corona on, the steps are C2 frames, each with the AIA frame of its step.
+    corona: () => coronaOn, coronaGeometry: () => (corona.head?.frame?.ok ? corona.head.frame : null),
+    coronaNearest: () => (corona.date === closestImageDate(sceneTime, { followNow }) ? corona.entry?.image?.observedAt || null : null),
     onChange: () => { render(); publishImagery(); },
   });
 
@@ -1033,6 +1233,7 @@ export async function startSunApp({
     window.clearTimeout(waitTimer);
     cancelRetry();
     keeper.dispose();
+    stopCorona();
     client.dispose?.();
     weather?.dispose(); lapse.dispose();
     publisher.stop();
@@ -1061,6 +1262,7 @@ export async function startSunApp({
     window.clearTimeout(waitTimer);
     cancelRetry();
     keeper.dispose();
+    stopCorona();
     client.dispose?.();
     weather?.dispose(); lapse.dispose();
     endFade();

@@ -191,3 +191,7 @@ body.is-atlas-embedded .sun-header { top: 70px; }
 @media (max-width: 760px) {
   .sun-region { padding: 10px 8px; }
 }
+/* LOT 98 (SUN-07): the extended corona (LASCO C2) box under the view row. */
+.sun-corona { display: grid; gap: 6px; margin-top: 6px; }
+.sun-corona[hidden] { display: none; }
+.sun-corona .sun-button { justify-self: start; }

@@ -58,6 +58,51 @@ export function imageRecordFromHeader(id, header) {
   return { id: String(id), scale: (k.CDELT1 * k.DSUN_OBS) / AU_M, refPixelX: k.CRPIX1, refPixelY: k.CRPIX2, width: k.NAXIS1 || 4096, height: k.NAXIS2 || 4096 };
 }
 
+/**
+ * LOT 98 (SUN-07): the frame of a SOHO/LASCO C2 image, from ITS OWN HEADER (keywords kept by the proxy for C2: DATE_OBS,
+ * TIME_OBS, NAXIS, CDELT, CRPIX, HV_ROCC_INNER / HV_ROCC_OUTER). Measured on image 194762182 (2026-12-11 12:00 UTC):
+ *   - Helioviewer delivers C2 turned to solar north up (the detector square appears tilted by 180 - CROTA = 6.7 deg);
+ *   - its tiles (and the whole-field frame) are centred on the middle of the 1024 px raster, not on the Sun;
+ *   - the Sun is at CRPIX (FITS rows going north): its black occulter mask is centred there (within 0.3 px).
+ * Its header has no SOHO distance: the arcsec are those of SOHO (about 1 % closer to the Sun than 1 au), not normalised to
+ * 1 au like SDO. The solar radius is Helioviewer's (rsun of closest-image: 959.6", the nominal radius at 1 au).
+ * @param {{keywords: object}} header image-header data of a C2 image
+ * @returns {{ok: true, scale: number, centre: {x: number, y: number}, radius: number, field: {minX: number, maxX: number, minY: number, maxY: number},
+ *   occulterRadii: number|null, outerRadii: number|null, observedAt: string} | {ok: false, reason: string}}
+ */
+export function coronaFrameFromHeader(header) {
+  const k = header?.keywords || {};
+  const missing = ['DATE_OBS', 'TIME_OBS', 'NAXIS1', 'NAXIS2', 'CDELT1', 'CDELT2', 'CRPIX1', 'CRPIX2']
+    .filter((key) => (key === 'DATE_OBS' || key === 'TIME_OBS' ? typeof k[key] !== 'string' : !finite(k[key])));
+  if (missing.length) return { ok: false, reason: `header-missing-${missing.join(',')}` };
+  if (Math.abs(k.CDELT1 - k.CDELT2) > 1e-6 || !(k.CDELT1 > 0)) return { ok: false, reason: 'header-pixels-not-square' };
+  const date = /^(\d{4})[/-](\d{2})[/-](\d{2})$/.exec(k.DATE_OBS.trim());
+  const observedMs = date ? Date.parse(`${date[1]}-${date[2]}-${date[3]}T${k.TIME_OBS.trim()}Z`) : NaN;
+  if (!Number.isFinite(observedMs)) return { ok: false, reason: 'header-date-unreadable' };
+  const s = k.CDELT1; const w = k.NAXIS1; const h = k.NAXIS2;
+  return {
+    ok: true,
+    scale: s,
+    centre: { x: (k.CRPIX1 - w / 2) * s, y: (h / 2 - k.CRPIX2) * s }, // the Sun, in the frame of the tiles (raster centre at 0, y down)
+    radius: HV_NOMINAL_RADIUS_ARCSEC,
+    field: { minX: -(w / 2) * s, maxX: (w / 2) * s, minY: -(h / 2) * s, maxY: (h / 2) * s },
+    occulterRadii: finite(k.HV_ROCC_INNER) ? k.HV_ROCC_INNER : null,
+    outerRadii: finite(k.HV_ROCC_OUTER) ? k.HV_ROCC_OUTER : null,
+    observedAt: new Date(observedMs).toISOString(),
+  };
+}
+
+/**
+ * LOT 98: the zoom of the Fit frame when the extended corona is on: `solarRadii` from the disc centre to the nearest side
+ * of the free area (the zoom of the disc fit is 1; never more than 1).
+ * @param {{cx: number, cy: number, radius: number, area: {x: number, y: number, w: number, h: number}, top?: number}} layout discLayout()
+ */
+export function coronaFitZoom(layout, solarRadii = 6) {
+  const { cx, cy, radius, area } = layout;
+  const room = Math.min(cx - area.x, area.x + area.w - cx, cy - (layout.top ?? area.y), area.y + area.h - cy);
+  return Math.max(0.05, Math.min(1, room / (solarRadii * radius)));
+}
+
 export const FIELD_FADE_SOLAR_RADII = 0.04;
 
 /**
@@ -84,14 +129,15 @@ export function fieldEdge(image, frame) {
 export function discLayout(width, height, { panelRect = null, headerRect = null, footerRect = null } = {}) {
   let area = { x: 0, y: 0, w: width, h: footerRect && footerRect.top > 0 ? Math.min(height, footerRect.top) : height };
   if (panelRect && panelRect.width > 0) {
-    if (panelRect.top > height * 0.45) area = { x: 0, y: 0, w: width, h: Math.min(area.h, panelRect.top) };
+    // A panel as wide as the page is below the disc, wherever its top is (LOT 98: a taller footer once put it "beside").
+    if (panelRect.top > height * 0.45 || (panelRect.width >= width * 0.9 && panelRect.top > (headerRect?.bottom || 0) + 120)) area = { x: 0, y: 0, w: width, h: Math.min(area.h, panelRect.top) };
     else area = { x: 0, y: 0, w: Math.max(width * 0.45, panelRect.left), h: area.h };
   }
   const top = (headerRect?.bottom || 0) + 6;
   const radius = Math.max(40, Math.min(area.w * 0.36, (area.h - top - 8) / 2.75));
   const cx = area.x + area.w / 2;
   const cy = top + radius * 1.48 + Math.max(0, (area.h - top - 8 - radius * 2.75) / 2);
-  return { cx, cy, radius, area };
+  return { cx, cy, radius, area, top };
 }
 
 /**

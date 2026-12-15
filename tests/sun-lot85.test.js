@@ -162,7 +162,7 @@ describe('LOT 85: registry, page and Atlas', () => {
   const sun = OBSERVATORY_REGISTRY.find((o) => o.id === 'living-sun');
   // LOT 87 (SUN-03) adds the SDO imagery: sources, representations and progress follow it (tests/sun-lot87.test.js).
   it('in development, routed, no gateway, progress from criteria (LOT 87: + SDO imagery)', () => {
-    expect(sun).toMatchObject({ status: 'development', route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions'], representations: ['observed', 'physical-model', 'prediction', 'reported'] });
+    expect(sun).toMatchObject({ status: 'development', route: './living-sun.html', sources: ['helioviewerSdo', 'helioviewerLasco', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions'], representations: ['observed', 'physical-model', 'prediction', 'reported'] });
     expect(sun.gateway).toBeUndefined();
     expect(sun.roadmap.progressSource).toBe('criteria');
     expect(sun.roadmap.criteria.filter((c) => c.done).map((c) => c.id)).toEqual(['page-lifecycle', 'disc-geometry', 'sdo-imagery', 'instrument-switch', 'space-weather', 'active-regions']); // LOT 90: + space weather; LOT 95: + active regions

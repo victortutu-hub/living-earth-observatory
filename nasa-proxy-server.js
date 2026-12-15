@@ -1052,17 +1052,22 @@ async function handleConvertToH264(req, res, {
 // lista surselor ~24 h.
 //   /helioviewer/closest-image?date=YYYY-MM-DDTHH:MM[:SS]Z&sourceId=10
 //   /helioviewer/image-header?id=<id intors de closest-image>
-//   /helioviewer/tile?id=<id>&x=<int>&y=<int>&scale=1.2|2.4|4.8
+//   /helioviewer/tile?id=<id>&x=<int>&y=<int>&scale=1.2|2.4|4.8   (LASCO C2: scale=11.9)
 //   /helioviewer/sources
 //   /helioviewer/frame?date=YYYY-MM-DDTHH:MM[:SS]Z&sourceId=10&width=512|1024   (LOT 91)
 // frame = discul intreg intr-un singur JPEG, pentru time-lapse: data se rotunjeste in
 // jos la 30 min, getClosestImage da imaginea (si ora observatiei, trimisa in
 // X-Observed-At), downloadImage (API v2) o da micsorata, colorata standard.
 // image-header si tile accepta doar id-uri obtinute prin closest-image pentru
-// unul dintre cele 6 instrumente (proxy-ul nu devine un cache Helioviewer general).
+// unul dintre instrumentele permise (proxy-ul nu devine un cache Helioviewer general).
+// LOT 98 (SUN-07): + SOHO/LASCO C2 (sourceId 4, coroana extinsa), cu regulile ei: dale
+// doar la 11.9"/px (imaginea de 1024 px = 2x2 dale), antetul ei (DATE_OBS / TIME_OBS,
+// raza ocultorului din blocul <helioviewer>), cadre cu abatere permisa de 15 min.
 //   /helioviewer/prewarm   (LOT 97, doar cu antetul X-Prewarm-Token)
 // prewarm = cadrele `frame` lipsa din ultimele 24 h (AIA 171 si 304, pas 30 min, 1024 si
-// 512 px), cele mai noi intai, cel mult prewarmMaxRequests cereri pe apel. Raspunde imediat
+// 512 px), cele mai noi intai, cel mult prewarmMaxRequests cereri pe apel. LOT 98: apoi
+// LASCO C2, la fel, dupa toti pasii AIA; pentru un pas fara imagine C2 apropiata (lipsa de
+// date) nu se descarca nicio poza. Raspunde imediat
 // cu ce era in cache si ce urmeaza; cererile continua dupa raspuns, cate 2 deodata, si lasa
 // mereu loc vizitatorilor in bugetele globale. `lastRun` = rezultatul rularii anterioare.
 // ---------------------------------------------------------------------
@@ -1080,6 +1085,17 @@ const HELIOVIEWER_SOURCES = Object.freeze({
     13: Object.freeze({ sourceId: 13, name: 'AIA 304', instrument: 'SDO/AIA', measurement: '304 Å' }),
     18: Object.freeze({ sourceId: 18, name: 'HMI Int', instrument: 'SDO/HMI', measurement: 'continuum' }),
     19: Object.freeze({ sourceId: 19, name: 'HMI Mag', instrument: 'SDO/HMI', measurement: 'magnetogram' }),
+    // LOT 98: coronograful C2 (2.3 - 8 raze solare dupa Helioviewer). Antetul lui nu are
+    // DATE-OBS, DSUN_OBS, RSUN_OBS, CRLN_OBS, CRLT_OBS: are cuvintele-cheie proprii de mai jos.
+    4: Object.freeze({
+        sourceId: 4, name: 'LASCO C2', instrument: 'SOHO/LASCO', measurement: 'white-light',
+        headerKeys: Object.freeze([
+            'DATE_OBS', 'TIME_OBS', 'TELESCOP', 'INSTRUME', 'DETECTOR', 'FILTER', 'POLAR', 'EXPTIME', 'NAXIS1', 'NAXIS2',
+            'CUNIT1', 'CDELT1', 'CDELT2', 'CRPIX1', 'CRPIX2', 'CRVAL1', 'CRVAL2', 'CROTA', 'CROTA1', 'CROTA2', 'RSUN', 'XCEN', 'YCEN',
+        ]),
+        requiredHeaderKeys: Object.freeze(['DATE_OBS', 'TIME_OBS', 'NAXIS1', 'NAXIS2', 'CDELT1', 'CDELT2', 'CRPIX1', 'CRPIX2']),
+        helioviewerKeys: Object.freeze(['HV_ROCC_INNER', 'HV_ROCC_OUTER']), // din blocul <helioviewer> al antetului JP2
+    }),
 });
 // Cuvinte-cheie FITS pastrate din antetul JP2 (grila SUN-03 din pozitia SDO).
 const HELIOVIEWER_HEADER_KEYS = Object.freeze([
@@ -1099,6 +1115,13 @@ const HELIOVIEWER_DEFAULTS = Object.freeze({
     recentWindowMs: 10 * 60 * 1000,
     recentBucketMs: 5 * 60 * 1000,
     tileScales: Object.freeze([1.2, 2.4, 4.8]),    // "/px; 4.8 = tot discul in 2x2 dale
+    // LOT 98: dalele surselor cu alt camp decat SDO (sourceId -> scari, latura campului in ").
+    sourceTiles: Object.freeze({ 4: Object.freeze({ scales: Object.freeze([11.9]), fieldArcsec: 1024 * 11.9 }) }),
+    // LOT 98: regulile de cadru ale unei surse, peste cele de mai jos. C2: o imagine la 12-24 min,
+    // trimisa la Helioviewer in loturi, cu zile de intarziere: un pas fara imagine se reverifica la 2 h.
+    sourcePolicies: Object.freeze({
+        4: Object.freeze({ frameMaxGapMs: 15 * 60 * 1000, frameRecentTtlMs: 2 * 60 * 60 * 1000, prewarmPictureMaxGapMs: 15 * 60 * 1000 }),
+    }),
     closestTtlMs: 5 * 60 * 1000,
     headerTtlMs: 30 * DAY_MS,
     tileTtlMs: 30 * DAY_MS,
@@ -1139,6 +1162,7 @@ const HELIOVIEWER_DEFAULTS = Object.freeze({
     keepAliveIdleMs: 3000,
     // prewarm (LOT 97)
     prewarmSources: Object.freeze([10, 13]),
+    prewarmLaterSources: Object.freeze([4]), // LOT 98: dupa toti pasii surselor de mai sus
     prewarmSlots: 48,
     prewarmMaxRequests: 30,
     prewarmConcurrency: 2,
@@ -1175,7 +1199,23 @@ function helioviewerClient(req) {
 
 /** Intervalul de dale (x, y) la o scara: [-half, half - 1]. */
 function helioviewerTileHalfRange(scale) {
-    return Math.ceil(HELIOVIEWER_FIELD_ARCSEC / scale / 2 / HELIOVIEWER_TILE_PX);
+    return helioviewerFieldHalfRange(scale, HELIOVIEWER_FIELD_ARCSEC);
+}
+
+/** LOT 98: acelasi interval pentru un camp de alta latura (") decat SDO. */
+function helioviewerFieldHalfRange(scale, fieldArcsec) {
+    return Math.ceil(fieldArcsec / scale / 2 / HELIOVIEWER_TILE_PX);
+}
+
+/** Scarile de dale ale unei surse si latura campului ei (LOT 98). */
+function helioviewerSourceTiles(sourceId, config = HELIOVIEWER_DEFAULTS) {
+    return config.sourceTiles?.[sourceId] || { scales: config.tileScales, fieldArcsec: HELIOVIEWER_FIELD_ARCSEC };
+}
+
+/** Regulile de cadru pentru o sursa: cele generale, cu ale ei peste (LOT 98). */
+function helioviewerSourceConfig(sourceId, config = HELIOVIEWER_DEFAULTS) {
+    const own = config.sourcePolicies?.[sourceId];
+    return own ? { ...config, ...own } : config;
 }
 
 /**
@@ -1233,9 +1273,12 @@ function parseHelioviewerRequest(endpoint, searchParams, nowMs, config = HELIOVI
     if (endpoint === 'image-header') return { ok: true, endpoint, id: value('id') };
 
     if (!/^\d{1,2}(\.\d{1,3})?$/.test(value('scale'))) return { ok: false, status: 400, error: 'invalid-scale' };
-    const scale = config.tileScales.find(s => s === Number(value('scale')));
-    if (scale === undefined) return { ok: false, status: 400, error: 'scale-not-allowed' };
-    const half = helioviewerTileHalfRange(scale);
+    // SDO sau o sursa cu dale proprii (LOT 98); hvHandleTile verifica apoi scara fata de sursa imaginii.
+    const fields = [{ scales: config.tileScales, fieldArcsec: HELIOVIEWER_FIELD_ARCSEC }, ...Object.values(config.sourceTiles || {})];
+    const field = fields.find(f => f.scales.includes(Number(value('scale'))));
+    if (!field) return { ok: false, status: 400, error: 'scale-not-allowed' };
+    const scale = Number(value('scale'));
+    const half = helioviewerFieldHalfRange(scale, field.fieldArcsec);
     const coord = text => (/^-?\d{1,2}$/.test(text) ? Number(text) : NaN);
     const x = coord(value('x'));
     const y = coord(value('y'));
@@ -1290,18 +1333,27 @@ function normalizeHelioviewerClosest(body, source) {
     };
 }
 
-/** getJP2Header (XML) -> doar cuvintele-cheie FITS din lista; null fara cele obligatorii. */
-function normalizeHelioviewerHeader(body, id) {
-    const fits = /<fits>([\s\S]*?)<\/fits>/.exec(String(body || ''));
+/**
+ * getJP2Header (XML) -> doar cuvintele-cheie FITS din lista; null fara cele obligatorii.
+ * source: sursa imaginii; LOT 98: o sursa cu lista ei (LASCO C2) o foloseste pe aceea, plus
+ * cateva valori din blocul <helioviewer>; SDO ramane neschimbat.
+ */
+function normalizeHelioviewerHeader(body, id, source = null) {
+    const text = String(body || '');
+    const fits = /<fits>([\s\S]*?)<\/fits>/.exec(text);
     if (!fits) return null;
     const keywords = {};
-    for (const key of HELIOVIEWER_HEADER_KEYS) {
-        const m = new RegExp(`<${key}>([^<]{0,80})</${key}>`).exec(fits[1]);
-        if (!m) continue;
-        const raw = m[1].trim();
-        keywords[key] = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(raw) ? Number(raw) : raw;
-    }
-    if (!HELIOVIEWER_REQUIRED_HEADER_KEYS.every(key => keywords[key] !== undefined)) return null;
+    const read = (block, list) => {
+        for (const key of list) {
+            const m = new RegExp(`<${key}>([^<]{0,80})</${key}>`).exec(block);
+            if (!m) continue;
+            const raw = m[1].trim();
+            keywords[key] = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(raw) ? Number(raw) : raw;
+        }
+    };
+    read(fits[1], source?.headerKeys || HELIOVIEWER_HEADER_KEYS);
+    if (source?.helioviewerKeys) read(/<helioviewer>([\s\S]*?)<\/helioviewer>/.exec(text)?.[1] || '', source.helioviewerKeys);
+    if (!(source?.requiredHeaderKeys || HELIOVIEWER_REQUIRED_HEADER_KEYS).every(key => keywords[key] !== undefined)) return null;
     return { id, keywords };
 }
 
@@ -1852,6 +1904,7 @@ function createProxyServer({
     async function hvHandleTile(request, res) {
         const { id, x, y, scale } = request;
         if (!hvIsKnownImage(id)) return hvFail(res, 404, 'unknown-image');
+        if (!helioviewerSourceTiles(hvKnown.get(id), hv).scales.includes(scale)) return hvFail(res, 400, 'scale-not-allowed'); // LOT 98: scara sursei imaginii
         const token = value => (value < 0 ? `m${-value}` : String(value));
         const name = `tile_${id}_${String(scale).replace('.', 'p')}_${token(x)}_${token(y)}`;
         const filePath = path.join(hvTileDirectory, `${name}.bin`);
@@ -1907,7 +1960,7 @@ function createProxyServer({
         const memoryKey = `helioviewer-frame:${cacheKey}`;
         const saved = hvMemory.get(memoryKey) || readCache(filePath);
         const ageMs = now() - Date.parse(saved?.proxyFetchedAt || '');
-        const fresh = Boolean(saved?.data) && ageMs >= 0 && ageMs < helioviewerFramePolicy(slotMs, saved.data.observedAt, now(), hv).ttlMs;
+        const fresh = Boolean(saved?.data) && ageMs >= 0 && ageMs < helioviewerFramePolicy(slotMs, saved.data.observedAt, now(), helioviewerSourceConfig(source.sourceId, hv)).ttlMs;
         return { filePath, memoryKey, saved, fresh };
     }
 
@@ -1948,13 +2001,13 @@ function createProxyServer({
         if (chosen.refused && !chosen.image) return hvFail(res, 429, chosen.refused.error, { 'Retry-After': String(chosen.refused.retryAfterS) });
         if (chosen.error) return hvFail(res, 502, chosen.error);
         const { image, stale } = chosen;
-        const { width, date, slotMs } = request;
+        const { width, date, slotMs, source } = request;
         const send = (buffer, status) => {
             res.setHeader('Access-Control-Expose-Headers', 'X-Proxy-Status, Retry-After, X-Observed-At, X-Image-Id, X-Frame-Date');
             res.setHeader('X-Observed-At', image.observedAt); // ora observatiei, nu a pasului cerut
             res.setHeader('X-Image-Id', image.id);
             res.setHeader('X-Frame-Date', date);
-            hvSendTile(res, 200, buffer, stale ? 'stale-cache' : status, stale ? 'no-store' : helioviewerFramePolicy(slotMs, image.observedAt, now(), hv).cacheControl);
+            hvSendTile(res, 200, buffer, stale ? 'stale-cache' : status, stale ? 'no-store' : helioviewerFramePolicy(slotMs, image.observedAt, now(), helioviewerSourceConfig(source.sourceId, hv)).cacheControl);
         };
         const picture = await hvFramePicture(image, width);
         if (picture.refused) return hvFail(res, 429, picture.refused.error, { 'Retry-After': String(picture.refused.retryAfterS) });
@@ -2001,23 +2054,36 @@ function createProxyServer({
     /** Pasii ultimelor 24 h, cei mai noi intai: ce e in cache si ce trebuie cerut. Fara retea. */
     function hvPrewarmPlan() {
         const last = now() - (now() % hv.frameStepMs);
-        const plan = { from: null, to: null, total: 0, cached: 0, recheck: 0, work: [] };
-        for (let i = 0; i < hv.prewarmSlots; i += 1) {
-            const slotMs = last - i * hv.frameStepMs;
-            const date = `${new Date(slotMs).toISOString().slice(0, 16)}:00Z`;
-            plan.to = plan.to || date;
-            plan.from = date;
-            for (const sourceId of hv.prewarmSources) {
-                const step = { source: HELIOVIEWER_SOURCES[sourceId], date, slotMs };
-                const { saved, fresh } = hvFrameSaved(step);
-                const ready = saved?.data ? hv.frameWidths.filter(width => fs.existsSync(hvFramePath(saved.data.id, width))).length : 0;
-                plan.total += hv.frameWidths.length;
-                plan.cached += ready;
-                if (!fresh && ready === hv.frameWidths.length) plan.recheck += 1; // pas recent: poate a sosit o imagine mai apropiata
-                if (!fresh || ready < hv.frameWidths.length) plan.work.push(step);
+        const plan = { from: null, to: null, total: 0, cached: 0, recheck: 0, gaps: 0, work: [] };
+        // LOT 98: intai toate sursele de baza (AIA), apoi cele de dupa (LASCO C2), fiecare grup cele mai noi intai.
+        for (const sources of [hv.prewarmSources, hv.prewarmLaterSources || []]) {
+            for (let i = 0; i < hv.prewarmSlots; i += 1) {
+                const slotMs = last - i * hv.frameStepMs;
+                const date = `${new Date(slotMs).toISOString().slice(0, 16)}:00Z`;
+                plan.to = plan.to || date;
+                plan.from = date;
+                for (const sourceId of sources) {
+                    const step = { source: HELIOVIEWER_SOURCES[sourceId], date, slotMs };
+                    const { saved, fresh } = hvFrameSaved(step);
+                    // Un pas fara imagine destul de apropiata (lipsa de date C2): nicio poza de descarcat.
+                    const gap = Boolean(saved?.data) && hvPrewarmGap(step, saved.data);
+                    const wanted = gap ? 0 : hv.frameWidths.length;
+                    const ready = saved?.data && !gap ? hv.frameWidths.filter(width => fs.existsSync(hvFramePath(saved.data.id, width))).length : 0;
+                    plan.total += wanted;
+                    plan.cached += ready;
+                    if (gap) plan.gaps += 1;
+                    if (!fresh && ready === wanted) plan.recheck += 1; // pas recent: poate a sosit o imagine mai apropiata
+                    if (!fresh || ready < wanted) plan.work.push(step);
+                }
             }
         }
         return plan;
+    }
+
+    /** LOT 98: imaginea aleasa e prea departe de pas pentru ca pagina sa o arate (prewarmPictureMaxGapMs al sursei). */
+    function hvPrewarmGap(step, image) {
+        const limit = helioviewerSourceConfig(step.source.sourceId, hv).prewarmPictureMaxGapMs;
+        return Number.isFinite(limit) && !(Math.abs(Date.parse(image.observedAt) - step.slotMs) <= limit);
     }
 
     async function hvPrewarmRun(work) {
@@ -2046,8 +2112,10 @@ function createProxyServer({
         const queue = [...work];
         const worker = async () => {
             while (queue.length && !run.stopped && !hvClosed) {
-                const chosen = await hvFrameImage(queue.shift(), take);
+                const step = queue.shift();
+                const chosen = await hvFrameImage(step, take);
                 if (!accept(chosen)) continue;
+                if (hvPrewarmGap(step, chosen.image)) continue; // LOT 98: lipsa de date, fara poze
                 for (const width of [...hv.frameWidths].reverse()) { // 1024 intai
                     if (run.stopped || hvClosed) break;
                     const picture = await hvFramePicture(chosen.image, width, take);
@@ -2129,7 +2197,7 @@ function createProxyServer({
             const { id } = request;
             if (!hvIsKnownImage(id)) return hvFail(res, 404, 'unknown-image');
             const upstreamUrl = `${HELIOVIEWER_API_BASE}/getJP2Header/?id=${id}`;
-            return proxyWithCache(hvJsonUpstream, res, 'helioviewer-header', id, upstreamUrl, body => normalizeHelioviewerHeader(body, id),
+            return proxyWithCache(hvJsonUpstream, res, 'helioviewer-header', id, upstreamUrl, body => normalizeHelioviewerHeader(body, id, HELIOVIEWER_SOURCES[hvKnown.get(id)]),
                 hvJsonOptions(hv.headerTtlMs, `public, max-age=${Math.floor(hv.headerTtlMs / 1000)}, immutable`, 'helioviewer_header_', hv.headerMaxFiles));
         }
         const upstreamUrl = `${HELIOVIEWER_API_BASE}/getDataSources/?verbose=true`;
@@ -2448,6 +2516,9 @@ module.exports = {
     helioviewerClientKey,
     helioviewerClient,
     helioviewerTileHalfRange,
+    helioviewerFieldHalfRange,
+    helioviewerSourceTiles,
+    helioviewerSourceConfig,
     parseHelioviewerRequest,
     normalizeHelioviewerClosest,
     normalizeHelioviewerHeader,

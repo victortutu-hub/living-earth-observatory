@@ -125,7 +125,7 @@ export function createLapseLoader({ slots, plan, load, onChange = () => {} }) {
       return {
         phase, total: steps.length, ready: count('ready'), missing: count('missing'), failed: count('failed'), resumeAt, waitReason, error: lastError,
         stale: steps.filter((step) => step.status === 'ready' && step.frame.state === RUNTIME_STATE.STALE).length,
-        bytes: steps.reduce((sum, step) => sum + (step.status === 'ready' ? step.frame.blob.size : 0), 0),
+        bytes: steps.reduce((sum, step) => sum + (step.status === 'ready' ? step.frame.blob.size + (step.frame.aia?.blob?.size || 0) : 0), 0), // LOT 98: + its AIA frame
       };
     },
     dispose() { stop('disposed'); queue = []; controller.abort(); },
@@ -169,7 +169,7 @@ export function createLapsePlayer({ steps, onShow, decode = (blob) => createImag
     if (entry) { decoded.delete(i); decoded.set(i, entry); return entry; }
     entry = { bitmap: null, failed: false, promise: null };
     decoded.set(i, entry);
-    entry.promise = decode(steps[i].frame.blob).then((bitmap) => {
+    entry.promise = decode(steps[i].frame.blob, steps[i].frame).then((bitmap) => { // LOT 98: the frame too (its AIA picture)
       if (disposed || decoded.get(i) !== entry) { bitmap.close?.(); return; }
       entry.bitmap = bitmap;
     }, (error) => { // not a picture: no image is shown for this step

@@ -31,6 +31,18 @@ export const SUN_INSTRUMENTS = Object.freeze([
   Object.freeze({ key: 'hmiMagnetogram', sourceId: 19, label: 'HMI Magnetogram', short: 'HMI M', instrument: 'SDO/HMI', kind: 'magnetogram', note: 'line-of-sight magnetic field of the photosphere' }),
 ]);
 
+// LOT 98 (SUN-07): SOHO/LASCO C2, the extended corona around the SDO disc (proxy allow-list: sourceId 4, tiles at 11.9"/px
+// only: the 1024 px image is these 2 x 2 tiles). Off by default: nothing of it is asked for before the switch is turned on.
+export const SUN_CORONA = Object.freeze({
+  key: 'lascoC2', sourceId: 4, label: 'LASCO C2', instrument: 'SOHO/LASCO', kind: 'white-light', tileScale: 11.9,
+  note: 'white-light coronagraph: sunlight scattered by coronal electrons, about 2.3 to 6 solar radii from the centre; coronal mass ejections leave through it',
+});
+export const SUN_CORONA_TILES = Object.freeze([[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([x, y]) => Object.freeze({ x, y })));
+// A C2 image farther than this from the scene time is not drawn around the disc: its time is said instead (C2 reaches
+// Helioviewer days after SDO; LOT 98 measured about 3.7 days).
+export const SUN_CORONA_MAX_OFFSET_MS = 3 * 3_600_000;
+export const coronaProvenance = () => 'observed · SOHO/LASCO C2 white light, processed for display by the Helioviewer Project';
+
 /** On-screen provenance per instrument kind (LOT 87, point 6). */
 export function instrumentProvenance(instrument) {
   const base = 'observed · processed for display by the Helioviewer Project';

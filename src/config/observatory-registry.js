@@ -278,7 +278,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
   }),
   futureObservatory({
     id: 'living-sun', title: 'Living Sun', subtitle: 'Observatory', family: 'cosmic', scale: 'stellar', status: 'development', // LOT 85 (LOT 52: research)
-    route: './living-sun.html', sources: ['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy; LOT 90: NOAA SWPC; LOT 95: NOAA active regions
+    route: './living-sun.html', sources: ['helioviewerSdo', 'helioviewerLasco', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions'], // LOT 85: geometry; LOT 87: SDO imagery through the proxy; LOT 90: NOAA SWPC; LOT 95: NOAA active regions; LOT 98: SOHO/LASCO C2 (opt-in)
     accent: '251,191,36', secondaryAccent: '249,115,22', provenanceTag: 'sun', roadmap: ROADMAP.sun,
     portalTransition: { tone: 'solar' }, // LOT 89: the portal transition of the hero, in warm light (src/gateway/portal-transition.js)
     description: 'A solar observatory in development: the Sun observed by SDO in six instruments, each image with its own observation time and its heliographic grid from the image header, over the computed geometry of the disc, with the NOAA active regions turned to the time of each image and space weather from NOAA SWPC (scales, GOES X-rays and flares, solar wind at L1, Kp observed and forecast); next, the coupling to the planetary scene below.',

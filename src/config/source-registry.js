@@ -519,6 +519,24 @@ export const SOURCE_DEFINITIONS = Object.freeze({
     visuals: ['Living Sun solar disc: AIA 171 / 193 / 304 / 131, HMI continuum and magnetogram tiles', 'Observation time and age per instrument', 'Heliographic grid from the image header', 'Time-lapse of the last 24 h (one real image per step, no interpolation)'],
     observatories: ['living-sun'],
   }),
+  // LOT 98 (SUN-07): the extended corona, a separate observatory (SOHO, ESA/NASA) from SDO: its own source and credit.
+  helioviewerLasco: defineSource({
+    title: 'SOHO/LASCO C2 imagery via Helioviewer',
+    provenance: 'observed',
+    provenanceNote: 'SOHO/LASCO C2 white-light coronagraph images (about 2.3 to 6 solar radii), processed for display by the Helioviewer Project (not calibrated brightness); never simultaneous with the SDO image',
+    authority: 'ESA/NASA Solar and Heliospheric Observatory (LASCO consortium); Helioviewer Project',
+    endpoint: 'Proxy /nasaproxy/helioviewer/{closest-image, image-header, tile, frame} with sourceId 4 -> https://api.helioviewer.org/v2/ (getClosestImage, getJP2Header, getTile at 11.9"/px, downloadImage)',
+    type: 'Closest image metadata (id, observation time), FITS keywords of the JP2 header (DATE_OBS, TIME_OBS, CDELT, CRPIX; occulter radius HV_ROCC_INNER), four 512 px tiles per image, whole-field JPEG frames (time-lapse)',
+    process: 'The proxy allows sourceId 4 with its own rules (tiles at 11.9"/px only, a 15 min frame gap); the page places each C2 image with its own header (scale CDELT, Sun at CRPIX) on the Sun of the SDO header and marks the occulter and the gap.',
+    scope: 'Requested by Living Sun only after the "Extended corona (LASCO C2)" switch is turned on (off by default): the closest C2 image of the scene time, its header and tiles; in the time-lapse one C2 frame per step.',
+    access: { kind: 'proxy-feed', label: 'Helioviewer API through the observatory proxy (no CORS for our origin upstream)', requiresProxy: true },
+    license: 'SOHO data: ESA/NASA open data; Helioviewer Project credit retained.',
+    credit: 'SOHO (ESA/NASA), LASCO C2; images via the Helioviewer Project (helioviewer.org)',
+    creditStatus: 'provisional: to be confirmed with the Helioviewer team (de confirmat)',
+    privacyClass: 'public',
+    visuals: ['Living Sun: the outer corona around the SDO disc (switch, off by default)', 'C2 observation time beside the SDO one, marked not simultaneous', 'C2 occulter and the gap to the SDO field, marked, never filled', 'C2 time-lapse frames (30 min steps), each with the nearest AIA frame'],
+    observatories: ['living-sun'],
+  }),
   // LOT 90 (SUN-04): one provider, two provenances: what was measured and what NOAA forecasts are separate sources.
   swpcObserved: defineSource({
     title: 'NOAA SWPC space weather (measurements)',
@@ -808,6 +826,7 @@ export const INITIAL_SOURCE_STATUS = Object.freeze({
   openMeteoMarineArchive: { value: 'OBSERVATORY', state: 'declared', updated: null },
   gvp: { value: 'OBSERVATORY', state: 'declared', updated: null },
   helioviewerSdo: { value: 'NOT LOADED', state: 'declared', phase: 'idle', updated: null, reason: 'imagery-not-requested' }, // LOT 86; LOT 87: the Living Sun page writes its own runtime
+  helioviewerLasco: { value: 'OPT-IN', state: 'declared', updated: null }, // LOT 98: asked for only after its switch on the Living Sun page
   swpcObserved: { value: 'OBSERVATORY', state: 'declared', updated: null }, // LOT 90
   swpcForecast: { value: 'OBSERVATORY', state: 'declared', updated: null }, // LOT 90
   swpcRegions: { value: 'OBSERVATORY', state: 'declared', updated: null }, // LOT 95

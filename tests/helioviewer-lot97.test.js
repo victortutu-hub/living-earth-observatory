@@ -144,7 +144,8 @@ describe('LOT 97: /helioviewer/prewarm', () => {
         };
         return Object.assign(fn, { calls: [], active: 0, most: 0, fail: false });
     }
-    const start = async (helioviewer = {}, options = {}) => { const fetch = fakeHelioviewer(); return { fetch, ...(await startProxy({ helioviewer: { fetch, ...helioviewer }, ...options })) }; };
+    // LOT 98: these tests keep the AIA prewarm of LOT 97 alone; LASCO C2 after it: tests/helioviewer-lot98.test.js.
+    const start = async (helioviewer = {}, options = {}) => { const fetch = fakeHelioviewer(); return { fetch, ...(await startProxy({ helioviewer: { fetch, prewarmLaterSources: [], ...helioviewer }, ...options })) }; };
     const prewarm = (port, headers = { 'X-Prewarm-Token': TOKEN }, method = 'GET') => request(port, '/nasaproxy/helioviewer/prewarm', { headers, method });
     const finished = (log, n = 1) => vi.waitFor(() => expect(log.filter((l) => l.includes('] prewarm ') && l.includes(' requests,'))).toHaveLength(n), { timeout: 5000 });
 

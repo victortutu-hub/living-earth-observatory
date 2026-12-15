@@ -189,7 +189,7 @@ describe('LOT 87: observation time and age (never simultaneous)', () => {
 describe('LOT 87: registry, sources and page', () => {
   const sun = OBSERVATORY_REGISTRY.find((o) => o.id === 'living-sun');
   it('observed imagery + physical-model geometry; helioviewerSdo credited (provisional)', () => {
-    expect(SUN_SOURCES).toEqual(['helioviewerSdo', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions']); // LOT 90: + NOAA SWPC; LOT 95: + its region reports
+    expect(SUN_SOURCES).toEqual(['helioviewerSdo', 'helioviewerLasco', 'astronomy', 'swpcObserved', 'swpcForecast', 'swpcRegions']); // LOT 90: + NOAA SWPC; LOT 95: + its region reports; LOT 98: + SOHO/LASCO C2
     expect(sun.sources).toEqual(SUN_SOURCES);
     expect(sun.representations).toEqual(['observed', 'physical-model', 'prediction', 'reported']); // LOT 95: + reported
     expect(sun.roadmap.criteria.find((c) => c.id === 'sdo-imagery').done).toBe(true);
