@@ -10,6 +10,7 @@ import { platformRegistry } from '../src/core/platform-registry.js';
 import { SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, coronaProvenance } from '../src/sun/helioviewer-client.js';
 import { HV_NOMINAL_RADIUS_ARCSEC, coronaFitZoom, coronaFrameFromHeader, discLayout } from '../src/sun/sun-imagery-geometry.js';
 import { coronaMessage } from '../src/sun/sun-app.js';
+import { CORONA_EDGE_FADE_SOLAR_RADII, coronaEdgeBandPx, coronaFieldEdge, featherCoronaField } from '../src/sun/sun-corona-edge.js';
 import { coronaOutsideDay, lapseMessage } from '../src/sun/sun-timelapse-panel.js';
 import { createLapseLoader, createLapsePlayer } from '../src/sun/sun-timelapse.js';
 
@@ -214,6 +215,76 @@ describe('LOT 98: what the page says', () => {
   });
 });
 
+describe('LOT 98: the edge of the C2 field, softened from the picture itself', () => {
+  // A field like Helioviewer's: a square turned by 7 deg (half side 90 px), cut by the raster (200 px) and by a round mask
+  // at the corners (r 118 px), a black occulter (r 40 px) in the middle; outside, black with JPEG-like noise.
+  const W = 200; const C = 100; const TURN = 7 * Math.PI / 180;
+  const inField = (x, y) => {
+    const dx = x + 0.5 - C; const dy = y + 0.5 - C;
+    const u = dx * Math.cos(TURN) + dy * Math.sin(TURN); const v = -dx * Math.sin(TURN) + dy * Math.cos(TURN);
+    return Math.abs(u) <= 90 && Math.abs(v) <= 90 && Math.hypot(dx, dy) <= 118;
+  };
+  const field = ({ noise = 0, lane = false } = {}) => {
+    const rgba = new Uint8ClampedArray(W * W * 4);
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let y = 0; y < W; y += 1) for (let x = 0; x < W; x += 1) {
+      const p = (y * W + x) * 4; const r = Math.hypot(x + 0.5 - C, y + 0.5 - C);
+      const dark = r < 40 || (lane && x >= 150 && x <= 152 && y > 70 && y < 130); // 3 px across the rays near 0 deg
+      const on = inField(x, y) && !dark;
+      rgba[p] = on ? 120 : Math.floor(rnd() * (noise + 1)); rgba[p + 1] = on ? 20 : Math.floor(rnd() * (noise + 1)); rgba[p + 2] = on ? 0 : Math.floor(rnd() * (noise + 1));
+      rgba[p + 3] = 255;
+    }
+    return rgba;
+  };
+  const alpha = (rgba, x, y) => rgba[(y * W + x) * 4 + 3];
+
+  it('the band: 0.15 solar radii, ~12 px of a 1024 px picture, half of it at 512 px', () => {
+    expect(CORONA_EDGE_FADE_SOLAR_RADII).toBe(0.15);
+    expect(coronaEdgeBandPx(1024)).toBeCloseTo(12.1, 1);
+    expect(coronaEdgeBandPx(512)).toBeCloseTo(coronaEdgeBandPx(1024) / 2, 9);
+  });
+
+  it('the edge found follows the turned square and the round corners (no shape assumed), within a pixel', () => {
+    const edge = coronaFieldEdge(field({ noise: 5 }), W, W, { angles: 720 });
+    for (const deg of [0, 30, 45, 60, 90, 135, 200, 315]) {
+      const a = deg * Math.PI / 180; let r = 60;
+      while (inField(Math.floor(C + (r + 0.5) * Math.cos(a)), Math.floor(C + (r + 0.5) * Math.sin(a))) && r < 141) r += 0.5;
+      expect(Math.abs(edge[deg * 2] - r), `${deg} deg`).toBeLessThanOrEqual(1.5);
+    }
+    expect(edge[90]).toBeGreaterThan(edge[0] + 15); // 45 deg: the round mask, farther than the side of the square
+  });
+
+  it('only the last band fades; beyond the edge nothing is drawn; the colours, the occulter and the inside stay as delivered', () => {
+    const original = field({ noise: 5 });
+    const rgba = original.slice();
+    const band = 8;
+    const { min, max } = featherCoronaField(rgba, W, W, band);
+    expect(min).toBeGreaterThan(88); expect(max).toBeLessThan(120);
+    for (let p = 0; p < rgba.length; p += 4) expect(rgba[p] + rgba[p + 1] + rgba[p + 2]).toBe(original[p] + original[p + 1] + original[p + 2]);
+    expect(alpha(rgba, C, C)).toBe(255); // the occulter
+    expect(alpha(rgba, C + 60, C)).toBe(255); // inside the band
+    expect(alpha(rgba, 1, 1)).toBe(0); // outside the field (round corner)
+    // along the x axis towards the side of the square: 255 ... falling ... 0
+    const row = Array.from({ length: 30 }, (_, i) => alpha(rgba, 170 + i, C));
+    for (let i = 1; i < row.length; i += 1) expect(row[i]).toBeLessThanOrEqual(row[i - 1]);
+    expect(row[0]).toBe(255);
+    expect(row.some((v) => v > 0 && v < 255)).toBe(true);
+    expect(row.at(-1)).toBe(0);
+    const fading = row.filter((v) => v > 0 && v < 255).length;
+    expect(fading).toBeGreaterThanOrEqual(band - 2); expect(fading).toBeLessThanOrEqual(band + 1);
+  });
+
+  it('a dark lane inside the field does not cut the edge (a few px at most, inside the band); noise beyond it is not data', () => {
+    const plain = coronaFieldEdge(field(), W, W, { angles: 720 });
+    expect(coronaFieldEdge(field({ noise: 5 }), W, W, { angles: 720 })).toEqual(plain);
+    const laned = coronaFieldEdge(field({ lane: true, noise: 5 }), W, W, { angles: 720 });
+    // the rays that cross the lane obliquely see 4 dark px and stop at it (~50 px): the median over 9 directions keeps them out
+    for (let i = 0; i < 720; i += 1) expect(Math.abs(laned[i] - plain[i])).toBeLessThanOrEqual(3);
+    const raw = coronaFieldEdge(field({ lane: true }), W, W, { angles: 720, median: 1 });
+    expect(Math.min(...raw)).toBeLessThan(60); // without it, the lane would cut the edge
+  });
+});
+
 describe('LOT 98: registry, page and frozen clip', () => {
   it('a source of its own (SOHO, observed, provisional credit), declared for Living Sun; the switch is off by default', () => {
     expect(SOURCE_DEFINITIONS.helioviewerLasco).toMatchObject({ provenance: 'observed', observatories: ['living-sun'], credit: expect.stringContaining('SOHO (ESA/NASA)') });
@@ -239,6 +310,6 @@ describe('LOT 98: registry, page and frozen clip', () => {
     const files = ['src/earth', 'src/protein', 'src/himalaya', 'src/gateway', 'dev/tour'].flatMap((dir) => (fs.existsSync(new URL(`../${dir}`, import.meta.url))
       ? fs.readdirSync(new URL(`../${dir}`, import.meta.url), { recursive: true }).filter((f) => /\.(m?js|html)$/.test(f)).map((f) => `${dir}/${f}`.replace(/\\/g, '/')) : []));
     expect(files.length).toBeGreaterThan(10);
-    for (const file of files) expect(text(file), file).not.toMatch(/coronaFrameFromHeader|SUN_CORONA|helioviewerLasco|coronaFitZoom/);
+    for (const file of files) expect(text(file), file).not.toMatch(/coronaFrameFromHeader|SUN_CORONA|helioviewerLasco|coronaFitZoom|sun-corona-edge|featherCoronaField/);
   });
 });

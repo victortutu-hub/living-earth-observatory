@@ -10,6 +10,7 @@
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { SUN_CORONA, SUN_FRAME_MAX_OFFSET_MS, SUN_RETRY_TIMEOUT_MS } from './helioviewer-client.js';
 import { coronaFrameFromHeader, imageFrameFromHeader, imageRecordFromHeader } from './sun-imagery-geometry.js';
+import { featheredCoronaPicture } from './sun-corona-edge.js';
 import { SUN_LAPSE_PLANS, SUN_LAPSE_START_READY, createLapseLoader, createLapsePlayer, cursorStep, lapseSlots, readyStep } from './sun-timelapse.js';
 
 export const SUN_LAPSE_NARROW = '(max-width: 760px), (pointer: coarse) and (max-height: 500px)';
@@ -95,7 +96,9 @@ export function createLapsePanel({ client, instrument, sceneMs, onChange, stillG
       },
     });
     const decode = mine.corona ? async (blob, frame) => { // one C2 picture and its AIA picture, closed together
-      const c2 = await createImageBitmap(blob);
+      const raw = await createImageBitmap(blob);
+      // LOT 98: the edge of the C2 field softened over a narrow band, found in the picture itself; as delivered if it fails
+      const c2 = await featheredCoronaPicture([{ bitmap: raw, x: 0, y: 0 }], raw.width, raw.height).then((soft) => { raw.close?.(); return soft; }, () => raw);
       const aia = frame.aia?.blob ? await createImageBitmap(frame.aia.blob).catch(() => null) : null;
       return { corona: c2, aia, close() { c2.close?.(); aia?.close?.(); } };
     } : undefined;

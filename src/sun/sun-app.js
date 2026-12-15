@@ -41,10 +41,11 @@ import { SUN_LAPSE_NARROW, createLapsePanel } from './sun-timelapse-panel.js';
 import { formatDuration, observationAge } from './sun-format.js';
 import { createSunRuntimePublisher } from './sun-runtime-state.js';
 import {
-  SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, chooseTileScale, closestImageDate,
+  SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, SUN_TILE_PX, chooseTileScale, closestImageDate,
   coronaProvenance, createHelioviewerClient, instrumentProvenance, sunProxyBase, tilesForRect,
 } from './helioviewer-client.js';
 import { HV_NOMINAL_RADIUS_ARCSEC, coronaFitZoom, coronaFrameFromHeader, discLayout, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
+import { featheredCoronaPicture } from './sun-corona-edge.js';
 import { drawImagery, imageryTransform, prepareCanvas } from './sun-imagery-draw.js'; // LOT 99: shared with the flight (src/gateway/sun-flight.js)
 import { createSwpcClient } from './swpc-client.js';
 
@@ -308,7 +309,8 @@ export async function startSunApp({
   // LOT 98: the extended corona. entry: closest C2 image of corona.date; head: its header frame; tiles: `${x}:${y}` -> tile.
   let coronaOn = false;
   let coronaFitView = false; // Fit with the corona: its zoom follows the size of the stage
-  const corona = { date: null, controller: null, entry: null, head: null, tiles: new Map() };
+  // soft: the 4 tiles composed once, with the edge of the C2 field softened (sun-corona-edge.js): { id, bitmap } or null
+  const corona = { date: null, controller: null, entry: null, head: null, tiles: new Map(), soft: null, softening: null };
 
   // Imagery state. closest: per instrument key -> { image, proxyStatus, state, error }; headers: per image id.
   let closestDate = null;
@@ -668,9 +670,10 @@ export async function startSunApp({
       const still = coronaStill();
       lastTransform = drawImagery(canvas, {
         labelBoxes, view, layoutOptions: layoutOptions(), frame: selectedFrame(), tiles, image: selectedImage(), showGrid, pAngleDeg: pForImage(), rotateP,
-        corona: still ? { frame: still.frame, tiles: still.tiles } : null,
+        corona: still ? { frame: still.frame, tiles: still.tiles, picture: still.picture } : null,
       });
       canvas.dataset.corona = still?.image.id || '';
+      canvas.dataset.coronaEdge = still ? (still.picture ? 'softened' : 'as delivered') : '';
       canvas.dataset.tileScale = String(currentScale);
       canvas.dataset.imageId = selectedImage().id;
       canvas.dataset.pAngleDeg = pForImage()?.toFixed(3) ?? '';
@@ -930,9 +933,32 @@ export async function startSunApp({
     const frame = corona.head?.frame;
     if (!coronaOn || !image || !frame?.ok || coronaFar(image)) return null;
     const tiles = coronaTilesOf(image.id);
-    return tiles.length ? { image, frame, tiles } : null;
+    const picture = corona.soft?.id === image.id ? corona.soft.bitmap : null;
+    return tiles.length || picture ? { image, frame, tiles, picture } : null;
+  }
+  /** Once the 4 tiles are there: one picture of the whole field, its edge softened; drawn instead of the tiles. */
+  async function softenCorona(id) {
+    if (corona.soft?.id === id || corona.softening === id) return;
+    const tiles = coronaTilesOf(id);
+    if (tiles.length !== SUN_CORONA_TILES.length) return;
+    corona.softening = id;
+    let bitmap = null;
+    try {
+      bitmap = await featheredCoronaPicture(tiles.map((tile) => ({ bitmap: tile.bitmap, x: (tile.x + 1) * SUN_TILE_PX, y: (tile.y + 1) * SUN_TILE_PX })), 2 * SUN_TILE_PX, 2 * SUN_TILE_PX);
+    } catch (error) { // the tiles stay on the stage as delivered (hard edge); said in the data of the stage
+      canvas.dataset.coronaEdgeError = error?.message || String(error);
+    }
+    if (corona.softening === id) corona.softening = null;
+    if (!bitmap) return;
+    if (disposed || corona.entry?.image?.id !== id || coronaTilesOf(id).length !== SUN_CORONA_TILES.length) { bitmap.close?.(); return; }
+    corona.soft?.bitmap?.close?.();
+    corona.soft = { id, bitmap };
+    delete canvas.dataset.coronaEdgeError;
+    render();
   }
   function dropCoronaTiles(keepId = null) {
+    if (corona.soft && corona.soft.id !== keepId) { corona.soft.bitmap?.close?.(); corona.soft = null; }
+    corona.softening = null;
     for (const [key, tile] of corona.tiles) {
       if (tile.id === keepId && tile.state !== 'loading') continue;
       tile.bitmap?.close?.();
@@ -1004,6 +1030,7 @@ export async function startSunApp({
       if (disposed || corona.tiles.get(key) !== entry || controller.signal.aborted) { bitmap.close?.(); return; }
       entry.bitmap = bitmap;
       entry.state = 'ready';
+      softenCorona(id);
     } catch (error) {
       if (corona.tiles.get(key) !== entry) return;
       if (controller.signal.aborted) { corona.tiles.delete(key); return; }
