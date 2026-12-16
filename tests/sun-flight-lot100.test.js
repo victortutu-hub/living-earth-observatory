@@ -10,8 +10,10 @@ import * as THREE from '../lib/three@0.185.1/build/three.module.js';
 import { platformRegistry } from '../src/core/platform-registry.js';
 import {
   FLIGHT_EXPOSURE, FLIGHT_MOMENTS, FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS,
-  arrivalDistance, flightPlan, flightPose, guessTarget, momentStart,
+  approachShare, arrivalDistance, flightPlan, flightPose, guessTarget, momentStart,
 } from '../src/gateway/sun-flight-path.js';
+// LOT 101 (FLY-03) changed the rhythm (overlapping moments, an ease-out approach, 8.3 s): the exact numbers are in
+// tests/sun-flight-lot101.test.js; the guarantees of LOT 100b below hold for the new path.
 
 const flights = [];
 vi.mock('../src/gateway/sun-flight.js', () => ({
@@ -52,8 +54,10 @@ const forwardOf = (pose) => pose.look.clone().sub(pose.position).normalize();
 describe('LOT 100b: the timeline', () => {
   it('five moments in order, ~8 s; the text goes when the turn starts; the disc settles before the end', () => {
     expect(FLIGHT_MOMENTS).toEqual(['earth', 'retreat', 'turn', 'traverse', 'arrival']);
-    expect(FLIGHT_TOTAL_MS).toBe(8200);
-    expect(FLIGHT_MOMENTS.map(momentStart)).toEqual([0, 1200, 3000, 4600, 7200]);
+    expect(FLIGHT_TOTAL_MS).toBeGreaterThan(7500); expect(FLIGHT_TOTAL_MS).toBeLessThan(8600);
+    const starts = FLIGHT_MOMENTS.map(momentStart);
+    expect(starts[0]).toBe(0);
+    starts.slice(1).forEach((t, i) => expect(t).toBeGreaterThan(starts[i]));
     expect(FLIGHT_TEXT_OUT_MS).toBe(momentStart('turn'));
     expect(FLIGHT_SETTLE_MS).toBeGreaterThan(momentStart('arrival'));
     expect(FLIGHT_SETTLE_MS).toBeLessThan(FLIGHT_TOTAL_MS);
@@ -69,8 +73,7 @@ describe('LOT 100b: the path', () => {
       const label = `${date.toISOString().slice(0, 10)} ${screen.name}`;
 
       it(`${label}: no jump - position, aim and exposure continuous at every boundary, and smooth step to step`, () => {
-        for (const name of FLIGHT_MOMENTS.slice(1)) {
-          const t = momentStart(name);
+        for (const t of [...FLIGHT_MOMENTS.slice(1).map(momentStart), FLIGHT_TIMELINE.retreatEnd, FLIGHT_TIMELINE.approachStart, FLIGHT_SETTLE_MS]) {
           const a = flightPose(plan, t - 1e-6, frame); const b = flightPose(plan, t, frame);
           expect(a.position.distanceTo(b.position) / Math.max(1, b.position.length())).toBeLessThan(1e-6);
           expect(forwardOf(a).angleTo(forwardOf(b))).toBeLessThan(1e-5);
@@ -88,17 +91,19 @@ describe('LOT 100b: the path', () => {
         }
       });
 
-      it(`${label}: the retreat keeps the Earth in the frame and ends with the Earth and the Moon both in it`, () => {
+      it(`${label}: the retreat keeps the Earth in the frame; the Earth and the Moon are in it together (>= 250 ms)`, () => {
         const inFrame = (p, margin = 0) => p.ahead && p.x >= margin && p.x <= screen.w - margin && p.y >= margin && p.y <= screen.h - margin;
         for (let t = momentStart('retreat'); t < momentStart('turn'); t += 25) {
           const pose = flightPose(plan, t, frame);
           expect(inFrame(toPx(new THREE.Vector3(), cameraFor(pose, screen), screen))).toBe(true);
         }
-        const end = flightPose(plan, momentStart('turn') - 1e-6, frame);
-        const camera = cameraFor(end, screen);
-        const margin = 0.05 * Math.min(screen.w, screen.h);
-        expect(inFrame(toPx(new THREE.Vector3(), camera, screen), margin)).toBe(true);
-        expect(inFrame(toPx(plan.moon, camera, screen), margin)).toBe(true);
+        // LOT 101: the turn starts before the retreat ends: the two are in the frame together while it overlaps
+        let together = 0;
+        for (let t = momentStart('retreat'); t < FLIGHT_TIMELINE.turnEnd; t += 10) {
+          const camera = cameraFor(flightPose(plan, t, frame), screen);
+          if (inFrame(toPx(new THREE.Vector3(), camera, screen)) && inFrame(toPx(plan.moon, camera, screen))) together += 10;
+        }
+        expect(together).toBeGreaterThanOrEqual(250);
       });
 
       it(`${label}: the turn ends on the Sun, centred; the exposure falls with it`, () => {
@@ -106,20 +111,21 @@ describe('LOT 100b: the path', () => {
         const sun = toPx(plan.sun, cameraFor(pose, screen), screen);
         expect(sun.x).toBeCloseTo(screen.w / 2, 6); expect(sun.y).toBeCloseTo(screen.h / 2, 6);
         expect(flightPose(plan, momentStart('turn'), frame).exposure).toBeCloseTo(FLIGHT_EXPOSURE.earth, 9);
-        expect(pose.exposure).toBeCloseTo(FLIGHT_EXPOSURE.sunInView, 9);
+        let last = Infinity; // LOT 101: the approach starts during the turn: the exposure only falls, to nearSun
+        for (let t = momentStart('turn'); t <= FLIGHT_SETTLE_MS; t += 50) { const e = flightPose(plan, t, frame).exposure; expect(e).toBeLessThanOrEqual(last + 1e-12); last = e; }
+        expect(pose.exposure).toBeLessThan(FLIGHT_EXPOSURE.sunInView + 1e-9);
         expect(flightPose(plan, FLIGHT_SETTLE_MS, frame).exposure).toBeCloseTo(FLIGHT_EXPOSURE.nearSun, 9);
       });
 
       it(`${label}: the crossing runs on a logarithmic scale of distance, straight at the Sun`, () => {
-        const c = momentStart('traverse');
+        const c = FLIGHT_TIMELINE.approachStart;
         const travel = guessTarget(screen.w, screen.h);
         const dEnd = arrivalDistance(SUN_R, travel.r, screen.h, screen.fov);
-        const smoother = (x) => x * x * x * (x * (6 * x - 15) + 10);
         for (let t = c; t <= FLIGHT_SETTLE_MS; t += 50) {
           const pose = flightPose(plan, t, frame);
           const d = plan.sun.distanceTo(pose.position);
           const share = (Math.log(plan.dStart) - Math.log(d)) / (Math.log(plan.dStart) - Math.log(dEnd));
-          expect(share).toBeCloseTo(smoother((t - c) / (FLIGHT_SETTLE_MS - c)), 9);
+          expect(share).toBeCloseTo(approachShare(t), 9);
           expect(pose.position.clone().sub(plan.sun).normalize().angleTo(plan.fs.clone().negate())).toBeLessThan(1e-6);
         }
         // the distance falls by a factor of ~50 (1 AU to a few hundred Earth radii): log, not linear

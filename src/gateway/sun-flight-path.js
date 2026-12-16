@@ -1,25 +1,47 @@
 // LOT 100b (FLY-02): the path of the flight towards the Sun, as pure functions of time (tested; no DOM, no WebGL).
-// Five moments, ~8 s: (1) the Earth, nearly full, north up, the Sun behind the camera and to one side; (2) a retreat until
-// the Earth and the Moon are both in the frame; (3) a turn towards the real direction of the Sun, the exposure adapting;
-// (4) a crossing on a logarithmic scale of distance; (5) the arrival in the Fit frame of the page (centre and radius of
-// its disc), then the crossfade into the page's own drawing. Scene: J2000 equatorial (EQJ), unit = one Earth radius,
-// positions at the scene time (Astronomy Engine); the camera path and the exposure are interpretive.
+// LOT 101 (FLY-03): the rhythm. The moments overlap: the turn starts while the camera is still retreating, the approach
+// starts while it is still turning, so the frames with nothing but stars stay short, and the time won goes to the
+// approach (an ease-out of log distance: the Sun grows early, it does not sit as a point). The last second is only the
+// approach onto the page's Fit frame; the page's drawing then comes in over FLIGHT_TIMELINE.fadeMs.
+//   earth    [0, 1000)        the Earth, nearly full, north up, the Sun behind the camera and to one side
+//   retreat  [1000, 2400)     back until the Earth and the Moon are both in the frame
+//   turn     [2300, 3400)     towards the real direction of the Sun, the exposure adapting
+//   approach [2700, 8000]     log distance from the end of the retreat to the page's disc (labelled 'traverse' from the
+//                             end of the turn, 'arrival' for its last second)
+// Scene: J2000 equatorial (EQJ), unit = one Earth radius, positions at the scene time (Astronomy Engine); the camera path
+// and the exposure are interpretive.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 
-export const FLIGHT_TIMELINE = Object.freeze({ earthMs: 1200, retreatMs: 1800, turnMs: 1600, traverseMs: 2600, arrivalMs: 1000 });
+export const FLIGHT_TIMELINE = Object.freeze({
+  earthMs: 1000, // the Earth frame alone; the retreat starts here
+  retreatEnd: 2400,
+  turnStart: 2300,
+  turnEnd: 3400,
+  approachStart: 2700,
+  arrivalMs: 1000, // the last second of the approach: only the approach
+  settleMs: 8000, // the disc is on the page's one
+  fadeMs: 300, // then the page's drawing (grid, labels) comes in over the same pixels
+});
 export const FLIGHT_MOMENTS = Object.freeze(['earth', 'retreat', 'turn', 'traverse', 'arrival']);
-export const FLIGHT_TOTAL_MS = Object.values(FLIGHT_TIMELINE).reduce((sum, ms) => sum + ms, 0);
+export const FLIGHT_SETTLE_MS = FLIGHT_TIMELINE.settleMs;
+export const FLIGHT_TOTAL_MS = FLIGHT_TIMELINE.settleMs + FLIGHT_TIMELINE.fadeMs;
 /** The ENTERING text goes when the turn starts: it is never over the Sun. */
-export const FLIGHT_TEXT_OUT_MS = FLIGHT_TIMELINE.earthMs + FLIGHT_TIMELINE.retreatMs;
+export const FLIGHT_TEXT_OUT_MS = FLIGHT_TIMELINE.turnStart;
 export const FLIGHT_EARTH_PHASE_DEG = 20; // Sun-Earth-camera: (1 + cos 20) / 2 = 97 % of the visible disc in daylight
-export const FLIGHT_SIDE_PHASE_DEG = 60; // the Earth and the Moon seen from the side of the Sun, gibbous
+export const FLIGHT_SIDE_PHASE_DEG = 85; // the Earth and the Moon seen from the side, about half lit: a turn of ~95 deg to the Sun
 export const FLIGHT_EXPOSURE = Object.freeze({ earth: 1, sunInView: 0.25, nearSun: 0.06 });
-const ARRIVAL_SETTLE = 0.45; // of the arrival: the disc is exactly on the page's one from here on, then the crossfade
+export const APPROACH_EASE_POWER = 2.5; // share of the log distance = 1 - (1 - u)^2.5: fast at first, at rest on the Fit frame
 
 const V = (v) => new THREE.Vector3(v.x, v.y, v.z);
-const smooth = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
-const smoother = (x) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (6 * t - 15) + 10); };
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const smooth = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
+const smoother = (x) => { const t = clamp01(x); return t * t * t * (t * (6 * t - 15) + 10); };
 const lerp = (a, b, t) => a + (b - a) * t;
+/** The share of the log distance covered at time t of the approach. */
+export function approachShare(t) {
+  const u = clamp01((t - FLIGHT_TIMELINE.approachStart) / (FLIGHT_SETTLE_MS - FLIGHT_TIMELINE.approachStart));
+  return 1 - (1 - u) ** APPROACH_EASE_POWER;
+}
 /** Any unit vector perpendicular to `v`. */
 function perpendicular(v) {
   const a = Math.abs(v.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
@@ -94,68 +116,73 @@ export function arrivalDistance(sunRadius, radiusPx, heightPx, fovDeg) {
   return sunRadius / Math.sin(Math.atan(tanAlpha));
 }
 
+/** The projected radius (px) of the Sun at `distance`: the inverse of arrivalDistance. */
+export function projectedRadius(sunRadius, distance, heightPx, fovDeg) {
+  return (Math.tan(Math.asin(Math.min(1, sunRadius / distance))) * (heightPx / 2)) / Math.tan((fovDeg * Math.PI) / 360);
+}
+
 /** The arrival guessed before the page has told where its disc is: centred, radius 30 % of the smaller side. */
 export const guessTarget = (width, height) => ({ cx: width / 2, cy: height / 2, r: 0.3 * Math.min(width, height), guessed: true });
+
+/** Where moment `name` starts (ms): the boundaries of the labels; the motions overlap (see the table above). */
+export function momentStart(name) {
+  const T = FLIGHT_TIMELINE;
+  return { earth: 0, retreat: T.earthMs, turn: T.turnStart, traverse: T.turnEnd, arrival: T.settleMs - T.arrivalMs }[name];
+}
+
+/** The retreat at time t (held at its end after retreatEnd): position and aim. */
+function retreatAt(plan, t) {
+  const T = FLIGHT_TIMELINE;
+  const k = smoother((t - T.earthMs) / (T.retreatEnd - T.earthMs));
+  const u = slerpUnit(plan.u0, plan.u1, k);
+  const distance = Math.exp(lerp(Math.log(plan.d0), Math.log(plan.d1), k));
+  // The aim: the Earth's angle off the centre grows in step with k up to the one of the end of the retreat, so the
+  // Earth goes steadily to its side of the frame, never out of it, while the camera swings round.
+  const half1 = plan.target1.length();
+  const look = plan.target1.clone().multiplyScalar(half1 > 0 ? (distance * Math.tan(Math.atan(half1 / plan.d1) * k)) / half1 : 0);
+  const position = look.clone().addScaledVector(u, distance);
+  return { position, aim: look.clone().sub(position).normalize() };
+}
 
 /**
  * The camera at time `t` (ms from the start of the timeline, holds excluded).
  * @param {ReturnType<typeof flightPlan>} plan
  * @param {{ width: number, height: number, travel?: {cx, cy, r}, correction?: {to: {cx, cy, r}, k: number}|null }} frame
- *   travel: where the crossing goes, fixed when it starts (the page's disc if it is known then, else guessTarget());
+ *   travel: where the approach goes, fixed when it starts (the page's disc if it is known then, else guessTarget());
  *   correction: from `travel` to the page's disc told later, k from 0 to 1 (eased by the caller's clock).
  * @returns {{ moment: string, position: THREE.Vector3, look: THREE.Vector3, up: THREE.Vector3, exposure: number,
- *   viewOffset: {x: number, y: number}, glow: number, settled: boolean }}
+ *   viewOffset: {x: number, y: number}, settled: boolean, sunDistance: number }}
  */
 export function flightPose(plan, t, { width, height, travel = guessTarget(width, height), correction = null }) {
   const T = FLIGHT_TIMELINE;
-  const a = T.earthMs; const b = a + T.retreatMs; const c = b + T.turnMs; const d = c + T.traverseMs;
   const up = plan.north.clone();
-  const still = { x: 0, y: 0 };
-  if (t < a) { // (1)
-    return { moment: 'earth', position: plan.u0.clone().multiplyScalar(plan.d0), look: new THREE.Vector3(), up, exposure: FLIGHT_EXPOSURE.earth, viewOffset: still, glow: 0, settled: false };
-  }
-  if (t < b) { // (2)
-    const k = smoother((t - a) / T.retreatMs);
-    const u = slerpUnit(plan.u0, plan.u1, k);
-    const distance = Math.exp(lerp(Math.log(plan.d0), Math.log(plan.d1), k));
-    // The aim: the Earth's angle off the centre grows in step with k up to the one of the end of the retreat, so the
-    // Earth goes steadily to its side of the frame, never out of it, while the camera swings round.
-    const half1 = plan.target1.length();
-    const look = plan.target1.clone().multiplyScalar(half1 > 0 ? (distance * Math.tan(Math.atan(half1 / plan.d1) * k)) / half1 : 0);
-    return { moment: 'retreat', position: look.clone().addScaledVector(u, distance), look, up, exposure: FLIGHT_EXPOSURE.earth, viewOffset: still, glow: 0, settled: false };
-  }
-  if (t < c) { // (3)
-    const k = smoother((t - b) / T.turnMs);
-    const forward = slerpUnit(plan.u1.clone().negate(), plan.fs, k);
-    const exposure = Math.exp(lerp(Math.log(FLIGHT_EXPOSURE.earth), Math.log(FLIGHT_EXPOSURE.sunInView), smooth((t - b) / T.turnMs)));
-    return { moment: 'turn', position: plan.p1.clone(), look: plan.p1.clone().add(forward), up, exposure, viewOffset: still, glow: k, settled: false };
-  }
-  // (4)+(5): one eased move of log(distance) from the end of the turn to the disc of `travel`, the principal point moving
-  // onto its centre over the second half; settled at `settleAt`, then only a correction (if any) and the crossfade.
-  const settleAt = d + ARRIVAL_SETTLE * T.arrivalMs;
-  const tt = Math.min(t, settleAt);
-  const fly = smoother((tt - c) / (settleAt - c));
-  const shiftFrom = c + 0.5 * T.traverseMs;
-  const shift = smoother((tt - shiftFrom) / (settleAt - shiftFrom));
-  let logDistance = lerp(Math.log(plan.dStart), Math.log(arrivalDistance(plan.sunRadius, travel.r, height, plan.fovDeg)), fly);
+  const moment = t < T.earthMs ? 'earth' : t < T.turnStart ? 'retreat' : t < T.turnEnd ? 'turn' : t < momentStart('arrival') ? 'traverse' : 'arrival';
+  // The approach: log distance along the line from the end of the retreat to the Sun, the principal point moving onto
+  // the disc's centre over its second half; after settleMs only a correction (if any).
+  const tt = Math.min(t, T.settleMs);
+  const f = approachShare(tt);
+  let logDistance = lerp(Math.log(plan.dStart), Math.log(arrivalDistance(plan.sunRadius, travel.r, height, plan.fovDeg)), f);
+  const shiftFrom = T.approachStart + 0.5 * (T.settleMs - T.approachStart);
+  const shift = smoother((tt - shiftFrom) / (T.settleMs - shiftFrom));
   let ox = (width / 2 - travel.cx) * shift; let oy = (height / 2 - travel.cy) * shift;
-  if (correction && t >= settleAt) {
-    const k = Math.min(1, Math.max(0, correction.k));
+  if (correction && t >= T.settleMs) {
+    const k = clamp01(correction.k);
     logDistance = lerp(logDistance, Math.log(arrivalDistance(plan.sunRadius, correction.to.r, height, plan.fovDeg)), k);
     ox = lerp(ox, width / 2 - correction.to.cx, k); oy = lerp(oy, height / 2 - correction.to.cy, k);
   }
+  let position; let aim;
+  if (t < T.earthMs) { position = plan.u0.clone().multiplyScalar(plan.d0); aim = position.clone().negate().normalize(); }
+  else if (t < T.approachStart) ({ position, aim } = retreatAt(plan, t)); // at p1, aiming along -u1, after retreatEnd
+  else { position = plan.sun.clone().addScaledVector(plan.fs, -Math.exp(logDistance)); aim = plan.u1.clone().negate(); }
+  // The aim turns (from turnStart, while the camera may still move) towards the Sun as seen from where the camera is.
+  const sunDistance = plan.sun.distanceTo(position);
+  const toSun = plan.sun.clone().sub(position).divideScalar(sunDistance);
+  const forward = t < T.turnStart ? aim : slerpUnit(aim, toSun, smoother((t - T.turnStart) / (T.turnEnd - T.turnStart)));
+  const exposure = FLIGHT_EXPOSURE.earth * Math.exp(
+    smooth((t - T.turnStart) / (T.turnEnd - T.turnStart)) * Math.log(FLIGHT_EXPOSURE.sunInView / FLIGHT_EXPOSURE.earth)
+    + f * Math.log(FLIGHT_EXPOSURE.nearSun / FLIGHT_EXPOSURE.sunInView));
   return {
-    moment: t < d ? 'traverse' : 'arrival', position: plan.sun.clone().addScaledVector(plan.fs, -Math.exp(logDistance)), look: plan.sun.clone(), up,
-    exposure: Math.exp(lerp(Math.log(FLIGHT_EXPOSURE.sunInView), Math.log(FLIGHT_EXPOSURE.nearSun), fly)), viewOffset: { x: ox, y: oy }, glow: 1,
-    settled: t >= settleAt,
+    moment, position, look: position.clone().addScaledVector(forward, sunDistance), up, exposure,
+    viewOffset: { x: ox, y: oy }, settled: t >= T.settleMs, sunDistance,
   };
-}
-
-/** When the disc is in place (ms): the crossfade into the page's drawing runs from here to FLIGHT_TOTAL_MS. */
-export const FLIGHT_SETTLE_MS = FLIGHT_TOTAL_MS - (1 - ARRIVAL_SETTLE) * FLIGHT_TIMELINE.arrivalMs;
-
-/** Where moment `name` starts (ms). */
-export function momentStart(name) {
-  const T = FLIGHT_TIMELINE;
-  return { earth: 0, retreat: T.earthMs, turn: T.earthMs + T.retreatMs, traverse: T.earthMs + T.retreatMs + T.turnMs, arrival: FLIGHT_TOTAL_MS - T.arrivalMs }[name];
 }

@@ -33,7 +33,8 @@ export function imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotat
 // LOT 98: corona: a SOHO/LASCO C2 image under the SDO one ({ frame: coronaFrameFromHeader(), tiles: [{x, y, scale, bitmap}]
 // or picture: a whole frame }), placed with its own header: its Sun (CRPIX) on the Sun of the SDO header, at its own
 // scale. Nothing is drawn between the edge of the SDO field and the C2 occulter: that gap stays dark and is marked.
-export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP, labelBoxes = [], corona = null }) {
+// LOT 101: labels = false: the image alone (no direction labels, no C2 marks), for the flight's approach texture.
+export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture = null, image, showGrid, pAngleDeg, rotateP, labelBoxes = [], corona = null, labels = true }) {
   const { ctx, dpr, width, height } = prepareCanvas(canvas);
   const { layout, t } = imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP });
   const k = t.pxPerArcsec;
@@ -118,6 +119,7 @@ export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture
     ctx.beginPath(); ctx.arc(limbCentre.x, limbCentre.y, R * k, 0, Math.PI * 2); ctx.stroke();
   }
 
+  if (!labels) return t;
   // Directions: solar north from the image (up in the image), celestial north turned by -P from it.
   const along = (ux, uyUp, r) => unitToScreen({ x: ux * r, y: uyUp * r });
   ctx.font = '12px Inter, system-ui, sans-serif';

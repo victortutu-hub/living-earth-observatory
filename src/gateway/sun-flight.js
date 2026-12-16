@@ -4,6 +4,9 @@
 // camera) -> retreat (the Earth and the Moon in the frame) -> turn towards the real direction of the Sun (exposure
 // adapting) -> crossing on a logarithmic scale -> arrival on the page's disc (centre, radius), crossfade into its drawing.
 // The ENTERING text goes when the turn starts (onTextOut). Reduced motion: the Earth frame, then the page's drawing.
+// LOT 101 (FLY-03): the moments overlap (sun-flight-path.js), 8.0 s of motion + 0.3 s of crossfade; from 40 px wide the
+// disc carries the page's SDO image (the same drawing without grid and labels, cut around the disc, on a camera-facing
+// square), the white of the Sun having gone to the image's mean colour while it was still a point.
 //   * Earth frame (while ENTERING is shown): a light globe with the Atlas Earth texture (GIBS Blue Marble mosaic, the
 //     same request keys as the Atlas card: a cache hit), lit from the Sun's real direction at the scene time, the Moon at
 //     its real position, the HYG stars. Scene: J2000 equatorial (EQJ), unit = one Earth radius, Astronomy Engine.
@@ -30,7 +33,7 @@ import { createHelioviewerClient, sunProxyBase, tilesForRect } from '../sun/heli
 import { imageFrameFromHeader, imageRecordFromHeader } from '../sun/sun-imagery-geometry.js';
 import { solarDiscGeometry } from '../sun/solar-disc-geometry.js';
 import { drawImagery, imageryTransform } from '../sun/sun-imagery-draw.js';
-import { FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS, flightPlan, flightPose, guessTarget, momentStart } from './sun-flight-path.js';
+import { FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS, flightPlan, flightPose, guessTarget, projectedRadius } from './sun-flight-path.js';
 
 export const EARTH_RADIUS_KM = 6378.137;
 export const AU_KM = 149_597_870.7;
@@ -38,6 +41,13 @@ export const MOON_RADIUS_EARTH = 1737.4 / EARTH_RADIUS_KM;
 export const SUN_RADIUS_KM = 696_000;
 export const FLIGHT_FINAL_TIMEOUT_MS = 4000;
 const GIBS_TILE_PX = 512; // GIBS_TILE_SIZE of src/earth/gibs-tiles.js (not imported here: no src/earth import in the flight)
+/**
+ * LOT 101: the disc by its projected radius (px): the blinding white goes to the mean colour of the page's SDO image
+ * between TINT_FROM and IMAGE_FROM (still a point), the image itself takes over up to IMAGE_FULL: from a disc 40 px wide
+ * it carries the real image, and no uniform disc changes colour.
+ */
+export const FLIGHT_SUN_PX = Object.freeze({ tintFrom: 4, imageFrom: 12, imageFull: 20 });
+const APPROACH_FIELD_RADII = 1.8; // the approach texture: the image out to 1.8 solar radii (the detector's corners)
 export const FLIGHT_CORRECTION_MS = 600; // the page's disc told after the crossing started: the camera eases onto it
 
 export const FLIGHT_PROVENANCE = Object.freeze({
@@ -45,7 +55,8 @@ export const FLIGHT_PROVENANCE = Object.freeze({
   earthOrientation: 'physical-model (Astronomy Engine GAST + J2000 precession/nutation; no polar motion)',
   sunDirection: 'physical-model (Astronomy Engine, aberration-corrected geocentric vector)',
   sunGlow: 'interpretive (glow around the true-size disc)',
-  sunDisc: 'physical-model position and size (true distance); interpretive surface (plain limb darkening, not an image)',
+  sunDisc: 'physical-model position and size (true distance); interpretive surface (plain limb darkening, its colour going to the mean of the page image) while it is a point',
+  sunApproachImage: 'observed (the SDO image of the Living Sun page, same drawing without grid and labels) on the disc from 40 px wide',
   moonPosition: 'physical-model (Astronomy Engine GeoMoon)',
   moonTexture: 'observed (LROC WAC colour, NASA SVS)',
   moonOrientation: 'interpretive (near side turned to the Earth, no libration)',
@@ -220,7 +231,14 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     vertexShader: 'varying vec3 vN; varying vec3 vV;\nvoid main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -p.xyz; gl_Position = projectionMatrix * p; }',
     fragmentShader: 'uniform vec3 uColor; uniform float uBrightness; varying vec3 vN; varying vec3 vV;\nvoid main() { float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0); gl_FragColor = vec4(uColor * uBrightness * (1.0 - 0.6 * (1.0 - mu)), 1.0);\n#include <colorspace_fragment>\n}',
   });
-  const SUN_SURFACE_BRIGHTNESS = 18; // x exposure: 18 x 0.06 ~ 1.1 at arrival (centre just white), saturated before
+  const SUN_SURFACE_BRIGHTNESS = 18; // x exposure: blinding far away (stars fade), ~1 near the Sun
+  const SUN_WARM = new THREE.Color(1, 0.93, 0.8);
+  // LOT 101: the page's SDO image on the disc during the approach: a camera-facing square at the Sun, drawn over it
+  // (additive: the image's black adds nothing), sized so its disc is the projected sphere's. The same pixels as the page's
+  // drawing (drawImagery, without grid and labels), cut around the disc.
+  const billboardGeometry = new THREE.PlaneGeometry(2, 2);
+  let billboard = null;
+  let approach = null; // { meanLinear: THREE.Color, fieldRatio }
   const sunBall = new THREE.Mesh(sunGeometry, sunMaterial);
   sunBall.name = 'flight-sun';
   sunBall.position.copy(sunDir).multiplyScalar(eph.sunDistance);
@@ -286,8 +304,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   /** The state of the flight at the current clock: the pose and the share of the page's drawing shown. */
   function state(width, height) {
     const p = currentPlan(width, height);
-    const crossingAt = momentStart('traverse');
-    if (!travel && clock >= crossingAt) {
+    if (!travel && clock >= FLIGHT_TIMELINE.approachStart) { // the approach's end is chosen when it starts
       travel = target || guessTarget(width, height);
       root.dataset.flightTravel = target ? 'page' : 'guess';
     }
@@ -327,18 +344,63 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     camera.near = Math.max(0.05, 0.5 * Math.min(dEarth, dMoon, dSun - sunRadius));
     camera.far = 1.5 * (Math.max(pose.position.length(), dSun) + sunRadius + eph.sunDistance);
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(); // the projections below (evidence) need this frame's orientation
     exposure = pose.exposure;
     light.intensity = Math.PI * exposure;
     ambient.intensity = 0.025 * exposure;
-    sunMaterial.uniforms.uBrightness.value = SUN_SURFACE_BRIGHTNESS * exposure;
-    // The glow shrinks to the limb as the Sun comes near (interpretive): 18 solar radii far away, ~1.6 at arrival.
+    // LOT 101: the disc's look by its projected radius rPx (FLIGHT_SUN_PX): from the blinding warm white to the mean colour
+    // of the page's image at its own brightness while it is still a point (tinted in over 300 ms of clock if the image came
+    // late), then the image itself (the sphere goes black under it and still hides the stars).
+    const rPx = projectedRadius(sunRadius, dSun, height, camera.fov);
+    const ramp = (x) => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
+    const between = (a, b) => ramp(Math.log(rPx / a) / Math.log(b / a));
+    const w = Math.min(1, Math.max(0, Math.log(rPx / FLIGHT_SUN_PX.tintFrom) / Math.log(FLIGHT_SUN_PX.imageFrom / FLIGHT_SUN_PX.tintFrom))); // linear in log r: the gentlest steps
+    const tint = approach ? ramp((clock - (targetAt ?? 0)) / 300) : 0;
+    const imageShare = approach && billboard ? between(FLIGHT_SUN_PX.imageFrom, FLIGHT_SUN_PX.imageFull) : 0;
+    const hue = SUN_WARM.clone();
+    if (approach) hue.lerp(approach.disc, w * tint);
+    sunMaterial.uniforms.uColor.value.copy(hue);
+    sunMaterial.uniforms.uBrightness.value = Math.exp((1 - w) * Math.log(SUN_SURFACE_BRIGHTNESS * exposure)) * (1 - imageShare);
+    if (billboard) {
+      billboard.visible = imageShare > 0;
+      billboard.material.opacity = imageShare;
+      billboard.quaternion.copy(camera.quaternion);
+      billboard.scale.setScalar(dSun * Math.tan(Math.asin(Math.min(1, sunRadius / dSun))) * approach.fieldRatio);
+    }
+    root.dataset.flightImage = imageShare.toFixed(3);
+    root.dataset.flightSunPx = rPx.toFixed(1);
+    const sunOnScreen = scratch.copy(sunBall.position).project(camera);
+    root.dataset.flightSunAt = `${((sunOnScreen.x + 1) / 2 * width).toFixed(1)} ${((1 - sunOnScreen.y) / 2 * height).toFixed(1)}`;
+    // The glow shrinks to the limb as the Sun comes near (interpretive): 18 solar radii far away, ~1.6 at arrival; it
+    // goes with the blinding white (w): a bright halo round a disc at the image's brightness would read as a ring, and
+    // the page has none.
     const close = Math.min(1, Math.max(0, Math.log(plan.dStart / dSun) / Math.log(plan.dStart / (sunRadius * 4))));
     glow.scale.setScalar(sunRadius * 2 * Math.exp((1 - close) * Math.log(18) + close * Math.log(1.6)));
+    glowMaterial.opacity = 1 - w;
     renderer.render(scene, camera);
+    root.dataset.flightSeen = seenBodies(width, height, rPx, glowMaterial.opacity);
     if (finalWrap) finalWrap.style.opacity = String(fade);
     Object.assign(root.dataset, { flightMoment: pose.moment, flightT: String(Math.round(clock)) });
     if (!textOut && !reduced && clock >= FLIGHT_TEXT_OUT_MS) { textOut = true; root.dataset.flightTextOut = String(Math.round(clock)); onTextOut(); }
     if (fade >= 1 || (finalFailed && pose.settled && (!target || travel !== target))) end(fade >= 1);
+  }
+
+  /** Evidence (LOT 101): the bodies in the frame (projected radius >= 0.75 px; the Sun with its glow while it shows). */
+  const seenAt = new THREE.Vector3();
+  function seenBodies(width, height, sunPx, glowShare) {
+    const fovRad = camera.fov * Math.PI / 360;
+    const inFrame = (centre, radius, minPx, extraPx = 0) => {
+      const d = centre.distanceTo(camera.position);
+      const r = Math.tan(Math.asin(Math.min(1, radius / d))) * (height / 2) / Math.tan(fovRad) + extraPx;
+      const p = seenAt.copy(centre).project(camera);
+      const x = (p.x + 1) / 2 * width; const y = (1 - p.y) / 2 * height;
+      return p.z < 1 && r >= minPx && x > -r && x < width + r && y > -r && y < height + r;
+    };
+    return [
+      inFrame(seenAt.set(0, 0, 0).clone(), 1, 0.75) ? 'earth' : '',
+      inFrame(moonPos, MOON_RADIUS_EARTH, 0.75) ? 'moon' : '',
+      inFrame(sunBall.position, sunRadius, 0, glowShare > 0.05 ? Math.max(sunPx * 5, 4) : 0) ? 'sun' : '',
+    ].filter(Boolean).join(' ');
   }
 
   function end(shownFinal) {
@@ -452,6 +514,43 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     });
   }
 
+  /**
+   * LOT 101: the image alone (drawImagery without grid and labels, same place and size as the final canvas, so the same
+   * pixels), cut to a square around the disc out to APPROACH_FIELD_RADII; and the mean colour of its disc (linear).
+   */
+  function approachTexture(finalCanvas, wrap, options) {
+    const drawn = document.createElement('canvas');
+    drawn.style.cssText = finalCanvas.style.cssText;
+    drawn.style.visibility = 'hidden';
+    wrap.append(drawn);
+    drawImagery(drawn, { ...options, showGrid: false, labels: false });
+    const scale = drawn.width / Math.max(1, drawn.clientWidth);
+    drawn.remove();
+    const cx = Number(drawn.dataset.discCx) * scale; const cy = Number(drawn.dataset.discCy) * scale; const r = Number(drawn.dataset.discR) * scale;
+    const half = Math.min(2048, Math.ceil(r * APPROACH_FIELD_RADII));
+    const out = createCanvas(2 * half);
+    const ctx = out.getContext('2d', { willReadFrequently: true });
+    const sx = Math.max(0, cx - half); const sy = Math.max(0, cy - half);
+    const ex = Math.min(drawn.width, cx + half); const ey = Math.min(drawn.height, cy + half);
+    if (ex > sx && ey > sy) ctx.drawImage(drawn, sx, sy, ex - sx, ey - sy, sx - (cx - half), sy - (cy - half), ex - sx, ey - sy);
+    drawn.width = 0; drawn.height = 0;
+    // Mean of the disc, in linear light (the sphere's colour must have the image's brightness when the image takes over).
+    const data = ctx.getImageData(0, 0, 2 * half, 2 * half).data;
+    const lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    const sum = [0, 0, 0]; let count = 0;
+    const step = Math.max(1, Math.floor(r / 120));
+    for (let y = -r * 0.95; y <= r * 0.95; y += step) {
+      for (let x = -r * 0.95; x <= r * 0.95; x += step) {
+        if (x * x + y * y > r * r * 0.9025) continue;
+        const i = (Math.round(half + y) * 2 * half + Math.round(half + x)) * 4;
+        sum[0] += lin(data[i]); sum[1] += lin(data[i + 1]); sum[2] += lin(data[i + 2]); count += 1;
+      }
+    }
+    // /0.8: the sphere's limb darkening (mean 1 - 0.6/3 of its centre)
+    const disc = new THREE.Color(sum[0] / count / 0.8, sum[1] / count / 0.8, sum[2] / count / 0.8);
+    return { canvas: out, fieldRatio: half / r, disc };
+  }
+
   async function buildFinal(frameElement, finalSignal) {
     const doc = frameElement.contentDocument;
     const stage = doc?.getElementById('sunStage');
@@ -510,9 +609,10 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     }));
     if (disposed || finalSignal.aborted) return { ok: false, reason: 'aborted' };
     drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg, rotateP });
+    const approachImage = approachTexture(canvas, wrap, { view, layoutOptions, frame, tiles, image, pAngleDeg, rotateP });
     Object.assign(canvas.dataset, { imageId, tileScale: String(tileScale), pAngleDeg: pAngleDeg.toFixed(3), tiles: String(tiles.size), observedAt: frame.observedAt });
     const rootRect = root.getBoundingClientRect();
-    return { ok: true, wrap, target: { cx: left - rootRect.left + Number(canvas.dataset.discCx), cy: top - rootRect.top + Number(canvas.dataset.discCy), r: Number(canvas.dataset.discR) } };
+    return { ok: true, wrap, approach: approachImage, target: { cx: left - rootRect.left + Number(canvas.dataset.discCx), cy: top - rootRect.top + Number(canvas.dataset.discCy), r: Number(canvas.dataset.discR) } };
   }
 
   return Object.freeze({
@@ -537,6 +637,19 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
       if (outcome.ok) {
         finalWrap = outcome.wrap;
         target = outcome.target;
+        if (outcome.approach) {
+          const texture = new THREE.CanvasTexture(outcome.approach.canvas);
+          texture.colorSpace = THREE.SRGBColorSpace;
+          const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, toneMapped: false });
+          billboard = new THREE.Mesh(billboardGeometry, material);
+          billboard.name = 'flight-sun-image';
+          billboard.renderOrder = 10;
+          billboard.visible = false;
+          billboard.position.copy(sunBall.position);
+          scene.add(billboard);
+          approach = { disc: outcome.approach.disc, fieldRatio: outcome.approach.fieldRatio };
+          root.dataset.flightImageMean = outcome.approach.disc.toArray().map((v) => v.toFixed(4)).join(' ');
+        }
         targetAt = clock;
         root.dataset.flightTarget = JSON.stringify({ cx: +target.cx.toFixed(2), cy: +target.cy.toFixed(2), r: +target.r.toFixed(2) });
         if (reduced) { finalWrap.style.opacity = '1'; render(); end(true); }
@@ -561,7 +674,8 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
       bitmaps.splice(0).forEach((bitmap) => bitmap.close?.());
       sky.dispose();
       earthMaterial.map?.dispose(); moonMaterial.map?.dispose(); glowTexture.dispose();
-      [earthGeometry, moonGeometry, sunGeometry].forEach((g) => g.dispose());
+      [earthGeometry, moonGeometry, sunGeometry, billboardGeometry].forEach((g) => g.dispose());
+      if (billboard) { billboard.material.map?.dispose(); billboard.material.dispose(); }
       [earthMaterial, moonMaterial, sunMaterial, glowMaterial].forEach((m) => m.dispose());
       renderer.dispose();
       renderer.forceContextLoss();
