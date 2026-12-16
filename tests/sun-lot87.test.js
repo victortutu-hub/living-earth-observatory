@@ -158,7 +158,7 @@ describe('LOT 87 repairs: stale-while-revalidate (field edge and title card: tes
     expect(app.indexOf('client.cachedClosest?.(')).toBeLessThan(app.indexOf('client.closestImage('));
     expect(app).toContain("state: RUNTIME_STATE.STALE, error: null, revalidating: true");
     expect(app).toContain('lastTransform.frameRect(0, 0, canvas.clientWidth, canvas.clientHeight)');
-    expect(text('living-sun.html')).toContain('only its last 0.04 solar radii are faded to black for display');
+    expect(text('living-sun.html')).toContain('only its last 0.15 solar radii are faded to black for display'); // 0.04 until LOT 100b
   });
 });
 

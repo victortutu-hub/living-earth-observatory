@@ -216,19 +216,31 @@ describe('LOT 99: the geometry of the static scene', async () => {
     expect(moonDistance).toBeGreaterThan(55); expect(moonDistance).toBeLessThan(64);
   });
 
-  it('the Earth-frame camera: the Earth in the frame, lit at the phase asked, the Sun on its side (right, or up on a tall screen)', async () => {
+  // LOT 100b: earthFrameCamera (phase 70, up from the flight direction: the globe came out south up, Antarctica on the
+  // top limb as a white stripe) is replaced by the first pose of the flight path (tests/sun-flight-lot100.test.js).
+  it('the Earth frame (LOT 100b): the Earth centred, north up, nearly full (phase 20), the Sun behind the camera and to one side', async () => {
     const THREE = await import('../lib/three@0.185.1/build/three.module.js');
+    const path = await import('../src/gateway/sun-flight-path.js');
     const e = flight.flightEphemeris(A, date);
+    const north = new THREE.Vector3(...e.earth[1]);
     for (const portrait of [false, true]) {
-      const view = flight.earthFrameCamera(e.sunDir, { portrait });
-      const camera = new THREE.PerspectiveCamera(portrait ? flight.EARTH_FRAME_FOV.portrait : flight.EARTH_FRAME_FOV.landscape, portrait ? 390 / 844 : 1920 / 1080, 0.01, 4000);
-      camera.position.copy(view.position); camera.up.copy(view.up); camera.lookAt(view.target); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+      const [w, h] = portrait ? [390, 844] : [1920, 1080];
+      const fovDeg = portrait ? flight.EARTH_FRAME_FOV.portrait : flight.EARTH_FRAME_FOV.landscape;
+      const plan = path.flightPlan({ sunDir: e.sunDir, sunDistance: e.sunDistance, sunRadius: flight.SUN_RADIUS_KM / flight.EARTH_RADIUS_KM, moon: e.moon, moonRadius: flight.MOON_RADIUS_EARTH, north }, { fovDeg, aspect: w / h });
+      const pose = path.flightPose(plan, 0, { width: w, height: h });
+      expect(pose.moment).toBe('earth');
+      const camera = new THREE.PerspectiveCamera(fovDeg, w / h, 0.01, 4000);
+      camera.position.copy(pose.position); camera.up.copy(pose.up); camera.lookAt(pose.look); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
       const earth = new THREE.Vector3(0, 0, 0).project(camera);
+      expect(Math.abs(earth.x)).toBeLessThan(1e-9); expect(Math.abs(earth.y)).toBeLessThan(1e-9);
+      const pole = north.clone().project(camera); // the north pole above the centre, on the vertical through it
+      expect(pole.y).toBeGreaterThan(0.1); expect(Math.abs(pole.x)).toBeLessThan(1e-9);
       const s = new THREE.Vector3(e.sunDir.x, e.sunDir.y, e.sunDir.z);
-      const sunInView = s.clone().transformDirection(camera.matrixWorldInverse); // camera space: x right, y up, -z ahead
-      expect(Math.abs(earth.x)).toBeLessThan(1); expect(Math.abs(earth.y)).toBeLessThan(1); expect(earth.z).toBeLessThan(1);
-      if (portrait) { expect(sunInView.y).toBeGreaterThan(0.9); expect(Math.abs(sunInView.x)).toBeLessThan(1e-9); } else { expect(sunInView.x).toBeGreaterThan(0.9); expect(Math.abs(sunInView.y)).toBeLessThan(1e-9); }
-      expect(Math.acos(s.dot(view.position.clone().normalize())) * 180 / Math.PI).toBeCloseTo(70, 6); // Sun-Earth-camera
+      const sunInView = s.clone().transformDirection(camera.matrixWorldInverse); // camera space: -z ahead
+      expect(sunInView.z).toBeGreaterThan(0.9); // behind the camera
+      expect(Math.hypot(sunInView.x, sunInView.y)).toBeGreaterThan(0.3); // and to one side (20 deg)
+      expect(Math.acos(s.dot(pose.position.clone().normalize())) * 180 / Math.PI).toBeCloseTo(path.FLIGHT_EARTH_PHASE_DEG, 6);
+      expect((1 + Math.cos(path.FLIGHT_EARTH_PHASE_DEG * Math.PI / 180)) / 2).toBeGreaterThan(0.96); // share of the disc lit
     }
   });
 

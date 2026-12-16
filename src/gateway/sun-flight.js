@@ -1,5 +1,9 @@
-// LOT 99 (FLY-01): the flight towards the Sun, static scene only (no motion yet). Loaded by portal-transition.js only
-// for the Living Sun target and only with ?flight=1; without the flag nothing here is imported.
+// LOT 99 (FLY-01): the flight towards the Sun. Loaded by portal-transition.js only for the Living Sun target and only
+// with ?flight=1; without the flag nothing here is imported.
+// LOT 100b (FLY-02): the motion, ~8 s, path in sun-flight-path.js: the Earth (north up, nearly full, the Sun behind the
+// camera) -> retreat (the Earth and the Moon in the frame) -> turn towards the real direction of the Sun (exposure
+// adapting) -> crossing on a logarithmic scale -> arrival on the page's disc (centre, radius), crossfade into its drawing.
+// The ENTERING text goes when the turn starts (onTextOut). Reduced motion: the Earth frame, then the page's drawing.
 //   * Earth frame (while ENTERING is shown): a light globe with the Atlas Earth texture (GIBS Blue Marble mosaic, the
 //     same request keys as the Atlas card: a cache hit), lit from the Sun's real direction at the scene time, the Moon at
 //     its real position, the HYG stars. Scene: J2000 equatorial (EQJ), unit = one Earth radius, Astronomy Engine.
@@ -26,6 +30,7 @@ import { createHelioviewerClient, sunProxyBase, tilesForRect } from '../sun/heli
 import { imageFrameFromHeader, imageRecordFromHeader } from '../sun/sun-imagery-geometry.js';
 import { solarDiscGeometry } from '../sun/solar-disc-geometry.js';
 import { drawImagery, imageryTransform } from '../sun/sun-imagery-draw.js';
+import { FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS, flightPlan, flightPose, guessTarget, momentStart } from './sun-flight-path.js';
 
 export const EARTH_RADIUS_KM = 6378.137;
 export const AU_KM = 149_597_870.7;
@@ -33,18 +38,21 @@ export const MOON_RADIUS_EARTH = 1737.4 / EARTH_RADIUS_KM;
 export const SUN_RADIUS_KM = 696_000;
 export const FLIGHT_FINAL_TIMEOUT_MS = 4000;
 const GIBS_TILE_PX = 512; // GIBS_TILE_SIZE of src/earth/gibs-tiles.js (not imported here: no src/earth import in the flight)
-const SUN_PLACE_DISTANCE = 2000; // Earth radii: the Sun is drawn at this distance with its true angular size
+export const FLIGHT_CORRECTION_MS = 600; // the page's disc told after the crossing started: the camera eases onto it
 
 export const FLIGHT_PROVENANCE = Object.freeze({
   earthTexture: 'observed (NASA GIBS Blue Marble NG mosaic, the Atlas texture; not VIIRS)',
   earthOrientation: 'physical-model (Astronomy Engine GAST + J2000 precession/nutation; no polar motion)',
   sunDirection: 'physical-model (Astronomy Engine, aberration-corrected geocentric vector)',
   sunGlow: 'interpretive (glow around the true-size disc)',
+  sunDisc: 'physical-model position and size (true distance); interpretive surface (plain limb darkening, not an image)',
   moonPosition: 'physical-model (Astronomy Engine GeoMoon)',
   moonTexture: 'observed (LROC WAC colour, NASA SVS)',
   moonOrientation: 'interpretive (near side turned to the Earth, no libration)',
   stars: 'reported (HYG v4.4 catalogue, J2000)',
   finalFrame: 'observed (SDO via Helioviewer, the image on the Living Sun page)',
+  flightPath: 'interpretive (camera path and timing between real positions; scene time fixed, no motion of the bodies)',
+  exposure: 'interpretive (exposure adapting to the Sun in the frame: the stars and the Earth light fade with it)',
 });
 
 /** The flag: Living Sun only, ?flight=1 only. */
@@ -55,6 +63,12 @@ export function flightEnabled(observatory, search = window.location.search) {
 /** Development evidence: ?flightHold=earth,end keeps each listed frame until the window event 'lumi:flight-release'. */
 export function flightHold(search = window.location.search) {
   return String(new URLSearchParams(search).get('flightHold') || '').split(',').filter((value) => value === 'earth' || value === 'end');
+}
+
+/** Development evidence: ?flightStep=N (ms) plays the path only on the window event 'lumi:flight-step', N ms each. */
+export function flightStep(search = window.location.search) {
+  const value = Number(new URLSearchParams(search).get('flightStep'));
+  return Number.isFinite(value) && value > 0 ? Math.min(1000, value) : 0;
 }
 
 const vec = (v) => new THREE.Vector3(v.x, v.y, v.z);
@@ -87,33 +101,14 @@ export function flightEphemeris(A, date) {
     time,
     sunDir: { x: sun.x / n, y: sun.y / n, z: sun.z / n },
     sunAngularRadius: Math.asin(SUN_RADIUS_KM / sunKm),
+    sunDistance: sunKm / EARTH_RADIUS_KM,
     moon: { x: moon.x * k, y: moon.y * k, z: moon.z * k },
     earth: earthLocalToEqj(A, time),
   };
 }
 
-/**
- * The Earth-frame camera: at `distance` Earth radii, the Sun-Earth-camera angle `phaseDeg` (the share of the visible
- * disc in daylight is (1 + cos phase) / 2: ~67 % at 70), the Earth `earthOffsetDeg` off the axis, the Sun further on the
- * same side (right on a wide screen, up on a tall one): the direction the flight will take. EARTH_FRAME_FOV: vertical
- * field of view (deg) for each.
- */
+/** Vertical field of view (deg) of the flight camera, wide and tall screens. */
 export const EARTH_FRAME_FOV = Object.freeze({ landscape: 44, portrait: 64 });
-export function earthFrameCamera(sunDir, { distance = 4.5, phaseDeg = 70, earthOffsetDeg = 16, portrait = false } = {}) {
-  const s = vec(sunDir).normalize();
-  const w = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 0, 1), s);
-  if (w.lengthSq() < 1e-8) w.set(1, 0, 0);
-  w.normalize();
-  const phase = phaseDeg * Math.PI / 180;
-  const position = s.clone().multiplyScalar(Math.cos(phase)).addScaledVector(w, Math.sin(phase)).multiplyScalar(distance);
-  const toEarth = position.clone().negate().normalize();
-  const across = s.clone().addScaledVector(toEarth, -s.dot(toEarth)).normalize(); // towards the Sun, across the view
-  const o = earthOffsetDeg * Math.PI / 180;
-  const forward = toEarth.clone().multiplyScalar(Math.cos(o)).addScaledVector(across, Math.sin(o)).normalize();
-  const side = across.clone().addScaledVector(forward, -across.dot(forward)).normalize();
-  const up = portrait ? side : new THREE.Vector3().crossVectors(side, forward).normalize();
-  return { position, target: position.clone().add(forward), up };
-}
 
 function sunGlowTexture() {
   const canvas = createCanvas(128);
@@ -154,15 +149,18 @@ async function loadAtlasEarthMap(signal) {
 }
 
 /**
- * @param {{ host: HTMLElement, date?: Date, A?: object, search?: string }} options host: #loadingScreen
+ * @param {{ host: HTMLElement, date?: Date, A?: object, search?: string, onTextOut?: () => void }} options
+ *   host: #loadingScreen; onTextOut: called once when the ENTERING text should go (the turn starts), never with reduced motion.
  */
-export function createSunFlight({ host, date = new Date(), A = Astronomy, search = window.location.search } = {}) {
+export function createSunFlight({ host, date = new Date(), A = Astronomy, search = window.location.search, onTextOut = () => {} } = {}) {
   const controller = new AbortController();
   const signal = controller.signal;
   let disposed = false;
   const bitmaps = [];
   let client = null;
   let releaseListener = null;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  const stepMs = flightStep(search);
 
   const root = document.createElement('div');
   root.className = 'sun-flight';
@@ -174,7 +172,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
   root.append(glCanvas);
 
-  // ---- Earth frame
+  // ---- Scene
   const eph = flightEphemeris(A, date);
   root.dataset.sceneTime = date.toISOString();
   const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -183,7 +181,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   renderer.toneMapping = THREE.NoToneMapping; // the observed texture at its own brightness where the Sun is overhead
   renderer.setClearColor(0x02050d, 1);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.01, SUN_PLACE_DISTANCE * 1.5);
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 40_000);
 
   const earthGeometry = new THREE.SphereGeometry(1, 128, 64);
   const earthMaterial = new THREE.MeshLambertMaterial({ color: 0x0b2236 });
@@ -197,7 +195,8 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   const sunDir = vec(eph.sunDir);
   const light = new THREE.DirectionalLight(0xffffff, Math.PI); // Lambert: albedo/pi x pi x cos = the map's value x cos
   light.position.copy(sunDir).multiplyScalar(10);
-  scene.add(light, light.target, new THREE.AmbientLight(0x8aa4c8, 0.025));
+  const ambient = new THREE.AmbientLight(0x8aa4c8, 0.025);
+  scene.add(light, light.target, ambient);
 
   const moonGeometry = new THREE.SphereGeometry(MOON_RADIUS_EARTH, 64, 32);
   const moonMaterial = new THREE.MeshLambertMaterial({ color: 0x777777 });
@@ -211,19 +210,27 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   moon.matrix.makeBasis(mx, my, mz).setPosition(moonPos);
   scene.add(moon);
 
-  const sunRadius = SUN_PLACE_DISTANCE * Math.tan(eph.sunAngularRadius);
-  const sunGeometry = new THREE.CircleGeometry(sunRadius, 64);
-  const sunMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 3.7, 3.2), toneMapped: true });
-  const sunDisc = new THREE.Mesh(sunGeometry, sunMaterial);
-  sunDisc.position.copy(sunDir).multiplyScalar(SUN_PLACE_DISTANCE);
-  sunDisc.lookAt(0, 0, 0);
+  // LOT 100b: the Sun at its real distance and size (the crossing needs them; FLY-01 placed it at 2000 Earth radii).
+  const sunRadius = SUN_RADIUS_KM / EARTH_RADIUS_KM;
+  const sunGeometry = new THREE.SphereGeometry(sunRadius, 96, 48);
+  // Limb darkening (visible light, linear law u = 0.6, interpretive) times the exposure: blinding far away (the stars
+  // fade), the disc readable near it, the page's image taking over at arrival.
+  const sunMaterial = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(1, 0.93, 0.8) }, uBrightness: { value: 1 } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV;\nvoid main() { vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uBrightness; varying vec3 vN; varying vec3 vV;\nvoid main() { float mu = clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0); gl_FragColor = vec4(uColor * uBrightness * (1.0 - 0.6 * (1.0 - mu)), 1.0);\n#include <colorspace_fragment>\n}',
+  });
+  const SUN_SURFACE_BRIGHTNESS = 18; // x exposure: 18 x 0.06 ~ 1.1 at arrival (centre just white), saturated before
+  const sunBall = new THREE.Mesh(sunGeometry, sunMaterial);
+  sunBall.name = 'flight-sun';
+  sunBall.position.copy(sunDir).multiplyScalar(eph.sunDistance);
   const glowTexture = sunGlowTexture();
   const glowMaterial = new THREE.SpriteMaterial({ map: glowTexture, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
   const glow = new THREE.Sprite(glowMaterial);
-  glow.position.copy(sunDisc.position);
-  glow.scale.setScalar(sunRadius * 18);
-  scene.add(sunDisc, glow);
+  glow.position.copy(sunBall.position);
+  scene.add(sunBall, glow);
 
+  let exposure = 1;
   const skyMatrix = new THREE.Matrix3(); // identity: the scene is EQJ, the catalogue is ICRS/J2000
   const bufferSize = new THREE.Vector2();
   const sceneScale = SKY_MAP_ASSET.exposure.sceneScale;
@@ -235,7 +242,8 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     onBeforeStars: (r, cam) => {
       r.getDrawingBufferSize(bufferSize);
       sky.starMaterial.uniforms.uSigma.value = STAR_PSF_SIGMA_PX * r.getPixelRatio();
-      sky.starMaterial.uniforms.uFluxToPixels.value = (sceneScale * texelSolidAngle) / screenPixelSolidAngle(cam.fov, bufferSize.y);
+      // LOT 100b: the exposure adapts to the Sun in the frame: the stars fade with it (interpretive).
+      sky.starMaterial.uniforms.uFluxToPixels.value = exposure * (sceneScale * texelSolidAngle) / screenPixelSolidAngle(cam.fov, bufferSize.y);
     },
   });
 
@@ -245,22 +253,147 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     root.dataset.flightEarthReady = String(Object.values(parts).every((value) => value !== 'loading'));
   };
 
+  // ---- Timeline (LOT 100b). clock: ms of the path played (holds excluded); see flight-path.js for the moments.
+  const hold = flightHold(search);
+  let clock = 0;
+  let last = 0;
+  let raf = 0;
+  let plan = null;
+  let planKey = '';
+  let travel = null; // fixed when the crossing starts
+  let target = null; // the page's disc, once the final frame is drawn (viewport px)
+  let targetAt = null; // clock when it became known (after the crossing started: a correction)
+  let finalFailed = false;
+  let finalWrap = null;
+  let pageBackground = null;
+  let textOut = false;
+  let finished = false;
+  let finish = null;
+  const arrived = new Promise((resolve) => { finish = resolve; });
+  const startedAt = performance.now();
+  const size = () => ({ width: root.clientWidth || window.innerWidth, height: root.clientHeight || window.innerHeight });
+
+  function currentPlan(width, height) {
+    const fovDeg = height > width ? EARTH_FRAME_FOV.portrait : EARTH_FRAME_FOV.landscape;
+    const key = `${width}x${height}`;
+    if (key !== planKey) {
+      planKey = key;
+      plan = flightPlan({ sunDir: eph.sunDir, sunDistance: eph.sunDistance, sunRadius, moon: eph.moon, moonRadius: MOON_RADIUS_EARTH, north: ey }, { fovDeg, aspect: width / height });
+    }
+    return plan;
+  }
+
+  /** The state of the flight at the current clock: the pose and the share of the page's drawing shown. */
+  function state(width, height) {
+    const p = currentPlan(width, height);
+    const crossingAt = momentStart('traverse');
+    if (!travel && clock >= crossingAt) {
+      travel = target || guessTarget(width, height);
+      root.dataset.flightTravel = target ? 'page' : 'guess';
+    }
+    let correction = null;
+    let fade = 0;
+    const fadeMs = FLIGHT_TOTAL_MS - FLIGHT_SETTLE_MS;
+    if (travel && clock >= FLIGHT_SETTLE_MS) {
+      if (travel === target) fade = (clock - FLIGHT_SETTLE_MS) / fadeMs;
+      else if (target) {
+        const from = Math.max(FLIGHT_SETTLE_MS, targetAt ?? FLIGHT_SETTLE_MS);
+        const k = (clock - from) / FLIGHT_CORRECTION_MS;
+        correction = { to: target, k: k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k) };
+        fade = (clock - from - FLIGHT_CORRECTION_MS) / fadeMs;
+      }
+    }
+    const pose = flightPose(p, clock, { width, height, travel: travel || guessTarget(width, height), correction });
+    return { pose, fade: Math.min(1, Math.max(0, fade)) };
+  }
+
+  const scratch = new THREE.Vector3();
   function render() {
-    if (disposed || root.dataset.flightPhase !== 'earth') return;
-    const width = root.clientWidth || window.innerWidth;
-    const height = root.clientHeight || window.innerHeight;
+    if (disposed || finished) return;
+    const { width, height } = size();
     renderer.setSize(width, height, false);
+    const { pose, fade } = state(width, height);
     camera.aspect = width / height;
     camera.fov = height > width ? EARTH_FRAME_FOV.portrait : EARTH_FRAME_FOV.landscape;
-    const view = earthFrameCamera(eph.sunDir, { portrait: height > width });
-    camera.position.copy(view.position);
-    camera.up.copy(view.up);
-    camera.lookAt(view.target);
+    camera.position.copy(pose.position);
+    camera.up.copy(pose.up);
+    camera.lookAt(pose.look);
+    if (pose.viewOffset.x || pose.viewOffset.y) camera.setViewOffset(width, height, pose.viewOffset.x, pose.viewOffset.y, width, height);
+    else camera.clearViewOffset();
+    // Near and far from the bodies around the camera (from the Earth's surface to the Sun's).
+    const dEarth = pose.position.length() - 1;
+    const dMoon = scratch.copy(moonPos).sub(pose.position).length() - MOON_RADIUS_EARTH;
+    const dSun = scratch.copy(sunBall.position).sub(pose.position).length();
+    camera.near = Math.max(0.05, 0.5 * Math.min(dEarth, dMoon, dSun - sunRadius));
+    camera.far = 1.5 * (Math.max(pose.position.length(), dSun) + sunRadius + eph.sunDistance);
     camera.updateProjectionMatrix();
+    exposure = pose.exposure;
+    light.intensity = Math.PI * exposure;
+    ambient.intensity = 0.025 * exposure;
+    sunMaterial.uniforms.uBrightness.value = SUN_SURFACE_BRIGHTNESS * exposure;
+    // The glow shrinks to the limb as the Sun comes near (interpretive): 18 solar radii far away, ~1.6 at arrival.
+    const close = Math.min(1, Math.max(0, Math.log(plan.dStart / dSun) / Math.log(plan.dStart / (sunRadius * 4))));
+    glow.scale.setScalar(sunRadius * 2 * Math.exp((1 - close) * Math.log(18) + close * Math.log(1.6)));
     renderer.render(scene, camera);
+    if (finalWrap) finalWrap.style.opacity = String(fade);
+    Object.assign(root.dataset, { flightMoment: pose.moment, flightT: String(Math.round(clock)) });
+    if (!textOut && !reduced && clock >= FLIGHT_TEXT_OUT_MS) { textOut = true; root.dataset.flightTextOut = String(Math.round(clock)); onTextOut(); }
+    if (fade >= 1 || (finalFailed && pose.settled && (!target || travel !== target))) end(fade >= 1);
   }
+
+  function end(shownFinal) {
+    if (finished) return;
+    finished = true;
+    window.cancelAnimationFrame(raf);
+    raf = 0;
+    root.dataset.flightPhase = shownFinal ? 'final' : 'final-skipped';
+    root.dataset.flightArrivedMs = String(Math.round(performance.now() - startedAt));
+    if (shownFinal) {
+      if (finalWrap && pageBackground) Object.assign(finalWrap.style, { backgroundColor: pageBackground.color, backgroundImage: pageBackground.image });
+      glCanvas.style.visibility = 'hidden';
+    }
+    if (shownFinal && clock >= FLIGHT_SETTLE_MS) { // evidence: where the flight put the Sun (not after reduced motion)
+      const sunAt = sunBall.position.clone().project(camera);
+      const { width, height } = size();
+      root.dataset.flightSun = JSON.stringify({ cx: +((sunAt.x + 1) / 2 * width).toFixed(2), cy: +((1 - sunAt.y) / 2 * height).toFixed(2), r: +projectedSunRadius(height).toFixed(2) });
+    }
+    finish();
+  }
+  function projectedSunRadius(height) {
+    const d = sunBall.position.distanceTo(camera.position);
+    return Math.tan(Math.asin(sunRadius / d)) * (height / 2) / Math.tan(camera.fov * Math.PI / 360);
+  }
+
+  /** Advances the clock (real time, or one step per 'lumi:flight-step' in step mode), stopping at the holds. */
+  function advance(ms) {
+    let next = clock + ms;
+    if (hold.includes('earth') && !released.has('earth') && next >= FLIGHT_TIMELINE.earthMs - 1) { next = Math.min(next, FLIGHT_TIMELINE.earthMs - 1); holdAt('earth'); }
+    if (reduced) next = 0; // reduced motion: the Earth frame, then the page's drawing at once (FLY-01)
+    // Waiting for the page's disc: the crossing settles on the guess, the clock waits there.
+    if (travel && travel !== target && !target && !finalFailed) next = Math.min(next, FLIGHT_SETTLE_MS);
+    clock = Math.max(clock, next);
+  }
+  function loop(now) {
+    raf = 0;
+    if (disposed || finished) return;
+    if (last) advance(Math.min(100, now - last)); // a long frame (a hidden tab) does not jump the path
+    last = now;
+    render();
+    if (!finished) raf = window.requestAnimationFrame(loop);
+  }
+  const onStep = () => { if (!disposed && !finished) { advance(stepMs); render(); } };
+  const released = new Set();
+  function holdAt(phase) {
+    if (root.dataset.flightHeld === phase) return;
+    root.dataset.flightHeld = phase;
+    const done = () => { window.removeEventListener('lumi:flight-release', done); releaseListener = null; delete root.dataset.flightHeld; released.add(phase); };
+    releaseListener = done;
+    window.addEventListener('lumi:flight-release', done);
+  }
+
   const onResize = () => render();
   window.addEventListener('resize', onResize, { signal });
+  if (stepMs) window.addEventListener('lumi:flight-step', onStep, { signal });
 
   loadAtlasEarthMap(signal).then((map) => {
     if (disposed) return;
@@ -293,9 +426,8 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   host.prepend(root); // after the renderer: without WebGL nothing is left in the overlay
   publish();
   render();
+  if (!stepMs) raf = window.requestAnimationFrame(loop);
 
-  // ---- holds (development evidence only)
-  const hold = flightHold(search);
   function waitRelease(phase) {
     if (!hold.includes(phase) || disposed) return Promise.resolve();
     root.dataset.flightHeld = phase;
@@ -353,9 +485,10 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
 
     const wrap = document.createElement('div');
     const pageStyle = doc.defaultView.getComputedStyle(doc.body);
-    wrap.style.cssText = 'position:absolute;inset:0;';
-    wrap.style.backgroundColor = pageStyle.backgroundColor;
-    wrap.style.backgroundImage = pageStyle.backgroundImage;
+    wrap.style.cssText = 'position:absolute;inset:0;opacity:0;'; // laid out (the tiles are chosen from its size); faded in at arrival
+    // The page's background only once the flight has arrived: under a translucent wrap an opaque background blacks out
+    // the WebGL canvas in Chromium (seen in LOT 100b at 9 % opacity), so the crossfade has none.
+    pageBackground = { color: pageStyle.backgroundColor, image: pageStyle.backgroundImage };
     const canvas = document.createElement('canvas');
     canvas.className = 'sun-flight-final';
     const left = frameRect.left + frameElement.clientLeft + stageRect.left;
@@ -363,7 +496,6 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     canvas.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${stage.clientWidth}px;height:${stage.clientHeight}px;display:block;`;
     canvas.style.backgroundColor = doc.defaultView.getComputedStyle(stage).backgroundColor; // the stage's own black
     wrap.append(canvas);
-    wrap.style.visibility = 'hidden'; // laid out (the tiles are chosen from its size), not shown before it is drawn
     root.append(wrap);
 
     const t = imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP }).t;
@@ -378,16 +510,15 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     }));
     if (disposed || finalSignal.aborted) return { ok: false, reason: 'aborted' };
     drawImagery(canvas, { view, layoutOptions, frame, tiles, image, showGrid, pAngleDeg, rotateP });
-    wrap.style.visibility = 'visible';
     Object.assign(canvas.dataset, { imageId, tileScale: String(tileScale), pAngleDeg: pAngleDeg.toFixed(3), tiles: String(tiles.size), observedAt: frame.observedAt });
-    return { ok: true };
+    const rootRect = root.getBoundingClientRect();
+    return { ok: true, wrap, target: { cx: left - rootRect.left + Number(canvas.dataset.discCx), cy: top - rootRect.top + Number(canvas.dataset.discCy), r: Number(canvas.dataset.discR) } };
   }
 
   return Object.freeze({
     root,
-    /** The page has its first view: the final frame (or the reason there is none). Never throws; bounded in time. */
+    /** The page has its first view: its drawing is made (hidden), the flight arrives on it. Never throws; bounded in time. */
     async showFinal(frameElement) {
-      await waitRelease('earth');
       if (disposed) return;
       const finalController = new AbortController();
       const abort = () => finalController.abort();
@@ -403,16 +534,29 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
         signal.removeEventListener('abort', abort);
       }
       if (disposed) return;
-      root.dataset.flightPhase = outcome.ok ? 'final' : 'final-skipped';
-      if (!outcome.ok) { root.dataset.flightFinalReason = outcome.reason; console.info(`[Sun flight] No final frame: ${outcome.reason}.`); }
-      if (outcome.ok) glCanvas.style.visibility = 'hidden';
+      if (outcome.ok) {
+        finalWrap = outcome.wrap;
+        target = outcome.target;
+        targetAt = clock;
+        root.dataset.flightTarget = JSON.stringify({ cx: +target.cx.toFixed(2), cy: +target.cy.toFixed(2), r: +target.r.toFixed(2) });
+        if (reduced) { finalWrap.style.opacity = '1'; render(); end(true); }
+      } else {
+        finalFailed = true;
+        root.dataset.flightFinalReason = outcome.reason;
+        console.info(`[Sun flight] No final frame: ${outcome.reason}.`);
+        if (reduced) end(false);
+      }
+      if (stepMs || reduced) render();
+      await arrived;
       await waitRelease('end');
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       controller.abort(new DOMException('Sun flight disposed', 'AbortError'));
+      window.cancelAnimationFrame(raf);
       releaseListener?.();
+      finish();
       client?.dispose();
       bitmaps.splice(0).forEach((bitmap) => bitmap.close?.());
       sky.dispose();

@@ -103,7 +103,9 @@ export function coronaFitZoom(layout, solarRadii = 6) {
   return Math.max(0.05, Math.min(1, room / (solarRadii * radius)));
 }
 
-export const FIELD_FADE_SOLAR_RADII = 0.04;
+// LOT 100b: 0.04 solar radii (LOT 88) left the straight sides of the field visible where the corona is bright at the edge
+// (Fit, scales 2.4 and 4.8"/px, page and flight final frame alike): the band is wider, still only along the sides.
+export const FIELD_FADE_SOLAR_RADII = 0.15;
 
 /**
  * The square of the detector in the Helioviewer frame (its sides about 1.26 solar radii from the disc centre for SDO):

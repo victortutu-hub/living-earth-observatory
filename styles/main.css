@@ -214,6 +214,9 @@
       100%{transform:translateX(320%);}
     }
     body.no-webgl #loadingScreen{display:none;}
+    /* LOT 100b: the flight to the Sun (?flight=1 only) also lets the bar go with the text: nothing over the Sun. Outside
+       the transition rules of LOT 89/90/92a (unchanged); only sun-flight's onTextOut sets the class. */
+    body.portal-flight-clear #loadingScreen .loading-bar{opacity:0;transition:opacity .35s ease;}
 
     @media (max-width: 760px){
       h1{font-size:clamp(24px,7.6vw,42px);letter-spacing:.18em;text-indent:.18em;}

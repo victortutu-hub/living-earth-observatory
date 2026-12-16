@@ -84,13 +84,16 @@ export function createAtlasTransition() {
     flightPromise = null;
     flight?.dispose();
     flight = null;
+    body().remove('portal-flight-clear');
   }
   function startFlight() {
     const host = parts().screen;
     if (!host) return;
     const pending = import('./sun-flight.js').then(({ createSunFlight }) => {
       if (flightPromise !== pending) return null; // left or replaced meanwhile
-      flight = createSunFlight({ host });
+      // LOT 100b: the ENTERING text goes when the flight turns towards the Sun (never over it), not at arrival.
+      const created = createSunFlight({ host, onTextOut: () => { if (flight === created && body().contains('is-exiting')) body().add('portal-mark-off', 'portal-flight-clear'); } });
+      flight = created;
       return flight;
     }).catch((error) => { console.warn('[Luminomorphism] Sun flight unavailable; plain transition.', error); return null; });
     flightPromise = pending;
@@ -144,7 +147,7 @@ export function createAtlasTransition() {
         window.clearTimeout(enterTimer);
         settleEnter = null;
       }
-      if (flightPromise) { // LOT 99: the final frame of the flight, before the text goes
+      if (flightPromise) { // LOT 99: the final frame of the flight; LOT 100b: the flight arrives on it (the text has gone)
         const mine = generation;
         const shown = await flightPromise;
         if (mine !== generation) return;

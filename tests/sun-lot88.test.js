@@ -111,16 +111,16 @@ describe('LOT 88: a proxy that does not answer', () => {
 });
 
 describe('LOT 88: field edge and title card', () => {
-  it('only a 0.04 solar radii band inside the detector square, taken from the image record', () => {
+  it('only a narrow band inside the detector square (0.15 solar radii since LOT 100b), taken from the image record', () => {
     const img = { scale: 0.59, refPixelX: 2048.5, refPixelY: 2000, width: 4096, height: 4096 };
     const edge = fieldEdge(img, { radius: 960 });
-    expect(FIELD_FADE_SOLAR_RADII).toBe(0.04);
-    expect(edge.band).toBeCloseTo(38.4, 9);
+    expect(FIELD_FADE_SOLAR_RADII).toBe(0.15);
+    expect(edge.band).toBeCloseTo(144, 9);
     expect(edge.maxX - edge.minX).toBeCloseTo(4096 * 0.59, 9);
     expect(edge.maxY - edge.minY).toBeCloseTo(4096 * 0.59, 9);
     expect(edge.maxY).toBeCloseTo(2000 * 0.59, 9); // y down: the south side is refPixelY rows away
     expect(text('src/sun/sun-app.js')).not.toContain('createRadialGradient');
-    expect(text('living-sun.html')).toContain('only its last 0.04 solar radii are faded to black for display');
+    expect(text('living-sun.html')).toContain('only its last 0.15 solar radii are faded to black for display');
   });
 
   it('Celestial N, E and W are P away from Solar N in both orientations', () => {
