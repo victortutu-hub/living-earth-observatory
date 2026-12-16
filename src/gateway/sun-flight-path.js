@@ -186,3 +186,166 @@ export function flightPose(plan, t, { width, height, travel = guessTarget(width,
     viewOffset: { x: ox, y: oy }, settled: t >= T.settleMs, sunDistance,
   };
 }
+
+// ---- LOT 102 (FLY-04): what the flight says about itself. A discreet provenance line in a corner (changing with the
+// moment), the real distance left to the Sun and the light time to the Earth during the approach (computed from the
+// ephemeris, in step with the camera on the path), the Earth-Sun distance at arrival, and the planets near the
+// direction of travel. Pure: the DOM is in sun-flight.js.
+
+export const LIGHT_KM_S = 299_792.458; // IAU: the speed of light
+export const HUD_PLANET_MAX_DEG = 5; // a planet is marked only within this angle of the direction of travel
+export const HUD_PLANET_CLEAR_RADII = 1.15; // ... and never on or at the limb of the Sun's disc
+
+/** The provenance line shown at time t: the Earth until the turn, the path, then the Sun once its image carries the disc. */
+export function hudStage(t, imageShare = 0) {
+  if (t < FLIGHT_TIMELINE.turnStart) return 'earth';
+  return imageShare >= 0.5 ? 'sun' : 'path';
+}
+
+/**
+ * The text of the provenance line.
+ * @param {'earth'|'path'|'sun'} stage
+ * @param {{ channel?: string|null, observedAt?: string|null }} [sun] channel: 'SDO AIA 171 Å'; observedAt: ISO time
+ */
+export function hudProvenanceText(stage, { channel = null, observedAt = null } = {}) {
+  if (stage === 'earth') return 'Earth · observed · NASA Blue Marble (not VIIRS) · lighting computed (Astronomy Engine, scene time)';
+  if (stage === 'path') return 'Path & distance · stylisation · distance compressed (log scale)';
+  const when = observedAt && Number.isFinite(Date.parse(observedAt)) ? ` · ${new Date(observedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '';
+  return `Sun · observed · ${channel || 'SDO (channel not told by the page)'}${when}`;
+}
+
+/** '8 min 10.6 s', '42.3 s'. */
+export function formatLightTime(seconds) {
+  const s = Math.max(0, seconds);
+  if (s < 59.95) return `${s.toFixed(1)} s`;
+  let min = Math.floor(s / 60);
+  let rest = Math.round((s - min * 60) * 10) / 10;
+  if (rest >= 60) { min += 1; rest -= 60; }
+  return `${min} min ${rest.toFixed(1)} s`;
+}
+
+/** '147.10 million km · 0.98329 au', '2.784 million km · 0.01861 au', '812 400 km · 0.00543 au'. */
+export function formatDistance(km, auKm) {
+  const au = `${(km / auKm).toFixed(5)} au`;
+  if (km >= 1e8) return `${(km / 1e6).toFixed(2)} million km · ${au}`;
+  if (km >= 1e6) return `${(km / 1e6).toFixed(3)} million km · ${au}`;
+  return `${String(Math.round(km / 100) * 100).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} km · ${au}`;
+}
+
+/**
+ * The counter lines (computed). During the approach: the distance left to the Sun's centre and the light time from the
+ * camera to the Earth's centre; from the arrival moment: the Earth-Sun distance at the scene time and its light time.
+ * @param {number} t ms of the path
+ * @param {{ cameraSunKm: number, cameraEarthKm: number, earthSunKm: number, auKm: number }} d
+ * @returns {{ counter: string|null, arrival: string|null }}
+ */
+export function hudCounterText(t, { cameraSunKm, cameraEarthKm, earthSunKm, auKm }) {
+  if (t < FLIGHT_TIMELINE.approachStart) return { counter: null, arrival: null };
+  const counter = `To the Sun's centre ${formatDistance(cameraSunKm, auKm)} · light from here to the Earth ${formatLightTime(cameraEarthKm / LIGHT_KM_S)} · computed`;
+  const arrival = t >= momentStart('arrival')
+    ? `Earth–Sun at the scene time ${formatDistance(earthSunKm, auKm)} · light time ${formatLightTime(earthSunKm / LIGHT_KM_S)} · computed (Astronomy Engine)`
+    : null;
+  return { counter, arrival };
+}
+
+/**
+ * The planets near the direction of travel (the approach's straight line, plan.fs) as seen from `position`.
+ * @param {ReturnType<typeof flightPlan>} plan
+ * @param {{x,y,z}} position the camera (Earth radii, EQJ)
+ * @param {{ name: string, position: {x,y,z} }[]} planets geocentric positions at the scene time (Earth radii, EQJ)
+ * @returns {{ name: string, angleDeg: number, distance: number, hiddenBySun: boolean }[]} within maxDeg, nearest first
+ */
+export function planetsAhead(plan, position, planets, maxDeg = HUD_PLANET_MAX_DEG) {
+  const cam = V(position);
+  const toSun = plan.sun.clone().sub(cam);
+  const dSun = toSun.length();
+  const sunAngle = Math.asin(Math.min(1, plan.sunRadius / dSun));
+  const out = [];
+  for (const planet of planets) {
+    const rel = V(planet.position).sub(cam);
+    const distance = rel.length();
+    const angleDeg = (Math.acos(Math.min(1, Math.max(-1, rel.dot(plan.fs) / distance))) * 180) / Math.PI;
+    if (angleDeg >= maxDeg) continue;
+    const offSun = Math.acos(Math.min(1, Math.max(-1, rel.dot(toSun) / (distance * dSun))));
+    out.push({ name: planet.name, angleDeg, distance, hiddenBySun: distance > dSun && offSun < sunAngle });
+  }
+  return out.sort((a, b) => a.angleDeg - b.angleDeg);
+}
+
+/**
+ * The corner of the provenance box: `prefer` (the corner it is in) while it stays clear, else the first of bottom-left,
+ * top-left, bottom-right, top-right where the box (w x h) stays clear of the Sun's disc (with `pad`) and of `obstacles`.
+ * The flight's own frames have no page header or footer (they come with the page, as the HUD goes): the caller passes
+ * the arriving disc only, so the box does not jump from corner to corner.
+ * @param {{ w: number, h: number }} box
+ * @param {{ width: number, height: number }} viewport
+ * @param {{ cx: number, cy: number, r: number }} disc
+ * @param {{ obstacles?: {left: number, top: number, right: number, bottom: number}[], margin?: number, pad?: number, prefer?: string|null }} [options]
+ * @returns {{ corner: string, x: number, y: number, clearOfDisc: boolean, clearOfOthers: boolean }}
+ */
+export function hudCorner(box, viewport, disc, { obstacles = [], margin = 12, pad = 8, prefer = null } = {}) {
+  const corners = [['bottom-left', 0, 1], ['top-left', 0, 0], ['bottom-right', 1, 1], ['top-right', 1, 0]];
+  const place = ([corner, right, bottom]) => {
+    const x = right ? viewport.width - margin - box.w : margin;
+    const y = bottom ? viewport.height - margin - box.h : margin;
+    const rect = { left: x, top: y, right: x + box.w, bottom: y + box.h };
+    return { corner, x, y, clearOfDisc: !rectMeetsCircle(rect, disc, pad), clearOfOthers: !obstacles.some((o) => rectsMeet(rect, o)) };
+  };
+  const all = corners.map(place);
+  const clear = (c) => c.clearOfDisc && c.clearOfOthers;
+  const kept = all.find((c) => c.corner === prefer);
+  return (kept && clear(kept) ? kept : null) || all.find(clear) || all.find((c) => c.clearOfDisc) || all[0];
+}
+
+/**
+ * Where a planet's label goes, relative to its dot at `at`: the side away from the Sun first, then the other side,
+ * below, above; the first fully on the screen and clear of the disc (with `pad`). None: the away side, kept on screen.
+ * @param {{x: number, y: number}} at the dot (px)
+ * @param {{w: number, h: number}} label
+ * @param {{width: number, height: number}} viewport
+ * @param {{cx: number, cy: number, r: number}} disc NaN cx: no disc in front of the camera
+ * @param {{left: number, top: number, right: number, bottom: number}[]} [avoid] other boxes (the provenance box)
+ * @returns {{ side: string, left: number, top: number, clear: boolean }} left/top: offsets from the dot
+ */
+export function planetLabelPlacement(at, label, viewport, disc, avoid = [], gap = 7, pad = 4) {
+  const hasDisc = Number.isFinite(disc.cx);
+  const away = hasDisc && disc.cx > at.x ? 'left' : 'right';
+  const order = [away, away === 'left' ? 'right' : 'left', 'below', 'above'];
+  // below / above: centred on the dot, slid along to stay on the screen; a wider gap (they pass near the disc's row)
+  const centred = Math.min(Math.max(-label.w / 2, -at.x), viewport.width - at.x - label.w);
+  const offset = (side) => ({
+    left: { left: -gap - label.w, top: -label.h / 2 }, right: { left: gap, top: -label.h / 2 },
+    below: { left: centred, top: gap + 3 }, above: { left: centred, top: -gap - 3 - label.h },
+  })[side];
+  const test = (side) => {
+    const o = offset(side);
+    const rect = { left: at.x + o.left, top: at.y + o.top, right: at.x + o.left + label.w, bottom: at.y + o.top + label.h };
+    const onScreen = rect.left >= 0 && rect.top >= 0 && rect.right <= viewport.width && rect.bottom <= viewport.height;
+    return { side, ...o, clear: onScreen && !(hasDisc && rectMeetsCircle(rect, disc, pad)) && !avoid.some((box) => rectsMeet(rect, box)) };
+  };
+  const found = order.map(test).find((c) => c.clear);
+  if (found) return found;
+  const o = offset(away); // last resort: the away side, slid back onto the screen
+  const left = Math.min(Math.max(o.left, -at.x), viewport.width - at.x - label.w);
+  const top = Math.min(Math.max(o.top, -at.y), viewport.height - at.y - label.h);
+  return { side: away, left, top, clear: false };
+}
+
+/** Does the rectangle come within `pad` of the circle? */
+export function rectMeetsCircle(rect, { cx, cy, r }, pad = 0) {
+  const nx = Math.min(Math.max(cx, rect.left), rect.right);
+  const ny = Math.min(Math.max(cy, rect.top), rect.bottom);
+  return Math.hypot(cx - nx, cy - ny) < r + pad;
+}
+
+const rectsMeet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** WCAG 2 contrast ratio of two sRGB colours ([r, g, b], 0-255). */
+export function contrastRatio(a, b) {
+  const L = ([r, g, bl]) => {
+    const lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(bl);
+  };
+  const [hi, lo] = [L(a), L(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}

@@ -7,6 +7,9 @@
 // LOT 101 (FLY-03): the moments overlap (sun-flight-path.js), 8.0 s of motion + 0.3 s of crossfade; from 40 px wide the
 // disc carries the page's SDO image (the same drawing without grid and labels, cut around the disc, on a camera-facing
 // square), the white of the Sun having gone to the image's mean colour while it was still a point.
+// LOT 102 (FLY-04): a HUD over the flight: a provenance line per moment in a corner clear of the arriving disc, the real
+// distance left to the Sun and the light time to the Earth during the approach, the Earth-Sun distance at arrival, the
+// planets marked (computed) only within 5 deg of the direction of travel. Texts and geometry: sun-flight-path.js.
 //   * Earth frame (while ENTERING is shown): a light globe with the Atlas Earth texture (GIBS Blue Marble mosaic, the
 //     same request keys as the Atlas card: a cache hit), lit from the Sun's real direction at the scene time, the Moon at
 //     its real position, the HYG stars. Scene: J2000 equatorial (EQJ), unit = one Earth radius, Astronomy Engine.
@@ -29,11 +32,14 @@ import { OBSERVATORY_REGISTRY } from '../config/observatory-registry.js';
 import { GATEWAY_DATA_SOURCES } from './gateway-config.js';
 import { planGibsMosaic } from './assets/earth-texture-loader.js';
 import { createCanvas, blobToImageSource, loadImage } from './assets/canvas-utils.js';
-import { createHelioviewerClient, sunProxyBase, tilesForRect } from '../sun/helioviewer-client.js';
+import { SUN_INSTRUMENTS, createHelioviewerClient, sunProxyBase, tilesForRect } from '../sun/helioviewer-client.js';
 import { imageFrameFromHeader, imageRecordFromHeader } from '../sun/sun-imagery-geometry.js';
 import { solarDiscGeometry } from '../sun/solar-disc-geometry.js';
 import { drawImagery, imageryTransform } from '../sun/sun-imagery-draw.js';
-import { FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS, flightPlan, flightPose, guessTarget, projectedRadius } from './sun-flight-path.js';
+import {
+  FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS, HUD_PLANET_CLEAR_RADII, flightPlan, flightPose, guessTarget,
+  hudCorner, hudCounterText, hudProvenanceText, hudStage, planetLabelPlacement, planetsAhead, projectedRadius, rectMeetsCircle,
+} from './sun-flight-path.js';
 
 export const EARTH_RADIUS_KM = 6378.137;
 export const AU_KM = 149_597_870.7;
@@ -62,9 +68,32 @@ export const FLIGHT_PROVENANCE = Object.freeze({
   moonOrientation: 'interpretive (near side turned to the Earth, no libration)',
   stars: 'reported (HYG v4.4 catalogue, J2000)',
   finalFrame: 'observed (SDO via Helioviewer, the image on the Living Sun page)',
-  flightPath: 'interpretive (camera path and timing between real positions; scene time fixed, no motion of the bodies)',
+  flightPath: 'interpretive (stylisation: camera path and timing between real positions, distance compressed on a log scale; scene time fixed, no motion of the bodies)',
   exposure: 'interpretive (exposure adapting to the Sun in the frame: the stars and the Earth light fade with it)',
+  // LOT 102 (FLY-04)
+  distanceCounter: 'physical-model (computed: the camera\'s real distance to the Sun\'s centre and light time to the Earth\'s centre, from the Astronomy Engine positions at the scene time, in step with the camera on the path)',
+  earthSunDistance: 'physical-model (computed: Astronomy Engine geocentric Sun vector at the scene time, aberration-corrected; light time = distance / c)',
+  planets: 'physical-model (computed: Astronomy Engine geocentric positions at the scene time; marked only within 5 deg of the direction of travel; the dot size is interpretive)',
+  provenanceLine: 'interpretive (the HUD itself: a line per moment naming the source of what is shown)',
 });
+
+/** The planets the flight may pass near, Astronomy Engine bodies. */
+export const FLIGHT_PLANETS = Object.freeze(['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']);
+
+/** Geocentric planets at a time, EQJ, in Earth radii (aberration-corrected, as the Sun). */
+export function flightPlanets(A, time) {
+  const k = AU_KM / EARTH_RADIUS_KM;
+  return FLIGHT_PLANETS.map((name) => {
+    const v = A.GeoVector(A.Body[name], time, true);
+    return { name, position: { x: v.x * k, y: v.y * k, z: v.z * k } };
+  });
+}
+
+/** The page's instrument as the provenance line names it: 'SDO AIA 171 Å', 'SDO HMI Continuum'; null when unknown. */
+export function channelLabel(key) {
+  const item = SUN_INSTRUMENTS.find((entry) => entry.key === key);
+  return item ? `${item.instrument.split('/')[0]} ${item.label}` : null;
+}
 
 /** The flag: Living Sun only, ?flight=1 only. */
 export function flightEnabled(observatory, search = window.location.search) {
@@ -182,10 +211,32 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   const glCanvas = document.createElement('canvas');
   glCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;';
   root.append(glCanvas);
+  // LOT 102 (FLY-04): the HUD, over the WebGL canvas and the final frame: the provenance box in a corner clear of the
+  // Sun's disc at arrival, light text on a nearly opaque dark box (contrast >= 4.5 over
+  // any frame, white included), and the planet markers.
+  const hud = document.createElement('div');
+  hud.className = 'sun-flight-hud';
+  hud.style.cssText = 'position:absolute;inset:0;z-index:2;pointer-events:none;';
+  const hudBox = document.createElement('div');
+  hudBox.className = 'sun-flight-provenance';
+  hudBox.style.cssText = 'position:absolute;left:12px;bottom:12px;box-sizing:border-box;max-width:min(700px,calc(100% - 24px));padding:5px 8px;border-radius:4px;'
+    + 'background:rgba(3,6,13,0.86);color:#e3eef6;font:500 11px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0.01em;';
+  const hudLine = (name) => { const line = document.createElement('div'); line.className = `sun-flight-${name}`; hudBox.append(line); return line; };
+  const provenanceLine = hudLine('source');
+  const counterLine = hudLine('counter');
+  const arrivalLine = hudLine('arrival');
+  const planetLayer = document.createElement('div');
+  planetLayer.className = 'sun-flight-planets';
+  planetLayer.style.cssText = 'position:absolute;inset:0;';
+  hud.append(planetLayer, hudBox);
+  root.append(hud);
+  const planetMarks = new Map();
 
   // ---- Scene
   const eph = flightEphemeris(A, date);
+  const planets = flightPlanets(A, eph.time);
   root.dataset.sceneTime = date.toISOString();
+  root.dataset.flightEarthSunKm = (eph.sunDistance * EARTH_RADIUS_KM).toFixed(1);
   const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -284,6 +335,9 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   let finalFailed = false;
   let finalWrap = null;
   let pageBackground = null;
+  let sunChannel = null; // LOT 102: the page's instrument ('SDO AIA 171 Å') and the image's observation time
+  let sunObservedAt = null;
+  let hudCornerName = null; // the corner of the provenance box, kept while clear of the arriving disc
   let textOut = false;
   let finished = false;
   let finish = null;
@@ -370,7 +424,8 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     root.dataset.flightImage = imageShare.toFixed(3);
     root.dataset.flightSunPx = rPx.toFixed(1);
     const sunOnScreen = scratch.copy(sunBall.position).project(camera);
-    root.dataset.flightSunAt = `${((sunOnScreen.x + 1) / 2 * width).toFixed(1)} ${((1 - sunOnScreen.y) / 2 * height).toFixed(1)}`;
+    const sunX = (sunOnScreen.x + 1) / 2 * width; const sunY = (1 - sunOnScreen.y) / 2 * height;
+    root.dataset.flightSunAt = `${sunX.toFixed(1)} ${sunY.toFixed(1)}`;
     // The glow shrinks to the limb as the Sun comes near (interpretive): 18 solar radii far away, ~1.6 at arrival; it
     // goes with the blinding white (w): a bright halo round a disc at the image's brightness would read as a ring, and
     // the page has none.
@@ -379,10 +434,87 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     glowMaterial.opacity = 1 - w;
     renderer.render(scene, camera);
     root.dataset.flightSeen = seenBodies(width, height, rPx, glowMaterial.opacity);
+    updateHud(width, height, pose, imageShare, { cx: sunOnScreen.z < 1 ? sunX : NaN, cy: sunY, r: rPx }, fade);
     if (finalWrap) finalWrap.style.opacity = String(fade);
     Object.assign(root.dataset, { flightMoment: pose.moment, flightT: String(Math.round(clock)) });
     if (!textOut && !reduced && clock >= FLIGHT_TEXT_OUT_MS) { textOut = true; root.dataset.flightTextOut = String(Math.round(clock)); onTextOut(); }
     if (fade >= 1 || (finalFailed && pose.settled && (!target || travel !== target))) end(fade >= 1);
+  }
+
+  // ---- LOT 102 (FLY-04): the HUD at the current clock.
+  const setLine = (line, value) => {
+    line.hidden = !value;
+    if (value && line.textContent !== value) line.textContent = value;
+  };
+  const planetAt = new THREE.Vector3();
+  function updateHud(width, height, pose, imageShare, sunDisc, fade) {
+    const stage = hudStage(clock, imageShare);
+    setLine(provenanceLine, hudProvenanceText(stage, { channel: sunChannel, observedAt: sunObservedAt }));
+    const { counter, arrival } = hudCounterText(clock, {
+      cameraSunKm: pose.sunDistance * EARTH_RADIUS_KM, cameraEarthKm: pose.position.length() * EARTH_RADIUS_KM,
+      earthSunKm: eph.sunDistance * EARTH_RADIUS_KM, auKm: AU_KM,
+    });
+    setLine(counterLine, counter);
+    setLine(arrivalLine, arrival);
+    // The corner: clear of where the disc arrives (the page's, else the guess); it stays put while it is clear.
+    const placed = hudCorner({ w: hudBox.offsetWidth, h: hudBox.offsetHeight }, { width, height }, target || travel || guessTarget(width, height), { prefer: hudCornerName });
+    hudCornerName = placed.corner;
+    const [vertical, horizontal] = placed.corner.split('-');
+    Object.assign(hudBox.style, { top: vertical === 'top' ? '12px' : 'auto', bottom: vertical === 'bottom' ? '12px' : 'auto', left: horizontal === 'left' ? '12px' : 'auto', right: horizontal === 'right' ? '12px' : 'auto' });
+    // Evidence: the box against the disc of THIS frame (not only the arrival one).
+    const rootRect = root.getBoundingClientRect();
+    const boxRect = hudBox.getBoundingClientRect();
+    const rect = { left: boxRect.left - rootRect.left, top: boxRect.top - rootRect.top, right: boxRect.right - rootRect.left, bottom: boxRect.bottom - rootRect.top };
+    const overSun = Number.isFinite(sunDisc.cx) && rectMeetsCircle(rect, sunDisc);
+    Object.assign(root.dataset, {
+      flightHud: stage, flightHudCorner: placed.corner, flightHudOverSun: String(overSun),
+      flightHudRect: [rect.left, rect.top, rect.right, rect.bottom].map((v) => v.toFixed(1)).join(' '),
+      flightHudText: [provenanceLine, counterLine, arrivalLine].filter((line) => !line.hidden).map((line) => line.textContent).join(' | '),
+    });
+    // The planets within HUD_PLANET_MAX_DEG of the direction of travel, during the approach, not on or behind the disc.
+    const shown = new Map();
+    if (clock >= FLIGHT_TIMELINE.approachStart && fade < 1) {
+      for (const ahead of planetsAhead(plan, pose.position, planets)) {
+        if (ahead.hiddenBySun) continue;
+        // Its direction, brought inside the frustum (the outer planets lie far beyond the far plane): the same screen point.
+        const p = planetAt.copy(planets.find((item) => item.name === ahead.name).position).sub(camera.position)
+          .setLength(Math.min(ahead.distance, camera.far * 0.5)).add(camera.position).project(camera);
+        const x = (p.x + 1) / 2 * width; const y = (1 - p.y) / 2 * height;
+        if (p.z >= 1 || x < 0 || x > width || y < 0 || y > height) continue;
+        if (Number.isFinite(sunDisc.cx) && Math.hypot(x - sunDisc.cx, y - sunDisc.cy) < sunDisc.r * HUD_PLANET_CLEAR_RADII + 4) continue;
+        if (x > rect.left - 8 && x < rect.right + 8 && y > rect.top - 12 && y < rect.bottom + 12) continue; // never under the box
+        shown.set(ahead.name, { x, y, angleDeg: ahead.angleDeg });
+      }
+    }
+    for (const [name, mark] of planetMarks) if (!shown.has(name)) { mark.remove(); planetMarks.delete(name); }
+    for (const [name, at] of shown) {
+      let mark = planetMarks.get(name);
+      if (!mark) {
+        mark = document.createElement('div');
+        mark.className = 'sun-flight-planet';
+        mark.dataset.planet = name;
+        mark.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;';
+        const dot = document.createElement('span');
+        dot.style.cssText = 'position:absolute;left:-2.5px;top:-2.5px;width:5px;height:5px;border-radius:50%;background:#f4f7fb;box-shadow:0 0 0 1px rgba(3,6,13,0.9);';
+        const label = document.createElement('span');
+        label.textContent = `${name} · computed`;
+        label.style.cssText = 'position:absolute;left:7px;top:-9px;white-space:nowrap;padding:1px 5px;border-radius:3px;background:rgba(3,6,13,0.86);color:#e3eef6;font:500 11px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;';
+        mark.append(dot, label);
+        planetLayer.append(mark);
+        planetMarks.set(name, mark);
+      }
+      mark.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      // The label away from the Sun, on the screen, never over the disc nor the provenance box (planetLabelPlacement).
+      const label = mark.lastChild;
+      const placed = planetLabelPlacement(at, { w: label.offsetWidth, h: label.offsetHeight }, { width, height }, sunDisc, [rect]);
+      Object.assign(label.style, { left: `${placed.left.toFixed(1)}px`, top: `${placed.top.toFixed(1)}px` });
+      // No clear place for its name: no marker in this frame (an unnamed dot would say nothing).
+      mark.style.visibility = placed.clear ? 'visible' : 'hidden';
+      mark.dataset.labelSide = placed.clear ? placed.side : 'none';
+      if (!placed.clear) shown.delete(name);
+    }
+    planetLayer.style.opacity = String(1 - fade);
+    root.dataset.flightPlanets = [...shown].map(([name, at]) => `${name}:${at.angleDeg.toFixed(2)}:${at.x.toFixed(0)},${at.y.toFixed(0)}`).join(' ');
   }
 
   /** Evidence (LOT 101): the bodies in the frame (projected radius >= 0.75 px; the Sun with its glow while it shows). */
@@ -612,7 +744,10 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     const approachImage = approachTexture(canvas, wrap, { view, layoutOptions, frame, tiles, image, pAngleDeg, rotateP });
     Object.assign(canvas.dataset, { imageId, tileScale: String(tileScale), pAngleDeg: pAngleDeg.toFixed(3), tiles: String(tiles.size), observedAt: frame.observedAt });
     const rootRect = root.getBoundingClientRect();
-    return { ok: true, wrap, approach: approachImage, target: { cx: left - rootRect.left + Number(canvas.dataset.discCx), cy: top - rootRect.top + Number(canvas.dataset.discCy), r: Number(canvas.dataset.discR) } };
+    return {
+      ok: true, wrap, approach: approachImage, channel: channelLabel(stage.dataset.instrument), observedAt: frame.observedAt,
+      target: { cx: left - rootRect.left + Number(canvas.dataset.discCx), cy: top - rootRect.top + Number(canvas.dataset.discCy), r: Number(canvas.dataset.discR) },
+    };
   }
 
   return Object.freeze({
@@ -637,6 +772,9 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
       if (outcome.ok) {
         finalWrap = outcome.wrap;
         target = outcome.target;
+        sunChannel = outcome.channel;
+        sunObservedAt = outcome.observedAt;
+        root.dataset.flightChannel = sunChannel || '';
         if (outcome.approach) {
           const texture = new THREE.CanvasTexture(outcome.approach.canvas);
           texture.colorSpace = THREE.SRGBColorSpace;
@@ -652,7 +790,13 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
         }
         targetAt = clock;
         root.dataset.flightTarget = JSON.stringify({ cx: +target.cx.toFixed(2), cy: +target.cy.toFixed(2), r: +target.r.toFixed(2) });
-        if (reduced) { finalWrap.style.opacity = '1'; render(); end(true); }
+        if (reduced) { // the page's image at once: the line names it (the clock stays on the Earth frame)
+          // LOT 102: after render(), which sets the wrap's opacity from the clock (0 here): set first, it was undone and
+          // the page's drawing stayed hidden (seen in the LOT 101 reduced-motion capture).
+          render(); finalWrap.style.opacity = '1'; end(true);
+          setLine(provenanceLine, hudProvenanceText('sun', { channel: sunChannel, observedAt: sunObservedAt }));
+          Object.assign(root.dataset, { flightHud: 'sun', flightHudText: provenanceLine.textContent });
+        }
       } else {
         finalFailed = true;
         root.dataset.flightFinalReason = outcome.reason;
