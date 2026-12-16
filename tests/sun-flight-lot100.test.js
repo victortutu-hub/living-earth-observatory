@@ -192,7 +192,7 @@ describe('LOT 100b: the flight module', async () => {
   });
 });
 
-describe('LOT 100b: the transition with ?flight=1', () => {
+describe('LOT 100b: the transition (default since LOT 103)', () => {
   let classes;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -201,7 +201,7 @@ describe('LOT 100b: the transition with ?flight=1', () => {
     const classList = { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)), contains: (x) => classes.has(x) };
     const screen = { classList: { add() {}, remove() {}, contains: () => false }, querySelector: () => ({ textContent: '' }) };
     vi.stubGlobal('document', { body: { classList }, getElementById: (id) => (id === 'loadingScreen' ? screen : null), querySelector: () => ({ tag: 'iframe' }) });
-    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), location: { search: '?flight=1' }, setTimeout: (...a) => setTimeout(...a), clearTimeout: (t) => clearTimeout(t) });
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), location: { search: '' }, WebGLRenderingContext: function WebGLRenderingContext() {}, setTimeout: (...a) => setTimeout(...a), clearTimeout: (t) => clearTimeout(t) });
     vi.stubGlobal('requestAnimationFrame', (cb) => setTimeout(cb, 0));
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });

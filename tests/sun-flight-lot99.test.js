@@ -3,6 +3,8 @@
 // step for step those of HEAD (a14cfdf, copied unchanged in tests/fixtures/portal-transition-head-lot97.js).
 // (2) With the flag, Living Sun only: the flight is made at the entry, its final frame comes before the text leaves,
 // it is disposed on every exit. (3) The pure geometry of the scene. No network, no WebGL.
+// LOT 103 (FLY-05): the flight is the default on Living Sun; the frozen clip now holds for Protein, Himalaya and Earth
+// whatever the search, and for Living Sun with ?flight=0, with reduced motion and without WebGL.
 import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as A from '../lib/astronomy-engine@2.1.19/esm/astronomy.js';
@@ -27,7 +29,7 @@ beforeEach(() => { vi.useFakeTimers(); flightCalls.length = 0; });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 /** A page whose every visible change is logged with its time. */
-function stubPage(search) {
+function stubPage(search, { webgl = true, reduced = false } = {}) {
   const log = [];
   const t0 = Date.now();
   const at = () => Date.now() - t0;
@@ -47,13 +49,13 @@ function stubPage(search) {
   const screen = { classList: screenClasses, querySelector: (s) => (s === '.loading-mark' ? mark : null) };
   const frame = { tag: 'iframe' };
   vi.stubGlobal('document', { body: { classList: body }, getElementById: (id) => (id === 'loadingScreen' ? screen : null), querySelector: (s) => (s === 'iframe.atlas-observatory-frame' ? frame : null) });
-  vi.stubGlobal('window', { matchMedia: () => ({ matches: false }), location: { search }, ...timers });
+  vi.stubGlobal('window', { matchMedia: () => ({ matches: reduced }), location: { search }, ...timers, ...(webgl ? { WebGLRenderingContext: function WebGLRenderingContext() {} } : {}) });
   vi.stubGlobal('requestAnimationFrame', (cb) => setTimeout(cb, 0));
   return { log, screen, frame };
 }
 
-async function runAtlasScenario(module, id, tone, search) {
-  const page = stubPage(search);
+async function runAtlasScenario(module, id, tone, search, opts) {
+  const page = stubPage(search, opts);
   const transition = module.createAtlasTransition();
   const opened = transition.enter(platformRegistry.getObservatory(id), tone);
   await vi.advanceTimersByTimeAsync(module.PORTAL_TRANSITION.enterMs);
@@ -87,15 +89,15 @@ async function runHeroScenario(module, search) {
   return page.log;
 }
 
-describe('LOT 99: frozen clip - every transition but the flagged Living Sun one is that of HEAD', () => {
+describe('LOT 99/103: frozen clip - every transition but the Living Sun flight is that of HEAD', () => {
   it('the HEAD copy is the LOT 97 file, unchanged', () => {
     const head = text('tests/fixtures/portal-transition-head-lot97.js');
     expect(head).toMatch(/^\/\/ LOT 89: the portal transition/);
     expect(head).not.toMatch(/flight/i);
   });
 
-  for (const search of ['', '?flight=1', '?flight=1&flightHold=end']) {
-    for (const [id, tone] of [['living-protein', 'violet'], ['living-himalaya', 'snow'], ...(search ? [] : [['living-sun', 'solar']])]) {
+  for (const search of ['', '?flight=1', '?flight=0', '?flight=1&flightHold=end']) {
+    for (const [id, tone] of [['living-protein', 'violet'], ['living-himalaya', 'snow']]) {
       it(`${id} (${tone}) with "${search}": the same steps, texts and times as HEAD`, async () => {
         const head = await import('./fixtures/portal-transition-head-lot97.js');
         const now = await import('../src/gateway/portal-transition.js');
@@ -114,20 +116,21 @@ describe('LOT 99: frozen clip - every transition but the flagged Living Sun one 
     });
   }
 
-  it('Living Sun with ?flight=0 or another value: no flight', async () => {
+  it('Living Sun with ?flight=0, with reduced motion or without WebGL: no flight, the golden transition of HEAD', async () => {
     const now = await import('../src/gateway/portal-transition.js');
     const head = await import('./fixtures/portal-transition-head-lot97.js');
-    for (const search of ['?flight=0', '?flight=true', '?flightHold=end']) {
-      expect(await runAtlasScenario(now, 'living-sun', 'solar', search)).toEqual(await runAtlasScenario(head, 'living-sun', 'solar', search));
+    const cases = [['?flight=0', {}], ['?flight=0&flightHold=end', {}], ['', { reduced: true }], ['?flight=1', { reduced: true }], ['', { webgl: false }]];
+    for (const [search, opts] of cases) {
+      expect(await runAtlasScenario(now, 'living-sun', 'solar', search, opts)).toEqual(await runAtlasScenario(head, 'living-sun', 'solar', search, opts));
     }
     expect(flightCalls).toEqual([]);
   });
 });
 
-describe('LOT 99: with ?flight=1, Living Sun', () => {
+describe('LOT 99/103: Living Sun, the flight by default', () => {
   it('the flight is made in the overlay at the entry; its final frame comes after the first view and before the text leaves', async () => {
     const { PORTAL_TRANSITION, createAtlasTransition } = await import('../src/gateway/portal-transition.js');
-    const page = stubPage('?flight=1');
+    const page = stubPage('');
     const transition = createAtlasTransition();
     const opened = transition.enter(platformRegistry.getObservatory('living-sun'), 'solar');
     await vi.advanceTimersByTimeAsync(0);
@@ -153,7 +156,7 @@ describe('LOT 99: with ?flight=1, Living Sun', () => {
 
   it('a close, a return or a new entry disposes it; a close before the module arrives leaves nothing', async () => {
     const { PORTAL_TRANSITION, createAtlasTransition } = await import('../src/gateway/portal-transition.js');
-    stubPage('?flight=1');
+    stubPage('');
     const transition = createAtlasTransition();
     const sun = platformRegistry.getObservatory('living-sun');
     void transition.enter(sun, 'solar');
@@ -181,7 +184,8 @@ describe('LOT 99: the geometry of the static scene', async () => {
   it('the flag and the evidence holds', () => {
     expect(flight.flightEnabled({ id: 'living-sun' }, '?flight=1')).toBe(true);
     expect(flight.flightEnabled({ id: 'living-sun' }, '?flight=0')).toBe(false);
-    expect(flight.flightEnabled({ id: 'living-sun' }, '')).toBe(false);
+    expect(flight.flightEnabled({ id: 'living-sun' }, '')).toBe(true); // LOT 103: the default
+    expect(flight.flightEnabled({ id: 'living-sun' }, '?flight=true')).toBe(true);
     for (const id of ['living-earth', 'living-protein', 'living-himalaya']) expect(flight.flightEnabled({ id }, '?flight=1')).toBe(false);
     expect(flight.flightHold('?flightHold=end')).toEqual(['end']);
     expect(flight.flightHold('?flightHold=earth,end')).toEqual(['earth', 'end']);

@@ -12,9 +12,14 @@ export const PORTAL_TRANSITION = Object.freeze({
   firstViewMaxMs: 1500, // LOT 90: the curtain waits at most this long for the observatory's first view
 });
 
-// LOT 99 (FLY-01): the flight towards the Sun (src/gateway/sun-flight.js), Living Sun only and only with ?flight=1;
-// without the flag the module is never imported and every step below is the one of before.
-const flightWanted = (observatory) => observatory?.id === 'living-sun' && new URLSearchParams(window.location?.search || '').get('flight') === '1';
+// LOT 99 (FLY-01): the flight towards the Sun (src/gateway/sun-flight.js), Living Sun only (LOT 99-102: only with ?flight=1;
+// without the flag the module is never imported and every step below is the one of before).
+// LOT 103 (FLY-05): on by default on the Atlas -> Living Sun route; ?flight=0 turns it off (debugging); reduced motion and
+// no WebGL keep the golden transition (no flight is made).
+const flightWanted = (observatory) => observatory?.id === 'living-sun'
+  && new URLSearchParams(window.location?.search || '').get('flight') !== '0'
+  && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  && typeof window.WebGLRenderingContext === 'function';
 const FLIGHT_DISPOSE_AFTER_REVEAL_MS = 1000; // the stage (.82 s fade) covers the flight's final frame by then
 
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;

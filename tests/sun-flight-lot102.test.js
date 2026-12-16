@@ -3,14 +3,15 @@
 // corner clear of the arriving disc, contrast >= 4.5. (2) The real distance left to the Sun and the light time to the
 // Earth, in step with the camera on the path; the Earth-Sun distance at arrival. (3) The planets within 5 deg of the
 // direction of travel (Astronomy Engine). Values checked against Astronomy Engine. No network, no WebGL.
+// LOT 103 (FLY-05): the long lines became short tags + one row of figures (hudRows; see sun-flight-lot103.test.js);
+// the Earth-Sun distance at arrival is no longer shown in flight. The checks of the values stay, on the new rows.
 import fs from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import * as A from '../lib/astronomy-engine@2.1.19/esm/astronomy.js';
 import * as THREE from '../lib/three@0.185.1/build/three.module.js';
 import {
   FLIGHT_SETTLE_MS, FLIGHT_TIMELINE, HUD_PLANET_MAX_DEG, LIGHT_KM_S, arrivalDistance, contrastRatio, flightPlan, flightPose,
-  formatDistance, formatLightTime, hudCorner, hudCounterText, hudProvenanceText, hudStage, momentStart, planetLabelPlacement, planetsAhead,
-  rectMeetsCircle,
+  formatLightShort, formatMillionKm, hudCorner, hudRows, hudStage, planetLabelPlacement, planetsAhead, rectMeetsCircle,
 } from '../src/gateway/sun-flight-path.js';
 
 const flight = await vi.importActual('../src/gateway/sun-flight.js');
@@ -35,10 +36,10 @@ describe('LOT 102: the provenance line', () => {
     expect(hudStage(FLIGHT_TIMELINE.turnStart)).toBe('path');
     expect(hudStage(6000, 0.49)).toBe('path');
     expect(hudStage(6000, 0.5)).toBe('sun');
-    expect(hudProvenanceText('earth')).toMatch(/^Earth · observed · NASA Blue Marble \(not VIIRS\) · lighting computed/);
-    expect(hudProvenanceText('path')).toBe('Path & distance · stylisation · distance compressed (log scale)');
-    expect(hudProvenanceText('sun', { channel: 'SDO AIA 171 Å', observedAt: '2026-12-16T05:19:57.350Z' })).toBe('Sun · observed · SDO AIA 171 Å · 2026-12-16 05:19 UTC');
-    expect(hudProvenanceText('sun')).toMatch(/^Sun · observed · SDO \(channel not told by the page\)$/); // never a made-up channel
+    expect(hudRows(0).rows[0]).toEqual([{ kind: 'observed', text: 'Earth · NASA Blue Marble, not VIIRS' }, { kind: 'computed', text: 'sunlight at the scene time' }]);
+    expect(hudRows(FLIGHT_TIMELINE.turnStart).rows[0]).toEqual([{ kind: 'stylisation', text: 'distance compressed (log scale)' }]);
+    expect(hudRows(6000, { imageShare: 1, channel: 'SDO AIA 171 Å', observedAt: '2026-12-16T05:19:57.350Z' }).rows[0][1]).toEqual({ kind: 'observed', text: 'SDO AIA 171 Å · 05:19 UTC' });
+    expect(hudRows(6000, { imageShare: 1 }).rows[0][1].text).toBe('SDO, channel not told'); // never a made-up channel
   });
 
   it('the channel is the page\'s instrument (#sunStage data-instrument)', () => {
@@ -51,10 +52,10 @@ describe('LOT 102: the provenance line', () => {
 
   it('contrast >= 4.5: the box colours of the module, over a white frame and over a black one', () => {
     const source = text('src/gateway/sun-flight.js');
-    const box = /hudBox\.style\.cssText = [^;]*;[^]*?background:rgba\((\d+),(\d+),(\d+),([\d.]+)\);color:#([0-9a-f]{6});/.exec(source);
-    expect(box).not.toBeNull();
-    const [r, g, b, alpha] = box.slice(1, 5).map(Number);
-    const ink = box[5].match(/../g).map((h) => parseInt(h, 16));
+    expect(source).toMatch(/background:rgba\(\$\{HUD_BOX\.background\.join\(','\)\},\$\{HUD_BOX\.alpha\}\);color:\$\{HUD_BOX\.ink\};/);
+    const [r, g, b] = flight.HUD_BOX.background;
+    const { alpha } = flight.HUD_BOX;
+    const ink = flight.HUD_BOX.ink.slice(1).match(/../g).map((h) => parseInt(h, 16));
     const over = (under) => [r, g, b].map((c, i) => c * alpha + under[i] * (1 - alpha));
     expect(contrastRatio(ink, over([255, 255, 255]))).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(ink, over([0, 0, 0]))).toBeGreaterThanOrEqual(4.5);
@@ -62,11 +63,10 @@ describe('LOT 102: the provenance line', () => {
     expect(contrastRatio([118, 118, 118], [255, 255, 255])).toBeCloseTo(4.54, 2); // WCAG reference grey
   });
 
-  it('reduced motion: the page\'s drawing is shown at once (opacity set after render, which sets it from the clock) and the line names the Sun', () => {
+  it('reduced motion inside the module: the page\'s drawing is shown at once (opacity set after render, which sets it from the clock)', () => {
     const source = text('src/gateway/sun-flight.js');
-    expect(source).toMatch(/render\(\); finalWrap\.style\.opacity = '1'; end\(true\);/);
-    expect(source).not.toMatch(/finalWrap\.style\.opacity = '1'; render\(\);/);
-    expect(source).toMatch(/setLine\(provenanceLine, hudProvenanceText\('sun', \{ channel: sunChannel, observedAt: sunObservedAt \}\)\);/);
+    expect(source).toMatch(/safeRender\(\); finalWrap\.style\.opacity = '1'; end\(true\);/);
+    expect(source).not.toMatch(/finalWrap\.style\.opacity = '1'; (safeR|r)ender\(\);/);
   });
 
   it('the corner: clear of the page\'s arriving disc on both screens; it moves when the disc would be under it', () => {
@@ -87,18 +87,18 @@ describe('LOT 102: the provenance line', () => {
   });
 
   it('the module keeps the corner and passes only the arriving disc (the flight frames have no page header or footer)', () => {
-    expect(text('src/gateway/sun-flight.js')).toMatch(/hudCorner\(\{ w: hudBox\.offsetWidth, h: hudBox\.offsetHeight \}, \{ width, height \}, target \|\| travel \|\| guessTarget\(width, height\), \{ prefer: hudCornerName \}\)/);
+    expect(text('src/gateway/sun-flight.js')).toMatch(/hudCorner\(\{ w: hudBox\.offsetWidth, h: hudBox\.offsetHeight \}, \{ width, height \}, target \|\| travel \|\| guessTarget\(width, height\), \{ prefer: hudCornerName, obstacles: \[skipBox\] \}\)/);
   });
 });
 
 describe('LOT 102: distance and light time, against Astronomy Engine', () => {
-  it('formats: 1 au of light is 8 min 19.0 s; distances in km and au', () => {
-    expect(formatLightTime(AU / LIGHT_KM_S)).toBe('8 min 19.0 s');
-    expect(formatLightTime(42.34)).toBe('42.3 s');
-    expect(formatLightTime(59.99)).toBe('1 min 0.0 s');
-    expect(formatDistance(AU, AU)).toBe('149.60 million km · 1.00000 au');
-    expect(formatDistance(2_784_000, AU)).toBe('2.784 million km · 0.01861 au');
-    expect(formatDistance(812_449, AU)).toBe('812 400 km · 0.00543 au');
+  it('formats (LOT 103, short): 1 au of light is 8 min 19 s; distances in million km', () => {
+    expect(formatLightShort(AU / LIGHT_KM_S)).toBe('8 min 19 s');
+    expect(formatLightShort(42.34)).toBe('42 s');
+    expect(formatLightShort(59.6)).toBe('1 min 0 s');
+    expect(formatMillionKm(AU)).toBe('149.6 million km');
+    expect(formatMillionKm(AU, true)).toBe('149.6M km');
+    expect(formatMillionKm(812_449)).toBe('812 400 km');
   });
 
   for (const date of DATES) {
@@ -109,9 +109,7 @@ describe('LOT 102: distance and light time, against Astronomy Engine', () => {
       const geo = A.GeoVector(A.Body.Sun, eph.time, true);
       expect(Math.abs(km - Math.hypot(geo.x, geo.y, geo.z) * AU)).toBeLessThan(1e-3);
       expect(Math.abs(km - A.HelioDistance(A.Body.Earth, eph.time) * AU)).toBeLessThan(2000); // independent route, < 2000 km
-      const { arrival } = hudCounterText(momentStart('arrival'), { cameraSunKm: 1, cameraEarthKm: 1, earthSunKm: km, auKm: AU });
-      expect(arrival).toContain(formatDistance(km, AU));
-      expect(arrival).toContain(`light time ${formatLightTime(km / LIGHT_KM_S)}`);
+      expect(Number(flight.flightEphemeris(A, date).sunDistance * EARTH_KM)).toBeCloseTo(km, 6);
       expect(km / LIGHT_KM_S).toBeGreaterThan(8 * 60 + 9); expect(km / LIGHT_KM_S).toBeLessThan(8 * 60 + 28); // perihelion..aphelion
     });
 
@@ -120,7 +118,7 @@ describe('LOT 102: distance and light time, against Astronomy Engine', () => {
         const { scene, eph } = sceneAt(date);
         const plan = flightPlan(scene, { fovDeg: s.fov, aspect: s.w / s.h });
         const frame = { width: s.w, height: s.h, travel: s.page };
-        expect(hudCounterText(FLIGHT_TIMELINE.approachStart - 1, { cameraSunKm: 1, cameraEarthKm: 1, earthSunKm: 1, auKm: AU })).toEqual({ counter: null, arrival: null });
+        expect(hudRows(FLIGHT_TIMELINE.approachStart - 1, { cameraSunKm: 1, cameraEarthKm: 1 }).rows).toHaveLength(1); // no figures yet
         let last = Infinity;
         for (let t = FLIGHT_TIMELINE.approachStart; t <= FLIGHT_SETTLE_MS; t += 50) {
           const pose = flightPose(plan, t, frame);
@@ -129,9 +127,12 @@ describe('LOT 102: distance and light time, against Astronomy Engine', () => {
           expect(cameraSunKm).toBeLessThanOrEqual(last + 1e-6);
           last = cameraSunKm;
           const cameraEarthKm = pose.position.length() * EARTH_KM;
-          const { counter, arrival } = hudCounterText(t, { cameraSunKm, cameraEarthKm, earthSunKm: eph.sunDistance * EARTH_KM, auKm: AU });
-          expect(counter).toBe(`To the Sun's centre ${formatDistance(cameraSunKm, AU)} · light from here to the Earth ${formatLightTime(cameraEarthKm / LIGHT_KM_S)} · computed`);
-          expect(arrival === null).toBe(t < momentStart('arrival'));
+          const { rows } = hudRows(t, { cameraSunKm, cameraEarthKm, compact: s.w < 560 });
+          expect(rows).toHaveLength(2);
+          expect(rows[1]).toEqual([{ kind: 'computed', text: s.w < 560
+            ? `${formatMillionKm(cameraSunKm, true)} to the Sun · light to Earth ${formatLightShort(cameraEarthKm / LIGHT_KM_S)}`
+            : `${formatMillionKm(cameraSunKm)} to the Sun · light to the Earth ${formatLightShort(cameraEarthKm / LIGHT_KM_S)}` }]);
+          expect(eph.sunDistance).toBeGreaterThan(0);
         }
         expect(last).toBeCloseTo(arrivalDistance(SUN_R, s.page.r, s.h, s.fov) * EARTH_KM, 3); // on the page's disc
       });
@@ -221,7 +222,7 @@ describe('LOT 102: the planets near the direction of travel', () => {
     expect(source).toMatch(/label\.textContent = `\$\{name\} · computed`/);
     expect(flight.FLIGHT_PROVENANCE.flightPath).toMatch(/^interpretive \(stylisation:.*log scale/);
     expect(flight.FLIGHT_PROVENANCE.distanceCounter).toMatch(/^physical-model \(computed/);
-    expect(flight.FLIGHT_PROVENANCE.earthSunDistance).toMatch(/^physical-model \(computed/);
+    expect(flight.FLIGHT_PROVENANCE.earthSunDistance).toBeUndefined(); // LOT 103: no longer shown in flight
     expect(flight.FLIGHT_PROVENANCE.planets).toMatch(/^physical-model \(computed.*5 deg/);
   });
 });

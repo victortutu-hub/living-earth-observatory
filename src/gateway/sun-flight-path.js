@@ -187,66 +187,75 @@ export function flightPose(plan, t, { width, height, travel = guessTarget(width,
   };
 }
 
-// ---- LOT 102 (FLY-04): what the flight says about itself. A discreet provenance line in a corner (changing with the
-// moment), the real distance left to the Sun and the light time to the Earth during the approach (computed from the
-// ephemeris, in step with the camera on the path), the Earth-Sun distance at arrival, and the planets near the
-// direction of travel. Pure: the DOM is in sun-flight.js.
+// ---- LOT 102 (FLY-04), LOT 103 (FLY-05): what the flight says about itself, compact. Row 1: the provenance as short
+// tags in the style of the page (OBSERVED / COMPUTED / STYLISATION), changing with the moment; STYLISATION (the distance
+// compressed on a log scale) stays on through the whole crossing, beside OBSERVED SDO AIA <channel> once the disc carries
+// the image. Row 2, during the approach: the real distance left to the Sun and the light time to the Earth (COMPUTED,
+// in step with the camera on the path). No long details in flight (au, Earth-Sun at the scene time, engine names): they
+// stay in FLIGHT_PROVENANCE. Pure: the DOM is in sun-flight.js.
 
 export const LIGHT_KM_S = 299_792.458; // IAU: the speed of light
 export const HUD_PLANET_MAX_DEG = 5; // a planet is marked only within this angle of the direction of travel
 export const HUD_PLANET_CLEAR_RADII = 1.15; // ... and never on or at the limb of the Sun's disc
+export const HUD_COMPACT_MAX_WIDTH = 560; // narrower screens: the short wording (<= 2 short rows)
 
-/** The provenance line shown at time t: the Earth until the turn, the path, then the Sun once its image carries the disc. */
+/** The provenance shown at time t: the Earth until the turn, the path, then the Sun once its image carries the disc. */
 export function hudStage(t, imageShare = 0) {
   if (t < FLIGHT_TIMELINE.turnStart) return 'earth';
   return imageShare >= 0.5 ? 'sun' : 'path';
 }
 
-/**
- * The text of the provenance line.
- * @param {'earth'|'path'|'sun'} stage
- * @param {{ channel?: string|null, observedAt?: string|null }} [sun] channel: 'SDO AIA 171 Å'; observedAt: ISO time
- */
-export function hudProvenanceText(stage, { channel = null, observedAt = null } = {}) {
-  if (stage === 'earth') return 'Earth · observed · NASA Blue Marble (not VIIRS) · lighting computed (Astronomy Engine, scene time)';
-  if (stage === 'path') return 'Path & distance · stylisation · distance compressed (log scale)';
-  const when = observedAt && Number.isFinite(Date.parse(observedAt)) ? ` · ${new Date(observedAt).toISOString().slice(0, 16).replace('T', ' ')} UTC` : '';
-  return `Sun · observed · ${channel || 'SDO (channel not told by the page)'}${when}`;
+/** '6 min 59 s', '42 s' (whole seconds: the counter changes every frame). */
+export function formatLightShort(seconds) {
+  const s = Math.max(0, Math.round(seconds));
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
-/** '8 min 10.6 s', '42.3 s'. */
-export function formatLightTime(seconds) {
-  const s = Math.max(0, seconds);
-  if (s < 59.95) return `${s.toFixed(1)} s`;
-  let min = Math.floor(s / 60);
-  let rest = Math.round((s - min * 60) * 10) / 10;
-  if (rest >= 60) { min += 1; rest -= 60; }
-  return `${min} min ${rest.toFixed(1)} s`;
+/** '147.2 million km' (or '147.2M km' compact); below a million, '812 400 km'. */
+export function formatMillionKm(km, compact = false) {
+  if (km >= 1e6) return compact ? `${(km / 1e6).toFixed(1)}M km` : `${(km / 1e6).toFixed(1)} million km`;
+  return `${String(Math.round(km / 100) * 100).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} km`;
 }
 
-/** '147.10 million km · 0.98329 au', '2.784 million km · 0.01861 au', '812 400 km · 0.00543 au'. */
-export function formatDistance(km, auKm) {
-  const au = `${(km / auKm).toFixed(5)} au`;
-  if (km >= 1e8) return `${(km / 1e6).toFixed(2)} million km · ${au}`;
-  if (km >= 1e6) return `${(km / 1e6).toFixed(3)} million km · ${au}`;
-  return `${String(Math.round(km / 100) * 100).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} km · ${au}`;
-}
+/** '05:31 UTC' from an ISO time; null when unreadable. */
+const utcClock = (iso) => (iso && Number.isFinite(Date.parse(iso)) ? `${new Date(iso).toISOString().slice(11, 16)} UTC` : null);
 
 /**
- * The counter lines (computed). During the approach: the distance left to the Sun's centre and the light time from the
- * camera to the Earth's centre; from the arrival moment: the Earth-Sun distance at the scene time and its light time.
+ * The HUD rows: arrays of { kind: 'observed'|'computed'|'stylisation', text }.
  * @param {number} t ms of the path
- * @param {{ cameraSunKm: number, cameraEarthKm: number, earthSunKm: number, auKm: number }} d
- * @returns {{ counter: string|null, arrival: string|null }}
+ * @param {{ imageShare?: number, channel?: string|null, observedAt?: string|null, cameraSunKm?: number,
+ *   cameraEarthKm?: number, compact?: boolean }} state
+ * @returns {{ stage: string, rows: { kind: string, text: string }[][] }}
  */
-export function hudCounterText(t, { cameraSunKm, cameraEarthKm, earthSunKm, auKm }) {
-  if (t < FLIGHT_TIMELINE.approachStart) return { counter: null, arrival: null };
-  const counter = `To the Sun's centre ${formatDistance(cameraSunKm, auKm)} · light from here to the Earth ${formatLightTime(cameraEarthKm / LIGHT_KM_S)} · computed`;
-  const arrival = t >= momentStart('arrival')
-    ? `Earth–Sun at the scene time ${formatDistance(earthSunKm, auKm)} · light time ${formatLightTime(earthSunKm / LIGHT_KM_S)} · computed (Astronomy Engine)`
-    : null;
-  return { counter, arrival };
+export function hudRows(t, { imageShare = 0, channel = null, observedAt = null, cameraSunKm = NaN, cameraEarthKm = NaN, compact = false } = {}) {
+  const stage = hudStage(t, imageShare);
+  const rows = [];
+  if (stage === 'earth') {
+    rows.push([
+      { kind: 'observed', text: compact ? 'Earth · Blue Marble, not VIIRS' : 'Earth · NASA Blue Marble, not VIIRS' },
+      { kind: 'computed', text: compact ? 'sunlight' : 'sunlight at the scene time' },
+    ]);
+  } else {
+    const stylisation = { kind: 'stylisation', text: compact ? 'log distance' : 'distance compressed (log scale)' };
+    if (stage === 'sun') {
+      const when = utcClock(observedAt);
+      rows.push([stylisation, { kind: 'observed', text: [channel || 'SDO, channel not told', when].filter(Boolean).join(' · ') }]);
+    } else rows.push([stylisation]);
+  }
+  if (t >= FLIGHT_TIMELINE.approachStart && Number.isFinite(cameraSunKm) && Number.isFinite(cameraEarthKm)) {
+    const light = formatLightShort(cameraEarthKm / LIGHT_KM_S);
+    rows.push([{ kind: 'computed', text: compact ? `${formatMillionKm(cameraSunKm, true)} to the Sun · light to Earth ${light}` : `${formatMillionKm(cameraSunKm)} to the Sun · light to the Earth ${light}` }]);
+  }
+  return { stage, rows };
 }
+
+/** Plain text of the rows (evidence, tests): 'OBSERVED Earth · … | COMPUTED …'. */
+export const hudRowsText = (rows) => rows.map((row) => row.map((chip) => `${chip.kind.toUpperCase()} ${chip.text}`).join('  ')).join(' | ');
+
+// ---- LOT 103 (FLY-05): the short version (the full flight once per session, then only the last approach).
+/** The short version plays the path from shortFromMs to the settle in playMs, then the same crossfade: ~2 s in all. */
+export const FLIGHT_SHORT = Object.freeze({ fromMs: 4800, playMs: 1700 });
+export const FLIGHT_SHORT_RATE = (FLIGHT_SETTLE_MS - FLIGHT_SHORT.fromMs) / FLIGHT_SHORT.playMs;
 
 /**
  * The planets near the direction of travel (the approach's straight line, plan.fs) as seen from `position`.
