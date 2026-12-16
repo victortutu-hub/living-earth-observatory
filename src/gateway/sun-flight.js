@@ -3,6 +3,9 @@
 // no WebGL keep the golden transition (no flight). Skip (button, Esc, tap) goes straight to the handover. The full flight
 // once per session (sessionStorage), then the short version (~2 s, the last approach only). Failures (WebGL lost, an
 // error, the page's image not there within 10 s of the start) hand over to the golden transition at once.
+// LOT 103b: a watchdog (watchdogVerdict, sun-flight-path.js): no first frame within 1.5 s of the click, or no frame for
+// more than 2 s with the tab visible -> the same path as the failures. A hidden tab is not a failure (resumed on return).
+// A skip takes the ENTERING text away at once (onSkip: no fade over the page's drawing).
 // LOT 100b (FLY-02): the motion, ~8 s, path in sun-flight-path.js: the Earth (north up, nearly full, the Sun behind the
 // camera) -> retreat (the Earth and the Moon in the frame) -> turn towards the real direction of the Sun (exposure
 // adapting) -> crossing on a logarithmic scale -> arrival on the page's disc (centre, radius), crossfade into its drawing.
@@ -41,7 +44,7 @@ import { solarDiscGeometry } from '../sun/solar-disc-geometry.js';
 import { drawImagery, imageryTransform } from '../sun/sun-imagery-draw.js';
 import {
   FLIGHT_SETTLE_MS, FLIGHT_TEXT_OUT_MS, FLIGHT_TIMELINE, FLIGHT_TOTAL_MS, HUD_PLANET_CLEAR_RADII, flightPlan, flightPose, guessTarget,
-  FLIGHT_SHORT, FLIGHT_SHORT_RATE, HUD_COMPACT_MAX_WIDTH, hudCorner, hudRows, hudRowsText, planetLabelPlacement, planetsAhead,
+  FLIGHT_SHORT, FLIGHT_SHORT_RATE, FLIGHT_WATCHDOG, HUD_COMPACT_MAX_WIDTH, watchdogVerdict, hudCorner, hudRows, hudRowsText, planetLabelPlacement, planetsAhead,
   projectedRadius, rectMeetsCircle,
 } from './sun-flight-path.js';
 
@@ -218,11 +221,12 @@ export const HUD_BOX = Object.freeze({ background: [3, 6, 13], alpha: 0.86, ink:
 
 /**
  * @param {{ host: HTMLElement, date?: Date, A?: object, search?: string, mode?: 'full'|'short', onTextOut?: () => void,
- *   onSkip?: () => void }} options
+ *   onSkip?: () => void, startedAt?: number }} options
  *   host: #loadingScreen; onTextOut: called once when the ENTERING text should go (the turn starts, the short version's
- *   start, a skip), never with reduced motion. mode: flightSessionMode() unless given.
+ *   start, a skip), never with reduced motion. onSkip (LOT 103b): a skip, the text goes at once. startedAt: the click
+ *   (performance.now(); the watchdog counts from it). mode: flightSessionMode() unless given.
  */
-export function createSunFlight({ host, date = new Date(), A = Astronomy, search = window.location.search, mode = null, onTextOut = () => {} } = {}) {
+export function createSunFlight({ host, date = new Date(), A = Astronomy, search = window.location.search, mode = null, onTextOut = () => {}, onSkip = () => {}, startedAt: clickedAt = null } = {}) {
   const controller = new AbortController();
   const signal = controller.signal;
   let disposed = false;
@@ -381,6 +385,9 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   let sunObservedAt = null;
   let hudCornerName = null; // the corner of the provenance box, kept while clear of the arriving disc
   let hudKey = ''; // the rows last drawn
+  // LOT 103b: a narrow screen (another font, wider digits): level 1 = a smaller size once a row breaks; level 2 = also the
+  // STYLISATION tag alone (no detail) where it shares a row, once more than 2 lines remain. Never back: no flicker.
+  let hudLevel = 0;
   // LOT 103: the short version waits (hidden, clock held) for the page's disc, then plays the last approach onto it.
   let waiting = short;
   if (short) clock = FLIGHT_SHORT.fromMs;
@@ -393,6 +400,12 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   let finish = null;
   const arrived = new Promise((resolve) => { finish = resolve; });
   const startedAt = performance.now();
+  // LOT 103b: the watchdog's references (performance.now() ms): from the click; moved to the tab's return and to the
+  // short version's start (nothing is drawn before).
+  let watchSince = Number.isFinite(clickedAt) ? clickedAt : startedAt;
+  let firstFrameAt = null;
+  let lastFrameAt = null;
+  let watchdog = 0;
   const size = () => ({ width: root.clientWidth || window.innerWidth, height: root.clientHeight || window.innerHeight });
 
   function currentPlan(width, height) {
@@ -484,6 +497,8 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     glow.scale.setScalar(sunRadius * 2 * Math.exp((1 - close) * Math.log(18) + close * Math.log(1.6)));
     glowMaterial.opacity = 1 - w;
     renderer.render(scene, camera);
+    lastFrameAt = performance.now();
+    if (firstFrameAt === null) { firstFrameAt = lastFrameAt; root.dataset.flightFirstFrameMs = String(Math.round(firstFrameAt - watchSince)); }
     root.dataset.flightSeen = seenBodies(width, height, rPx, glowMaterial.opacity);
     const hudStart = performance.now();
     updateHud(width, height, pose, imageShare, { cx: sunOnScreen.z < 1 ? sunX : NaN, cy: sunY, r: rPx }, fade);
@@ -508,12 +523,12 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   }
 
   // ---- LOT 102 (FLY-04), LOT 103 (FLY-05): the HUD at the current clock: short tags in the page's style, one row of figures.
-  const tagCss = (kind) => `display:inline-block;margin-right:5px;padding:0 4px;font-size:9.5px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;color:${HUD_TAG_STYLE[kind].color};border:${HUD_TAG_STYLE[kind].border};`;
-  function drawRows(rows) {
+  const tagCss = (kind) => `display:inline-block;margin-right:5px;padding:0 4px;font-size:${hudLevel ? 9 : 9.5}px;line-height:14px;letter-spacing:0.08em;text-transform:uppercase;color:${HUD_TAG_STYLE[kind].color};border:${HUD_TAG_STYLE[kind].border};`;
+  function drawRows(rows, compact) {
     hudBox.replaceChildren(...rows.map((row) => {
       const line = document.createElement('div');
       line.className = 'sun-flight-hud-row';
-      line.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;column-gap:10px;';
+      line.style.cssText = `display:flex;flex-wrap:wrap;align-items:center;column-gap:${compact ? 7 : 10}px;`;
       line.append(...row.map((chip) => {
         const item = document.createElement('span');
         item.style.cssText = 'white-space:nowrap;';
@@ -522,7 +537,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
         tag.dataset.kind = chip.kind;
         tag.textContent = chip.kind;
         tag.style.cssText = tagCss(chip.kind);
-        item.append(tag, chip.text);
+        item.append(tag, hudLevel >= 2 && chip.kind === 'stylisation' && row.length > 1 ? '' : chip.text);
         return item;
       }));
       return line;
@@ -535,7 +550,14 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
       cameraSunKm: pose.sunDistance * EARTH_RADIUS_KM, cameraEarthKm: pose.position.length() * EARTH_RADIUS_KM,
     });
     const text = hudRowsText(rows);
-    if (text !== hudKey) { hudKey = text; drawRows(rows); }
+    const compact = width < HUD_COMPACT_MAX_WIDTH;
+    if (text !== hudKey) { hudKey = text; drawRows(rows, compact); }
+    // LOT 103b: rendered lines (a row is one line ~16 px high; a broken one twice that). More lines than rows: level 1;
+    // still more than 2: level 2 (see hudLevel). The measured lines are the evidence.
+    const countLines = () => [...hudBox.children].reduce((sum, line) => sum + Math.max(1, Math.round(line.offsetHeight / 16)), 0);
+    let lines = countLines();
+    if (hudLevel === 0 && lines > rows.length) { hudLevel = 1; hudBox.style.fontSize = '10px'; drawRows(rows, compact); lines = countLines(); }
+    if (hudLevel === 1 && lines > 2) { hudLevel = 2; drawRows(rows, compact); lines = countLines(); }
     const rootRect = root.getBoundingClientRect();
     const skipRect = skipButton.getBoundingClientRect();
     const skipBox = { left: skipRect.left - rootRect.left - 8, top: skipRect.top - rootRect.top - 8, right: skipRect.right - rootRect.left + 8, bottom: skipRect.bottom - rootRect.top + 8 };
@@ -552,7 +574,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
       flightHud: stage, flightHudCorner: placed.corner, flightHudOverSun: String(overSun),
       flightHudRect: [rect.left, rect.top, rect.right, rect.bottom].map((v) => v.toFixed(1)).join(' '),
       flightHudText: text, flightHudRows: String(rows.length),
-      flightHudLines: String(Math.round((hudBox.offsetHeight - 8) / 16.5)), // rendered lines (11 px x 1.5 line height; padding 8 px)
+      flightHudLines: String(lines), flightHudLevel: String(hudLevel),
     });
     // The planets within HUD_PLANET_MAX_DEG of the direction of travel, during the approach, not on or behind the disc.
     const shown = new Map();
@@ -621,6 +643,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   function end(shownFinal) {
     if (finished) return;
     finished = true;
+    window.clearInterval(watchdog);
     window.cancelAnimationFrame(raf);
     raf = 0;
     skipButton.hidden = true;
@@ -665,6 +688,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
     skipButton.hidden = true;
     hud.style.visibility = 'hidden'; // the HUD of the skipped moment never stays over the page's drawing
     if (!reduced) textGoes();
+    onSkip(); // LOT 103b: the ENTERING text at once (no 350 ms fade over the drawing)
     if (finalWrap && target) {
       waiting = false;
       finalWrap.style.opacity = '1';
@@ -758,6 +782,18 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
   publish();
   safeRender();
   if (!stepMs) raf = window.requestAnimationFrame(loop);
+  // LOT 103b: the watchdog (not in step mode: frames come only with the steps there).
+  function watch() {
+    if (finished || disposed) return;
+    const verdict = watchdogVerdict({ now: performance.now(), since: watchSince, firstFrameAt, lastFrameAt, visible: document.visibilityState === 'visible', paused: waiting });
+    if (verdict) fail(`watchdog-${verdict}`);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') watchSince = performance.now(); }, { signal });
+  if (!stepMs) {
+    watchdog = window.setInterval(watch, FLIGHT_WATCHDOG.checkMs);
+    signal.addEventListener('abort', () => window.clearInterval(watchdog), { once: true });
+    watch(); // the module may come later than the limit after the click
+  }
   // LOT 103: the page's image must be on the flight within FLIGHT_IMAGE_DEADLINE_MS of the start (also when the page
   // never reaches showFinal): else the golden transition.
   const deadline = window.setTimeout(() => { if (!target) fail('image-timeout'); }, FLIGHT_IMAGE_DEADLINE_MS);
@@ -939,6 +975,7 @@ export function createSunFlight({ host, date = new Date(), A = Astronomy, search
           root.dataset.flightTarget = JSON.stringify({ cx: +target.cx.toFixed(2), cy: +target.cy.toFixed(2), r: +target.r.toFixed(2) });
           if (waiting) { // the short version: now the last approach, onto the page's disc
             waiting = false;
+            watchSince = performance.now(); // LOT 103b: the first frame of the short version is due from now
             root.style.visibility = '';
             root.dataset.flightShortStartMs = String(Math.round(performance.now() - startedAt));
           }

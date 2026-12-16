@@ -76,7 +76,13 @@ describe('LOT 103: the compact HUD', () => {
     const source = text('src/gateway/sun-flight.js');
     expect(source).toMatch(/compact: width < HUD_COMPACT_MAX_WIDTH/);
     expect(source).toMatch(/obstacles: \[skipBox\]/);
-    expect(source).toMatch(/flightHudLines: String\(Math\.round\(\(hudBox\.offsetHeight - 8\) \/ 16\.5\)\)/);
+    // LOT 103b: the rendered lines counted per row; a broken row on a narrow screen -> the smaller size, once
+    expect(source).toMatch(/const countLines = \(\) => \[\.\.\.hudBox\.children\]\.reduce\(\(sum, line\) => sum \+ Math\.max\(1, Math\.round\(line\.offsetHeight \/ 16\)\), 0\);/);
+    expect(source).toMatch(/if \(hudLevel === 0 && lines > rows\.length\) \{ hudLevel = 1; hudBox\.style\.fontSize = '10px';/);
+    expect(source).toMatch(/if \(hudLevel === 1 && lines > 2\) \{ hudLevel = 2;/);
+    expect(source).toMatch(/hudLevel >= 2 && chip\.kind === 'stylisation' && row\.length > 1 \? '' : chip\.text/); // the tag stays
+    expect(source).toMatch(/flightHudLines: String\(lines\), flightHudLevel: String\(hudLevel\),/);
+    expect(hudRows(FLIGHT_TIMELINE.turnStart, { compact: true }).rows[0]).toEqual([{ kind: 'stylisation', text: 'log scale' }]);
     expect(source).toMatch(/tag\.textContent = chip\.kind;/);
     expect(source).not.toMatch(/flightEarthSunAu|earthSunKm:/);
   });

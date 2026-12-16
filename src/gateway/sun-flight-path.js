@@ -236,7 +236,7 @@ export function hudRows(t, { imageShare = 0, channel = null, observedAt = null, 
       { kind: 'computed', text: compact ? 'sunlight' : 'sunlight at the scene time' },
     ]);
   } else {
-    const stylisation = { kind: 'stylisation', text: compact ? 'log distance' : 'distance compressed (log scale)' };
+    const stylisation = { kind: 'stylisation', text: compact ? 'log scale' : 'distance compressed (log scale)' };
     if (stage === 'sun') {
       const when = utcClock(observedAt);
       rows.push([stylisation, { kind: 'observed', text: [channel || 'SDO, channel not told', when].filter(Boolean).join(' · ') }]);
@@ -256,6 +256,25 @@ export const hudRowsText = (rows) => rows.map((row) => row.map((chip) => `${chip
 /** The short version plays the path from shortFromMs to the settle in playMs, then the same crossfade: ~2 s in all. */
 export const FLIGHT_SHORT = Object.freeze({ fromMs: 4800, playMs: 1700 });
 export const FLIGHT_SHORT_RATE = (FLIGHT_SETTLE_MS - FLIGHT_SHORT.fromMs) / FLIGHT_SHORT.playMs;
+
+// ---- LOT 103b: the watchdog of a stuck flight (no first frame, or frames that stop with the tab visible).
+/** firstFrameMs from the click (or from the tab's return / the short version's start); stallMs between two drawn frames. */
+export const FLIGHT_WATCHDOG = Object.freeze({ firstFrameMs: 1500, stallMs: 2000, checkMs: 250 });
+
+/**
+ * The watchdog's verdict at `now` (ms, one clock for all): null (all well, or nothing to judge), 'first-frame' (the first
+ * frame not drawn within firstFrameMs of `since`, or drawn later than that), 'stall' (no frame for more than stallMs with
+ * the tab visible). A hidden tab is not a failure: the caller moves `since` to the tab's return.
+ * @param {{ now: number, since: number, firstFrameAt: number|null, lastFrameAt: number|null, visible: boolean,
+ *   paused?: boolean }} state paused: nothing is meant to be drawn (step mode, the short version waiting for its disc)
+ * @returns {null|'first-frame'|'stall'}
+ */
+export function watchdogVerdict({ now, since, firstFrameAt, lastFrameAt, visible, paused = false }, limits = FLIGHT_WATCHDOG) {
+  if (!visible || paused) return null;
+  if (firstFrameAt === null || firstFrameAt === undefined) return now - since > limits.firstFrameMs ? 'first-frame' : null;
+  if (firstFrameAt - since > limits.firstFrameMs) return 'first-frame';
+  return now - Math.max(lastFrameAt ?? firstFrameAt, since) > limits.stallMs ? 'stall' : null;
+}
 
 /**
  * The planets near the direction of travel (the approach's straight line, plan.fs) as seen from `position`.

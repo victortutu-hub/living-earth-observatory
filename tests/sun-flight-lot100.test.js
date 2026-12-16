@@ -245,8 +245,12 @@ describe('LOT 100b: the transition (default since LOT 103)', () => {
   it('the bar rule exists only under the flight class; without the flag nothing sets it', () => {
     const css = text('styles/main.css');
     const rules = css.split('\n').filter((line) => line.includes('portal-flight-clear'));
-    expect(rules).toEqual(['    body.portal-flight-clear #loadingScreen .loading-bar{opacity:0;transition:opacity .35s ease;}']);
+    expect(rules).toEqual([
+      '    body.portal-flight-clear #loadingScreen .loading-bar{opacity:0;transition:opacity .35s ease;}',
+      // LOT 103b: a skip, the text and the bar at once (still only under the flight class)
+      '    body.portal-flight-clear.portal-flight-skip #loadingScreen .loading-mark,body.portal-flight-clear.portal-flight-skip #loadingScreen .loading-bar{opacity:0;transition:none;}',
+    ]);
     const source = text('src/gateway/portal-transition.js');
-    expect((source.match(/portal-flight-clear/g) || []).length).toBe(2); // added in onTextOut, removed in dropFlight
+    expect((source.match(/portal-flight-clear/g) || []).length).toBe(3); // added in onTextOut and onSkip (LOT 103b), removed in dropFlight
   });
 });

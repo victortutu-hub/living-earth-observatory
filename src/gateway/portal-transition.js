@@ -89,15 +89,21 @@ export function createAtlasTransition() {
     flightPromise = null;
     flight?.dispose();
     flight = null;
-    body().remove('portal-flight-clear');
+    body().remove('portal-flight-clear', 'portal-flight-skip');
   }
   function startFlight() {
     const host = parts().screen;
     if (!host) return;
+    const startedAt = performance.now(); // LOT 103b: the click (the flight's watchdog counts from it)
     const pending = import('./sun-flight.js').then(({ createSunFlight }) => {
       if (flightPromise !== pending) return null; // left or replaced meanwhile
       // LOT 100b: the ENTERING text goes when the flight turns towards the Sun (never over it), not at arrival.
-      const created = createSunFlight({ host, onTextOut: () => { if (flight === created && body().contains('is-exiting')) body().add('portal-mark-off', 'portal-flight-clear'); } });
+      const created = createSunFlight({
+        host, startedAt,
+        onTextOut: () => { if (flight === created && body().contains('is-exiting')) body().add('portal-mark-off', 'portal-flight-clear'); },
+        // LOT 103b: a skip takes the text away at once (no fade over the page's drawing)
+        onSkip: () => { if (flight === created && body().contains('is-exiting')) body().add('portal-mark-off', 'portal-flight-clear', 'portal-flight-skip'); },
+      });
       flight = created;
       return flight;
     }).catch((error) => { console.warn('[Luminomorphism] Sun flight unavailable; plain transition.', error); return null; });
