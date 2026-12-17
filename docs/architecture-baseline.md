@@ -1,5 +1,15 @@
 # Architecture baseline — F0
 
+> **Document istoric (5 sept. 2026).** Descrie starea de la baseline-ul F0; restul documentului nu a fost rescris.
+> Ce s-a schimbat de atunci (verificat în auditul din 17 dec. 2026, `docs/audit-2026-12.md`):
+> - Bibliotecile nu mai vin de pe CDN: `lib/` local din LOT 37 (three 0.185.1, earcut 2.2.4, astronomy-engine 2.1.19,
+>   satellite.js 6.0.2, cu `lib/MANIFEST.json`); `npm run check:origins` pică dacă reapare un CDN de biblioteci.
+> - Registrul global de surse e complet pentru ce lipsea aici (Open-Meteo Forecast / Marine / ERA5 / SMOC, Smithsonian GVP);
+>   registrul de observatoare are 12 module, validat fără erori (`npm run validate:registry`).
+> - Cursa de ciclu de viață („Known P0 blockers” mai jos) e acoperită de teste: `tests/module-context.lifecycle.test.js`
+>   și teste `DESTROYED_IS_TERMINAL` pe module.
+> - Starea curentă, riscurile și îmbunătățirile: `docs/audit-2026-12.md`.
+
 ## Identity and scope
 
 - Baseline date: 2026-09-05

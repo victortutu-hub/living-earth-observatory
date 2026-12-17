@@ -211,7 +211,13 @@ describe('LOT 97: /helioviewer/prewarm', () => {
         await finished(log, 11 + (done.status === 202 ? 1 : 0));
         expect(fetch.calls.length - before).toBeLessThanOrEqual(14);
         expect((await prewarm(port)).json).toMatchObject({ proxyStatus: 'prewarm-complete', frames: { missing: 0, recheck: 0 } });
-    });
+    // LOT 106: explicit budget for this one test (no global timeout is raised). Its work is real disk work of the proxy:
+    // up to 12 prewarm runs, each checking the 192 frames of the day on disk (existsSync) and writing up to 20 JPEGs + JSON
+    // with writeFileSync/renameSync. Typically 2.5-3 s; on this Windows machine a synchronous file write sometimes
+    // stalls for 2.5-5.5 s (tmp/lot106 profile: the same 10 runs took 1.7 s, then 4.6 s and 7.2 s, with the extra time
+    // in one blocked write), which failed it at 5.2 s even when run alone. A fake timer cannot help (the time is not in
+    // timers) and the heavy project would not either (it failed alone); 15 s keeps the margin, the assertions are unchanged.
+    }, 15_000);
 
     it('leaves room for visitors, runs once at a time, and stops when Helioviewer does not answer', async () => {
         const a = await start({ upstreamPerMinute: 30 }); // 20 kept for visitors

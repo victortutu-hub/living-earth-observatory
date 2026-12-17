@@ -83,5 +83,9 @@ describe('LOT 37: the extraction tool', () => {
     expect(rebuilt).toEqual(manifest);
     for (const [rel, buf] of files) expect(sha256(buf), rel).toBe(sha256(fs.readFileSync(new URL(rel, LIB))));
     expect(libDir(PACKAGES[0])).toBe('three@0.185.1');
-  });
+    // LOT 106: explicit budget for this one test (no global timeout is raised; the file is already in the serial heavy
+    // project). It reads the four npm tarballs (6 MB from tmp/lot37/pack/), checks their sha512, gunzips 26.6 MB and
+    // rebuilds lib/: 0.16-0.19 s warm, but the first read after the disk cache is cold took 15.2 s in LOT 104 (busy disk)
+    // and failed at the 5 s default. The tarballs are what this test proves lib/ against, so it cannot skip reading them.
+  }, 30_000);
 });

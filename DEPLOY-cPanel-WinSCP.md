@@ -40,18 +40,34 @@ cPanel sau prin WinSCP Synchronize.
 - **Niciodată** o listă de fișiere de tipul `git diff <commit>..HEAD`. Nu știi
   sigur ce e pe server, iar un diff nu urcă fișierele care lipsesc acolo de la
   deploy-uri vechi.
-- Arhiva se face din commit, nu din working tree:
+- Arhiva se face din commit, nu din working tree, cu `tools/build-deploy.mjs` (din LOT 106; înlocuiește
+  scriptul local `tmp/lot105/build51.py`, folosit până la deploy-himalaya-51, cu manifest identic byte cu byte):
 
   ```bash
-  git -c core.autocrlf=false archive --format=zip -o exports/deploy-<lot>.zip HEAD -- \
-    src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html sw.js     assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
+  npm run build:deploy -- --lot <N>
+  # = node tools/build-deploy.mjs --lot <N>   (sau --name deploy-himalaya-<N>)
   ```
 
-  Plus un manifest `<sha256>  <cale>`, calculat din conținutul arhivei.
+  Unealta ia fișierele din HEAD (blob-urile git, cu LF), refuză să suprascrie o arhivă sau un manifest
+  existent, rulează automat Regula 2 (graful de importuri) și Regula 6 (`?v=` pentru CSS) și **nu scrie
+  nimic** dacă una dintre ele pică. Scrie în `exports/`:
+  `deploy-himalaya-<N>.zip`, `deploy-himalaya-<N>.manifest.txt` (linii `<sha256>  <cale>`, sortate după
+  cale, `\n` la final) și `deploy-himalaya-<N>.assets-himalaya.txt`; la final afișează diferența față de
+  arhiva anterioară (adăugate / modificate / șterse), numărul de fișiere, mărimea și agregatul sha256 al
+  manifestului (acesta se compară pe server).
 
-  > ⚠️ `-c core.autocrlf=false` e obligatoriu pe Windows. Fără el, `git archive`
-  > convertește toate fișierele la CRLF, iar arhiva nu mai e identică cu HEAD.
-  > Verificare: niciun fișier din arhivă nu conține `\r`.
+  Căile urcate (aceleași în unealtă, `DEPLOY_ROOTS`):
+
+  ```text
+  src styles lib sw.js index.html earth-eonet-relief.html living-himalaya.html living-protein.html living-sun.html
+  assets/himalaya assets/sky assets/moon assets/earth assets/fonts
+  ```
+
+  > ⚠️ Dacă faci vreodată arhiva de mână cu `git archive`, `-c core.autocrlf=false` e obligatoriu pe
+  > Windows: fără el, `git archive` convertește toate fișierele la CRLF, iar arhiva nu mai e identică
+  > cu HEAD. `tools/build-deploy.mjs` verifică singur: niciun fișier text din arhivă nu conține `\r`
+  > (singura excepție: fișierele din `lib/` copiate byte cu byte din npm și înregistrate în
+  > `lib/MANIFEST.json`, de exemplu `LICENSE.md` din satellite.js).
 - **Excepție: `assets/himalaya/` se promovează împreună cu `src/`, `styles/` și
   paginile** (din Himalaya Lot 2). Conține patch-urile de teren GLO-30
   (`glo30-<vârf>-<hash>.ktx2`, ~10 MB) la care trimite
@@ -113,7 +129,7 @@ cPanel sau prin WinSCP Synchronize.
   HEAD. E sigur doar dacă working tree-ul e identic cu HEAD pe căile site-ului:
 
   ```bash
-  git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
+  git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
   ```
 
   Comanda trebuie să nu afișeze nimic. Altfel faci commit sau stash înainte, ori
@@ -134,25 +150,45 @@ import map-ul din HTML în `./lib/…` (din Lot 37) și **intră** în verificar
 arhivă. `npm run check:origins` pică dacă reapare un CDN de biblioteci (unpkg.com,
 cdn.jsdelivr.net, esm.sh).
 
+Din LOT 106 verificarea e automată în `tools/build-deploy.mjs`, pe fiecare pagină din arhivă
+(inclusiv `living-sun.html`): importuri statice și dinamice literale, `<script src>`, `modulepreload`,
+`new URL('./x.js', import.meta.url)` (workeri) și țintele import map-ului. Excepțiile sunt declarate
+în unealtă cu motivul lor și apar în ieșire (azi una: `zstddec` din `src/core/sky/sky-layer.js`, pe
+`index.html`, pe care Gateway-ul nu-l încarcă niciodată).
+
 ### Regula 3 — întâi staging pe server, apoi producția
 
 1. **Backup în afara site-ului:** în cPanel → File Manager, copiază `src/`,
-   `styles/`, `assets/himalaya/`, `assets/sky/`, `assets/moon/`, `assets/earth/`, `assets/fonts/`, `lib/` (cele care există deja), cele 4 HTML-uri și `sw.js` în
+   `styles/`, `assets/himalaya/`, `assets/sky/`, `assets/moon/`, `assets/earth/`, `assets/fonts/`, `lib/` (cele care există deja), cele 5 HTML-uri (`index.html`, `earth-eonet-relief.html`, `living-himalaya.html`, `living-protein.html`, `living-sun.html`) și `sw.js` în
    `/home/luminomorphism/deploy-backups/<lot>-<AAAALLZZ>/`. Nu pune backup-ul
    în `public_html`.
-2. Creează `public_html/_staging-<lot>/` și copiază în el `assets/` și
-   `vendor/` (paginile le referă relativ). `assets/himalaya/`, `assets/sky/`, `assets/moon/`, `assets/earth/`, `assets/fonts/` și `lib/` vin
-   din arhivă, peste această copie.
-3. Urcă arhiva în `_staging-<lot>/` și dezarhiveaz-o acolo.
-4. Deschide `https://luminomorphism.ro/_staging-<lot>/earth-eonet-relief.html`,
-   apoi `/_staging-<lot>/index.html`, `/_staging-<lot>/living-protein.html` și
-   `/_staging-<lot>/living-himalaya.html` (din Himalaya Lot 1).
-   Pentru fiecare pagină, în DevTools verifici:
-   - niciun `404` în Network;
-   - niciun modul încărcat de două ori (același fișier cu `?v=` diferite);
-   - canvasul randează, iar datele se încarcă.
-5. **Doar dacă trec toate patru:** dezarhivezi aceeași arhivă peste
-   `public_html`.
+
+**Procedura folosită de la deploy-himalaya-43** (pașii dependenți se fac secvențial, niciodată în paralel;
+fiecare pas începe doar după ce precedentul s-a terminat și a fost verificat):
+
+- **Staging:** creezi `public_html/_staging-himalaya-<N>/`, urci acolo arhiva și o dezarhivezi în el.
+- **Ce nu e în arhivă se copiază pe server, din producție în staging:** fișierele din rădăcina
+  `assets/` și folderul `vendor/` (paginile le referă relativ). În HEAD, rădăcina `assets/` are 8
+  fișiere: `blue-marble-ng-4096x2048.jpg`, `eo_base_2020_clean_3600x1800.png`,
+  `etopo2022-surface-m-2160x1080.json`, `etopo2022-surface-m-2160x1080.ktx2`,
+  `etopo2022-surface-m-2160x1080.r16f.bin`, `mod44w-water-2160x1080.png`,
+  `moon-ldem-elevation-1024x512.jpg`, `moon-lroc-color-1k-1024x512.jpg`. (Procedura de până acum
+  vorbea de 7; la următorul deploy verifici pe server că toate cele 8 există.)
+- **Hash-urile în staging față de manifest:** agregatul sha256 al manifestului și numărul de fișiere
+  (341 la deploy-himalaya-51) trebuie să fie identice cu cele afișate de `tools/build-deploy.mjs`.
+- **Verificare în staging:** deschizi `https://luminomorphism.ro/_staging-himalaya-<N>/` + `index.html`,
+  `earth-eonet-relief.html`, `living-himalaya.html`, `living-protein.html` și `living-sun.html`.
+  Pentru fiecare pagină: niciun `404` în Network, niciun modul încărcat de două ori (același fișier cu
+  `?v=` diferite), canvasul randează, iar datele se încarcă.
+- **Verificare vizuală pe telefon și „da” explicit** de la autor; fără „da” nu se promovează nimic.
+- **Promovarea în producție** (copiere pe server din staging peste `public_html`, vezi Regula 4):
+  `lib/`, `src/`, `styles/`, fiecare fișier din `assets/himalaya/`, `assets/sky/`, `assets/moon/`,
+  `assets/earth/`, `assets/fonts/` și cele 6 fișiere de pagină: `index.html`, `earth-eonet-relief.html`,
+  `living-himalaya.html`, `living-protein.html`, `living-sun.html`, `sw.js`.
+- **Re-hash pe producție ÎNAINTE de ștergerea staging-ului:** agregatul și numărul de fișiere identice
+  cu manifestul.
+- **Abia apoi ștergerea staging-ului**, definitivă (fără Coș), și verificarea că `.trash` e gol
+  (Regula 5).
 
 ### Regula 4 — data fișierelor după dezarhivare
 
@@ -171,7 +207,7 @@ site-ul (fără `Ctrl+Shift+R`) că pagina e cea nouă.
 
 - Fiecare fișier din manifest, cerut de pe site cu `cache: 'no-store'`, are
   hash-ul din manifest.
-- Earth, Atlas și Protein se încarcă de la adresele de producție, cu aceleași
+- Earth, Atlas, Himalaya, Protein și Sun se încarcă de la adresele de producție, cu aceleași
   criterii ca la staging.
 - Proxy: `GET /nasaproxy/nasa-proxy?source=gdacs|gvp|firms` răspunde `200`.
 - Ștergi `_staging-<lot>/` și toate arhivele `.zip` din `public_html`, fiindcă
@@ -179,9 +215,9 @@ site-ul (fără `Ctrl+Shift+R`) că pagina e cea nouă.
 - **Ștergerea e definitivă, nu în Coș** — o faci abia după promovare și după
   ce hash-ul agregat al fișierelor de pe producție e identic cu manifestul. În
   cPanel → File Manager → Delete bifezi **„Skip the trash and permanently delete
-  the files”** (sau golești Coșul imediat după). Contul are o cotă de
-  **1000 MB**, iar un staging cu `assets/` are câteva sute de MB; în Coș ocupă
-  la fel de mult.
+  the files”** (sau golești Coșul imediat după). Contul avea în noiembrie o cotă
+  de **1000 MB**; pe 17 dec. 2026 cota verificată e **2000 MB** (406 MB folosiți). Un staging cu
+  `assets/` are câteva sute de MB; în Coș ocupă la fel de mult.
 
   > **Incident 2026-11-18:** staging-urile șterse anterior ajunseseră în Coș și
   > au umplut cota; la dezarhivare cPanel a dat **„quota exceeded”**.
@@ -209,7 +245,8 @@ referea trebuie să îl refere acum cu alt `?v=` decât în snapshot-ul anterior
 Un stylesheet nou, sau referit pentru prima dată de o pagină, nu are nevoie de
 bump.
 
-Verificarea e automată și se face după ce ai creat arhiva și manifestul:
+Verificarea rulează automat în `tools/build-deploy.mjs` înainte să scrie arhiva (din LOT 106). Separat,
+pe o arhivă existentă:
 
 ```bash
 node tools/check-css-cache-bust.mjs --zip exports/deploy-<lot>.zip

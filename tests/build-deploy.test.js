@@ -1,0 +1,161 @@
+// LOT 106: tools/build-deploy.mjs (DEPLOY-cPanel-WinSCP.md §0b), the port of tmp/lot105/build51.py.
+// Exported functions on small inputs, one temporary git repository, and the CLI's refusal to overwrite.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  ASSETS_LIST_HEADER, DEPLOY_PAGES, DEPLOY_ROOTS, assertNoOverwrite, buildZip, checkImportGraph, contentProblems,
+  diffManifests, formatAssetsList, formatManifest, parseArgs, readHeadFiles, sha256, workingTreeDrift, zipLayout,
+} from '../tools/build-deploy.mjs';
+import { readZipEntries } from '../tools/lib/zip-read.mjs';
+
+const TOOL = fileURLToPath(new URL('../tools/build-deploy.mjs', import.meta.url));
+const temps = [];
+afterEach(() => { for (const dir of temps.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
+const tempDir = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leo-lot106-')); temps.push(dir); return dir; };
+const entry = (name, text) => { const data = Buffer.from(text); return { path: name, data, hash: sha256(data), size: data.length }; };
+
+describe('LOT 106: what is deployed', () => {
+  it('the five pages, living-sun.html included, plus sw.js, src, styles, lib and the hashed asset folders', () => {
+    expect(DEPLOY_PAGES).toEqual(['index.html', 'earth-eonet-relief.html', 'living-himalaya.html', 'living-protein.html', 'living-sun.html']);
+    expect(DEPLOY_ROOTS).toContain('living-sun.html');
+    expect(DEPLOY_ROOTS).toEqual(['src', 'styles', 'lib', 'sw.js', ...DEPLOY_PAGES, 'assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts']);
+    expect(DEPLOY_ROOTS.some((root) => root === 'vendor' || root === 'assets' || root.startsWith('dev'))).toBe(false);
+  });
+
+  it('DEPLOY-cPanel-WinSCP.md §0b lists exactly the paths of the tool', () => {
+    const deploy = fs.readFileSync(new URL('../DEPLOY-cPanel-WinSCP.md', import.meta.url), 'utf8');
+    const start = deploy.indexOf('```text', deploy.indexOf('Căile urcate'));
+    const listed = deploy.slice(start + 7, deploy.indexOf('```', start + 7)).split(/\s+/).filter(Boolean);
+    expect([...listed].sort()).toEqual([...DEPLOY_ROOTS].sort());
+    expect(deploy).toContain('npm run build:deploy -- --lot <N>');
+  });
+});
+
+describe('LOT 106: manifest and lists', () => {
+  const entries = [entry('src/b.js', 'b'), entry('assets/sky/x.bin', 'xx'), entry('index.html', '<html>'), entry('lib/a@1/A.js', 'a'), entry('src/B.js', 'B')];
+
+  it('manifest: "<sha256>  <path>", sorted by path (byte order), LF after every line, no \\r', () => {
+    const text = formatManifest(entries);
+    const lines = text.split('\n');
+    expect(lines.pop()).toBe(''); // ends with \n
+    expect(lines.map((l) => l.split('  ')[1])).toEqual(['assets/sky/x.bin', 'index.html', 'lib/a@1/A.js', 'src/B.js', 'src/b.js']);
+    for (const line of lines) expect(line).toMatch(/^[0-9a-f]{64} {2}\S+$/);
+    expect(lines[1]).toBe(`${sha256(Buffer.from('<html>'))}  index.html`);
+    expect(text).not.toContain('\r');
+    expect(formatManifest([...entries].reverse())).toBe(text); // input order does not matter
+  });
+
+  it('assets list: fixed header, then assets/ and lib/ only, "<sha256> <bytes, width 10>  <path>"', () => {
+    const text = formatAssetsList(entries);
+    expect(text.startsWith(ASSETS_LIST_HEADER)).toBe(true);
+    expect(text.slice(ASSETS_LIST_HEADER.length)).toBe(`${sha256(Buffer.from('xx'))}          2  assets/sky/x.bin\n${sha256(Buffer.from('a'))}          1  lib/a@1/A.js\n`);
+  });
+
+  it('zip layout: every directory right before its first file', () => {
+    expect(zipLayout(['index.html', 'src/a/x.js', 'src/a/y.js', 'src/b.js'])).toEqual(['index.html', 'src/', 'src/a/', 'src/a/x.js', 'src/a/y.js', 'src/b.js']);
+  });
+
+  it('difference against the previous manifest: added, modified, removed', () => {
+    expect(diffManifests({ a: '1', b: '2', c: '3' }, { a: '1', b: '9', d: '4' })).toEqual({ added: ['d'], removed: ['c'], modified: ['b'] });
+  });
+});
+
+describe('LOT 106: content rules', () => {
+  it('\\r in a text file and any dev/ path are refused; a lib/ file recorded byte-exact in lib/MANIFEST.json may keep its CRLF', () => {
+    const crlf = Buffer.from('MIT\r\n');
+    const lib = { path: 'lib/MANIFEST.json', data: Buffer.from(JSON.stringify({ files: [{ sha256: sha256(crlf) }] })) };
+    expect(contentProblems([{ path: 'src/a.js', data: Buffer.from('a;\r\n') }, { path: 'src/dev/x.js', data: Buffer.from('') }, lib]))
+      .toEqual(['\\r in text file: src/a.js', 'dev path in archive: src/dev/x.js']);
+    expect(contentProblems([{ path: 'lib/p@1/LICENSE.md', data: crlf }, lib])).toEqual([]);
+    expect(contentProblems([{ path: 'lib/p@1/LICENSE.md', data: Buffer.from('changed\r\n') }, lib])).toEqual(['\\r in text file: lib/p@1/LICENSE.md']);
+    expect(contentProblems([{ path: 'assets/sky/x.ktx2', data: Buffer.from([13, 10, 0]) }])).toEqual([]); // binary
+  });
+
+  it('import graph (Regula 2): a missing module or an unmapped bare specifier fails, mapped ones pass', () => {
+    const files = (extra = {}) => new Map(Object.entries({
+      'index.html': '<script type="module" src="./src/main.js?v=1"></script>',
+      'p.html': '<script type="importmap">{"imports":{"three":"./lib/t/three.js"}}</script><script type="module">import "./src/p.js";</script>',
+      'src/main.js': "import { a } from './a.js'; const w = new Worker(new URL('./w.js', import.meta.url), { type: 'module' });",
+      'src/a.js': 'export const a = 1;',
+      'src/w.js': '',
+      'src/p.js': "import * as T from 'three';",
+      'lib/t/three.js': '',
+      ...extra,
+    }).map(([k, v]) => [k, Buffer.from(v)]));
+    expect(checkImportGraph(files(), ['index.html', 'p.html'])).toMatchObject({ ok: true, errors: [], modules: 5 });
+    const broken = files({ 'src/a.js': "import './gone.js';", 'src/p.js': "import 'three/addons/x.js';" });
+    expect(checkImportGraph(broken, ['index.html', 'p.html']).errors).toEqual([
+      'src/a.js:1: ./gone.js -> src/gone.js is not in the archive (index.html)',
+      'src/p.js:1: bare specifier "three/addons/x.js" has no import-map entry in p.html',
+    ]);
+    const noWorker = files();
+    noWorker.delete('src/w.js');
+    expect(checkImportGraph(noWorker, ['index.html']).errors).toEqual(['src/main.js:1: ./w.js -> src/w.js is not in the archive (index.html)']);
+  });
+});
+
+describe('LOT 106: zip and files from git HEAD', () => {
+  it('the archive reads back with every file intact; an entry that deflate does not shrink is stored', () => {
+    const random = Buffer.concat(Array.from({ length: 128 }, (_, i) => Buffer.from(sha256(Buffer.from(String(i))), 'hex'))); // 4 KB, incompressible
+    const files = new Map([['a/x.txt', Buffer.from('x'.repeat(1000))], ['a/r.bin', random], ['b.txt', Buffer.from('')]]);
+    const zip = buildZip(zipLayout(['a/r.bin', 'a/x.txt', 'b.txt']), files, new Date(2026, 11, 17, 9, 30, 0));
+    const back = readZipEntries(zip);
+    expect([...back.keys()]).toEqual(['a/r.bin', 'a/x.txt', 'b.txt']);
+    for (const [name, data] of files) expect(back.get(name).equals(data), name).toBe(true);
+    const methodOf = (name) => { const at = zip.indexOf(Buffer.from(name)); return zip.readUInt16LE(at - 30 + 8); };
+    expect([methodOf('a/x.txt'), methodOf('a/r.bin')]).toEqual([8, 0]);
+  });
+
+  it('reads the HEAD blobs (LF), not the working tree; an EOL-only drift is reported, a content drift fails', () => {
+    const repo = tempDir();
+    const git = (...args) => {
+      const r = spawnSync('git', ['-c', `safe.directory=${repo.replace(/\\/g, '/')}`, '-c', 'core.autocrlf=false', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: repo, encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      return r.stdout;
+    };
+    git('init', '-q');
+    fs.mkdirSync(path.join(repo, 'src'));
+    fs.writeFileSync(path.join(repo, 'src', 'a.js'), 'a;\nb;\n');
+    fs.writeFileSync(path.join(repo, 'src', 'b.js'), 'b;\n');
+    fs.writeFileSync(path.join(repo, 'other.txt'), 'not deployed\n');
+    git('add', 'src', 'other.txt');
+    git('commit', '-q', '-m', 'one');
+    fs.writeFileSync(path.join(repo, 'src', 'a.js'), 'a;\r\nb;\r\n'); // CRLF in the working tree only
+    fs.writeFileSync(path.join(repo, 'src', 'b.js'), 'changed;\n');
+    const entries = readHeadFiles(repo, ['src']); // the temporary repository belongs to the current user
+    expect(entries.map((e) => [e.path, e.data.toString()])).toEqual([['src/a.js', 'a;\nb;\n'], ['src/b.js', 'b;\n']]);
+    expect(workingTreeDrift(repo, entries)).toEqual({ mismatch: ['src/b.js'], eolOnly: ['src/a.js'] });
+  });
+});
+
+describe('LOT 106: never overwrites', () => {
+  it('assertNoOverwrite names every existing output', () => {
+    const dir = tempDir();
+    fs.writeFileSync(path.join(dir, 'x.zip'), 'old');
+    expect(() => assertNoOverwrite([path.join(dir, 'x.zip'), path.join(dir, 'x.manifest.txt')])).toThrow(/refusing to overwrite .*x\.zip$/);
+    expect(() => assertNoOverwrite([path.join(dir, 'y.zip')])).not.toThrow();
+  });
+
+  it('the CLI stops before reading anything when the manifest already exists, and leaves it untouched', () => {
+    const dir = tempDir();
+    const manifest = path.join(dir, 'deploy-himalaya-999.manifest.txt');
+    fs.writeFileSync(manifest, 'keep me\n');
+    const r = spawnSync(process.execPath, [TOOL, '--lot', '999', '--out-dir', dir], { encoding: 'utf8' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/refusing to overwrite .*deploy-himalaya-999\.manifest\.txt/);
+    expect(fs.readFileSync(manifest, 'utf8')).toBe('keep me\n');
+    expect(fs.readdirSync(dir)).toEqual(['deploy-himalaya-999.manifest.txt']);
+  });
+
+  it('arguments: --lot N or --name, never both, never a path', () => {
+    expect(parseArgs(['--lot', '52'])).toEqual({ name: 'deploy-himalaya-52', outDir: 'exports', previous: null });
+    expect(parseArgs(['--name', 'deploy-himalaya-52', '--out-dir', 'tmp/x']).outDir).toBe('tmp/x');
+    expect(() => parseArgs([])).toThrow();
+    expect(() => parseArgs(['--lot', '52', '--name', 'x'])).toThrow();
+    expect(() => parseArgs(['--name', '../evil'])).toThrow();
+  });
+});

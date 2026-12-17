@@ -156,7 +156,8 @@ describe('LOT 20: roadmap, inspector and "Not measured"', () => {
 
   it('docs/perf is not part of the deploy archive (§0b paths)', () => {
     const deploy = read('DEPLOY-cPanel-WinSCP.md').toString();
-    const command = deploy.slice(deploy.indexOf('git -c core.autocrlf=false archive'), deploy.indexOf('```', deploy.indexOf('git -c core.autocrlf=false archive')));
+    const start = deploy.indexOf('```text', deploy.indexOf('Căile urcate')); // LOT 106: paths of tools/build-deploy.mjs
+    const command = deploy.slice(start, deploy.indexOf('```', start + 7));
     expect(command).toContain('assets/sky');
     expect(command).not.toMatch(/\bdocs\b/);
   });

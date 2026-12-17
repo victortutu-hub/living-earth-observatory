@@ -30,6 +30,7 @@ docs/*
 !docs/architecture-baseline.md
 !docs/living-sun-sun00-audit.md
 !docs/audit-2026-12.md
+!docs/delivery-log.md
 *.pdf
 *.docx
 LEO-documentation-*.md

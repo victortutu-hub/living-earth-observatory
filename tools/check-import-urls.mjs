@@ -16,7 +16,7 @@ const NO_QUERY = '(no query)';
 // LOT 58: dev/ (the manifest tour) is not deployed. The only import from the scanned files into dev/ is this declared,
 // dynamic one (behind the local-host + ?tour=1 gate); any other import that resolves into dev/ - static, or from
 // another file - fails the check.
-const DEV_ONLY_IMPORTS = Object.freeze([
+export const DEV_ONLY_IMPORTS = Object.freeze([
   Object.freeze({ importer: 'src/core/tour-gate.js', module: 'dev/tour/tour-child.js', dynamic: true }),
 ]);
 
@@ -35,7 +35,7 @@ function isIdentifierChar(char) {
 // become opaque, so import-like text inside comments or shader strings is
 // never mistaken for an import. Throws on unterminated constructs so the gate
 // fails closed rather than silently skipping the remainder of a file.
-function tokenize(source) {
+export function tokenize(source) {
   const tokens = [];
   const templateDepths = [];
   let index = 0;
@@ -168,7 +168,7 @@ function tokenize(source) {
 
 // Returns literal module specifiers and the count of computed import() calls,
 // which cannot be resolved statically.
-function collectSpecifiers(source, lineOffset = 0) {
+export function collectSpecifiers(source, lineOffset = 0) {
   const tokens = tokenize(source);
   const specifiers = [];
   let computedDynamicImports = 0;
@@ -196,12 +196,12 @@ function collectSpecifiers(source, lineOffset = 0) {
   return { specifiers, computedDynamicImports };
 }
 
-function readAttribute(attributes, name) {
+export function readAttribute(attributes, name) {
   const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(attributes);
   return match ? (match[1] ?? match[2] ?? match[3]) : null;
 }
 
-function collectFromHtml(html) {
+export function collectFromHtml(html) {
   const specifiers = [];
   let computedDynamicImports = 0;
   const elements = /<!--[\s\S]*?-->|<link\b([^>]*)>|<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
@@ -244,61 +244,67 @@ function repositoryPath(absolutePath) {
   return path.relative(root, absolutePath).split(path.sep).join('/');
 }
 
-const files = [
-  ...await listJavaScript(path.join(root, 'src')),
-  ...htmlEntries.map((file) => path.join(root, file)),
-];
+// LOT 106: the tokenizer and collectors are exported for tools/build-deploy.mjs (Regula 2);
+// the scan below runs only when this file is executed directly.
+async function main() {
+  const files = [
+    ...await listJavaScript(path.join(root, 'src')),
+    ...htmlEntries.map((file) => path.join(root, file)),
+  ];
 
-// resolved module -> query variant -> importer locations
-const modules = new Map();
-const failures = [];
-let relativeImports = 0;
-let computedDynamicImports = 0;
-const devImports = [];
+  // resolved module -> query variant -> importer locations
+  const modules = new Map();
+  const failures = [];
+  let relativeImports = 0;
+  let computedDynamicImports = 0;
+  const devImports = [];
 
-for (const file of files) {
-  const label = repositoryPath(file);
-  let found;
-  try {
-    const source = await fs.readFile(file, 'utf8');
-    found = file.endsWith('.html') ? collectFromHtml(source) : collectSpecifiers(source);
-  } catch (error) {
-    failures.push(`${label}: ${error.message}`);
-    continue;
-  }
-  computedDynamicImports += found.computedDynamicImports;
-  for (const { specifier, line, dynamic } of found.specifiers) {
-    if (!/^\.{1,2}\//.test(specifier)) continue;
-    relativeImports += 1;
-    const [, modulePath, query] = /^([^?#]*)(.*)$/.exec(specifier);
-    const resolved = repositoryPath(path.resolve(path.dirname(file), modulePath));
-    if (resolved.startsWith('dev/')) {
-      const declared = DEV_ONLY_IMPORTS.some((d) => d.importer === label && d.module === resolved && d.dynamic === dynamic);
-      devImports.push({ label, line, resolved, dynamic, declared });
-      if (!declared) failures.push(`${label}:${line}: ${dynamic ? 'dynamic' : 'static'} import of ${resolved} (dev/ is not deployed; only DEV_ONLY_IMPORTS may reach it)`);
+  for (const file of files) {
+    const label = repositoryPath(file);
+    let found;
+    try {
+      const source = await fs.readFile(file, 'utf8');
+      found = file.endsWith('.html') ? collectFromHtml(source) : collectSpecifiers(source);
+    } catch (error) {
+      failures.push(`${label}: ${error.message}`);
       continue;
     }
-    if (!modules.has(resolved)) modules.set(resolved, new Map());
-    const variants = modules.get(resolved);
-    const variant = query || NO_QUERY;
-    if (!variants.has(variant)) variants.set(variant, []);
-    variants.get(variant).push(`${label}:${line}`);
+    computedDynamicImports += found.computedDynamicImports;
+    for (const { specifier, line, dynamic } of found.specifiers) {
+      if (!/^\.{1,2}\//.test(specifier)) continue;
+      relativeImports += 1;
+      const [, modulePath, query] = /^([^?#]*)(.*)$/.exec(specifier);
+      const resolved = repositoryPath(path.resolve(path.dirname(file), modulePath));
+      if (resolved.startsWith('dev/')) {
+        const declared = DEV_ONLY_IMPORTS.some((d) => d.importer === label && d.module === resolved && d.dynamic === dynamic);
+        devImports.push({ label, line, resolved, dynamic, declared });
+        if (!declared) failures.push(`${label}:${line}: ${dynamic ? 'dynamic' : 'static'} import of ${resolved} (dev/ is not deployed; only DEV_ONLY_IMPORTS may reach it)`);
+        continue;
+      }
+      if (!modules.has(resolved)) modules.set(resolved, new Map());
+      const variants = modules.get(resolved);
+      const variant = query || NO_QUERY;
+      if (!variants.has(variant)) variants.set(variant, []);
+      variants.get(variant).push(`${label}:${line}`);
+    }
   }
+
+  const duplicated = [...modules.entries()]
+    .filter(([, variants]) => variants.size > 1)
+    .sort(([left], [right]) => left.localeCompare(right));
+
+  for (const [modulePath, variants] of duplicated) {
+    console.error(`${modulePath} (${variants.size} URLs)`);
+    for (const [variant, importers] of variants) {
+      console.error(`  ${variant}`);
+      importers.forEach((importer) => console.error(`    ${importer}`));
+    }
+  }
+  failures.forEach((failure) => console.error(failure.includes('dev/ is not deployed') ? failure : `cannot scan ${failure}`));
+  const devDeclared = devImports.filter((d) => d.declared).map((d) => `${d.label}:${d.line} -> ${d.resolved} (dynamic, declared)`);
+
+  console.log(`import urls files=${files.length} relative imports=${relativeImports} modules=${modules.size} computed dynamic imports skipped=${computedDynamicImports} modules with multiple URLs=${duplicated.length} scan failures=${failures.length} dev-only imports=${devDeclared.length} [${devDeclared.join('; ')}]`);
+  process.exitCode = duplicated.length || failures.length ? 1 : 0;
 }
 
-const duplicated = [...modules.entries()]
-  .filter(([, variants]) => variants.size > 1)
-  .sort(([left], [right]) => left.localeCompare(right));
-
-for (const [modulePath, variants] of duplicated) {
-  console.error(`${modulePath} (${variants.size} URLs)`);
-  for (const [variant, importers] of variants) {
-    console.error(`  ${variant}`);
-    importers.forEach((importer) => console.error(`    ${importer}`));
-  }
-}
-failures.forEach((failure) => console.error(failure.includes('dev/ is not deployed') ? failure : `cannot scan ${failure}`));
-const devDeclared = devImports.filter((d) => d.declared).map((d) => `${d.label}:${d.line} -> ${d.resolved} (dynamic, declared)`);
-
-console.log(`import urls files=${files.length} relative imports=${relativeImports} modules=${modules.size} computed dynamic imports skipped=${computedDynamicImports} modules with multiple URLs=${duplicated.length} scan failures=${failures.length} dev-only imports=${devDeclared.length} [${devDeclared.join('; ')}]`);
-process.exitCode = duplicated.length || failures.length ? 1 : 0;
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

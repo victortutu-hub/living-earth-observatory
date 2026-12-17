@@ -1,0 +1,31 @@
+{
+  "generatedBy": "LOT 106 (by hand; checked by tests/vendor-manifest.test.js)",
+  "packages": [
+    {
+      "name": "Basis Universal transcoder (BinomialLLC/basis_universal), WebAssembly build shipped with three.js",
+      "version": "unknown",
+      "versionReason": "Neither file carries a version: basis_transcoder.js has no header (it starts with the Emscripten wrapper 'var BASIS = (function() {'), basis_transcoder.wasm has no custom 'producers' section and no version string (only an exported symbol named 'version', with no literal value). three.js does not record which basis_universal commit it built. The copy is identified by provenance below, not by a Basis version.",
+      "license": "Apache-2.0",
+      "licenseEvidence": "Not stated in the files themselves (no licence header in either). Declared Apache License 2.0 by examples/jsm/libs/basis/README.md of the same three.js package and by https://github.com/BinomialLLC/basis_universal/blob/master/LICENSE. No LICENSE file is kept in vendor/basis/.",
+      "source": "three@0.160.0 npm tarball, package/examples/jsm/libs/basis/ (byte-identical; the version of three the pages loaded from the CDN when vendor/basis/ was added in commit b7b1320, 2026-08-12)",
+      "tarball": "https://registry.npmjs.org/three/-/three-0.160.0.tgz",
+      "integrity": "sha512-DLU8lc0zNIPkM7rH5/e1Ks1Z8tWCGRq6g8mPowdDJpw1CFBJMU7UoJjC6PefXW7z//SSl0b2+GCw14LB+uDhng==",
+      "provenanceCheckedAt": "2026-12-17: tarball sha512 equal to the npm registry dist.integrity; both files equal byte for byte to the ones in the tarball",
+      "usedBy": "src/earth/ktx2-support.js (KTX2Loader.setTranscoderPath('./vendor/basis/')); not in the deploy archive, kept on the server as is (DEPLOY-cPanel-WinSCP.md section 0b)",
+      "files": [
+        {
+          "path": "basis/basis_transcoder.js",
+          "bytes": 62337,
+          "sha256": "48a0ef319a28bf0224ee88ded34f74eaf97c175bba9eb18b47fb9720510ad6c4",
+          "source": "tarball:package/examples/jsm/libs/basis/basis_transcoder.js"
+        },
+        {
+          "path": "basis/basis_transcoder.wasm",
+          "bytes": 499935,
+          "sha256": "79ae97d781e10a566659c689b7bb1de91726453f55f9f5e3bcc07a4e3904070f",
+          "source": "tarball:package/examples/jsm/libs/basis/basis_transcoder.wasm"
+        }
+      ]
+    }
+  ]
+}

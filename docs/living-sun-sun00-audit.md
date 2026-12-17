@@ -124,9 +124,10 @@ Legendă CORS: ACAO = antetul `Access-Control-Allow-Origin` primit pentru `Origi
 | `https://www.lmsal.com` (HEK) | De confirmat | Probabil |
 | `https://helioviewer.org`, `https://sdo.gsfc.nasa.gov`, `https://www.swpc.noaa.gov`, `https://gong.nso.edu` | `doc-link` pentru credit | — |
 
-**Credit** (formule obișnuite ale furnizorilor, de confirmat pe paginile lor înainte de publicare):
-- **SDO:** „Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.”
-- **Helioviewer:** „Images served by Helioviewer.org (Helioviewer Project, ESA & NASA)”.
+**Credit** (formule obișnuite ale furnizorilor; pentru SDO, Helioviewer și SOHO/LASCO **final din LOT 105**, 17 dec. 2026 — textul afișat pe pagină e cel din `src/config/source-registry.js`; restul rămân formulele obișnuite, pentru surse încă nefolosite în pagină):
+- **SDO:** „Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams.” — final (LOT 105), urmat pe pagină de „Images via the Helioviewer Project (helioviewer.org)”.
+- **Helioviewer:** „Images via the Helioviewer Project (helioviewer.org)” — final (LOT 105); propunerea inițială era „Images served by Helioviewer.org (Helioviewer Project, ESA & NASA)”.
+- **SOHO/LASCO C2** (adăugat în LOT 105, doar cu stratul C2 pornit): „LASCO C2: courtesy of the SOHO/LASCO consortium. SOHO is a project of international cooperation between ESA and NASA. Images via the Helioviewer Project (helioviewer.org).” — final.
 - **GONG:** „Data obtained by the Global Oscillation Network Group (GONG) program, managed by the National Solar Observatory (NSO/AURA/NSF)”.
 - **NOAA SWPC:** „NOAA Space Weather Prediction Center” (date guvernamentale SUA, domeniu public).
 - **DONKI:** „NASA CCMC / Space Weather Database Of Notifications, Knowledge, Information (DONKI)”.
