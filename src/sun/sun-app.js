@@ -44,7 +44,7 @@ import {
   SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, SUN_TILE_PX, chooseTileScale, closestImageDate,
   coronaProvenance, createHelioviewerClient, instrumentProvenance, sunProxyBase, tilesForRect,
 } from './helioviewer-client.js';
-import { HV_NOMINAL_RADIUS_ARCSEC, coronaFitZoom, coronaFrameFromHeader, discLayout, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
+import { HV_NOMINAL_RADIUS_ARCSEC, coronaFitZoom, coronaFrameFromHeader, coronaModerateZoom, discLayout, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
 import { featheredCoronaPicture } from './sun-corona-edge.js';
 import { drawImagery, imageryTransform, prepareCanvas } from './sun-imagery-draw.js'; // LOT 99: shared with the flight (src/gateway/sun-flight.js)
 import { createSwpcClient } from './swpc-client.js';
@@ -56,6 +56,8 @@ const REGION_FILE_MS = 32 * DAY_MS; // NOAA keeps about 30 days of region report
 const CLICK_PX = 6; // a longer move of the pointer is a drag
 export const SUN_TILE_CACHE_LIMIT = 64;
 export const SUN_ZOOM_STEP = 1.6;
+// LOT 107: +, -, Fit and the C2 frame change the view over this time (ease-out cubic); at once with reduced motion.
+export const SUN_ZOOM_TWEEN_MS = 260;
 /** The wait a refused request was given (HTTP 429), in ms; null for any other failure (pure; tested). */
 export function rateLimitWaitMs(error) {
   for (let e = error; e; e = e.cause) if (e.status === 429) return Math.min(RATE_LIMIT_MAX_WAIT_MS, Number.isFinite(e.retryAfter) ? e.retryAfter : 0);
@@ -308,7 +310,11 @@ export async function startSunApp({
   const view = { zoom: 1, centre: { x: 0, y: 0 } };
   // LOT 98: the extended corona. entry: closest C2 image of corona.date; head: its header frame; tiles: `${x}:${y}` -> tile.
   let coronaOn = false;
-  let coronaFitView = false; // Fit with the corona: its zoom follows the size of the stage
+  // LOT 107: the Fit frame depends on what is drawn, not on the switch: atFit (the view was not zoomed or panned by hand: its
+  // zoom follows the size of the stage); coronaDrawn: a C2 image was on the last frame drawn (moderate Fit, ~3 R☉).
+  let atFit = true;
+  let coronaDrawn = false;
+  let zoomTween = null; // the animated change of view: { raf, ... }; ended on dispose
   // soft: the 4 tiles composed once, with the edge of the C2 field softened (sun-corona-edge.js): { id, bitmap } or null
   const corona = { date: null, controller: null, entry: null, head: null, tiles: new Map(), soft: null, softening: null };
 
@@ -633,7 +639,7 @@ export async function startSunApp({
     client.storeInBackground?.();
     const pAngleDeg = pForImage();
     const labelBoxes = [];
-    if (coronaFitView) view.zoom = minZoom();
+    followFit();
     lastTransform = drawImagery(canvas, {
       labelBoxes, view, layoutOptions: layoutOptions(), frame: frame.frame, tiles: frame.picture ? tiles : new Map(), picture: frame.picture, image: frame.image, showGrid: showGrid && frame.exact && !frame.playing, pAngleDeg, rotateP,
       corona: frame.corona ? { frame: frame.corona.frame, picture: frame.corona.picture } : null,
@@ -641,6 +647,7 @@ export async function startSunApp({
     Object.assign(canvas.dataset, { shown: 'lapse', imageId: frame.id, observedAt: frame.observedAt, pAngleDeg: pAngleDeg?.toFixed(3) ?? '', instrument: instrument.key, grid: String(showGrid && frame.exact && !frame.playing), corona: frame.corona?.id || '' });
     delete canvas.dataset.tileScale;
     paintRegions(labelBoxes);
+    coronaChanged(Boolean(frame.corona));
     canvas.setAttribute('aria-label', frame.corona
       ? `Time-lapse of the outer corona seen by SOHO/LASCO C2${frame.playing ? ' (playing)' : `, frame observed ${frame.corona.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, around the ${instrument.label} frame of the same step by SDO (${frame.aiaObservedAt ? 'not simultaneous' : 'none for this step'}), processed for display by the Helioviewer Project.`
       : `${instrument.label} images of the Sun by SDO, time-lapse${frame.playing ? ' (playing)' : `, frame observed ${frame.observedAt.slice(0, 16).replace('T', ' ')} UTC`}, processed for display by the Helioviewer Project.`);
@@ -650,7 +657,7 @@ export async function startSunApp({
     if (disposed || !astronomySettled) return;
     const lapseFrame = lapse?.view();
     if (lapseFrame) { renderLapse(lapseFrame); return; }
-    if (coronaFitView) view.zoom = minZoom(); // LOT 98: Fit with the corona follows the size of the stage
+    followFit(); // LOT 98/107: the Fit follows the size of the stage
     if (selectedImage() && selectedFrame()?.ok) { // the tiles in view are asked for before anything of the image is drawn
       lastTransform = imageryTransform(canvas, { view, layoutOptions: layoutOptions(), pAngleDeg: pForImage(), rotateP }).t;
       currentScale = chooseTileScale(lastTransform.pxPerArcsec, Math.min(window.devicePixelRatio || 1, 2));
@@ -688,6 +695,7 @@ export async function startSunApp({
       canvas.dataset.corona = '';
     }
     paintRegions(labelBoxes);
+    if (kind !== 'hold') coronaChanged(Boolean(canvas.dataset.corona)); // while an image loads, the frame waits for it
     if (kind !== 'hold' && !firstView) { firstView = true; safely('Space weather', () => weather?.refresh()); }
     canvas.setAttribute('aria-label', observed
       ? `${instrument.label} image of the Sun observed ${selectedFrame().observedAt.slice(0, 16).replace('T', ' ')} UTC by SDO, processed for display by the Helioviewer Project${showGrid ? ', with the heliographic grid from the image header' : ''}${coronaStill() ? `; around it the outer corona seen by SOHO/LASCO C2, observed ${coronaStill().image.observedAt.slice(0, 16).replace('T', ' ')} UTC (not simultaneous), with its occulter and the gap to the SDO field marked` : ''}.`
@@ -1084,38 +1092,105 @@ export async function startSunApp({
   };
 
   // ---- View: zoom about a screen point, pan by dragging; centre and zoom are kept across instruments.
+  const stageLayout = () => discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
   const maxZoom = () => {
-    const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
+    const layout = stageLayout();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     return Math.max(1, (1 / 0.6) / dpr / (layout.radius / HV_NOMINAL_RADIUS_ARCSEC));
   };
-  // LOT 98: with the corona the view may go out to its Fit (about 6 solar radii); without it the disc fit stays the limit.
-  const minZoom = () => (coronaOn ? coronaFitZoom(discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions())) : 1);
+  // LOT 98: with the corona the view may go out to the whole C2 field (about 6 solar radii); without it the disc fit stays
+  // the limit. LOT 107: "with the corona" is a C2 image drawn, not the switch alone.
+  const minZoom = () => (coronaDrawn ? coronaFitZoom(stageLayout()) : 1);
+  // LOT 107: the Fit frame: the disc fit, or with a C2 image drawn a moderate one (coronaModerateZoom: ~3 R☉, disc >= 40 %).
+  const fitZoom = () => (coronaDrawn ? coronaModerateZoom(stageLayout()) : 1);
   const clampCentre = () => {
     const limit = coronaOn ? CORONA_PAN_LIMIT_ARCSEC : PAN_LIMIT_ARCSEC;
     view.centre.x = Math.max(-limit, Math.min(limit, view.centre.x));
     view.centre.y = Math.max(-limit, Math.min(limit, view.centre.y));
   };
-  function fitView() { view.zoom = minZoom(); view.centre = { x: 0, y: 0 }; coronaFitView = coronaOn; }
-  function zoomAt(factor, sx, sy) {
+  // The Frame centre that keeps the Helioviewer point `at` under the screen point (sx, sy) at `zoom`.
+  const centreKeeping = (at, sx, sy, zoom) => {
+    const layout = stageLayout();
+    const probe = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom, centre: { x: 0, y: 0 }, pAngleDeg: rotateP ? pForImage() ?? 0 : 0 });
+    const under = probe.toFrame(sx, sy);
+    return { x: at.x - under.x, y: at.y - under.y };
+  };
+  function stopZoomTween() {
+    if (!zoomTween) return;
+    window.cancelAnimationFrame?.(zoomTween.raf);
+    zoomTween = null;
+  }
+  /**
+   * LOT 107: one change of view, animated (SUN_ZOOM_TWEEN_MS, ease-out cubic) for +, -, Fit and the C2 frame alike: the zoom
+   * geometrically, the centre either towards `toCentre` or so that `pivot` ({ at, sx, sy }) stays under its screen point.
+   * Owned by the page: a new change replaces it, dispose cancels it; reduced motion: at once.
+   */
+  function tweenView(toZoom, { toCentre = null, pivot = null } = {}) {
+    stopZoomTween();
+    const fromZoom = view.zoom;
+    const fromCentre = { ...view.centre };
+    const step = (u) => {
+      view.zoom = u >= 1 ? toZoom : fromZoom * (toZoom / fromZoom) ** u;
+      if (toCentre) view.centre = { x: fromCentre.x + (toCentre.x - fromCentre.x) * u, y: fromCentre.y + (toCentre.y - fromCentre.y) * u };
+      else if (pivot) view.centre = centreKeeping(pivot.at, pivot.sx, pivot.sy, view.zoom);
+      clampCentre();
+    };
+    const instant = typeof window.requestAnimationFrame !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (instant) { step(1); render(); return; }
+    const start = window.performance?.now?.() ?? Date.now();
+    const tick = (now) => {
+      if (disposed || !zoomTween) return;
+      const t = Math.min(1, Math.max(0, (now - start) / SUN_ZOOM_TWEEN_MS));
+      step(1 - (1 - t) ** 3);
+      if (t < 1) zoomTween.raf = window.requestAnimationFrame(tick);
+      else zoomTween = null;
+      endFade(); // the old picture does not follow the view
+      render();
+    };
+    zoomTween = { toZoom, raf: window.requestAnimationFrame(tick) };
+  }
+  /** Before a frame is drawn: at Fit the zoom follows the size of the stage (not while a change of view is animated). */
+  function followFit() {
+    if (!atFit || zoomTween) return;
+    view.zoom = fitZoom();
+    view.centre = { x: 0, y: 0 };
+  }
+  /**
+   * LOT 107: after a frame is drawn: whether a C2 image is on it. Only that changes the frame of the view: at Fit it goes
+   * (animated) to the moderate C2 Fit or back to the disc fit; a zoom chosen by hand is kept (only brought back to the disc fit
+   * if the C2 image went and the view was wider than the disc fit).
+   */
+  function coronaChanged(drawn) {
+    if (drawn === coronaDrawn) return;
+    coronaDrawn = drawn;
+    if (atFit) tweenView(fitZoom(), { toCentre: { x: 0, y: 0 } });
+    else if (!drawn && (zoomTween?.toZoom ?? view.zoom) < 1) tweenView(1, { toCentre: { x: 0, y: 0 } });
+  }
+  function fitView() { atFit = true; endFade(); tweenView(fitZoom(), { toCentre: { x: 0, y: 0 } }); }
+  function zoomAt(factor, sx, sy, animate = false) {
     if (!lastTransform) return;
     endFade(); // the old picture does not follow the view
-    const before = lastTransform.toFrame(sx, sy);
+    const at = lastTransform.toFrame(sx, sy);
     const least = minZoom();
-    view.zoom = Math.max(least, Math.min(maxZoom(), view.zoom * factor));
-    if (view.zoom === least) { fitView(); render(); return; }
-    coronaFitView = false;
-    const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions());
-    const probe = viewTransform({ anchor: { x: layout.cx, y: layout.cy }, fitRadiusPx: layout.radius, zoom: view.zoom, centre: { x: 0, y: 0 }, pAngleDeg: rotateP ? pForImage() ?? 0 : 0 });
-    const at = probe.toFrame(sx, sy);
-    view.centre = { x: before.x - at.x, y: before.y - at.y };
+    const target = Math.max(least, Math.min(maxZoom(), (zoomTween?.toZoom ?? view.zoom) * factor));
+    if (target <= least) { // the widest view: centred (with a C2 image, the whole C2 field; without, the disc fit = Fit)
+      atFit = least === fitZoom();
+      if (animate) tweenView(least, { toCentre: { x: 0, y: 0 } });
+      else { stopZoomTween(); view.zoom = least; view.centre = { x: 0, y: 0 }; render(); }
+      return;
+    }
+    atFit = false;
+    if (animate) { tweenView(target, { pivot: { at, sx, sy } }); return; }
+    stopZoomTween();
+    view.zoom = target;
+    view.centre = centreKeeping(at, sx, sy, target);
     clampCentre();
     render();
   }
-  const anchorPoint = () => { const l = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions()); return [l.cx, l.cy]; };
-  zoomIn.addEventListener('click', () => zoomAt(SUN_ZOOM_STEP, ...anchorPoint()), { signal });
-  zoomOut.addEventListener('click', () => zoomAt(1 / SUN_ZOOM_STEP, ...anchorPoint()), { signal });
-  zoomFit.addEventListener('click', () => { fitView(); render(); }, { signal });
+  const anchorPoint = () => { const l = stageLayout(); return [l.cx, l.cy]; };
+  zoomIn.addEventListener('click', () => zoomAt(SUN_ZOOM_STEP, ...anchorPoint(), true), { signal });
+  zoomOut.addEventListener('click', () => zoomAt(1 / SUN_ZOOM_STEP, ...anchorPoint(), true), { signal });
+  zoomFit.addEventListener('click', () => fitView(), { signal });
   canvas.addEventListener('wheel', (event) => {
     if (!lastTransform) return;
     event.preventDefault();
@@ -1144,7 +1219,8 @@ export async function startSunApp({
     const b = lastTransform.toFrame(event.clientX, event.clientY);
     view.centre = { x: view.centre.x + (a.x - b.x), y: view.centre.y + (a.y - b.y) };
     clampCentre();
-    coronaFitView = false;
+    atFit = false;
+    stopZoomTween();
     drag.x = event.clientX; drag.y = event.clientY;
     endFade();
     render();
@@ -1170,8 +1246,9 @@ export async function startSunApp({
   gridToggle.addEventListener('change', () => { showGrid = gridToggle.checked; render(); }, { signal });
   coronaToggle.addEventListener('change', () => {
     coronaOn = coronaToggle.checked;
-    if (coronaOn) fitView(); // Fit widens to the corona
-    else { stopCorona(); if (view.zoom < 1 || coronaFitView) { view.zoom = 1; view.centre = { x: 0, y: 0 }; } coronaFitView = false; clampCentre(); }
+    // LOT 107: the switch alone does not change the frame (LOT 98 went to the C2 Fit here, with or without an image): the view
+    // follows what is drawn (coronaChanged), the moderate C2 Fit once a C2 image is on the stage.
+    if (!coronaOn) { stopCorona(); clampCentre(); }
     canvas.dataset.coronaOn = String(coronaOn);
     endFade();
     lapse?.restart();
@@ -1252,6 +1329,7 @@ export async function startSunApp({
   astronomySettled = true;
   if (signal?.aborted || disposed) {
     disposed = true;
+    stopZoomTween();
     observer?.disconnect();
     closestController?.abort();
     headerController?.abort();
@@ -1285,6 +1363,7 @@ export async function startSunApp({
 
   return () => {
     disposed = true;
+    stopZoomTween();
     window.clearInterval(clock);
     window.clearTimeout(waitTimer);
     cancelRetry();

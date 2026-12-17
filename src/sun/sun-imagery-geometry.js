@@ -103,6 +103,21 @@ export function coronaFitZoom(layout, solarRadii = 6) {
   return Math.max(0.05, Math.min(1, room / (solarRadii * radius)));
 }
 
+/**
+ * LOT 107: the Fit frame when a C2 image is drawn: moderate, not the whole C2 field. The disc has a diameter of
+ * `diameterShare` (40 %) of the short side of the free area (below the header, left of / above the panel, above the footer).
+ * The two wishes of the request meet only along the long side: a disc of 40 % of the short side leaves at most 2.5 R☉ to
+ * the short side (the disc in its middle), so ~3 R☉ and more of corona are seen along the long side (3.4-4.5 R☉ on
+ * 1920x1080, 1366x768 and 390x844), about 2.3-2.7 R☉ along the short one (the C2 occulter, 2.3 R☉, stays in view).
+ * Never closer than the disc fit (1), never wider than coronaFitZoom (the whole field, reachable by zooming out).
+ * @param {{cx: number, cy: number, radius: number, area: {x: number, y: number, w: number, h: number}, top?: number}} layout discLayout()
+ */
+export function coronaModerateZoom(layout, { diameterShare = 0.4 } = {}) {
+  const { radius, area } = layout;
+  const shortSide = Math.min(area.w, area.y + area.h - (layout.top ?? area.y));
+  return Math.max(coronaFitZoom(layout), Math.min(1, (diameterShare * shortSide) / 2 / radius));
+}
+
 // LOT 100b: 0.04 solar radii (LOT 88) left the straight sides of the field visible where the corona is bright at the edge
 // (Fit, scales 2.4 and 4.8"/px, page and flight final frame alike): the band is wider, still only along the sides.
 export const FIELD_FADE_SOLAR_RADII = 0.15;

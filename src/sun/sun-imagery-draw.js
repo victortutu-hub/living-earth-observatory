@@ -20,6 +20,67 @@ export function prepareCanvas(canvas) {
   return { ctx, dpr, width, height };
 }
 
+// LOT 107: the direction labels (Solar N, Celestial N, E, W) are kept inside the free area of the stage: below the title card,
+// left of (or above) the panel, above the footer, off the edges. A label stays on its own direction from the disc centre;
+// beyond the visible area it stops at its edge and a chevron says the direction goes on.
+const LABEL_HALF_HEIGHT = 8;
+const LABEL_ARROW_ROOM = 12;
+
+/** The free area of the stage for the labels (CSS px): the discLayout area below its top, `margin` px off its sides. */
+export function freeArea(layout, width, height, margin = 8) {
+  const { area } = layout;
+  return {
+    x0: Math.max(0, area.x) + margin, y0: Math.max(margin, layout.top ?? area.y),
+    x1: Math.min(width, area.x + area.w) - margin, y1: Math.min(height, area.y + area.h) - margin,
+  };
+}
+
+/**
+ * Where a direction label goes: on the ray from `from` (disc centre) through `at` (its place off the limb), its box (text width
+ * + 8, 16 px high) inside `free`; drawn at `at` when it fits, else at the last point of the ray inside the area (clamped,
+ * room for the chevron when `arrow`). The point of the ray stays inside its box: near a side the box slides along that side
+ * instead of leaving the area. Moved inwards along its ray off the boxes in `taken`. Null when no point of the ray is in the area.
+ */
+export function placeDirectionLabel(ctx, { text, at, from, free, taken = [], arrow = true }) {
+  const want = Math.hypot(at.x - from.x, at.y - from.y);
+  if (!(want > 0)) return null;
+  const ux = (at.x - from.x) / want; const uy = (at.y - from.y) / want;
+  const textWidth = ctx.measureText(text).width;
+  const h = LABEL_HALF_HEIGHT;
+  const span = (hw, hh) => { // the distances along the ray at which a box (half sizes hw, hh) centred on it lies inside the area
+    let lo = 0; let hi = Infinity;
+    for (const [p, u, a, b] of [[from.x, ux, free.x0 + hw, free.x1 - hw], [from.y, uy, free.y0 + hh, free.y1 - hh]]) {
+      if (a > b) return null;
+      if (Math.abs(u) < 1e-9) { if (p < a || p > b) return null; continue; }
+      const s1 = (a - p) / u; const s2 = (b - p) / u;
+      lo = Math.max(lo, Math.min(s1, s2)); hi = Math.min(hi, Math.max(s1, s2));
+    }
+    return lo <= hi ? [lo, hi] : null;
+  };
+  const rangeFor = (w) => span(w / 2, h) ?? span(0, 0); // centred if it can be, else the point inside and the box slid
+  let w = textWidth + 8;
+  if (w > free.x1 - free.x0 || 2 * h > free.y1 - free.y0) return null;
+  let range = rangeFor(w);
+  if (!range) return null;
+  let s = want;
+  let clamped = false;
+  if (s > range[1]) {
+    clamped = arrow;
+    if (arrow && w + LABEL_ARROW_ROOM <= free.x1 - free.x0) { w += LABEL_ARROW_ROOM; range = rangeFor(w); }
+  }
+  s = Math.min(Math.max(s, range[0]), range[1]);
+  const box = (d) => {
+    const px = from.x + ux * d; const py = from.y + uy * d;
+    const x0 = Math.min(Math.max(px - w / 2, free.x0), free.x1 - w);
+    const y0 = Math.min(Math.max(py - h, free.y0), free.y1 - 2 * h);
+    return { x: x0 + w / 2, y: y0 + h, x0, x1: x0 + w, y0, y1: y0 + 2 * h, ray: { x: px, y: py } };
+  };
+  const hits = (b) => taken.some((q) => b.x0 < q.x1 && b.x1 > q.x0 && b.y0 < q.y1 && b.y1 > q.y0);
+  let b = box(s);
+  while (hits(b) && s - 2 >= range[0]) { s -= 2; b = box(s); }
+  return { text, ...b, ux, uy, clamped, textX: clamped ? b.x - LABEL_ARROW_ROOM / 2 : b.x, arrowX: b.x1 - LABEL_ARROW_ROOM / 2 - 2 };
+}
+
 /** The view of an image: where its frame lands on the canvas (also used before anything is drawn, to ask for its tiles). */
 export function imageryTransform(canvas, { view, layoutOptions, pAngleDeg, rotateP }) {
   const layout = discLayout(canvas.clientWidth, canvas.clientHeight, layoutOptions);
@@ -125,25 +186,45 @@ export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture
   ctx.font = '12px Inter, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const label = (text, at, colour) => {
-    if (at.x < 8 || at.y < 8 || at.x > width - 8 || at.y > height - 8) return;
-    ctx.fillStyle = 'rgba(3, 6, 13, 0.8)'; // readable on the bright photosphere (contrast >= 4.5)
-    const w = ctx.measureText(text).width + 8;
-    ctx.fillRect(at.x - w / 2, at.y - 8, w, 16);
-    labelBoxes.push({ x0: at.x - w / 2, y0: at.y - 8, x1: at.x + w / 2, y1: at.y + 8 });
-    ctx.fillStyle = colour;
-    ctx.fillText(text, at.x, at.y);
-  };
   // At least `px` CSS pixels outside the limb: on a small disc (the C2 fit) the labels do not pile up on each other;
   // on a disc of ~120 px or more the radii are the same as before.
   const out = (radii, px) => Math.max(radii, 1 + px / Math.max(1e-6, R * k));
-  label('Solar N', along(0, 1, out(1.12, 14)), '#67e8f9');
-  if (Number.isFinite(pAngleDeg)) {
-    const { north, east, west } = skyDirections(pAngleDeg);
-    label('Celestial N', along(north.x, north.y, out(1.3, 34)), 'rgba(207, 233, 245, 0.9)');
-    label('E', along(east.x, east.y, out(1.1, 12)), 'rgba(207, 233, 245, 0.9)');
-    label('W', along(west.x, west.y, out(1.1, 12)), 'rgba(207, 233, 245, 0.9)');
+  // LOT 107: every label of the stage (directions and C2 marks) inside the free area, none over another.
+  const free = freeArea(layout, width, height);
+  const placedAll = [];
+  const label = (text, at, colour, arrow = false) => {
+    const placed = placeDirectionLabel(ctx, { text, at, from: limbCentre, free, taken: placedAll, arrow });
+    if (!placed) return null;
+    ctx.fillStyle = 'rgba(3, 6, 13, 0.8)'; // readable on the bright photosphere (contrast >= 4.5)
+    ctx.fillRect(placed.x0, placed.y0, placed.x1 - placed.x0, placed.y1 - placed.y0);
+    labelBoxes.push({ x0: placed.x0, y0: placed.y0, x1: placed.x1, y1: placed.y1 });
+    placedAll.push(placed);
+    ctx.fillStyle = colour;
+    ctx.fillText(text, placed.textX, placed.y);
+    if (placed.clamped) { // the direction goes on beyond the visible area: a small chevron pointing along it
+      const { ux, uy } = placed; const px = -uy; const py = ux;
+      const tipX = placed.arrowX + ux * 3.5; const tipY = placed.y + uy * 3.5;
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(tipX - ux * 4 + px * 3.5, tipY - uy * 4 + py * 3.5);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(tipX - ux * 4 - px * 3.5, tipY - uy * 4 - py * 3.5);
+      ctx.stroke();
+    }
+    return placed;
+  };
+  const directions = [];
+  const direction = (text, at, colour) => { const placed = label(text, at, colour, true); if (placed) directions.push(placed); };
+  // The outer label first: when both north labels meet at the edge, Solar N gives way inwards (the order of the Fit is kept).
+  const sky = Number.isFinite(pAngleDeg) ? skyDirections(pAngleDeg) : null;
+  if (sky) direction('Celestial N', along(sky.north.x, sky.north.y, out(1.3, 34)), 'rgba(207, 233, 245, 0.9)');
+  direction('Solar N', along(0, 1, out(1.12, 14)), '#67e8f9');
+  if (sky) {
+    direction('E', along(sky.east.x, sky.east.y, out(1.1, 12)), 'rgba(207, 233, 245, 0.9)');
+    direction('W', along(sky.west.x, sky.west.y, out(1.1, 12)), 'rgba(207, 233, 245, 0.9)');
   }
+  canvas.dataset.labels = JSON.stringify(directions.map((d) => ({ text: d.text, x0: +d.x0.toFixed(1), y0: +d.y0.toFixed(1), x1: +d.x1.toFixed(1), y1: +d.y1.toFixed(1), clamped: d.clamped })));
   delete canvas.dataset.coronaOcculterR;
   if (corona?.frame?.ok && corona.frame.occulterRadii) {
     // The C2 occulter (HV_ROCC_INNER of its header, in solar radii), dashed; the band between it and the edge of the SDO field

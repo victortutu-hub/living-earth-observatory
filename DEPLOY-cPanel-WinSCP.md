@@ -168,12 +168,15 @@ fiecare pas începe doar după ce precedentul s-a terminat și a fost verificat)
 
 - **Staging:** creezi `public_html/_staging-himalaya-<N>/`, urci acolo arhiva și o dezarhivezi în el.
 - **Ce nu e în arhivă se copiază pe server, din producție în staging:** fișierele din rădăcina
-  `assets/` și folderul `vendor/` (paginile le referă relativ). În HEAD, rădăcina `assets/` are 8
+  `assets/` și folderul `vendor/` (paginile le referă relativ). Pe server, rădăcina `assets/` are 7
   fișiere: `blue-marble-ng-4096x2048.jpg`, `eo_base_2020_clean_3600x1800.png`,
-  `etopo2022-surface-m-2160x1080.json`, `etopo2022-surface-m-2160x1080.ktx2`,
-  `etopo2022-surface-m-2160x1080.r16f.bin`, `mod44w-water-2160x1080.png`,
-  `moon-ldem-elevation-1024x512.jpg`, `moon-lroc-color-1k-1024x512.jpg`. (Procedura de până acum
-  vorbea de 7; la următorul deploy verifici pe server că toate cele 8 există.)
+  `etopo2022-surface-m-2160x1080.ktx2`, `etopo2022-surface-m-2160x1080.r16f.bin`,
+  `mod44w-water-2160x1080.png`, `moon-ldem-elevation-1024x512.jpg`,
+  `moon-lroc-color-1k-1024x512.jpg`. Notă (LOT 107): în HEAD rădăcina are un al 8-lea fișier,
+  `etopo2022-surface-m-2160x1080.json`, care **nu se urcă**: sunt doar metadatele scrise de
+  `tools/build-relief.mjs` alături de `.ktx2` / `.r16f.bin`; browserul nu îl cere niciodată
+  (`src/earth/relief-linear.js` încarcă doar `.ktx2`, `.r16f.bin` și `mod44w-water`), deci lipsa lui pe
+  server nu dă niciun `404`.
 - **Hash-urile în staging față de manifest:** agregatul sha256 al manifestului și numărul de fișiere
   (341 la deploy-himalaya-51) trebuie să fie identice cu cele afișate de `tools/build-deploy.mjs`.
 - **Verificare în staging:** deschizi `https://luminomorphism.ro/_staging-himalaya-<N>/` + `index.html`,
