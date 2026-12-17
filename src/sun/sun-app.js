@@ -519,7 +519,7 @@ export async function startSunApp({
     const still = observed ? coronaStill() : null;
     footer.textContent = observed && frame?.observedAt
       // The polarity key stays in the panel legend and the claim, so the footer keeps the same height on every instrument.
-      ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit} (credit provisional)${still ? coronaFooter(still.image.observedAt) : ''}`
+      ? `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${credit}.${still ? coronaFooter(still.image.observedAt) : ''}`
       : kind === 'hold' ? 'Loading SDO imagery…'
       : geometry ? 'Geometry: Astronomy Engine 2.1.19 (MIT) · physical model, not an observation · SDO imagery not shown'
       : 'Outline of the disc only · no ephemeris · SDO imagery not shown';
@@ -552,8 +552,8 @@ export async function startSunApp({
     provenanceNote.textContent = `${instrument.label}: ${instrument.note}.${frame.corona ? ` ${SUN_CORONA.label}: ${SUN_CORONA.note}.` : ''}`;
     legend.hidden = instrument.kind !== 'magnetogram';
     footer.textContent = frame.corona
-      ? `${frame.aiaObservedAt ? `${instrument.label} · ${frame.aiaObservedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit} (credit provisional)` : `no ${instrument.label} frame for this step`}${coronaFooter(frame.corona.observedAt)}`
-      : `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit} (credit provisional)`;
+      ? `${frame.aiaObservedAt ? `${instrument.label} · ${frame.aiaObservedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit}.` : `no ${instrument.label} frame for this step`}${coronaFooter(frame.corona.observedAt)}`
+      : `${instrument.label} · ${frame.observedAt.slice(0, 19).replace('T', ' ')} UTC · ${instrumentProvenance(instrument).replace(/ polarity:.*$/, '')} · ${SOURCE_DEFINITIONS.helioviewerSdo.credit}.`;
     imageReadout.replaceChildren(...imageRows(instrument, { id: frame.id }, frame.exact ? frame.frame : { observedAt: frame.observedAt }, null).flatMap(([labelText, value]) => {
       const dt = document.createElement('dt'); dt.textContent = labelText === 'Tiles shown' ? 'Frame shown' : labelText;
       const dd = document.createElement('dd'); dd.textContent = labelText === 'Tiles shown' ? `time-lapse, whole field, ${frame.width} px` : value;

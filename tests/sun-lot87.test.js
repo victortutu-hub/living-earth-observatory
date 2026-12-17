@@ -195,7 +195,10 @@ describe('LOT 87: registry, sources and page', () => {
     expect(sun.roadmap.criteria.find((c) => c.id === 'sdo-imagery').done).toBe(true);
     expect(sun.roadmap.criteria.find((c) => c.id === 'instrument-switch').done).toBe(true);
     expect(SOURCE_DEFINITIONS.helioviewerSdo).toMatchObject({ provenance: 'observed', observatories: ['living-sun'] });
-    expect(SOURCE_DEFINITIONS.helioviewerSdo.creditStatus).toMatch(/^provisional/);
+    // LOT 105: the final, official wording; no provisional mark anywhere
+    expect(SOURCE_DEFINITIONS.helioviewerSdo.credit).toBe('Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. Images via the Helioviewer Project (helioviewer.org)');
+    expect(SOURCE_DEFINITIONS.helioviewerSdo.creditStatus).toMatch(/^final \(official acknowledgement wording/);
+    expect(SOURCE_DEFINITIONS.helioviewerSdo.creditStatus).not.toMatch(/provisional|provizoriu|confirm/i);
   });
 
   it('the page: switch, observation times, grid toggle, zoom, legend, orientation; the claims on the disc', () => {

@@ -165,7 +165,7 @@ describe('LOT 98: what the page says', () => {
     expect(m.observed).toBe(true);
     expect(m.text).toContain('SOHO/LASCO C2 white light, processed for display by the Helioviewer Project');
     expect(m.text).toContain('observed 2026-12-11 12:00:34 UTC · not simultaneous with AIA 171 Å (30 min apart)');
-    expect(m.text).toContain('SOHO (ESA/NASA)');
+    expect(m.text).toContain(' · LASCO C2: courtesy of the SOHO/LASCO consortium. SOHO is a project of international cooperation between ESA and NASA. Images via the Helioviewer Project (helioviewer.org).'); // LOT 105: the final credit, shown only with C2 on
     expect(coronaMessage({ ...base, tiles: 3 }).text).toContain('1 of its 4 tiles could not be loaded (dark)');
     expect(coronaProvenance()).toMatch(/^observed · SOHO\/LASCO C2/);
   });
@@ -286,9 +286,10 @@ describe('LOT 98: the edge of the C2 field, softened from the picture itself', (
 });
 
 describe('LOT 98: registry, page and frozen clip', () => {
-  it('a source of its own (SOHO, observed, provisional credit), declared for Living Sun; the switch is off by default', () => {
-    expect(SOURCE_DEFINITIONS.helioviewerLasco).toMatchObject({ provenance: 'observed', observatories: ['living-sun'], credit: expect.stringContaining('SOHO (ESA/NASA)') });
-    expect(SOURCE_DEFINITIONS.helioviewerLasco.creditStatus).toMatch(/^provisional/);
+  it('a source of its own (SOHO, observed, final credit since LOT 105), declared for Living Sun; the switch is off by default', () => {
+    expect(SOURCE_DEFINITIONS.helioviewerLasco).toMatchObject({ provenance: 'observed', observatories: ['living-sun'], credit: 'LASCO C2: courtesy of the SOHO/LASCO consortium. SOHO is a project of international cooperation between ESA and NASA. Images via the Helioviewer Project (helioviewer.org)' });
+    expect(SOURCE_DEFINITIONS.helioviewerLasco.creditStatus).toMatch(/^final \(official acknowledgement wording/);
+    expect(SOURCE_DEFINITIONS.helioviewerLasco.creditStatus).not.toMatch(/provisional|provizoriu|confirm/i);
     expect(platformRegistry.getObservatory('living-sun').sources).toContain('helioviewerLasco');
     const html = text('living-sun.html');
     expect(html).toMatch(/<input id="sunCorona" type="checkbox" aria-describedby="sunCoronaStatus">/); // no "checked"
