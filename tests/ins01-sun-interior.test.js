@@ -47,12 +47,17 @@ describe('INS-01 source and provenance', () => {
     expect(src).not.toMatch(/^import /m);
   });
 
-  it('no page and no other module imports the interior model or its data yet', () => {
-    // The Sun modules and the pages (the only places that could load it).
+  it('no page imports the interior model or its data (INS-02: only the interior modules, loaded at the click)', () => {
+    // The Sun modules and the pages (the only places that could load it). INS-02: the interior controller and scene use
+    // it, and sun-app.js reaches them only by a dynamic import behind ?interior=1 (tests/ins02-sun-interior-scene.test.js).
     const hits = [];
     const sunDir = path.join(ROOT, 'src', 'sun');
+    const interior = new Set(['sun-interior-model.js', 'sun-interior-controller.js', 'sun-interior-scene.js']);
     for (const f of fs.readdirSync(sunDir)) {
-      if (/\.js$/.test(f) && f !== 'sun-interior-model.js' && /sun-interior/.test(fs.readFileSync(path.join(sunDir, f), 'utf8'))) hits.push(f);
+      if (!/\.js$/.test(f) || interior.has(f)) continue;
+      const src = fs.readFileSync(path.join(sunDir, f), 'utf8');
+      const uses = src.match(/sun-interior[\w-]*/g) || [];
+      if (f === 'sun-app.js' ? uses.some((u) => u !== 'sun-interior-controller') || /^import[^;]*sun-interior/m.test(src) : uses.length) hits.push(f);
     }
     for (const f of fs.readdirSync(ROOT)) {
       if (f.endsWith('.html') && /sun-interior/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))) hits.push(f);

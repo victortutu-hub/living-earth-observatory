@@ -1322,6 +1322,39 @@ export async function startSunApp({
     onChange: () => { render(); publishImagery(); },
   });
 
+  // INS-02: "Inside the Sun", only with ?interior=1; the scene (three.js) and its data load at the click. The interior is
+  // an overlay: the page's view (scale, centre, P) and panel are not changed, so the way back ends on them exactly.
+  let interior = null;
+  if (params.get('interior') === '1') {
+    const enter = document.createElement('button');
+    Object.assign(enter, { type: 'button', id: 'sunInteriorEnter', className: 'sun-button', textContent: 'Inside the Sun' });
+    const interiorNote = document.createElement('p');
+    Object.assign(interiorNote, { id: 'sunInteriorNote', className: 'sun-note' });
+    const probe = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
+    probe?.getExtension('WEBGL_lose_context')?.loseContext();
+    if (!probe) { enter.disabled = true; interiorNote.textContent = 'Needs WebGL (a 2D version is planned).'; }
+    instrumentList.closest('fieldset').after(enter, interiorNote);
+    const interiorDisc = () => { // the disc as the page draws it now (CSS px), and the P it is turned by
+      const frame = lapse?.view()?.frame || selectedFrame();
+      const t = lastTransform || imageryTransform(canvas, { view, layoutOptions: layoutOptions(), pAngleDeg: pForImage(), rotateP }).t;
+      const c = t.toScreen(frame?.ok ? frame.centre.x : 0, frame?.ok ? frame.centre.y : 0);
+      return { cx: c.x, cy: c.y, r: (frame?.ok ? frame.radius : HV_NOMINAL_RADIUS_ARCSEC) * t.pxPerArcsec, pDeg: rotateP ? pForImage() ?? 0 : 0 };
+    };
+    enter.addEventListener('click', async () => {
+      enter.disabled = true;
+      interiorNote.textContent = 'Loading the interior…';
+      try {
+        const { openSunInterior } = await import('./sun-interior-controller.js');
+        if (disposed) return;
+        interior = await openSunInterior({ disc: interiorDisc, note: interiorNote, search, onClosed: () => { interior = null; enter.disabled = false; enter.focus(); } });
+      } catch (error) {
+        console.warn('[Living Sun] The interior could not be loaded.', error);
+        interiorNote.textContent = 'The interior could not be loaded; the disc stays.';
+        enter.disabled = false;
+      }
+    }, { signal });
+  }
+
   let engineTimer = 0;
   const engine = Promise.resolve(loadAstronomy()).catch((error) => { console.error('[Living Sun] The ephemeris module failed.', error); return null; });
   astronomy = await Promise.race([engine, new Promise((resolve) => { engineTimer = window.setTimeout(resolve, SUN_FIRST_TIMEOUT_MS, null); })]);
@@ -1363,6 +1396,7 @@ export async function startSunApp({
 
   return () => {
     disposed = true;
+    interior?.dispose();
     stopZoomTween();
     window.clearInterval(clock);
     window.clearTimeout(waitTimer);
