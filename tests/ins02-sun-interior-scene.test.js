@@ -306,7 +306,7 @@ describe('INS-02b legend: the same colour function as the shells', () => {
     const bar = legend.children[0];
     expect(bar.className).toBe('sun-interior-legend-bar');
     const expected = legendColours(bar.width).map((c, i) => [i, `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`]);
-    expect(painted).toEqual(expected);
+    expect(painted.slice(0, bar.width)).toEqual(expected); // INS-05: the rotation legend (its own bar) is painted after it
     const ticks = legend.children[1].children;
     expect(ticks.map((t) => t.textContent)).toEqual(['5 kK', '50 kK', '1 MK', '10 MK']);
     ticks.forEach((t, i) => expect(t.style.cssText).toMatch(`left:${Math.round(scalePosition(LEGEND_TICKS[i][0]) * bar.width)}px`));

@@ -24,10 +24,16 @@
 //     model's, the images' own geometry beyond the limb), the quarter cut of 1-4 kept; the observed spheres give way to
 //     their limb in the plane of the sky (5 a line at 1 R, 6 its 0.003 R annulus, 7 / 8 their off-limb image on one half
 //     each, 9 its ring at true size), so the interior stays in view through the cut. The view zooms out to 6 R.
+//   * INS-05, "Rotation" (setColourMode('rotation')): the cut faces of 1-4 coloured by Ω(r, latitude) from the model's
+//     rotationAt on the separate rotation scale (sun-interior-rotation.js), grey where it is not resolved (the whole core);
+//     every thermal colour (faces, outer surfaces, inner walls) gives way to neutral grey meanwhile. A few meridians on the
+//     outside of the convection zone turn at the measured rate of their latitude (setRotationTime), speeded up by the
+//     declared factor, and shear as differential rotation does. Geometry, layout and the way back are untouched.
 //   * INS-04: the far side of 5-8 very dark and neutral (its "far side · not observed" note is placed by the controller,
 //     farSides()); the off-limb ring of 171 / 193 fades out over its last band instead of ending on a hard edge.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { OBSERVED_SHELLS, discUv } from './sun-interior-projection.js';
+import { NOT_RESOLVED, meridianLongitude, rotationColourAt } from './sun-interior-rotation.js';
 
 // ---- The colour scale (STYLISATION) ----------------------------------------------------------------------------------
 // INS-02b: a thermal scale on log10 T, interpolated in OKLab. INS-04: moved unchanged to sun-interior-colour.js (pure, no
@@ -286,7 +292,7 @@ export function cutFaceGrid(rings, phi, M = 48) {
   return { positions, index, rings, M };
 }
 
-function cutFaceGeometry(rings, phi, colourOf, shade = 1) {
+function cutFaceGeometry(rings, phi, colourOf, shade = 1, rotationOf = null) {
   const grid = cutFaceGrid(rings, phi);
   const colours = [];
   rings.forEach((r) => { const c = colourOf(r); for (let j = 0; j <= grid.M; j += 1) colours.push(c.r * shade, c.g * shade, c.b * shade); });
@@ -294,7 +300,19 @@ function cutFaceGeometry(rings, phi, colourOf, shade = 1) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(grid.positions, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
   g.setIndex(grid.index);
+  // INS-05: the same vertices coloured by Ω(r, latitude) (theta from the north pole: latitude = 90° - theta).
+  g.userData.temperature = new Float32Array(colours);
+  if (rotationOf) {
+    const rot = [];
+    rings.forEach((r) => { for (let j = 0; j <= grid.M; j += 1) { const c = rotationOf(r, 90 - (180 * j) / grid.M); rot.push(c.r * shade, c.g * shade, c.b * shade); } });
+    g.userData.rotation = new Float32Array(rot);
+  }
   return g;
+}
+
+/** INS-05: the vertex colour (scene's linear space) of the rotation at (r, latitude), grey where not resolved. Pure. */
+export function rotationFaceColour(model, scale, r, latDeg) {
+  return scale ? rotationColourAt(model, scale, r, latDeg) : NOT_RESOLVED;
 }
 
 /** The outline of a face (its r0 and r1 arcs, its two edges along the axis), as line segments: the slice reads as a slice. */
@@ -367,7 +385,7 @@ export const faceMarkPoint = (r, phi) => ({ x: -r * Math.cos(phi), y: 0, z: r * 
  * @param {{ host: HTMLElement, model: ReturnType<typeof import('./sun-interior-model.js').createSunInteriorModel>,
  *   profileRadii: number[], disc: { cx: number, cy: number, r: number, pDeg: number }, bloom: boolean }} options
  */
-export function createSunInteriorScene({ host, model, profileRadii, disc, bloom: wantBloom = true }) {
+export function createSunInteriorScene({ host, model, profileRadii, disc, bloom: wantBloom = true, rotation = null }) {
   const plan = shellPlan(model.layers());
   let layout = null;
   const canvas = document.createElement('canvas');
@@ -414,8 +432,9 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       sh.faceMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
       const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
       sh.edgeMaterial = keep(new THREE.LineBasicMaterial({ color: 0x03060d, transparent: true, opacity: 0, depthWrite: false }));
+      const rotationOf = rotation ? (r, lat) => { const c = rotationFaceColour(model, rotation.scale, r, lat); return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace); } : null;
       CUT_FACES.forEach((phi, face) => {
-        const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt, FACE_SHADE[face])), sh.faceMaterial);
+        const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt, FACE_SHADE[face], rotationOf)), sh.faceMaterial);
         mesh.renderOrder = i;
         body.add(mesh);
         sh.faces.push(mesh);
@@ -436,6 +455,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       // The inner wall (r0), opaque at T(r0): the empty inside of the layer is never seen through the cut.
       if (s.dInner > 0.002) {
         sh.wallMaterial = keep(new THREE.MeshBasicMaterial({ color: colourAt(s.rInner), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
+        sh.wallTemperature = sh.wallMaterial.color.clone();
         const wall = new THREE.Mesh(sphere(s.dInner), sh.wallMaterial);
         wall.renderOrder = i;
         body.add(wall);
@@ -479,6 +499,67 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
     }
     return sh;
   });
+
+  // INS-05: the meridians on the outside of the convection zone (the computed shell whose outer radius is 1).
+  const czShell = shells.find((sh) => sh.plan.computed && sh.plan.rOuter >= 1);
+  let colourMode = 'temperature';
+  let rotationSeconds = 0;
+  const neutral = new THREE.Color().setRGB(0.55, 0.56, 0.58, THREE.SRGBColorSpace);
+  shells.forEach((sh) => { if (sh.plan.computed) sh.surfaceTemperature = sh.material.uniforms.uColour.value.clone(); });
+  let meridians = null;
+  if (rotation && czShell) {
+    const { phi0, lats } = rotation.meridians;
+    const segments = phi0.length * (lats.length - 1);
+    const buffer = new Float32Array(segments * 6);
+    const geometry = keep(new THREE.BufferGeometry());
+    geometry.setAttribute('position', new THREE.BufferAttribute(buffer, 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setDrawRange(0, 0);
+    const material = keep(new THREE.LineBasicMaterial({ color: 0xf2f6fa, transparent: true, opacity: 0, depthWrite: false }));
+    const lines = new THREE.LineSegments(geometry, material);
+    lines.renderOrder = 25 + czShell.index;
+    lines.frustumCulled = false;
+    lines.visible = false;
+    czShell.body.add(lines);
+    meridians = { lines, geometry, buffer, material, radius: czShell.plan.dOuter * 1.004, r: czShell.plan.rOuter };
+  }
+  const local = new THREE.Vector3();
+  const inCut = (phi) => { const a = ((phi % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); return a > PHI_CUT_FROM && a < PHI_CUT_TO; };
+  /** INS-05: the meridians at the current rotation time, on the hemisphere facing the viewer, never across the cut. */
+  function updateMeridians() {
+    if (!meridians) return;
+    const { phi0, lats } = rotation.meridians;
+    const N = rotation.speedup.daysPerSecond;
+    const R = meridians.radius;
+    const q = czShell.body.quaternion;
+    let n = 0;
+    const point = (lat, phi) => { const th = ((90 - lat) * Math.PI) / 180; return [-R * Math.cos(phi) * Math.sin(th), R * Math.cos(th), R * Math.sin(phi) * Math.sin(th)]; };
+    const facing = (x, y, z) => local.set(x, y, z).applyQuaternion(q).z > 0;
+    for (const p0 of phi0) {
+      let prev = null;
+      for (const lat of lats) {
+        const phi = meridianLongitude(model, meridians.r, lat, p0, rotationSeconds, N);
+        const cur = phi === null || inCut(phi) ? null : point(lat, phi);
+        if (prev && cur && facing(...prev) && facing(...cur)) { meridians.buffer.set(prev, n * 6); meridians.buffer.set(cur, n * 6 + 3); n += 1; }
+        prev = cur;
+      }
+    }
+    meridians.geometry.setDrawRange(0, n * 2);
+    meridians.geometry.attributes.position.needsUpdate = true;
+  }
+  function applyColourMode() {
+    const rot = colourMode === 'rotation';
+    shells.forEach((sh) => {
+      if (!sh.plan.computed) return;
+      sh.faces.forEach((mesh) => {
+        const src = rot ? mesh.geometry.userData.rotation : mesh.geometry.userData.temperature;
+        if (!src) return;
+        mesh.geometry.attributes.color.array.set(src);
+        mesh.geometry.attributes.color.needsUpdate = true;
+      });
+      sh.material.uniforms.uColour.value.copy(rot ? neutral : sh.surfaceTemperature);
+      if (sh.wallMaterial) sh.wallMaterial.color.copy(rot ? neutral : sh.wallTemperature);
+    });
+  }
 
   const discIndex = discShellIndex(plan);
   const ticks = tickPlan(plan);
@@ -560,6 +641,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       if (sh.wallMaterial) sh.wallMaterial.opacity = appear;
       if (sh.edgeMaterial) sh.edgeMaterial.opacity = 0.55 * appear;
       if (sh.axisMaterial) sh.axisMaterial.opacity = 0.9 * appear;
+      if (meridians && sh === czShell) { meridians.material.opacity = 0.75 * appear; meridians.lines.visible = colourMode === 'rotation' && appear > 0.001; }
       sh.pivot.visible = appear > 0.001;
     });
   }
@@ -694,11 +776,43 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
     },
     render() {
       apply();
+      if (colourMode === 'rotation') updateMeridians();
       if (bloom) bloom.render(scene, camera);
       else renderer.render(scene, camera);
       return true;
     },
     get bloom() { return Boolean(bloom); },
+    /** INS-05: 'temperature' (the thermal scale) or 'rotation' (Ω on its own scale): colours only. */
+    setColourMode(mode) { const next = mode === 'rotation' && rotation ? 'rotation' : 'temperature'; if (next !== colourMode) { colourMode = next; applyColourMode(); } },
+    get colourMode() { return colourMode; },
+    /** INS-05: seconds of screen time since "Rotation" was chosen (the meridians' clock). */
+    setRotationTime(seconds) { rotationSeconds = seconds; },
+    /** INS-05: screen points (CSS px) on the cut faces where the rotation is not resolved: the core, the radiative zone
+     *  below the lowest resolved radius, the polar cap of the convection zone. { id, x, y } */
+    notResolvedPoints() {
+      if (colourMode !== 'rotation' || !rotation) return [];
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      const v = new THREE.Vector3();
+      const minR = rotation.minR; const maxLat = rotation.maxLatDeg;
+      const out = [];
+      for (const sh of shells) {
+        if (!sh.plan.computed || !sh.pivot.visible) continue;
+        const { rInner, rOuter } = sh.plan;
+        let r = null; let lat = 0;
+        if (rOuter <= minR) r = (rInner + rOuter) / 2;
+        else if (rInner < minR) r = (rInner + minR) / 2;
+        else if (rOuter - rInner > 0.1) { r = (rInner + rOuter) / 2; lat = (maxLat + 90) / 2; }
+        if (r === null) continue;
+        const th = ((90 - lat) * Math.PI) / 180;
+        const phi = CUT_FACES[MARK_FACE];
+        v.set(-r * Math.cos(phi) * Math.sin(th), r * Math.cos(th), r * Math.sin(phi) * Math.sin(th));
+        sh.body.localToWorld(v);
+        v.project(camera);
+        out.push({ id: sh.plan.id, x: ((v.x + 1) / 2) * viewport.width, y: ((1 - v.y) / 2) * viewport.height, lat, r });
+      }
+      return out;
+    },
     dispose() {
       bloom?.dispose();
       disposables.forEach((d) => d.dispose());

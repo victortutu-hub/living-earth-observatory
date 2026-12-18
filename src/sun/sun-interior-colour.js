@@ -37,6 +37,7 @@ function oklabToSrgb([L, a, b]) {
   ].map((v) => toGamma(Math.min(1, Math.max(0, v))));
 }
 export const hexToOklab = (hex) => srgbToOklab(hexRgb(hex));
+export const hexToRgb = hexRgb;
 const STOPS_LAB = INTERIOR_COLOUR.stops.map(([t, hex]) => [Math.log10(t), srgbToOklab(hexRgb(hex))]);
 
 /** Position of T on the scale, 0 (tMinK) .. 1 (tMaxK), log10, clamped: the legend's axis. */
@@ -45,8 +46,9 @@ export function scalePosition(tK) {
   return Math.min(1, Math.max(0, u));
 }
 
-/** Interpolation in OKLab between control points [x, lab] (x ascending), clamped at both ends. */
-function along(stops, x) {
+/** Interpolation in OKLab between control points [x, lab] (x ascending), clamped at both ends. INS-05: shared with the
+ * rotation scale (sun-interior-rotation.js). @returns {number[]} sRGB 0..1 */
+export function along(stops, x) {
   const v = Math.min(stops.at(-1)[0], Math.max(stops[0][0], x));
   let i = 0;
   while (i < stops.length - 2 && v > stops[i + 1][0]) i += 1;

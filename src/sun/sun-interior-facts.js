@@ -138,7 +138,25 @@ export function createInteriorFacts(data, model) {
    * @param {{ observed?: object, observedText?: string, instrument?: object }} context the INS-03 result of an observed
    *   shell (status, observedAt, wavelength, filter), its INS-03 line and its instrument (shellInstrument)
    */
-  function shell(id, { observed = null, observedText = '', instrument = null } = {}) {
+  /**
+   * INS-05: the rotation of a computed layer, at the middle of its resolved part: Ω at the equator and at 60° (nHz, the
+   * model's rotationAt) and the periods 1 / (Ω · 86 400 s); "not resolved" where the inversion gives nothing.
+   * @returns {{ r: number|null, rows: Array<[string, string|object]> }}
+   */
+  function rotationRows(s) {
+    const minR = rot.validity.minR;
+    const r0 = Math.max(s.rInner, minR);
+    if (r0 >= s.rOuter) return { r: null, rows: [['Rotation', `not resolved (r < ${minR} R☉: the inversions give no rotation there)`], ['Rotation source', HMI]] };
+    const r = (r0 + s.rOuter) / 2;
+    const where = r0 > s.rInner ? `r = ${rr(r)}, middle of the resolved part` : `r = ${rr(r)}, mid-layer`;
+    const at = (lat) => {
+      const o = model.rotationAt(r, lat);
+      return o.valid ? `${o.omegaNhz.toFixed(1)} nHz · period ${periodDays(o.omegaNhz).toFixed(1)} days` : 'not resolved';
+    };
+    return { r, rows: [['Ω at the equator', `${at(0)} (${where})`], ['Ω at 60°', `${at(60)} (${where})`], ['Period', '1 / (Ω × 86 400 s)'], ['Rotation source', HMI]] };
+  }
+
+  function shell(id, { observed = null, observedText = '', instrument = null, rotation = false } = {}) {
     const s = layers.get(id);
     if (!s) return null;
     const rows = [];
@@ -153,6 +171,7 @@ export function createInteriorFacts(data, model) {
         rows.push([`r = ${rr(r)} (${where})`, `ρ = ${formatNumber(p.rho)} g/cm³ · P = ${formatNumber(p.P)} dyn/cm²`]);
       });
       rows.push(['Source', MODEL_S]);
+      if (rotation) rows.push(...rotationRows(s).rows);
     } else {
       const mode = OBSERVED_SHELLS[id]?.mode;
       rows.push(['Instrument', instrument ? `${instrument.instrument} · ${instrument.label}` : s.source]);
@@ -164,5 +183,5 @@ export function createInteriorFacts(data, model) {
     return Object.freeze({ id, name: s.name, tag: s.provenance, rows, sentences: sentences(s) });
   }
 
-  return Object.freeze({ shell, sources: Object.freeze({ MODEL_S, HMI, RADII }) });
+  return Object.freeze({ shell, rotationRows: (id) => rotationRows(layers.get(id)), sources: Object.freeze({ MODEL_S, HMI, RADII }) });
 }

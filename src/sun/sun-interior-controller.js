@@ -27,6 +27,11 @@
 // (sceneTime(), its getSceneTime); the page is read only without it. Without WebGL, or with prefers-reduced-motion, a
 // static 2D diagram opens instead (sun-interior-diagram.js): three.js is never loaded then.
 //
+// INS-05: "Temperature" / "Rotation" in the bar: Rotation colours the cut faces by Ω on its own scale (legend in nHz,
+// "not resolved" grey, sun-interior-rotation.js) and turns a few meridians at the measured rate of their latitude, the
+// speed-up declared in the HUD; the panel adds Ω at the equator and at 60° and the periods. Colours only: the geometry,
+// the layout and the way back are those of the temperature view.
+//
 // Requests: src/sun/data/sun-interior.json through the shared request runtime (no persistent cache: a versioned static
 // asset of this repository); three.js and the scene module by dynamic import (module assets).
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
@@ -37,6 +42,9 @@ import { createObservedLoader, observedLine, pageScene, shellInstrument } from '
 import { FAR_SIDE_NOTE, OBSERVED_MODE_LABEL } from './sun-interior-projection.js';
 import { createInteriorFacts, pickShell } from './sun-interior-facts.js';
 import { createInteriorPanel } from './sun-interior-panel.js';
+import {
+  NOT_RESOLVED_HEX, NOT_RESOLVED_TEXT, hmiTag, meridianPlan, meridianSpeedup, rotationLegendColours, rotationLegendText, rotationPosition, rotationScale,
+} from './sun-interior-rotation.js';
 
 /** ms: the explosion the first time in the session, then the short one; the way back (Skip ends it at once). */
 export const INTERIOR_TIMING = Object.freeze({ fullMs: 4000, shortMs: 1500, exitMs: 2000 });
@@ -181,6 +189,8 @@ function fillHud(doc, hud, rows) {
       span.style.cssText = 'margin-right:8px;';
       span.textContent = text;
       line.append(span);
+      span.tagNode = line.children[line.children.length - 2] || null; // INS-05: its tag, when it has one
+      if (!kind) span.tagNode = null;
       return span;
     });
     hud.append(line);
@@ -294,6 +304,12 @@ export async function openSunInterior({
   }
   const { FLIGHT_WATCHDOG, HUD_COMPACT_MAX_WIDTH, watchdogVerdict } = flight;
   const model = createSunInteriorModel(data);
+  // INS-05: the rotation scale, the meridians and their speed-up (the outer radius of the convection zone).
+  const czOuter = model.layers().find((l) => l.provenance === 'COMPUTED' && l.rOuter >= 1)?.rOuter ?? 1;
+  const rotation = {
+    scale: rotationScale(data, model), speedup: meridianSpeedup(model, czOuter), meridians: meridianPlan(data),
+    minR: data.rotation.validity.minR, maxLatDeg: data.rotation.validity.maxLatDeg, tag: hmiTag(data),
+  };
 
   const root = doc.createElement('div');
   root.className = 'sun-interior';
@@ -345,6 +361,26 @@ export async function openSunInterior({
   const hudSpans = fillHud(doc, hud, rows);
   const LEGEND_W = (win.innerWidth || 1024) <= HUD_COMPACT_MAX_WIDTH ? 150 : 190;
   fillLegend(doc, legend, sceneModule, LEGEND_W);
+  // INS-05: the rotation legend (its own scale, in nHz), shown instead of the thermal one in "Rotation".
+  const legendRot = doc.createElement('div');
+  legendRot.className = 'sun-interior-legend-rotation';
+  legendRot.style.cssText = legend.style.cssText;
+  legendRot.style.display = 'none';
+  fillLegend(doc, legendRot, {
+    legendColours: (n) => rotationLegendColours(n, rotation.scale),
+    LEGEND_TICKS: rotation.scale.ticks.map((o) => [o, String(Math.round(o))]),
+    scalePosition: (o) => (rotationPosition(o, rotation.scale) + 1) / 2,
+    LEGEND_TEXT: rotationLegendText(rotation.scale),
+  }, LEGEND_W);
+  const nr = doc.createElement('div');
+  nr.style.cssText = 'color:#b8c8d6;white-space:nowrap;margin-top:2px;';
+  const swatch = doc.createElement('span');
+  swatch.style.cssText = `display:inline-block;width:10px;height:8px;margin-right:4px;vertical-align:middle;background:${NOT_RESOLVED_HEX};`;
+  const nrText = doc.createElement('span');
+  nrText.textContent = `${NOT_RESOLVED_TEXT} (r < ${rotation.minR} R☉, latitude > ${rotation.maxLatDeg}°) · nHz`;
+  nr.append(swatch, nrText);
+  legendRot.append(nr);
+  root.append(legendRot);
   // INS-04: "Exploded" / "To scale", above the Back button.
   const views = doc.createElement('div');
   views.className = 'sun-interior-views';
@@ -364,6 +400,24 @@ export async function openSunInterior({
   });
   bar.style.flexWrap = 'wrap';
   bar.append(views);
+  // INS-05: "Temperature" / "Rotation".
+  const modes = doc.createElement('div');
+  modes.className = 'sun-interior-modes';
+  modes.setAttribute('role', 'group');
+  modes.setAttribute('aria-label', 'Colour of the cut faces');
+  modes.style.cssText = 'display:flex;gap:0;pointer-events:auto;';
+  const modeButtons = [['temperature', 'Temperature'], ['rotation', 'Rotation']].map(([key, text]) => {
+    const b = doc.createElement('button');
+    b.type = 'button';
+    b.className = `sun-interior-mode-${key}`;
+    b.dataset.mode = key;
+    b.textContent = text;
+    b.style.cssText = buttonCss;
+    b.style.pointerEvents = 'auto';
+    modes.append(b);
+    return b;
+  });
+  bar.append(modes);
   // INS-04: the far-side notes and the to-scale leader lines, each in its own layer.
   const farNotes = doc.createElement('div');
   farNotes.className = 'sun-interior-far-notes';
@@ -372,7 +426,11 @@ export async function openSunInterior({
   leaders.setAttribute('class', 'sun-interior-leaders');
   if (!doc.createElementNS) leaders.className = 'sun-interior-leaders'; // an SVG element's className is read-only
   leaders.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:visible;'; // under the labels
-  root.append(farNotes, leaders);
+  // INS-05: the "not resolved" notes on the faces.
+  const nrNotes = doc.createElement('div');
+  nrNotes.className = 'sun-interior-nr-notes';
+  nrNotes.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;';
+  root.append(farNotes, leaders, nrNotes);
   doc.body.append(root);
 
   const mode = interiorSessionMode(storage, search);
@@ -413,7 +471,7 @@ export async function openSunInterior({
   }
 
   try {
-    scene = sceneModule.createSunInteriorScene({ host: root, model, profileRadii: data.profile.points.map((p) => p[0]), disc: disc(), bloom: bloom ?? wantsBloom(win) });
+    scene = sceneModule.createSunInteriorScene({ host: root, model, profileRadii: data.profile.points.map((p) => p[0]), disc: disc(), bloom: bloom ?? wantsBloom(win), rotation });
   } catch (error) {
     win.console?.warn?.('[Living Sun] The interior scene could not start.', error);
     finish('error');
@@ -424,19 +482,48 @@ export async function openSunInterior({
   const facts = createInteriorFacts(data, model);
   const panel = createInteriorPanel({ doc, host: root, compact, onClose: () => { delete root.dataset.panel; } });
   const observedResults = {};
-  const factsOf = (id) => facts.shell(id, { observed: observedResults[id] || null, observedText: observedNodes.get(id)?.textContent || '', instrument: shellInstrument(id) });
+  let colourMode = 'temperature';
+  const factsOf = (id) => facts.shell(id, { observed: observedResults[id] || null, observedText: observedNodes.get(id)?.textContent || '', instrument: shellInstrument(id), rotation: colourMode === 'rotation' });
   function showPanel(id) { panel.show(factsOf(id)); root.dataset.panel = String(id); }
   function hidePanel() { panel.hide(); delete root.dataset.panel; }
   // INS-04: the view, exploded (0) or to scale (1), animated from where it is.
   let scaleTarget = 0; let scaleFrom = 0; let scaleSince = 0; let scaleNow = 0;
   root.dataset.scale = 'exploded';
+  /** The HUD's first row: the layout (exploded / to scale) and what the colours are (temperature / rotation). */
+  function updateHud() {
+    const span = hudSpans[0][0];
+    const layout = scaleTarget ? (compact ? INTERIOR_HUD_TO_SCALE_SHORT : INTERIOR_HUD_TO_SCALE) : INTERIOR_HUD_TEXT;
+    if (colourMode === 'rotation') {
+      const where = scaleTarget ? 'to scale' : 'spacing not to scale';
+      span.textContent = compact ? `COMPUTED · ${rotation.tag} · meridians ${rotation.speedup.text}` : `${rotation.tag} · meridians ${rotation.speedup.text} · ${where}`;
+      if (span.tagNode) { span.tagNode.textContent = 'COMPUTED'; span.tagNode.style.cssText = tagCss('COMPUTED'); }
+    } else {
+      span.textContent = layout;
+      if (span.tagNode) { span.tagNode.textContent = 'STYLISATION'; span.tagNode.style.cssText = tagCss('STYLISATION'); }
+    }
+  }
+  // INS-05: the colour of the cut faces.
+  let rotationSince = 0;
+  function setMode(key) {
+    const next = key === 'rotation' ? 'rotation' : 'temperature';
+    modeButtons.forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.mode === next)); b.style.borderColor = b.dataset.mode === next ? 'rgba(103,232,249,0.85)' : 'rgba(227,238,246,0.35)'; });
+    if (next === colourMode) return;
+    colourMode = next;
+    rotationSince = now();
+    scene.setColourMode?.(next);
+    root.dataset.colour = next;
+    legend.style.display = next === 'rotation' ? 'none' : '';
+    legendRot.style.display = next === 'rotation' ? '' : 'none';
+    updateHud();
+    if (panel.open && panel.shell) showPanel(panel.shell);
+  }
   function setView(key) {
     const target = key === 'to-scale' ? 1 : 0;
     viewButtons.forEach((b) => { b.setAttribute('aria-pressed', String(b.dataset.view === key)); b.style.borderColor = b.dataset.view === key ? 'rgba(103,232,249,0.85)' : 'rgba(227,238,246,0.35)'; });
     if (target === scaleTarget) return;
     scaleFrom = scaleNow; scaleTarget = target; scaleSince = now();
     root.dataset.scale = key;
-    hudSpans[0][0].textContent = target ? (compact ? INTERIOR_HUD_TO_SCALE_SHORT : INTERIOR_HUD_TO_SCALE) : INTERIOR_HUD_TEXT;
+    updateHud();
     fitMargins();
   }
   // INS-03: the observed images, after the scene is up; never awaited by it.
@@ -466,6 +553,7 @@ export async function openSunInterior({
   // INS-04: to scale, room for the label columns beside the 6 R view (desktop), or for the name list under it (phone).
   function fitMargins() {
     legend.style.top = `${12 + (hud.offsetHeight || 40) + 6}px`;
+    legendRot.style.top = legend.style.top;
     const top = 12 + (hud.offsetHeight || 40) + 6 + (legend.offsetHeight || 40) + 14;
     const bottom = (bar.offsetHeight || back.offsetHeight || 30) + 34;
     const widest = (ids) => Math.max(140, ...ids.map((id) => labelNodes?.[id - 1]?.offsetWidth || 0));
@@ -516,6 +604,9 @@ export async function openSunInterior({
   });
   fitMargins();
   setView('exploded');
+  setMode('temperature');
+  root.dataset.colour = 'temperature';
+  root.dataset.speedup = String(rotation.speedup.daysPerSecond);
 
   // INS-04: the far-side notes (desktop: on a phone the labels say it).
   const farNodes = new Map();
@@ -544,6 +635,31 @@ export async function openSunInterior({
       if (deg > 90) deg -= 180; else if (deg < -90) deg += 180;
       node.style.transform = `translate(${Math.round(cx - w / 2)}px, ${Math.round(cy - h / 2)}px) rotate(${deg.toFixed(1)}deg)`;
     });
+  }
+
+  // INS-05: "not resolved" written on the faces where the inversion gives no rotation.
+  const nrNodes = new Map();
+  function placeNotResolved(t) {
+    const points = colourMode === 'rotation' ? (scene.notResolvedPoints?.() || []) : [];
+    const show = Math.min(1, Math.max(0, (t - 0.82) / 0.18));
+    const seen = new Set();
+    points.forEach((pt) => {
+      let node = nrNodes.get(pt.id);
+      if (!node) {
+        node = doc.createElement('span');
+        node.className = 'sun-interior-nr';
+        node.dataset.shell = String(pt.id);
+        node.style.cssText = 'position:absolute;left:0;top:0;padding:0 3px;border-radius:2px;background:rgba(3,6,13,0.72);color:#d7dde3;font:500 9px/12px Inter,system-ui,sans-serif;white-space:nowrap;opacity:0;';
+        node.textContent = NOT_RESOLVED_TEXT;
+        nrNotes.append(node);
+        nrNodes.set(pt.id, node);
+      }
+      seen.add(pt.id);
+      const w = node.offsetWidth || 60; const h = node.offsetHeight || 12;
+      node.style.opacity = String(show);
+      node.style.transform = `translate(${Math.round(pt.x - w / 2)}px, ${Math.round(pt.y - h / 2)}px)`;
+    });
+    nrNodes.forEach((node, id) => { if (!seen.has(id)) node.style.opacity = '0'; });
   }
 
   startObserved();
@@ -668,6 +784,7 @@ export async function openSunInterior({
     scaleNow = scaleFrom + (scaleTarget - scaleFrom) * (u < 0.5 ? 4 * u * u * u : 1 - ((-2 * u + 2) ** 3) / 2);
     scene.setScaleMix?.(scaleNow);
     root.dataset.scaleMix = scaleNow.toFixed(3);
+    if (colourMode === 'rotation') { const sec = (at - rotationSince) / 1000; scene.setRotationTime?.(sec); root.dataset.rotationSeconds = sec.toFixed(3); }
     if (state.phase === 'exit') scene.relax(timeline.exitShare());
     try { scene.render(); } catch (error) { win.console?.warn?.('[Living Sun] The interior scene failed.', error); finish('error'); return; }
     if (firstFrameAt === null) firstFrameAt = at;
@@ -681,6 +798,7 @@ export async function openSunInterior({
     placeLabels(state.t);
     placeMarks(state.t);
     placeFarNotes(state.t);
+    placeNotResolved(state.t);
     raf = win.requestAnimationFrame(frame);
   }
 
@@ -699,6 +817,7 @@ export async function openSunInterior({
 
   on(skip, 'click', doSkip);
   viewButtons.forEach((b) => on(b, 'click', () => setView(b.dataset.view)));
+  modeButtons.forEach((b) => on(b, 'click', () => setMode(b.dataset.mode)));
   on(back, 'click', () => goBack('back'));
   on(win, 'keydown', (event) => {
     if (event.key !== 'Escape') return;
@@ -755,6 +874,9 @@ export async function openSunInterior({
     get panel() { return panel; },
     /** INS-04: 'exploded' or 'to-scale', as the buttons do. */
     setView(key) { setView(key); },
+    /** INS-05: 'temperature' or 'rotation', as the buttons do. */
+    setMode(key) { setMode(key); },
+    get rotation() { return rotation; },
     /** Back to the disc (animated), as the button does. */
     close(how = 'back') { goBack(how); },
     /** At once, nothing animated (the page is leaving). */
