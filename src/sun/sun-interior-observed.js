@@ -6,11 +6,21 @@
 // goes to the proxy, under its limits. A picture that does not come leaves its shell plain, marked "not loaded": no
 // error, the scene goes on. Imported by the interior controller only (dynamic, at the click on "Inside the Sun").
 //
-// The scene time is the page's: read (never changed) from its time field and its "Now" button.
+// The scene time is the page's: INS-04, given by sun-app.js (getSceneTime); read from its time field and its "Now"
+// button (never changed) only when it is not given.
 import { SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_INSTRUMENTS, SUN_TILE_PX, closestImageDate } from './helioviewer-client.js';
 import { coronaFrameFromHeader, imageFrameFromHeader } from './sun-imagery-geometry.js';
 import { observationAge } from './sun-format.js';
 import { OBSERVED_SHELLS, coronaTooFar, observedResolution, tilePictureGeometry } from './sun-interior-projection.js';
+
+/** INS-04: what the detail panel reads from the image's own header: its wavelength (Å) and filter, when given. */
+export function headerFacts(header) {
+  const k = header?.keywords || {};
+  const out = {};
+  if (typeof k.WAVELNTH === 'number' && Number.isFinite(k.WAVELNTH) && k.WAVELNTH > 0) out.wavelength = k.WAVELNTH;
+  if (typeof k.FILTER === 'string' && k.FILTER.trim()) out.filter = k.FILTER.trim();
+  return out;
+}
 
 const SDO_TILES = Object.freeze([[-1, -1], [0, -1], [-1, 0], [0, 0]].map(([x, y]) => Object.freeze({ x, y })));
 
@@ -90,7 +100,7 @@ export function createObservedLoader({ client, scene, compact, signal = null, ma
         const geo = tilePictureGeometry(frame, SUN_CORONA.tileScale, 2 * SUN_TILE_PX);
         const { canvas, drawn } = await picture(image.id, SUN_CORONA_TILES, SUN_CORONA.tileScale, geo);
         if (!drawn) return { id, status: 'not loaded' };
-        return { id, status: 'ready', observedAt: frame.observedAt, canvas, geo, frame, partial: SUN_CORONA_TILES.length - drawn };
+        return { id, status: 'ready', observedAt: frame.observedAt, canvas, geo, frame, partial: SUN_CORONA_TILES.length - drawn, ...headerFacts(header) };
       }
       const header = (await client.imageHeader(image.id, { signal })).data;
       const frame = imageFrameFromHeader(image, header);
@@ -99,7 +109,7 @@ export function createObservedLoader({ client, scene, compact, signal = null, ma
       const geo = tilePictureGeometry(frame, scale, size);
       const { canvas, drawn } = await picture(image.id, SDO_TILES, scale, geo);
       if (!drawn) return { id, status: 'not loaded' };
-      return { id, status: 'ready', observedAt: frame.observedAt || image.observedAt, canvas, geo, frame, partial: SDO_TILES.length - drawn };
+      return { id, status: 'ready', observedAt: frame.observedAt || image.observedAt, canvas, geo, frame, partial: SDO_TILES.length - drawn, ...headerFacts(header) };
     } catch (_) {
       return { id, status: 'not loaded' };
     }

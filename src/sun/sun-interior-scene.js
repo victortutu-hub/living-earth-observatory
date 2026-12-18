@@ -20,71 +20,20 @@
 //     is for the surfaces, the cut faces and the legend. That colour scale is a STYLISATION.
 //   * Spacing: the exploded shells are spread along an oblique axis, not to scale; outside 1 R the radii are
 //     compressed on a log scale (displayRadius) so that the extended corona (up to 6 R) fits.
+//   * INS-04, "To scale" (setScaleMix, 0 exploded .. 1 to scale): every shell back on one centre at its true radius (the
+//     model's, the images' own geometry beyond the limb), the quarter cut of 1-4 kept; the observed spheres give way to
+//     their limb in the plane of the sky (5 a line at 1 R, 6 its 0.003 R annulus, 7 / 8 their off-limb image on one half
+//     each, 9 its ring at true size), so the interior stays in view through the cut. The view zooms out to 6 R.
+//   * INS-04: the far side of 5-8 very dark and neutral (its "far side · not observed" note is placed by the controller,
+//     farSides()); the off-limb ring of 171 / 193 fades out over its last band instead of ending on a hard edge.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { OBSERVED_SHELLS, discUv } from './sun-interior-projection.js';
 
 // ---- The colour scale (STYLISATION) ----------------------------------------------------------------------------------
-// INS-02b: a thermal scale on log10 T (dark red -> red -> orange -> yellow -> white), defined by control points (T, sRGB)
-// interpolated in OKLab (Ottosson 2020), not in RGB. Its CIELAB L* rises strictly with T, never below ~28: no layer
-// comes out nearly black, 5 772 K is clearly orange and the core nearly white. The blackbody chromaticity of INS-02 is
-// gone (above ~100 kK it made every MK layer the same blue-white).
-export const INTERIOR_COLOUR = Object.freeze({
-  provenance: 'STYLISATION',
-  note: 'thermal colour scale on log10 T, control points interpolated in OKLab; colour = temperature (log scale), not an emission colour',
-  tMinK: 3000,
-  tMaxK: 1.6e7,
-  stops: Object.freeze([
-    [3000, '#7f1d12'], [4300, '#b4261a'], [5772, '#e8731c'], [12000, '#f59a2a'],
-    [60000, '#fbbf3a'], [400000, '#fdd96a'], [3e6, '#feeeb0'], [1.6e7, '#fffdf6'],
-  ].map((p) => Object.freeze(p))),
-});
-
-const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const toGamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
-const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-function srgbToOklab([r, g, b]) {
-  const [R, G, B] = [r, g, b].map(toLinear);
-  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
-  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
-  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
-  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
-}
-function oklabToSrgb([L, a, b]) {
-  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
-  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
-  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  return [
-    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
-    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
-    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ].map((v) => toGamma(Math.min(1, Math.max(0, v))));
-}
-const STOPS_LAB = INTERIOR_COLOUR.stops.map(([t, hex]) => [Math.log10(t), srgbToOklab(hexRgb(hex))]);
-
-/** Position of T on the scale, 0 (tMinK) .. 1 (tMaxK), log10, clamped: the legend's axis. */
-export function scalePosition(tK) {
-  const u = (Math.log10(Math.max(1, tK)) - Math.log10(INTERIOR_COLOUR.tMinK)) / (Math.log10(INTERIOR_COLOUR.tMaxK) - Math.log10(INTERIOR_COLOUR.tMinK));
-  return Math.min(1, Math.max(0, u));
-}
-
-/** The colour of a temperature (STYLISATION): sRGB { r, g, b } in 0..1. Pure and deterministic. */
-export function thermalColour(tK) {
-  const x = Math.min(STOPS_LAB.at(-1)[0], Math.max(STOPS_LAB[0][0], Math.log10(Math.max(1, Number(tK) || 1))));
-  let i = 0;
-  while (i < STOPS_LAB.length - 2 && x > STOPS_LAB[i + 1][0]) i += 1;
-  const [x0, p] = STOPS_LAB[i]; const [x1, q] = STOPS_LAB[i + 1];
-  const u = (x - x0) / (x1 - x0);
-  const [r, g, b] = oklabToSrgb(p.map((v, k) => v + (q[k] - v) * u));
-  return { r, g, b, provenance: INTERIOR_COLOUR.provenance };
-}
-
-/** The legend: its ticks (K) and n colours across the bar, from thermalColour (one source with the shells). */
-export const LEGEND_TICKS = Object.freeze([[5e3, '5 kK'], [5e4, '50 kK'], [1e6, '1 MK'], [1e7, '10 MK']].map((p) => Object.freeze(p)));
-export const LEGEND_TEXT = 'colour = temperature (log scale) · stylisation';
-export function legendColours(n) {
-  const lo = Math.log10(INTERIOR_COLOUR.tMinK); const hi = Math.log10(INTERIOR_COLOUR.tMaxK);
-  return Array.from({ length: n }, (_, i) => { const tK = 10 ** (lo + ((hi - lo) * i) / Math.max(1, n - 1)); return { tK, ...thermalColour(tK) }; });
-}
+// INS-02b: a thermal scale on log10 T, interpolated in OKLab. INS-04: moved unchanged to sun-interior-colour.js (pure, no
+// three.js: the 2D diagram uses it too) and re-exported here as before.
+import { INTERIOR_COLOUR, thermalColour } from './sun-interior-colour.js';
+export { INTERIOR_COLOUR, LEGEND_TEXT, LEGEND_TICKS, legendColours, scalePosition, thermalColour } from './sun-interior-colour.js';
 
 // ---- Geometry of the shells (from the model) -------------------------------------------------------------------------
 /** Display radius (R): true inside, log-compressed outside 1 R (spacing not to scale). */
@@ -379,13 +328,36 @@ export function cutEdgeSegments(rInner, rOuter) {
 
 const RING_VERTEX = 'uniform float uUnits; varying vec2 vUv; varying vec2 vR; void main() { vUv = uv; vR = position.xy / uUnits; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const RING_FRAGMENT = `
-  uniform sampler2D tMap; uniform float uOpacity; uniform float uInner; uniform float uOuter; varying vec2 vUv; varying vec2 vR;
+  uniform sampler2D tMap; uniform float uOpacity; uniform float uInner; uniform float uOuter; uniform float uFeather; uniform float uSide;
+  varying vec2 vUv; varying vec2 vR;
   void main() {
     float d = length(vR);
     if (d < uInner || d > uOuter) discard;
-    gl_FragColor = vec4(texture2D(tMap, vUv).rgb, uOpacity);
+    if (uSide * vR.x < 0.0) discard; // INS-04, to scale: 171 on one half, 193 on the other
+    // INS-04: the last band inside the outer edge fades out (smoothstep, as the page's corona edge): no hard rim.
+    float edge = uFeather > 0.0 ? 1.0 - smoothstep(uOuter - uFeather, uOuter, d) : 1.0;
+    gl_FragColor = vec4(texture2D(tMap, vUv).rgb, uOpacity * edge);
     #include <colorspace_fragment>
   }`;
+/** INS-04: the band (solar radii) over which the off-limb ring of 171 / 193 fades out at its outer edge. */
+export const OFF_LIMB_FEATHER = 0.08;
+/** INS-04, to scale: 171 shows its off-limb image on the west half (+x), 193 on the east half (-x). */
+export const TO_SCALE_SIDE = Object.freeze({ 7: 1, 8: -1 });
+/** INS-04: the far side of the observed spheres: a very dark neutral grey (sRGB), and its opacity. */
+export const FAR_SIDE_GREY = 0.1;
+export const FAR_SIDE_OPACITY = 0.8;
+
+/** The box the to-scale view must show: the outermost true radius, all round. */
+export function scaleLayout(plan) {
+  const R = Math.max(...plan.map((s) => s.rOuter));
+  return { along: plan.map(() => 0), axis: EXPLODE_AXIS, min: { x: -R, y: -R }, max: { x: R, y: R } };
+}
+/** Camera pose between the exploded (s = 0) and the to-scale (s = 1) poses: centre linear, scale logarithmic. */
+export function blendPose(a, b, s) {
+  if (s <= 0) return a;
+  if (s >= 1) return b;
+  return { x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s, k: Math.exp(Math.log(a.k) + (Math.log(b.k) - Math.log(a.k)) * s) };
+}
 
 /** The two faces of the cut (sphere angles) and the point of a face where its r0 / r1 marks go (on its equator). */
 export const CUT_FACES = Object.freeze([PHI_CUT_FROM, PHI_CUT_TO]);
@@ -417,7 +389,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   const tempAt = (r) => { const p = model.profileAt(Math.min(1, Math.max(0, r))); return p ? p.T : INTERIOR_COLOUR.tMinK; };
   const colourAt = (r) => { const c = thermalColour(tempAt(r)); return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace); };
   const observedColour = new THREE.Color().setRGB(0.62, 0.68, 0.74, THREE.SRGBColorSpace); // plain, neutral: no image (yet)
-  const farColour = new THREE.Color().setRGB(0.2, 0.23, 0.28, THREE.SRGBColorSpace); // the far side: not observed
+  const farColour = new THREE.Color().setRGB(FAR_SIDE_GREY, FAR_SIDE_GREY, FAR_SIDE_GREY, THREE.SRGBColorSpace); // the far side: not observed (INS-04: neutral, very dark)
   const shellMaterial = (colour) => keep(new THREE.ShaderMaterial({
     vertexShader: SHELL_VERTEX, fragmentShader: SHELL_FRAGMENT,
     uniforms: { uColour: { value: colour }, uOpacity: { value: 0 } },
@@ -481,6 +453,23 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       sh.front = new THREE.Mesh(keep(new THREE.SphereGeometry(sh.sphereRadius, 64, 48, 0, Math.PI)), sh.material);
       sh.front.renderOrder = 11 + i;
       body.add(back, sh.front);
+      // INS-04, to scale: the limb in the plane of the sky. 5: a line at its radius; 6: its true annulus and a line at its
+      // outer edge (thinner than a pixel at that scale: that is the point); 7 / 8: a faint annulus until their image comes.
+      if (s.observed === 'sphere') {
+        sh.limbMaterial = keep(new THREE.LineBasicMaterial({ color: 0xe3eef6, transparent: true, opacity: 0, depthWrite: false, depthTest: false }));
+        const circle = keep(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 193 }, (_, n) => new THREE.Vector3(Math.cos((n / 192) * 2 * Math.PI) * s.rOuter, Math.sin((n / 192) * 2 * Math.PI) * s.rOuter, 0))));
+        sh.limb = new THREE.Line(circle, sh.limbMaterial);
+        sh.limb.renderOrder = 40 + i;
+        sh.limb.visible = false;
+        flat.add(sh.limb);
+      }
+      if (s.rOuter > s.rInner) {
+        sh.scaleRingMaterial = keep(new THREE.MeshBasicMaterial({ color: observedColour, transparent: true, opacity: 0, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+        sh.scaleRing = new THREE.Mesh(keep(new THREE.RingGeometry(s.rInner, s.rOuter, 192, 1)), sh.scaleRingMaterial);
+        sh.scaleRing.renderOrder = 29 + i;
+        sh.scaleRing.visible = false;
+        flat.add(sh.scaleRing);
+      }
     } else {
       sh.plainRingMaterial = keep(new THREE.MeshBasicMaterial({ color: observedColour, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
       const units = s.dExtent / s.rOuter;
@@ -505,13 +494,17 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   let userZoom = 1;
   let relaxFrom = null;
   let margins = { top: 64, bottom: 64, left: 24, right: 24 };
+  let scaleMargins = null; // INS-04: the room kept free in the to-scale view (its labels); the exploded margins if null
+  let scaleMix = 0; // INS-04: 0 exploded .. 1 to scale
+  const toScale = scaleLayout(plan);
   let pose = null;
   let currentDisc = disc;
+  const poseAt = (t) => blendPose(cameraPose(t, currentDisc, viewport, layout, margins), cameraPose(t, currentDisc, viewport, toScale, scaleMargins || margins), scaleMix);
 
   /** The row along the diagonal of the free box (the viewport less the margins). */
   function relayout() {
     layout = explodeLayout(plan, explodeAxis({ width: viewport.width - margins.left - margins.right, height: viewport.height - margins.top - margins.bottom }));
-    pose = cameraPose(progress, currentDisc, viewport, layout, margins);
+    pose = poseAt(progress);
   }
   function setSize(width, height) {
     viewport = { width, height };
@@ -527,7 +520,8 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   function apply() {
     const t = progress;
     const fade = sceneFade(t);
-    pose = cameraPose(t, currentDisc, viewport, layout, margins);
+    pose = poseAt(t);
+    const s = scaleMix;
     const k = pose.k * userZoom;
     camera.left = -viewport.width / 2 / k; camera.right = viewport.width / 2 / k;
     camera.top = viewport.height / 2 / k; camera.bottom = -viewport.height / 2 / k;
@@ -537,17 +531,30 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       const u = shellProgress(t, sh.index, shells.length);
       const a = layout.along[sh.index] - layout.along[discIndex];
       // At t = 0 every shell is centred on the disc; the row is reached as u goes to 1.
-      const along = layout.along[discIndex] + a * u;
+      const along = (layout.along[discIndex] + a * u) * (1 - s); // INS-04: to scale, every shell on one centre
       sh.pivot.position.set(along * layout.axis.x, along * layout.axis.y, 0);
+      // INS-04: shell 9's ring is drawn compressed (display radii); to scale it grows to its true size.
+      if (sh.plan.observed === 'ring') sh.flat.scale.setScalar(1 + (sh.plan.rOuter / sh.plan.dExtent - 1) * s);
       work.copy(identity).slerp(sh.plan.computed ? tiltComputed : tiltObserved, ease(clamp01(t / 0.6)));
       sh.body.quaternion.copy(roll).multiply(work).multiply(user);
       sh.flat.quaternion.copy(roll); // the plane of the sky: facing the camera, turned by P only
       // The inner shells appear as the outer ones leave (an inner shell is hidden inside the disc at the start).
       const appear = sh.index === discIndex || !sh.plan.computed ? fade : fade * clamp01(u * 1.6 + 0.15);
-      sh.material.uniforms.uOpacity.value = (sh.plan.computed ? 0.5 : 0.32) * appear;
-      if (sh.backMaterial) sh.backMaterial.uniforms.uOpacity.value = 0.55 * appear;
-      if (sh.imageMaterial) sh.imageMaterial.opacity = appear;
-      if (sh.ringMaterial) sh.ringMaterial.uniforms.uOpacity.value = appear;
+      // INS-04: to scale, the observed spheres give way to their limb in the plane of the sky (the cut stays in view).
+      const sphere = sh.plan.computed ? appear : appear * (1 - s);
+      sh.material.uniforms.uOpacity.value = (sh.plan.computed ? 0.5 : 0.32) * sphere;
+      if (sh.backMaterial) sh.backMaterial.uniforms.uOpacity.value = FAR_SIDE_OPACITY * sphere;
+      if (sh.imageMaterial) sh.imageMaterial.opacity = sphere;
+      if (sh.front) sh.front.visible = sphere > 0.001;
+      if (sh.limb) { sh.limbMaterial.opacity = 0.9 * appear * s; sh.limb.visible = s > 0.001; }
+      if (sh.scaleRing) {
+        sh.scaleRingMaterial.opacity = (sh.ringMaterial ? 0 : sh.plan.observed === 'sphere' ? 0.9 : 0.18) * appear * s;
+        sh.scaleRing.visible = s > 0.001 && !sh.ringMaterial;
+      }
+      if (sh.ringMaterial) {
+        sh.ringMaterial.uniforms.uOpacity.value = appear;
+        sh.ringMaterial.uniforms.uSide.value = s > 0.5 ? (TO_SCALE_SIDE[sh.plan.id] || 0) : 0;
+      }
       if (sh.plainRingMaterial) sh.plainRingMaterial.opacity = 0.2 * appear;
       if (sh.faceMaterial) sh.faceMaterial.opacity = appear;
       if (sh.wallMaterial) sh.wallMaterial.opacity = appear;
@@ -562,7 +569,10 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
     plan,
     get layout() { return layout; },
     /** Room kept free in the exploded view (CSS px): the HUD at the top, the buttons at the bottom. */
-    setMargins(next) { margins = { ...margins, ...next }; relayout(); },
+    setMargins(next) { const { toScale: room, ...rest } = next; margins = { ...margins, ...rest }; if (room !== undefined) scaleMargins = room; relayout(); },
+    /** INS-04: 0 the exploded row .. 1 every shell to scale on one centre (the controller animates it). */
+    setScaleMix(value) { scaleMix = clamp01(value); },
+    get scaleMix() { return scaleMix; },
     setProgress(t) { progress = clamp01(t); },
     get progress() { return progress; },
     setDisc(next) { currentDisc = next; roll.setFromAxisAngle(new THREE.Vector3(0, 0, 1), ((next.pDeg || 0) * Math.PI) / 180); },
@@ -586,7 +596,10 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       const zoomed = { ...pose, k };
       return shells.map((sh) => {
         const at = toScreen(zoomed, viewport, sh.pivot.position.x, sh.pivot.position.y);
-        return { id: sh.plan.id, x: at.x, y: at.y, r: (sh.plan.dExtent ?? sh.plan.dOuter) * k, visible: sh.pivot.visible, axis: layout.axis };
+        const ext = sh.plan.dExtent ?? sh.plan.dOuter;
+        const box = { id: sh.plan.id, x: at.x, y: at.y, r: (ext + (sh.plan.rOuter - ext) * scaleMix) * k, visible: sh.pivot.visible, axis: layout.axis };
+        if (scaleMix >= 0.5) box.rIn = sh.plan.rInner * k; // to scale: the shells share a centre, a click is on an annulus
+        return box;
       });
     },
     /** The r0 / r1 marks of the cut faces of the computed shells, on screen (CSS px): { id, face, r, outer, x, y }. */
@@ -603,6 +616,28 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
         sh.body.localToWorld(v);
         v.project(camera);
         out.push({ id: tick.id, face: MARK_FACE, r: tick.r, outer: tick.outer, x: ((v.x + 1) / 2) * viewport.width, y: ((1 - v.y) / 2) * viewport.height });
+      }
+      return out;
+    },
+    /**
+     * INS-04: where the far side of each observed sphere shows (the crescent beyond its image, at its limb), on screen:
+     * { id, x, y, nx, ny, width } (CSS px; n the outward direction on screen, width the crescent's width). Only while the
+     * spheres are drawn (not to scale).
+     */
+    farSides() {
+      const out = [];
+      if (scaleMix >= 0.5) return out;
+      const k = pose.k * userZoom;
+      const zoomed = { ...pose, k };
+      const w = new THREE.Vector3();
+      for (const sh of shells) {
+        if (!sh.backMaterial || !sh.pivot.visible) continue;
+        w.set(0, 0, -1).applyQuaternion(sh.body.quaternion); // the centre of the far hemisphere
+        const n = Math.hypot(w.x, w.y);
+        if (n < 1e-3) continue;
+        const R = sh.sphereRadius;
+        const at = toScreen(zoomed, viewport, sh.pivot.position.x + (w.x / n) * R, sh.pivot.position.y + (w.y / n) * R);
+        out.push({ id: sh.plan.id, x: at.x, y: at.y, nx: w.x / n, ny: -w.y / n, width: R * k * n * n / (1 + Math.abs(w.z)) });
       }
       return out;
     },
@@ -642,7 +677,8 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
         const offset = Math.hypot(geo.size / 2 - geo.cx, geo.size / 2 - geo.cy) / geo.r;
         sh.ringMaterial = keep(new THREE.ShaderMaterial({
           vertexShader: RING_VERTEX, fragmentShader: RING_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-          uniforms: { tMap: { value: texture }, uOpacity: { value: 0 }, uUnits: { value: units }, uInner: { value: ring ? sh.plan.rInner : 1 }, uOuter: { value: Math.min(sh.plan.rOuter, half - offset) } },
+          uniforms: { tMap: { value: texture }, uOpacity: { value: 0 }, uUnits: { value: units }, uInner: { value: ring ? sh.plan.rInner : 1 }, uOuter: { value: Math.min(sh.plan.rOuter, half - offset) },
+            uFeather: { value: ring ? 0 : OFF_LIMB_FEATHER }, uSide: { value: 0 } },
         }));
         const mesh = new THREE.Mesh(plane, sh.ringMaterial);
         mesh.renderOrder = 30 + sh.index;

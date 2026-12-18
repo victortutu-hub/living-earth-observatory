@@ -127,8 +127,9 @@ describe('INS-02 without ?interior=1 the page is the one of HEAD', () => {
     const nodes = run('?interior=1');
     expect(nodes.map((n) => n.id)).toEqual(['sunInteriorEnter', 'sunInteriorNote']);
     expect(nodes[0].textContent).toBe('Inside the Sun');
-    expect(nodes[0].disabled).toBe(true); // the fake canvas has no WebGL
-    expect(nodes[1].textContent).toMatch(/WebGL/);
+    // INS-04: without WebGL (the fake canvas has none) the button stays enabled: it opens the 2D diagram
+    expect(nodes[0].disabled).not.toBe(true);
+    expect(nodes[1].textContent).toBe('No WebGL here: a 2D diagram opens instead.');
   });
 
   it('sun-app.js adds under 40 lines, reads the view and never changes it', () => {

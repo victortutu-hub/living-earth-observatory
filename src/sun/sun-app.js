@@ -1332,8 +1332,9 @@ export async function startSunApp({
     Object.assign(interiorNote, { id: 'sunInteriorNote', className: 'sun-note' });
     const probe = document.createElement('canvas').getContext('webgl2') || document.createElement('canvas').getContext('webgl');
     probe?.getExtension('WEBGL_lose_context')?.loseContext();
-    if (!probe) { enter.disabled = true; interiorNote.textContent = 'Needs WebGL (a 2D version is planned).'; }
+    if (!probe) interiorNote.textContent = 'No WebGL here: a 2D diagram opens instead.'; // INS-04
     instrumentList.closest('fieldset').after(enter, interiorNote);
+    const getSceneTime = () => ({ sceneMs: sceneTime.getTime(), followNow }); // INS-04: the scene time, read by the interior
     const interiorDisc = () => { // the disc as the page draws it now (CSS px), and the P it is turned by
       const frame = lapse?.view()?.frame || selectedFrame();
       const t = lastTransform || imageryTransform(canvas, { view, layoutOptions: layoutOptions(), pAngleDeg: pForImage(), rotateP }).t;
@@ -1346,7 +1347,7 @@ export async function startSunApp({
       try {
         const { openSunInterior } = await import('./sun-interior-controller.js');
         if (disposed) return;
-        interior = await openSunInterior({ disc: interiorDisc, note: interiorNote, search, onClosed: () => { interior = null; enter.disabled = false; enter.focus(); } });
+        interior = await openSunInterior({ disc: interiorDisc, note: interiorNote, search, webgl: Boolean(probe), sceneTime: getSceneTime, onClosed: () => { interior = null; enter.disabled = false; enter.focus(); } });
       } catch (error) {
         console.warn('[Living Sun] The interior could not be loaded.', error);
         interiorNote.textContent = 'The interior could not be loaded; the disc stays.';
