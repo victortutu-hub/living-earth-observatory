@@ -5,65 +5,79 @@
 // What is drawn, and what it is:
 //   * Shells 1-4 (core, radiative zone, tachocline, convection zone): COMPUTED. Radii from the model
 //     (createSunInteriorModel(...).layers(), Model S + measured boundaries), smooth translucent surfaces with no texture,
-//     grain, filament or noise. Each has a quarter cut away; the two faces of the cut show the radial temperature
-//     profile of the JSON (interpolated by profileAt) as a continuous gradient: the only "texture" inside, and it is a
-//     graph.
+//     grain, filament or noise. Each is a thick layer r0..r1 with a quarter cut away; the two faces of the cut are solid
+//     and opaque, coloured by the radial temperature profile of the JSON (profileAt) as a continuous gradient over the
+//     whole thickness, with their r0 and r1 marked: the only "texture" inside, and it is a graph. The inner wall of
+//     the layer is opaque, at the temperature of r0: no empty inside is seen through the cut.
 //   * Shells 5-9 (photosphere ... extended corona): OBSERVED layers, here only thin sober shells with their label and
 //     the note "observed image · INS-03". No provisional texture: the real images come with INS-03.
-//   * Colours: the chromaticity of a black body at the layer's temperature (Planck x CIE 1931), the brightness
-//     compressed on a log scale so that 5 800 K and 15 MK are both visible. That colour scale is a STYLISATION.
+//   * Colours (INS-02b): a thermal scale on log10 T, dark red -> orange -> yellow -> white (thermalColour), used as it
+//     is for the surfaces, the cut faces and the legend. That colour scale is a STYLISATION.
 //   * Spacing: the exploded shells are spread along an oblique axis, not to scale; outside 1 R the radii are
 //     compressed on a log scale (displayRadius) so that the extended corona (up to 6 R) fits.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 
 // ---- The colour scale (STYLISATION) ----------------------------------------------------------------------------------
+// INS-02b: a thermal scale on log10 T (dark red -> red -> orange -> yellow -> white), defined by control points (T, sRGB)
+// interpolated in OKLab (Ottosson 2020), not in RGB. Its CIELAB L* rises strictly with T, never below ~28: no layer
+// comes out nearly black, 5 772 K is clearly orange and the core nearly white. The blackbody chromaticity of INS-02 is
+// gone (above ~100 kK it made every MK layer the same blue-white).
 export const INTERIOR_COLOUR = Object.freeze({
   provenance: 'STYLISATION',
-  note: 'blackbody chromaticity (Planck spectrum x CIE 1931 2-degree colour matching functions, Wyman, Sloan & Shirley 2013 fit; XYZ -> linear sRGB D65), brightest channel = 1; brightness compressed on a log scale',
+  note: 'thermal colour scale on log10 T, control points interpolated in OKLab; colour = temperature (log scale), not an emission colour',
   tMinK: 3000,
   tMaxK: 1.6e7,
-  brightness: Object.freeze([0.06, 1]),
-  exponent: 3, // brightness = lo + (hi - lo) * u^3, u = log T between tMinK and tMaxK (contrast among the MK layers)
+  stops: Object.freeze([
+    [3000, '#7f1d12'], [4300, '#b4261a'], [5772, '#e8731c'], [12000, '#f59a2a'],
+    [60000, '#fbbf3a'], [400000, '#fdd96a'], [3e6, '#feeeb0'], [1.6e7, '#fffdf6'],
+  ].map((p) => Object.freeze(p))),
 });
 
-const C2_NM_K = 1.4387769e7; // second radiation constant, nm K
-const lobe = (x, mu, s1, s2) => { const t = (x - mu) / (x < mu ? s1 : s2); return Math.exp(-0.5 * t * t); };
-const cmf = (l) => [
-  1.056 * lobe(l, 599.8, 37.9, 31.0) + 0.362 * lobe(l, 442.0, 16.0, 26.7) - 0.065 * lobe(l, 501.1, 20.4, 26.2),
-  0.821 * lobe(l, 568.8, 46.9, 40.5) + 0.286 * lobe(l, 530.9, 16.3, 31.1),
-  1.217 * lobe(l, 437.0, 11.8, 36.0) + 0.681 * lobe(l, 459.0, 26.0, 13.8),
-];
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toGamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+function srgbToOklab([r, g, b]) {
+  const [R, G, B] = [r, g, b].map(toLinear);
+  const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+}
+function oklabToSrgb([L, a, b]) {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ].map((v) => toGamma(Math.min(1, Math.max(0, v))));
+}
+const STOPS_LAB = INTERIOR_COLOUR.stops.map(([t, hex]) => [Math.log10(t), srgbToOklab(hexRgb(hex))]);
 
-/** Linear sRGB of a black body at T (K), the brightest channel = 1. Pure and deterministic. */
-export function blackbodyChromaticity(tK) {
-  const T = Math.max(1000, Number(tK) || 1000);
-  let X = 0; let Y = 0; let Z = 0;
-  for (let l = 380; l <= 780; l += 5) {
-    const planck = 1 / (l ** 5 * Math.expm1(C2_NM_K / (l * T)));
-    const [x, y, z] = cmf(l);
-    X += planck * x; Y += planck * y; Z += planck * z;
-  }
-  const rgb = [
-    3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z,
-    -0.969266 * X + 1.8760108 * Y + 0.041556 * Z,
-    0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z,
-  ].map((v) => Math.max(0, v));
-  const max = Math.max(...rgb) || 1;
-  return { r: rgb[0] / max, g: rgb[1] / max, b: rgb[2] / max };
+/** Position of T on the scale, 0 (tMinK) .. 1 (tMaxK), log10, clamped: the legend's axis. */
+export function scalePosition(tK) {
+  const u = (Math.log10(Math.max(1, tK)) - Math.log10(INTERIOR_COLOUR.tMinK)) / (Math.log10(INTERIOR_COLOUR.tMaxK) - Math.log10(INTERIOR_COLOUR.tMinK));
+  return Math.min(1, Math.max(0, u));
 }
 
-/** Brightness of the scale, from the log of T between tMinK and tMaxK (clamped). */
-export function colourBrightness(tK) {
-  const { tMinK, tMaxK, brightness: [lo, hi], exponent } = INTERIOR_COLOUR;
-  const u = (Math.log10(Math.max(1, tK)) - Math.log10(tMinK)) / (Math.log10(tMaxK) - Math.log10(tMinK));
-  return lo + (hi - lo) * Math.min(1, Math.max(0, u)) ** exponent;
+/** The colour of a temperature (STYLISATION): sRGB { r, g, b } in 0..1. Pure and deterministic. */
+export function thermalColour(tK) {
+  const x = Math.min(STOPS_LAB.at(-1)[0], Math.max(STOPS_LAB[0][0], Math.log10(Math.max(1, Number(tK) || 1))));
+  let i = 0;
+  while (i < STOPS_LAB.length - 2 && x > STOPS_LAB[i + 1][0]) i += 1;
+  const [x0, p] = STOPS_LAB[i]; const [x1, q] = STOPS_LAB[i + 1];
+  const u = (x - x0) / (x1 - x0);
+  const [r, g, b] = oklabToSrgb(p.map((v, k) => v + (q[k] - v) * u));
+  return { r, g, b, provenance: INTERIOR_COLOUR.provenance };
 }
 
-/** The colour of a temperature: linear sRGB { r, g, b } = chromaticity x brightness (STYLISATION). */
-export function blackbodyColour(tK) {
-  const chroma = blackbodyChromaticity(tK);
-  const brightness = colourBrightness(tK);
-  return { r: chroma.r * brightness, g: chroma.g * brightness, b: chroma.b * brightness, chroma, brightness, provenance: INTERIOR_COLOUR.provenance };
+/** The legend: its ticks (K) and n colours across the bar, from thermalColour (one source with the shells). */
+export const LEGEND_TICKS = Object.freeze([[5e3, '5 kK'], [5e4, '50 kK'], [1e6, '1 MK'], [1e7, '10 MK']].map((p) => Object.freeze(p)));
+export const LEGEND_TEXT = 'colour = temperature (log scale) · stylisation';
+export function legendColours(n) {
+  const lo = Math.log10(INTERIOR_COLOUR.tMinK); const hi = Math.log10(INTERIOR_COLOUR.tMaxK);
+  return Array.from({ length: n }, (_, i) => { const tK = 10 ** (lo + ((hi - lo) * i) / Math.max(1, n - 1)); return { tK, ...thermalColour(tK) }; });
 }
 
 // ---- Geometry of the shells (from the model) -------------------------------------------------------------------------
@@ -188,8 +202,8 @@ const SHELL_FRAGMENT = `
   void main() {
     float facing = abs(normalize(vNormalView).z);
     float rim = pow(1.0 - facing, 1.6);
-    vec3 c = uColour * (0.7 + 0.6 * rim);
-    gl_FragColor = vec4(c, uOpacity * (0.28 + 0.72 * rim));
+    // INS-02b: the colour of the scale as it is (no darkening); only the opacity follows the rim.
+    gl_FragColor = vec4(uColour, uOpacity * (0.35 + 0.65 * rim));
     #include <colorspace_fragment>
   }`;
 
@@ -224,9 +238,9 @@ function createBloom(renderer, width, height) {
   const quadScene = new THREE.Scene();
   quadScene.add(quad);
   const material = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false });
-  const bright = material(BRIGHT_FRAGMENT, { tMap: { value: null }, uThreshold: { value: 0.55 } });
+  const bright = material(BRIGHT_FRAGMENT, { tMap: { value: null }, uThreshold: { value: 0.9 } }); // INS-02b: only the near-white core glows
   const blur = material(BLUR_FRAGMENT, { tMap: { value: null }, uStep: { value: new THREE.Vector2() } });
-  const composite = material(COMPOSITE_FRAGMENT, { tScene: { value: null }, tBloom: { value: null }, uStrength: { value: 0.55 } });
+  const composite = material(COMPOSITE_FRAGMENT, { tScene: { value: null }, tBloom: { value: null }, uStrength: { value: 0.35 } });
   composite.transparent = true;
   composite.blending = THREE.NoBlending;
   const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCamera); };
@@ -265,16 +279,36 @@ const PHI_CUT_TO = Math.PI;
 // The cut seen as an open book in the exploded view: the gap's bisector turned to the viewer, seen a little from above.
 const BASE_TILT = new THREE.Euler(0.35, -Math.PI / 4, 0, 'XYZ');
 
-/** One face of the cut: the half annulus rInner..rOuter at sphere angle phi, coloured by the radial profile. */
-function cutFaceGeometry(rings, phi, colourAt) {
-  const M = 48;
-  const positions = []; const colours = []; const index = [];
+/**
+ * Ring radii of a cut face, r0 .. r1 (R): 64 uniform steps, the profile's own points, and more steps wherever the
+ * temperature changes fast (a step is halved until log10 T changes by at most 0.02 across it).
+ * @param {(r: number) => number} tempAt T (K) at r
+ */
+export function cutFaceRings(rInner, rOuter, profileRadii, tempAt) {
+  const set = new Set();
+  for (let i = 0; i <= 64; i += 1) set.add(rInner + ((rOuter - rInner) * i) / 64);
+  profileRadii.forEach((r) => { if (r > rInner && r < rOuter) set.add(r); });
+  const base = [...set].sort((p, q) => p - q);
+  const rings = [base[0]];
+  for (let i = 1; i < base.length; i += 1) {
+    const split = (p, q, depth) => {
+      if (depth < 8 && Math.abs(Math.log10(tempAt(q)) - Math.log10(tempAt(p))) > 0.02) { const m = (p + q) / 2; split(p, m, depth + 1); split(m, q, depth + 1); } else rings.push(q);
+    };
+    split(base[i - 1], base[i], 0);
+  }
+  return rings;
+}
+
+/**
+ * One face of the cut, solid: the half annulus r0..r1 (at the core, r0 = 0: a half disc) in the meridian plane at
+ * sphere angle phi, M steps in theta (pole to pole). Pure: { positions, index, rings, M }.
+ */
+export function cutFaceGrid(rings, phi, M = 48) {
+  const positions = []; const index = [];
   rings.forEach((r) => {
-    const c = colourAt(r);
     for (let j = 0; j <= M; j += 1) {
       const theta = (Math.PI * j) / M;
       positions.push(-r * Math.cos(phi) * Math.sin(theta), r * Math.cos(theta), r * Math.sin(phi) * Math.sin(theta));
-      colours.push(c.r, c.g, c.b);
     }
   });
   for (let i = 0; i < rings.length - 1; i += 1) {
@@ -283,20 +317,34 @@ function cutFaceGeometry(rings, phi, colourAt) {
       index.push(p, q, p + 1, p + 1, q, q + 1);
     }
   }
+  return { positions, index, rings, M };
+}
+
+function cutFaceGeometry(rings, phi, colourOf) {
+  const grid = cutFaceGrid(rings, phi);
+  const colours = [];
+  rings.forEach((r) => { const c = colourOf(r); for (let j = 0; j <= grid.M; j += 1) colours.push(c.r, c.g, c.b); });
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(grid.positions, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
-  g.setIndex(index);
+  g.setIndex(grid.index);
   return g;
 }
 
-/** Ring radii of a cut face: uniform steps plus the profile's own points (the steep drop under the surface). */
-function ringRadii(rInner, rOuter, profileRadii) {
-  const set = new Set();
-  for (let i = 0; i <= 64; i += 1) set.add(rInner + ((rOuter - rInner) * i) / 64);
-  profileRadii.forEach((r) => { if (r > rInner && r < rOuter) set.add(r); });
-  return [...set].sort((p, q) => p - q);
+/** The outline of a face (its r0 and r1 arcs, its two edges along the axis), as line segments: the slice reads as a slice. */
+export function cutFaceOutline(grid) {
+  const { positions, rings, M } = grid;
+  const at = (i, j) => positions.slice(3 * (i * (M + 1) + j), 3 * (i * (M + 1) + j) + 3);
+  const out = [];
+  const last = rings.length - 1;
+  for (const i of rings[0] > 0 ? [0, last] : [last]) for (let j = 0; j < M; j += 1) out.push(...at(i, j), ...at(i, j + 1));
+  for (const j of [0, M]) for (let i = 0; i < last; i += 1) out.push(...at(i, j), ...at(i + 1, j));
+  return out;
 }
+
+/** The two faces of the cut (sphere angles) and the point of a face where its r0 / r1 marks go (on its equator). */
+export const CUT_FACES = Object.freeze([PHI_CUT_FROM, PHI_CUT_TO]);
+export const faceMarkPoint = (r, phi) => ({ x: -r * Math.cos(phi), y: 0, z: r * Math.sin(phi) });
 
 /**
  * @param {{ host: HTMLElement, model: ReturnType<typeof import('./sun-interior-model.js').createSunInteriorModel>,
@@ -321,12 +369,9 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
 
   const disposables = [];
   const keep = (x) => { disposables.push(x); return x; };
-  const colourAt = (r) => {
-    const p = model.profileAt(Math.min(1, Math.max(0, r)));
-    const c = blackbodyColour(p ? p.T : INTERIOR_COLOUR.tMinK);
-    return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.LinearSRGBColorSpace);
-  };
-  const observedColour = new THREE.Color().setRGB(0.42, 0.5, 0.58, THREE.LinearSRGBColorSpace);
+  const tempAt = (r) => { const p = model.profileAt(Math.min(1, Math.max(0, r))); return p ? p.T : INTERIOR_COLOUR.tMinK; };
+  const colourAt = (r) => { const c = thermalColour(tempAt(r)); return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace); };
+  const observedColour = new THREE.Color().setRGB(0.62, 0.68, 0.74, THREE.SRGBColorSpace); // neutral placeholder (INS-03)
 
   const shells = plan.map((s, i) => {
     const pivot = new THREE.Group(); // placed along the axis
@@ -339,27 +384,41 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       uniforms: { uColour: { value: surfaceColour }, uOpacity: { value: 0 } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
     }));
-    // The outer surface, and the inner one when the shell has a thickness worth drawing (a hollow shell).
-    const surfaces = [s.dOuter, ...(s.dInner > 0.002 && s.dOuter - s.dInner > 0.002 ? [s.dInner] : [])].map((radius) => {
-      const g = keep(new THREE.SphereGeometry(radius, 72, 36, PHI_CUT_TO, 2 * Math.PI - (PHI_CUT_TO - PHI_CUT_FROM)));
-      const mesh = new THREE.Mesh(g, material);
-      mesh.renderOrder = 10 + i;
-      body.add(mesh);
-      return mesh;
-    });
+    const sphere = (radius) => keep(new THREE.SphereGeometry(radius, 72, 36, PHI_CUT_TO, 2 * Math.PI - (PHI_CUT_TO - PHI_CUT_FROM)));
+    // The outer surface: translucent, the colour of the temperature at r1. Observed shells: their outer surface only.
+    const outer = new THREE.Mesh(sphere(s.dOuter), material);
+    outer.renderOrder = 10 + i;
+    body.add(outer);
     const faces = [];
     let faceMaterial = null;
+    let wallMaterial = null;
+    let edgeMaterial = null;
     if (s.computed) {
+      // The two faces of the cut, solid and opaque, r0..r1, coloured by the profile.
       faceMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
-      const rings = ringRadii(s.rInner, s.rOuter, profileRadii);
-      for (const phi of [PHI_CUT_FROM, PHI_CUT_TO]) {
+      const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
+      edgeMaterial = keep(new THREE.LineBasicMaterial({ color: 0x03060d, transparent: true, opacity: 0, depthWrite: false }));
+      for (const phi of CUT_FACES) {
         const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt)), faceMaterial);
         mesh.renderOrder = i;
         body.add(mesh);
         faces.push(mesh);
+        // A thin dark outline on the face (the colours themselves are the scale's, not darkened).
+        const outline = keep(new THREE.BufferGeometry());
+        outline.setAttribute('position', new THREE.Float32BufferAttribute(cutFaceOutline(cutFaceGrid(rings, phi)), 3));
+        const lines = new THREE.LineSegments(outline, edgeMaterial);
+        lines.renderOrder = i;
+        body.add(lines);
+      }
+      // The inner wall (r0), opaque at T(r0): the empty inside of the layer is never seen through the cut.
+      if (s.dInner > 0.002) {
+        wallMaterial = keep(new THREE.MeshBasicMaterial({ color: colourAt(s.rInner), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
+        const wall = new THREE.Mesh(sphere(s.dInner), wallMaterial);
+        wall.renderOrder = i;
+        body.add(wall);
       }
     }
-    return { plan: s, pivot, body, material, faceMaterial, surfaces, faces, index: i };
+    return { plan: s, pivot, body, material, faceMaterial, wallMaterial, edgeMaterial, faces, index: i };
   });
 
   const discIndex = discShellIndex(plan);
@@ -414,6 +473,8 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       const appear = sh.index === discIndex || !sh.plan.computed ? fade : fade * clamp01(u * 1.6 + 0.15);
       sh.material.uniforms.uOpacity.value = (sh.plan.computed ? 0.5 : 0.32) * appear;
       if (sh.faceMaterial) sh.faceMaterial.opacity = appear;
+      if (sh.wallMaterial) sh.wallMaterial.opacity = appear;
+      if (sh.edgeMaterial) sh.edgeMaterial.opacity = 0.55 * appear;
       sh.pivot.visible = appear > 0.001;
     });
   }
@@ -449,6 +510,26 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
         const at = toScreen(zoomed, viewport, sh.pivot.position.x, sh.pivot.position.y);
         return { id: sh.plan.id, x: at.x, y: at.y, r: sh.plan.dOuter * k, visible: sh.pivot.visible, axis: layout.axis };
       });
+    },
+    /** The r0 / r1 marks of the cut faces of the computed shells, on screen (CSS px): { id, face, r, outer, x, y }. */
+    faceMarks() {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      const v = new THREE.Vector3();
+      const out = [];
+      shells.forEach((sh) => {
+        if (!sh.plan.computed || !sh.pivot.visible) return;
+        CUT_FACES.forEach((phi, face) => {
+          for (const r of [sh.plan.rInner, sh.plan.rOuter]) {
+            const p = faceMarkPoint(displayRadius(r), phi);
+            v.set(p.x, p.y, p.z);
+            sh.body.localToWorld(v);
+            v.project(camera);
+            out.push({ id: sh.plan.id, face, r, outer: r === sh.plan.rOuter, x: ((v.x + 1) / 2) * viewport.width, y: ((1 - v.y) / 2) * viewport.height });
+          }
+        });
+      });
+      return out;
     },
     /** The photosphere shell on screen: at t = 0 it is the page's disc (cx, cy, r). */
     discOnScreen() {

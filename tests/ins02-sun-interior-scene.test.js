@@ -1,14 +1,17 @@
 // INS-02: "Inside the Sun" behind ?interior=1. Without the flag the page is the one of HEAD (no button, no request more);
 // with it, a button under the instruments loads three.js, the scene and the data only at the click. The shells come
-// from the model (order and radii), the colours from a blackbody scale (STYLISATION), the explosion lasts ~4 s the first
-// time in the session and ~1.5 s after, and every way out (Back, Esc, Skip) ends on the page's own view (0 px).
+// from the model (order and radii), the explosion lasts ~4 s the first time in the session and ~1.5 s after, and every
+// way out (Back, Esc, Skip) ends on the page's own view (0 px).
+// INS-02b: the colours from a thermal scale on log10 T (STYLISATION) with a legend drawn from the same function, and the
+// computed shells as solid layers r0..r1 whose cut leaves two opaque faces coloured by the profile.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSunInteriorModel } from '../src/sun/sun-interior-model.js';
+import * as sceneExports from '../src/sun/sun-interior-scene.js';
 import {
-  INTERIOR_COLOUR, blackbodyColour, cameraPose, discShellIndex, displayRadius, explodeAxis, explodeLayout, shellPlan, toScreen,
+  CUT_FACES, INTERIOR_COLOUR, cutFaceOutline, LEGEND_TEXT, LEGEND_TICKS, cutFaceGrid, cutFaceRings, legendColours, scalePosition, thermalColour, cameraPose, discShellIndex, displayRadius, explodeAxis, explodeLayout, shellPlan, toScreen,
 } from '../src/sun/sun-interior-scene.js';
 import {
   INTERIOR_HUD_TEXT, INTERIOR_SESSION_KEY, INTERIOR_TIMING, createInteriorTimeline, interiorHold, interiorSessionMode, openSunInterior,
@@ -71,12 +74,14 @@ function fakeScene() {
   return {
     calls,
     module: {
+      ...sceneExports,
       createSunInteriorScene: ({ disc }) => {
         calls.discs.push(disc);
         return {
           plan: shellPlan(model.layers()), canvas: el('canvas'), bloom: false,
           setProgress(t) { calls.t = t; }, relax() {}, setMargins() {}, setDisc(d) { calls.discs.push(d); }, rotateBy() {}, zoomBy() {}, resize() {},
           shellsOnScreen: () => model.layers().map((s) => ({ id: s.id, x: 0, y: 0, r: 10, visible: true, axis: { x: 0.8, y: 0.6 } })),
+          faceMarks: () => [{ id: 1, face: 0, r: 0, outer: false, x: 5, y: 5 }, { id: 1, face: 1, r: 0, outer: false, x: 5, y: 5 }, { id: 4, face: 0, r: 1, outer: true, x: 9, y: 9 }],
           render() { calls.render += 1; return true; }, dispose() { calls.disposed += 1; },
         };
       },
@@ -206,7 +211,7 @@ describe('INS-02 shells from the model', () => {
     expect(plan[8].label.temperature).toBe('white light');
     expect(plan.map((s) => s.label.tag)).toEqual(['COMPUTED', 'COMPUTED', 'COMPUTED', 'COMPUTED', 'OBSERVED', 'OBSERVED', 'OBSERVED', 'OBSERVED', 'OBSERVED']);
     expect(controllerSrc).toMatch(/observed image · INS-03/);
-    expect(INTERIOR_HUD_TEXT).toBe('spacing not to scale · colours: blackbody scale (stylisation)');
+    expect(INTERIOR_HUD_TEXT).toBe('spacing not to scale · colours: temperature scale (stylisation)');
   });
 
   it('observed shells carry no texture (INS-03), computed ones none either', () => {
@@ -214,25 +219,169 @@ describe('INS-02 shells from the model', () => {
   });
 });
 
-describe('INS-02 colour scale (STYLISATION)', () => {
-  const temps = Array.from({ length: 400 }, (_, i) => 10 ** (Math.log10(INTERIOR_COLOUR.tMinK) + (i / 399) * (Math.log10(INTERIOR_COLOUR.tMaxK) - Math.log10(INTERIOR_COLOUR.tMinK))));
-  it('is marked STYLISATION, not COMPUTED', () => {
+// CIELAB (D65) from sRGB 0..1, written here independently of the scene's OKLab code.
+function cielab({ r, g, b }) {
+  const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const [R, G, B] = [r, g, b].map(lin);
+  const X = (0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047;
+  const Y = 0.2126729 * R + 0.7151522 * G + 0.072175 * B;
+  const Z = (0.0193339 * R + 0.119192 * G + 0.9503041 * B) / 1.08883;
+  const fn = (t) => (t > (6 / 29) ** 3 ? Math.cbrt(t) : t / (3 * (6 / 29) ** 2) + 4 / 29);
+  const L = 116 * fn(Y) - 16; const a = 500 * (fn(X) - fn(Y)); const bb = 200 * (fn(Y) - fn(Z));
+  return { L, C: Math.hypot(a, bb), h: ((Math.atan2(bb, a) * 180) / Math.PI + 360) % 360 };
+}
+const hex = (h) => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255 });
+
+describe('INS-02b colour scale (STYLISATION, thermal, log10 T)', () => {
+  const lo = Math.log10(INTERIOR_COLOUR.tMinK); const hi = Math.log10(INTERIOR_COLOUR.tMaxK);
+  const temps = Array.from({ length: 200 }, (_, i) => 10 ** (lo + (i / 199) * (hi - lo)));
+  it('is marked STYLISATION, spans 3 000 K .. 1.6e7 K, the blackbody colour is gone', () => {
     expect(INTERIOR_COLOUR.provenance).toBe('STYLISATION');
-    expect(blackbodyColour(1e6).provenance).toBe('STYLISATION');
+    expect(thermalColour(1e6).provenance).toBe('STYLISATION');
+    expect([INTERIOR_COLOUR.tMinK, INTERIOR_COLOUR.tMaxK]).toEqual([3000, 1.6e7]);
+    expect(INTERIOR_COLOUR.stops[0][0]).toBe(3000);
+    expect(INTERIOR_COLOUR.stops.at(-1)[0]).toBe(1.6e7);
+    expect(sceneSrc).not.toMatch(/function blackbody|blackbodyColour|colourBrightness/);
+    expect(Object.keys(sceneExports).filter((k) => /blackbody/i.test(k))).toEqual([]);
+    expect(sceneSrc).toMatch(/srgbToOklab|oklab/i);
   });
-  it('is monotone in temperature: brightness rises, blue over red never falls', () => {
-    for (let i = 1; i < temps.length; i += 1) {
-      const a = blackbodyColour(temps[i - 1]); const b = blackbodyColour(temps[i]);
-      expect(b.brightness).toBeGreaterThan(a.brightness);
-      expect(b.chroma.b / b.chroma.r).toBeGreaterThanOrEqual(a.chroma.b / a.chroma.r - 1e-12);
-    }
-    const sun = blackbodyColour(5772).chroma; const core = blackbodyColour(1.5e7).chroma;
-    expect(sun.r).toBeGreaterThan(sun.b);
-    expect(core.b).toBeGreaterThan(core.r);
+  it('CIELAB L* rises strictly on 200 points, never below 25', () => {
+    const L = temps.map((t) => cielab(thermalColour(t)).L);
+    for (let i = 1; i < L.length; i += 1) expect(L[i]).toBeGreaterThan(L[i - 1]);
+    expect(Math.min(...L)).toBeGreaterThanOrEqual(25);
+  });
+  it('5 772 K is clearly orange; 15.7 MK nearly white', () => {
+    // Orange range, CIELAB hue: pure red #ff0000 is at h ~40°, #ff8000 (orange) ~60°, #ffa500 ("orange", amber) ~73°,
+    // yellow #ffff00 ~103°. Orange is taken as h 45°..75° (clear of red below and of amber/yellow above), and
+    // "clearly" as saturated (C* >= 50) and mid-light (L* 50..75): not a brown, not a pale cream.
+    expect(cielab(hex('#ff0000')).h).toBeLessThan(45);
+    expect(cielab(hex('#ff8000')).h).toBeGreaterThan(45);
+    expect(cielab(hex('#ff8000')).h).toBeLessThan(75);
+    expect(cielab(hex('#ffff00')).h).toBeGreaterThan(75);
+    const sun = cielab(thermalColour(5772));
+    expect(sun.h).toBeGreaterThanOrEqual(45);
+    expect(sun.h).toBeLessThanOrEqual(75);
+    expect(sun.C).toBeGreaterThanOrEqual(50);
+    expect(sun.L).toBeGreaterThanOrEqual(50);
+    expect(sun.L).toBeLessThanOrEqual(75);
+    expect(cielab(thermalColour(1.57e7)).L).toBeGreaterThanOrEqual(90);
   });
   it('is deterministic', () => {
-    expect(blackbodyColour(2.2e6)).toEqual(blackbodyColour(2.2e6));
-    expect(JSON.stringify(temps.map(blackbodyColour))).toBe(JSON.stringify(temps.map(blackbodyColour)));
+    expect(thermalColour(2.2e6)).toEqual(thermalColour(2.2e6));
+    expect(JSON.stringify(temps.map(thermalColour))).toBe(JSON.stringify(temps.map(thermalColour)));
+  });
+});
+
+describe('INS-02b legend: the same colour function as the shells', () => {
+  it('legendColours are thermalColour at log-spaced temperatures, ticks at their log positions', () => {
+    const cols = legendColours(64);
+    expect(cols[0].tK).toBeCloseTo(INTERIOR_COLOUR.tMinK, 6);
+    expect(cols.at(-1).tK).toBeCloseTo(INTERIOR_COLOUR.tMaxK, 0);
+    cols.forEach((c) => {
+      const t = thermalColour(c.tK);
+      expect([c.r, c.g, c.b]).toEqual([t.r, t.g, t.b]);
+    });
+    expect(LEGEND_TICKS.map(([, label]) => label)).toEqual(['5 kK', '50 kK', '1 MK', '10 MK']);
+    expect(LEGEND_TICKS.map(([t]) => t)).toEqual([5e3, 5e4, 1e6, 1e7]);
+    for (let i = 1; i < LEGEND_TICKS.length; i += 1) expect(scalePosition(LEGEND_TICKS[i][0])).toBeGreaterThan(scalePosition(LEGEND_TICKS[i - 1][0]));
+    expect(LEGEND_TEXT).toBe('colour = temperature (log scale) · stylisation');
+  });
+  it('the controller paints the bar with the scene module\'s legendColours, column by column', async () => {
+    const world = fakeWorld();
+    const painted = [];
+    const createElement = world.doc.createElement;
+    world.doc.createElement = (tag) => {
+      const node = createElement(tag);
+      if (tag === 'canvas') {
+        const ctx = { fillStyle: '', fillRect(x) { painted.push([x, ctx.fillStyle]); } };
+        node.getContext = () => ctx;
+      }
+      return node;
+    };
+    const { find } = await open(world);
+    const legend = find('sun-interior-legend');
+    const bar = legend.children[0];
+    expect(bar.className).toBe('sun-interior-legend-bar');
+    const expected = legendColours(bar.width).map((c, i) => [i, `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`]);
+    expect(painted).toEqual(expected);
+    const ticks = legend.children[1].children;
+    expect(ticks.map((t) => t.textContent)).toEqual(['5 kK', '50 kK', '1 MK', '10 MK']);
+    ticks.forEach((t, i) => expect(t.style.cssText).toMatch(`left:${Math.round(scalePosition(LEGEND_TICKS[i][0]) * bar.width)}px`));
+    expect(legend.children[2].textContent).toBe(LEGEND_TEXT);
+    expect(controllerSrc).not.toMatch(/function thermalColour|#e8731c/); // no second colour function in the controller
+  });
+  it('on 390 x 844 the legend is narrow and the shells start below it, in the right half', async () => {
+    const world = fakeWorld();
+    Object.assign(world.win, { innerWidth: 390, innerHeight: 844 });
+    let margins = null;
+    const { find } = await open(world, { loadScene: async () => {
+      const s = fakeScene().module;
+      return { ...s, createSunInteriorScene: (o) => ({ ...s.createSunInteriorScene(o), setMargins(m) { margins = m; } }) };
+    } });
+    const bar = find('sun-interior-legend').children[0];
+    expect(bar.width).toBeLessThanOrEqual(160);
+    expect(margins.left).toBe(195);
+    expect(margins.top).toBeGreaterThan(12 + 40 + 6 + 40); // HUD + legend
+  });
+});
+
+describe('INS-02b solid cut faces', () => {
+  const plan = shellPlan(model.layers());
+  const profileRadii = data.profile.points.map((p) => p[0]);
+  const tempAt = (r) => model.profileAt(Math.min(1, Math.max(0, r))).T;
+  const computed = plan.filter((s) => s.computed);
+  it('shells 1–4 are the computed ones', () => expect(computed.map((s) => s.id)).toEqual([1, 2, 3, 4]));
+  for (const s of computed) {
+    it(`shell ${s.id}: rings from r0 to r1, >= 64 steps, denser where T changes fast`, () => {
+      const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
+      expect(rings[0]).toBe(s.rInner);
+      expect(rings.at(-1)).toBeCloseTo(s.rOuter, 12);
+      expect(rings.length).toBeGreaterThanOrEqual(65);
+      for (let i = 1; i < rings.length; i += 1) expect(rings[i]).toBeGreaterThan(rings[i - 1]);
+      // No step lets log10 T jump by more than the refinement limit (or the step is already 1/256 of a uniform one).
+      for (let i = 1; i < rings.length; i += 1) {
+        const dT = Math.abs(Math.log10(tempAt(rings[i])) - Math.log10(tempAt(rings[i - 1])));
+        expect(dT <= 0.02 + 1e-12 || rings[i] - rings[i - 1] <= (s.rOuter - s.rInner) / 64 / 256 + 1e-15).toBe(true);
+      }
+    });
+    it(`shell ${s.id}: both faces are filled half annuli r0..r1 (pole to pole), not a hollow rim`, () => {
+      const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
+      for (const phi of CUT_FACES) {
+        const g = cutFaceGrid(rings, phi);
+        const n = g.positions.length / 3;
+        expect(n).toBe(rings.length * (g.M + 1));
+        expect(g.index.length).toBe((rings.length - 1) * g.M * 6); // every band between two rings is filled
+        const radii = []; const ys = [];
+        for (let k = 0; k < n; k += 1) {
+          const [x, y, z] = g.positions.slice(3 * k, 3 * k + 3);
+          radii.push(Math.hypot(x, y, z)); ys.push(y);
+          // in the meridian plane of phi
+          expect(Math.abs(x * Math.sin(phi) + z * Math.cos(phi))).toBeLessThan(1e-12);
+        }
+        expect(Math.min(...radii)).toBeCloseTo(s.rInner, 12);
+        expect(Math.max(...radii)).toBeCloseTo(s.rOuter, 12);
+        expect(Math.max(...ys)).toBeCloseTo(s.rOuter, 12);
+        expect(Math.min(...ys)).toBeCloseTo(-s.rOuter, 12);
+        // its outline: the r1 arc (and the r0 arc when r0 > 0) and the two edges along the axis
+        const segs = cutFaceOutline(g).length / 6;
+        expect(segs).toBe((s.rInner > 0 ? 2 : 1) * g.M + 2 * (rings.length - 1));
+      }
+    });
+  }
+  it('the scene gives each computed shell its faces and an opaque inner wall at T(r0)', () => {
+    expect(sceneSrc).toMatch(/cutFaceRings\(s\.rInner, s\.rOuter, profileRadii, tempAt\)/);
+    expect(sceneSrc).toMatch(/colourAt\(s\.rInner\)/);
+    expect(sceneSrc).toMatch(/vertexColors: true/);
+  });
+  it('the controller shows r0 / r1 marks from scene.faceMarks (one at the centre)', async () => {
+    const world = fakeWorld();
+    const { find } = await open(world);
+    world.runFrames(4100);
+    const marks = find('sun-interior-marks').children;
+    expect(marks.map((m) => m.textContent)).toEqual(['0', '1']);
+    expect(marks.every((m) => m.className === 'sun-interior-mark')).toBe(true);
+    // the labels, marks, HUD, legend and buttons above the scene's canvas
+    for (const cls of ['sun-interior-labels', 'sun-interior-marks', 'sun-interior-hud', 'sun-interior-legend', 'sun-interior-bar']) expect(find(cls).style.cssText).toMatch(/z-index:1;/);
   });
 });
 

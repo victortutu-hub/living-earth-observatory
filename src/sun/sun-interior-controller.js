@@ -10,6 +10,9 @@
 // Reused from the flight (src/gateway/sun-flight-path.js, imported as exported, not changed): the watchdog's verdict
 // and limits (FLIGHT_WATCHDOG: first frame 1.5 s, stall 2 s, a hidden tab is not a failure) and the compact HUD width.
 //
+// INS-02b: a colour legend under the HUD (drawn with the scene's legendColours, the same function as the shells) and
+// the r0 / r1 marks (R☉) on the solid faces of the cut.
+//
 // Requests: src/sun/data/sun-interior.json through the shared request runtime (no persistent cache: a versioned static
 // asset of this repository); three.js and the scene module by dynamic import (module assets).
 import { FLIGHT_WATCHDOG, HUD_COMPACT_MAX_WIDTH, watchdogVerdict } from '../gateway/sun-flight-path.js';
@@ -21,7 +24,7 @@ import { createSunInteriorModel } from './sun-interior-model.js';
 export const INTERIOR_TIMING = Object.freeze({ fullMs: 4000, shortMs: 1500, exitMs: 2000 });
 export const INTERIOR_SESSION_KEY = 'lumi:sun-interior:full-seen';
 export const INTERIOR_LOAD_TIMEOUT_MS = 15_000;
-export const INTERIOR_HUD_TEXT = 'spacing not to scale · colours: blackbody scale (stylisation)';
+export const INTERIOR_HUD_TEXT = 'spacing not to scale · colours: temperature scale (stylisation)';
 export const INTERIOR_DATA_URL = new URL('./data/sun-interior.json', import.meta.url).href;
 
 /**
@@ -150,10 +153,10 @@ export async function openSunInterior({
   root.style.cssText = 'position:fixed;inset:0;z-index:50;overflow:hidden;background:rgba(2,5,13,0);touch-action:none;';
   const labels = doc.createElement('div');
   labels.className = 'sun-interior-labels';
-  labels.style.cssText = 'position:absolute;inset:0;pointer-events:none;';
+  labels.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;';
   const hud = doc.createElement('div');
   hud.className = 'sun-interior-hud';
-  hud.style.cssText = `position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);box-sizing:border-box;padding:4px 7px;${BOX}font:${FONT};pointer-events:none;`;
+  hud.style.cssText = `position:absolute;z-index:1;left:12px;top:12px;max-width:calc(100% - 24px);box-sizing:border-box;padding:4px 7px;${BOX}font:${FONT};pointer-events:none;`;
   const skip = doc.createElement('button');
   skip.type = 'button';
   skip.className = 'sun-interior-skip';
@@ -169,11 +172,20 @@ export async function openSunInterior({
   // The buttons, side by side at the bottom (clear of the HUD at the top).
   const bar = doc.createElement('div');
   bar.className = 'sun-interior-bar';
-  bar.style.cssText = 'position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;pointer-events:none;';
+  bar.style.cssText = 'position:absolute;z-index:1;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px;pointer-events:none;';
   back.style.pointerEvents = 'auto';
   skip.style.pointerEvents = 'auto';
   bar.append(back, skip);
-  root.append(labels, hud, bar);
+  // INS-02b: the colour legend, under the HUD: a bar drawn from the scene's own colour function (one source with the
+  // shells), its ticks at their log positions, and what the colour means.
+  const legend = doc.createElement('div');
+  legend.className = 'sun-interior-legend';
+  legend.style.cssText = `position:absolute;z-index:1;left:12px;top:52px;box-sizing:border-box;padding:4px 7px 3px;${BOX}font:500 9.5px/1.3 Inter,system-ui,sans-serif;pointer-events:none;`;
+  // The r0 / r1 marks on the cut faces.
+  const marks = doc.createElement('div');
+  marks.className = 'sun-interior-marks';
+  marks.style.cssText = 'position:absolute;inset:0;z-index:1;pointer-events:none;';
+  root.append(labels, marks, hud, legend, bar);
 
   const compact = (win.innerWidth || 1024) <= HUD_COMPACT_MAX_WIDTH;
   // Two rows; on a narrow screen the first one without its tag (its text says "stylisation") so that each fits a line.
@@ -198,6 +210,27 @@ export async function openSunInterior({
     });
     hud.append(line);
   });
+  const LEGEND_W = (win.innerWidth || 1024) <= HUD_COMPACT_MAX_WIDTH ? 150 : 190;
+  const bar2d = doc.createElement('canvas');
+  bar2d.className = 'sun-interior-legend-bar';
+  bar2d.width = LEGEND_W; bar2d.height = 8;
+  bar2d.style.cssText = `display:block;width:${LEGEND_W}px;height:8px;border-radius:1px;`;
+  const ctx = bar2d.getContext?.('2d') || null;
+  if (ctx) sceneModule.legendColours(LEGEND_W).forEach((c, i) => { ctx.fillStyle = `rgb(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)})`; ctx.fillRect(i, 0, 1, 8); });
+  const ticks = doc.createElement('div');
+  ticks.style.cssText = `position:relative;width:${LEGEND_W}px;height:13px;color:#c9d6e2;`;
+  sceneModule.LEGEND_TICKS.forEach(([tK, text]) => {
+    const tick = doc.createElement('span');
+    const x = Math.round(sceneModule.scalePosition(tK) * LEGEND_W);
+    tick.dataset.tK = String(tK);
+    tick.style.cssText = `position:absolute;top:0;left:${x}px;transform:translateX(-50%);white-space:nowrap;border-left:1px solid rgba(227,238,246,0.7);padding-left:2px;height:12px;line-height:13px;`;
+    tick.textContent = text;
+    ticks.append(tick);
+  });
+  const caption = doc.createElement('div');
+  caption.style.cssText = 'color:#b8c8d6;white-space:nowrap;';
+  caption.textContent = sceneModule.LEGEND_TEXT;
+  legend.append(bar2d, ticks, caption);
   doc.body.append(root);
 
   const mode = interiorSessionMode(storage, search);
@@ -244,10 +277,13 @@ export async function openSunInterior({
   }
   root.dataset.bloom = String(scene.bloom);
   // Narrow screens: the row in the right half, the labels in the left one.
-  const fitMargins = () => scene.setMargins({
-    top: (hud.offsetHeight || 40) + 22, bottom: (bar.offsetHeight || back.offsetHeight || 30) + 34,
-    left: compact ? Math.round((win.innerWidth || 390) * 0.5) : 24, right: compact ? 14 : 24,
-  });
+  const fitMargins = () => {
+    legend.style.top = `${12 + (hud.offsetHeight || 40) + 6}px`;
+    scene.setMargins({
+      top: 12 + (hud.offsetHeight || 40) + 6 + (legend.offsetHeight || 40) + 14, bottom: (bar.offsetHeight || back.offsetHeight || 30) + 34,
+      left: compact ? Math.round((win.innerWidth || 390) * 0.5) : 24, right: compact ? 14 : 24,
+    });
+  };
   fitMargins();
 
   const labelNodes = scene.plan.map((s) => {
@@ -297,6 +333,47 @@ export async function openSunInterior({
     if (t >= 1) root.dataset.shells = JSON.stringify(boxes.map((b) => [b.id, Math.round(b.x), Math.round(b.y), Math.round(b.r)]));
   }
 
+  // r0 / r1 on each face of the cut (R☉), once the shell is large enough on screen to carry them.
+  const markNodes = new Map();
+  const markText = (r) => (r === 0 ? '0' : String(Number(r.toFixed(3))));
+  function placeMarks(t) {
+    const show = Math.min(1, Math.max(0, (t - 0.82) / 0.18));
+    const boxes = new Map(scene.shellsOnScreen().map((b) => [b.id, b]));
+    const seen = new Set();
+    const placed = [];
+    (scene.faceMarks?.() || []).forEach((m) => {
+      if (m.r === 0 && m.face > 0) return; // the centre: one mark
+      const key = `${m.id}:${m.face}:${m.r}`;
+      let node = markNodes.get(key);
+      if (!node) {
+        node = doc.createElement('span');
+        node.className = 'sun-interior-mark';
+        node.dataset.shell = String(m.id);
+        node.style.cssText = 'position:absolute;left:0;top:0;padding:0 3px;border-radius:2px;background:rgba(3,6,13,0.72);color:#e3eef6;font:500 9px/12px Inter,system-ui,sans-serif;white-space:nowrap;opacity:0;';
+        node.textContent = markText(m.r);
+        marks.append(node);
+        markNodes.set(key, node);
+      }
+      seen.add(key);
+      const b = boxes.get(m.id) || { x: m.x, y: m.y, r: 0 };
+      // r1 written outward from the shell's centre, r0 inward: the two marks of a face never sit on each other.
+      const dx = m.x - b.x; const dy = m.y - b.y; const n = Math.hypot(dx, dy) || 1;
+      const out = m.outer ? 1 : -1;
+      const ux = (dx / n) * out; const uy = (dy / n) * out;
+      const w = node.offsetWidth || 0; const h = node.offsetHeight || 12;
+      const x = m.x + ux * 4 - (ux < -0.3 ? w : ux > 0.3 ? 0 : w / 2);
+      const y = m.y + uy * 4 - (uy < -0.3 ? h : uy > 0.3 ? 0 : h / 2);
+      // A mark that would cover one already placed this frame (a small shell) is left out.
+      const box = [x, y, x + w, y + h];
+      const clash = placed.some((p) => box[0] < p[2] && p[0] < box[2] && box[1] < p[3] && p[1] < box[3]);
+      const visible = b.r >= 24 && !clash;
+      if (visible) placed.push(box);
+      node.style.opacity = String(visible ? show : 0);
+      node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    });
+    markNodes.forEach((node, key) => { if (!seen.has(key)) node.style.opacity = '0'; });
+  }
+
   function frame() {
     raf = 0;
     if (closed) return;
@@ -317,6 +394,7 @@ export async function openSunInterior({
     root.style.background = `rgba(2,5,13,${Math.min(1, state.t / 0.22).toFixed(3)})`;
     skip.hidden = state.phase === 'open';
     placeLabels(state.t);
+    placeMarks(state.t);
     raf = win.requestAnimationFrame(frame);
   }
 
