@@ -9,13 +9,19 @@
 //     and opaque, coloured by the radial temperature profile of the JSON (profileAt) as a continuous gradient over the
 //     whole thickness, with their r0 and r1 marked: the only "texture" inside, and it is a graph. The inner wall of
 //     the layer is opaque, at the temperature of r0: no empty inside is seen through the cut.
-//   * Shells 5-9 (photosphere ... extended corona): OBSERVED layers, here only thin sober shells with their label and
-//     the note "observed image · INS-03". No provisional texture: the real images come with INS-03.
+//   * Shells 5-9 (photosphere ... extended corona): OBSERVED. INS-03: each wears the real image of its instrument, laid
+//     on in the way that does not lie (sun-interior-projection.js): 5 and 6 on the hemisphere facing the Earth by the
+//     inverse orthographic projection, the far hemisphere empty and dark; 7 and 8 the same for the disc, the corona
+//     beyond the limb as a flat ring facing the camera; 9 (LASCO C2) only a flat ring, its occulter empty. They are
+//     surfaces: no cut. Until an image is there (or if it never comes) the shell stays plain and neutral.
+//   * INS-03: the cut of 1-4 seen as an orange with a slice missing (both faces in view, one ~12 % darker, the edge
+//     where they meet drawn); one r0 / r1 mark per edge, a value shared with the next shell only on the outer one.
 //   * Colours (INS-02b): a thermal scale on log10 T, dark red -> orange -> yellow -> white (thermalColour), used as it
 //     is for the surfaces, the cut faces and the legend. That colour scale is a STYLISATION.
 //   * Spacing: the exploded shells are spread along an oblique axis, not to scale; outside 1 R the radii are
 //     compressed on a log scale (displayRadius) so that the extended corona (up to 6 R) fits.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
+import { OBSERVED_SHELLS, discUv } from './sun-interior-projection.js';
 
 // ---- The colour scale (STYLISATION) ----------------------------------------------------------------------------------
 // INS-02b: a thermal scale on log10 T (dark red -> red -> orange -> yellow -> white), defined by control points (T, sRGB)
@@ -114,7 +120,12 @@ export function shellPlan(layers) {
     id: s.id, name: s.name, rInner: s.rInner, rOuter: s.rOuter, provenance: s.provenance, source: s.source,
     temperatureK: s.temperatureK, temperatureNote: s.temperatureNote,
     dInner: displayRadius(s.rInner), dOuter: displayRadius(s.rOuter),
+    // INS-03: the room a shell takes in the row. Shells 7 and 8 carry their image beyond the limb in its own scale
+    // (to the edge of the picture, beyond the outer radius of the model): never compressed radially.
+    dExtent: OBSERVED_SHELLS[s.id]?.mode === 'sphere+ring' ? Math.max(displayRadius(s.rOuter), s.rOuter) : displayRadius(s.rOuter),
     computed: s.provenance === 'COMPUTED',
+    cut: s.provenance === 'COMPUTED', // INS-03: only the computed layers are cut; the observed ones are surfaces
+    observed: OBSERVED_SHELLS[s.id]?.mode || null,
     label: { name: s.name, radius: formatRadius(s), temperature: formatTemperature(s), tag: s.provenance },
   }));
 }
@@ -139,14 +150,15 @@ export const discShellIndex = (plan) => Math.max(0, plan.findIndex((s) => s.rInn
 export function explodeLayout(plan, axis = EXPLODE_AXIS) {
   const along = [];
   let x = 0;
+  const ext = (s) => s.dExtent ?? s.dOuter;
   plan.forEach((s, i) => {
-    x += (i === 0 ? 0 : plan[i - 1].dOuter + EXPLODE_GAP) + s.dOuter;
+    x += (i === 0 ? 0 : ext(plan[i - 1]) + EXPLODE_GAP) + ext(s);
     along.push(x);
   });
   const origin = along[discShellIndex(plan)];
   const centred = along.map((a) => a - origin);
-  const pts = centred.flatMap((a, i) => [a * axis.x - plan[i].dOuter, a * axis.x + plan[i].dOuter]);
-  const ys = centred.flatMap((a, i) => [a * axis.y - plan[i].dOuter, a * axis.y + plan[i].dOuter]);
+  const pts = centred.flatMap((a, i) => [a * axis.x - ext(plan[i]), a * axis.x + ext(plan[i])]);
+  const ys = centred.flatMap((a, i) => [a * axis.y - ext(plan[i]), a * axis.y + ext(plan[i])]);
   return { along: centred, axis, min: { x: Math.min(...pts), y: Math.min(...ys) }, max: { x: Math.max(...pts), y: Math.max(...ys) } };
 }
 
@@ -276,8 +288,13 @@ function createBloom(renderer, width, height) {
 // The wedge cut away faces the viewer: three's sphere parameter phi, the gap between PHI_CUT_FROM and PHI_CUT_TO.
 const PHI_CUT_FROM = Math.PI / 2;
 const PHI_CUT_TO = Math.PI;
-// The cut seen as an open book in the exploded view: the gap's bisector turned to the viewer, seen a little from above.
-const BASE_TILT = new THREE.Euler(0.35, -Math.PI / 4, 0, 'XYZ');
+// INS-03: the computed shells as an orange with a slice missing: seen from above, the gap's bisector turned ~17 deg
+// off the viewer, so both faces show (one nearly facing, the other at ~60 deg), neither from the front nor in profile.
+export const COMPUTED_TILT = Object.freeze({ x: 0.45, y: -Math.PI / 4 + 0.3 });
+// The observed shells turned a little: the Earth-facing image, its limb and part of the empty far side in view.
+export const OBSERVED_TILT = Object.freeze({ x: 0.18, y: -0.5 });
+/** One face of the cut is drawn this much darker than the other (light shading: they read as two faces). */
+export const FACE_SHADE = Object.freeze([0.88, 1]);
 
 /**
  * Ring radii of a cut face, r0 .. r1 (R): 64 uniform steps, the profile's own points, and more steps wherever the
@@ -320,10 +337,10 @@ export function cutFaceGrid(rings, phi, M = 48) {
   return { positions, index, rings, M };
 }
 
-function cutFaceGeometry(rings, phi, colourOf) {
+function cutFaceGeometry(rings, phi, colourOf, shade = 1) {
   const grid = cutFaceGrid(rings, phi);
   const colours = [];
-  rings.forEach((r) => { const c = colourOf(r); for (let j = 0; j <= grid.M; j += 1) colours.push(c.r, c.g, c.b); });
+  rings.forEach((r) => { const c = colourOf(r); for (let j = 0; j <= grid.M; j += 1) colours.push(c.r * shade, c.g * shade, c.b * shade); });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(grid.positions, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -341,6 +358,34 @@ export function cutFaceOutline(grid) {
   for (const j of [0, M]) for (let i = 0; i < last; i += 1) out.push(...at(i, j), ...at(i + 1, j));
   return out;
 }
+
+/**
+ * INS-03: the r0 / r1 marks: one per edge of each computed shell; a radius shared by two neighbours (the outer edge of
+ * the tachocline is the inner one of the convection zone) is marked once, on the outer shell. { id, r, outer }.
+ */
+export function tickPlan(plan) {
+  const computed = plan.filter((s) => s.computed);
+  const owner = new Map();
+  computed.forEach((s) => [s.rInner, s.rOuter].forEach((r) => owner.set(r, Math.max(owner.get(r) ?? -Infinity, s.id))));
+  return computed.flatMap((s) => [[s.rInner, false], [s.rOuter, true]].filter(([r]) => owner.get(r) === s.id).map(([r, outer]) => ({ id: s.id, r, outer })));
+}
+/** The face that carries the marks (the one nearly facing the viewer) and the one drawn darker. */
+export const MARK_FACE = 1;
+
+/** The edge where the two faces meet (along the axis, r0..r1 above and below the centre), as line segments. */
+export function cutEdgeSegments(rInner, rOuter) {
+  return rInner > 0 ? [0, rInner, 0, 0, rOuter, 0, 0, -rInner, 0, 0, -rOuter, 0] : [0, -rOuter, 0, 0, rOuter, 0];
+}
+
+const RING_VERTEX = 'uniform float uUnits; varying vec2 vUv; varying vec2 vR; void main() { vUv = uv; vR = position.xy / uUnits; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const RING_FRAGMENT = `
+  uniform sampler2D tMap; uniform float uOpacity; uniform float uInner; uniform float uOuter; varying vec2 vUv; varying vec2 vR;
+  void main() {
+    float d = length(vR);
+    if (d < uInner || d > uOuter) discard;
+    gl_FragColor = vec4(texture2D(tMap, vUv).rgb, uOpacity);
+    #include <colorspace_fragment>
+  }`;
 
 /** The two faces of the cut (sphere angles) and the point of a face where its r0 / r1 marks go (on its equator). */
 export const CUT_FACES = Object.freeze([PHI_CUT_FROM, PHI_CUT_TO]);
@@ -371,59 +416,86 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   const keep = (x) => { disposables.push(x); return x; };
   const tempAt = (r) => { const p = model.profileAt(Math.min(1, Math.max(0, r))); return p ? p.T : INTERIOR_COLOUR.tMinK; };
   const colourAt = (r) => { const c = thermalColour(tempAt(r)); return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace); };
-  const observedColour = new THREE.Color().setRGB(0.62, 0.68, 0.74, THREE.SRGBColorSpace); // neutral placeholder (INS-03)
+  const observedColour = new THREE.Color().setRGB(0.62, 0.68, 0.74, THREE.SRGBColorSpace); // plain, neutral: no image (yet)
+  const farColour = new THREE.Color().setRGB(0.2, 0.23, 0.28, THREE.SRGBColorSpace); // the far side: not observed
+  const shellMaterial = (colour) => keep(new THREE.ShaderMaterial({
+    vertexShader: SHELL_VERTEX, fragmentShader: SHELL_FRAGMENT,
+    uniforms: { uColour: { value: colour }, uOpacity: { value: 0 } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
 
   const shells = plan.map((s, i) => {
     const pivot = new THREE.Group(); // placed along the axis
     const body = new THREE.Group(); // turned (P, tilt, the user's rotation)
-    pivot.add(body);
+    const flat = new THREE.Group(); // the plane of the sky (rings): turned by P only, always facing the camera
+    pivot.add(body, flat);
     scene.add(pivot);
-    const surfaceColour = s.computed ? colourAt(s.rOuter >= 1 ? 1 : s.rOuter) : observedColour;
-    const material = keep(new THREE.ShaderMaterial({
-      vertexShader: SHELL_VERTEX, fragmentShader: SHELL_FRAGMENT,
-      uniforms: { uColour: { value: surfaceColour }, uOpacity: { value: 0 } },
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    }));
-    const sphere = (radius) => keep(new THREE.SphereGeometry(radius, 72, 36, PHI_CUT_TO, 2 * Math.PI - (PHI_CUT_TO - PHI_CUT_FROM)));
-    // The outer surface: translucent, the colour of the temperature at r1. Observed shells: their outer surface only.
-    const outer = new THREE.Mesh(sphere(s.dOuter), material);
-    outer.renderOrder = 10 + i;
-    body.add(outer);
-    const faces = [];
-    let faceMaterial = null;
-    let wallMaterial = null;
-    let edgeMaterial = null;
+    const sh = { plan: s, pivot, body, flat, index: i, faces: [] };
     if (s.computed) {
-      // The two faces of the cut, solid and opaque, r0..r1, coloured by the profile.
-      faceMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
+      // The outer surface: translucent, the colour of the temperature at r1, a quarter cut away.
+      sh.material = shellMaterial(colourAt(s.rOuter >= 1 ? 1 : s.rOuter));
+      const sphere = (radius) => keep(new THREE.SphereGeometry(radius, 72, 36, PHI_CUT_TO, 2 * Math.PI - (PHI_CUT_TO - PHI_CUT_FROM)));
+      const outer = new THREE.Mesh(sphere(s.dOuter), sh.material);
+      outer.renderOrder = 10 + i;
+      body.add(outer);
+      // The two faces of the cut, solid and opaque, r0..r1, coloured by the profile; one a little darker.
+      sh.faceMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
       const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
-      edgeMaterial = keep(new THREE.LineBasicMaterial({ color: 0x03060d, transparent: true, opacity: 0, depthWrite: false }));
-      for (const phi of CUT_FACES) {
-        const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt)), faceMaterial);
+      sh.edgeMaterial = keep(new THREE.LineBasicMaterial({ color: 0x03060d, transparent: true, opacity: 0, depthWrite: false }));
+      CUT_FACES.forEach((phi, face) => {
+        const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt, FACE_SHADE[face])), sh.faceMaterial);
         mesh.renderOrder = i;
         body.add(mesh);
-        faces.push(mesh);
-        // A thin dark outline on the face (the colours themselves are the scale's, not darkened).
+        sh.faces.push(mesh);
+        // A thin dark outline on the face.
         const outline = keep(new THREE.BufferGeometry());
         outline.setAttribute('position', new THREE.Float32BufferAttribute(cutFaceOutline(cutFaceGrid(rings, phi)), 3));
-        const lines = new THREE.LineSegments(outline, edgeMaterial);
+        const lines = new THREE.LineSegments(outline, sh.edgeMaterial);
         lines.renderOrder = i;
         body.add(lines);
-      }
+      });
+      // The edge where the two faces meet, drawn dark over the light faces.
+      sh.axisMaterial = keep(new THREE.LineBasicMaterial({ color: 0x1b2230, transparent: true, opacity: 0, depthWrite: false, depthTest: false })); // on the faces' own edge: never hidden by them
+      const axis = keep(new THREE.BufferGeometry());
+      axis.setAttribute('position', new THREE.Float32BufferAttribute(cutEdgeSegments(s.dInner, s.dOuter), 3));
+      const axisLines = new THREE.LineSegments(axis, sh.axisMaterial);
+      axisLines.renderOrder = 20 + i;
+      body.add(axisLines);
       // The inner wall (r0), opaque at T(r0): the empty inside of the layer is never seen through the cut.
       if (s.dInner > 0.002) {
-        wallMaterial = keep(new THREE.MeshBasicMaterial({ color: colourAt(s.rInner), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
-        const wall = new THREE.Mesh(sphere(s.dInner), wallMaterial);
+        sh.wallMaterial = keep(new THREE.MeshBasicMaterial({ color: colourAt(s.rInner), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
+        const wall = new THREE.Mesh(sphere(s.dInner), sh.wallMaterial);
         wall.renderOrder = i;
         body.add(wall);
       }
+      return sh;
     }
-    return { plan: s, pivot, body, material, faceMaterial, wallMaterial, edgeMaterial, faces, index: i };
+    // Observed: no cut. Shells 5-8: a whole sphere, the hemisphere facing the Earth (z >= 0) apart, for the image; the
+    // far one dark. Shell 9: no sphere at all, only the flat ring.
+    sh.material = shellMaterial(observedColour);
+    if (s.observed !== 'ring') {
+      sh.sphereRadius = s.observed === 'sphere+ring' ? 1 : s.dOuter; // 7 / 8: the disc at 1 R, its own scale beyond
+      sh.backMaterial = shellMaterial(farColour);
+      const back = new THREE.Mesh(keep(new THREE.SphereGeometry(sh.sphereRadius, 64, 48, Math.PI, Math.PI)), sh.backMaterial);
+      back.renderOrder = 10 + i;
+      sh.front = new THREE.Mesh(keep(new THREE.SphereGeometry(sh.sphereRadius, 64, 48, 0, Math.PI)), sh.material);
+      sh.front.renderOrder = 11 + i;
+      body.add(back, sh.front);
+    } else {
+      sh.plainRingMaterial = keep(new THREE.MeshBasicMaterial({ color: observedColour, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+      const units = s.dExtent / s.rOuter;
+      sh.plainRing = new THREE.Mesh(keep(new THREE.RingGeometry(s.rInner * units, s.rOuter * units, 96, 1)), sh.plainRingMaterial);
+      sh.plainRing.renderOrder = 30 + i;
+      flat.add(sh.plainRing);
+    }
+    return sh;
   });
 
   const discIndex = discShellIndex(plan);
+  const ticks = tickPlan(plan);
   const roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), ((disc.pDeg || 0) * Math.PI) / 180);
-  const tilt = new THREE.Quaternion().setFromEuler(BASE_TILT);
+  const tiltComputed = new THREE.Quaternion().setFromEuler(new THREE.Euler(COMPUTED_TILT.x, COMPUTED_TILT.y, 0, 'XYZ'));
+  const tiltObserved = new THREE.Quaternion().setFromEuler(new THREE.Euler(OBSERVED_TILT.x, OBSERVED_TILT.y, 0, 'XYZ'));
   const identity = new THREE.Quaternion();
   const user = new THREE.Quaternion();
   const work = new THREE.Quaternion();
@@ -467,14 +539,20 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       // At t = 0 every shell is centred on the disc; the row is reached as u goes to 1.
       const along = layout.along[discIndex] + a * u;
       sh.pivot.position.set(along * layout.axis.x, along * layout.axis.y, 0);
-      work.copy(identity).slerp(tilt, ease(clamp01(t / 0.6)));
+      work.copy(identity).slerp(sh.plan.computed ? tiltComputed : tiltObserved, ease(clamp01(t / 0.6)));
       sh.body.quaternion.copy(roll).multiply(work).multiply(user);
+      sh.flat.quaternion.copy(roll); // the plane of the sky: facing the camera, turned by P only
       // The inner shells appear as the outer ones leave (an inner shell is hidden inside the disc at the start).
       const appear = sh.index === discIndex || !sh.plan.computed ? fade : fade * clamp01(u * 1.6 + 0.15);
       sh.material.uniforms.uOpacity.value = (sh.plan.computed ? 0.5 : 0.32) * appear;
+      if (sh.backMaterial) sh.backMaterial.uniforms.uOpacity.value = 0.55 * appear;
+      if (sh.imageMaterial) sh.imageMaterial.opacity = appear;
+      if (sh.ringMaterial) sh.ringMaterial.uniforms.uOpacity.value = appear;
+      if (sh.plainRingMaterial) sh.plainRingMaterial.opacity = 0.2 * appear;
       if (sh.faceMaterial) sh.faceMaterial.opacity = appear;
       if (sh.wallMaterial) sh.wallMaterial.opacity = appear;
       if (sh.edgeMaterial) sh.edgeMaterial.opacity = 0.55 * appear;
+      if (sh.axisMaterial) sh.axisMaterial.opacity = 0.9 * appear;
       sh.pivot.visible = appear > 0.001;
     });
   }
@@ -508,7 +586,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       const zoomed = { ...pose, k };
       return shells.map((sh) => {
         const at = toScreen(zoomed, viewport, sh.pivot.position.x, sh.pivot.position.y);
-        return { id: sh.plan.id, x: at.x, y: at.y, r: sh.plan.dOuter * k, visible: sh.pivot.visible, axis: layout.axis };
+        return { id: sh.plan.id, x: at.x, y: at.y, r: (sh.plan.dExtent ?? sh.plan.dOuter) * k, visible: sh.pivot.visible, axis: layout.axis };
       });
     },
     /** The r0 / r1 marks of the cut faces of the computed shells, on screen (CSS px): { id, face, r, outer, x, y }. */
@@ -517,19 +595,61 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       camera.updateMatrixWorld();
       const v = new THREE.Vector3();
       const out = [];
-      shells.forEach((sh) => {
-        if (!sh.plan.computed || !sh.pivot.visible) return;
-        CUT_FACES.forEach((phi, face) => {
-          for (const r of [sh.plan.rInner, sh.plan.rOuter]) {
-            const p = faceMarkPoint(displayRadius(r), phi);
-            v.set(p.x, p.y, p.z);
-            sh.body.localToWorld(v);
-            v.project(camera);
-            out.push({ id: sh.plan.id, face, r, outer: r === sh.plan.rOuter, x: ((v.x + 1) / 2) * viewport.width, y: ((1 - v.y) / 2) * viewport.height });
-          }
-        });
-      });
+      for (const tick of ticks) {
+        const sh = shells.find((x) => x.plan.id === tick.id);
+        if (!sh?.pivot.visible) continue;
+        const p = faceMarkPoint(displayRadius(tick.r), CUT_FACES[MARK_FACE]);
+        v.set(p.x, p.y, p.z);
+        sh.body.localToWorld(v);
+        v.project(camera);
+        out.push({ id: tick.id, face: MARK_FACE, r: tick.r, outer: tick.outer, x: ((v.x + 1) / 2) * viewport.width, y: ((1 - v.y) / 2) * viewport.height });
+      }
       return out;
+    },
+    /**
+     * INS-03: the picture of an observed shell (sun-interior-observed.js load()): laid on its shell as the projection
+     * says. Anything but a ready picture leaves the shell plain. @returns {boolean} drawn
+     */
+    setObserved(id, result) {
+      const sh = shells.find((x) => x.plan.id === id);
+      if (!sh?.plan.observed || result?.status !== 'ready' || !result.canvas || !result.geo) return false;
+      const texture = keep(new THREE.CanvasTexture(result.canvas));
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
+      const geo = result.geo;
+      if (sh.front) {
+        // Inverse orthographic projection: the vertex (x, y, z >= 0) of the hemisphere facing the Earth shows the pixel
+        // of the disc at (x, y) (solar radii, west, north), from the image's own header geometry.
+        const position = sh.front.geometry.getAttribute('position');
+        const uv = sh.front.geometry.getAttribute('uv');
+        for (let n = 0; n < position.count; n += 1) {
+          const [a, b] = discUv(position.getX(n) / sh.sphereRadius, position.getY(n) / sh.sphereRadius, geo);
+          uv.setXY(n, a, b);
+        }
+        uv.needsUpdate = true;
+        sh.imageMaterial = keep(new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: 0, depthWrite: true }));
+        sh.front.material = sh.imageMaterial;
+      }
+      if (sh.plan.observed !== 'sphere') {
+        // The plane of the sky: the picture as a flat square facing the camera, the Sun's centre on the shell's centre;
+        // shells 7 / 8 show only what lies beyond the limb (the disc is on the sphere), 9 the C2 ring outside its occulter.
+        const ring = sh.plan.observed === 'ring';
+        const units = ring ? (sh.plan.dExtent / sh.plan.rOuter) : 1; // display units per solar radius
+        const half = geo.size / 2 / geo.r;
+        const plane = keep(new THREE.PlaneGeometry(2 * half * units, 2 * half * units));
+        plane.translate(((geo.size / 2 - geo.cx) / geo.r) * units, (-(geo.size / 2 - geo.cy) / geo.r) * units, 0);
+        const offset = Math.hypot(geo.size / 2 - geo.cx, geo.size / 2 - geo.cy) / geo.r;
+        sh.ringMaterial = keep(new THREE.ShaderMaterial({
+          vertexShader: RING_VERTEX, fragmentShader: RING_FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+          uniforms: { tMap: { value: texture }, uOpacity: { value: 0 }, uUnits: { value: units }, uInner: { value: ring ? sh.plan.rInner : 1 }, uOuter: { value: Math.min(sh.plan.rOuter, half - offset) } },
+        }));
+        const mesh = new THREE.Mesh(plane, sh.ringMaterial);
+        mesh.renderOrder = 30 + sh.index;
+        sh.flat.add(mesh);
+        if (sh.plainRing) sh.plainRing.visible = false;
+      }
+      return true;
     },
     /** The photosphere shell on screen: at t = 0 it is the page's disc (cx, cy, r). */
     discOnScreen() {

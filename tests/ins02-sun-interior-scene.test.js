@@ -81,7 +81,7 @@ function fakeScene() {
           plan: shellPlan(model.layers()), canvas: el('canvas'), bloom: false,
           setProgress(t) { calls.t = t; }, relax() {}, setMargins() {}, setDisc(d) { calls.discs.push(d); }, rotateBy() {}, zoomBy() {}, resize() {},
           shellsOnScreen: () => model.layers().map((s) => ({ id: s.id, x: 0, y: 0, r: 10, visible: true, axis: { x: 0.8, y: 0.6 } })),
-          faceMarks: () => [{ id: 1, face: 0, r: 0, outer: false, x: 5, y: 5 }, { id: 1, face: 1, r: 0, outer: false, x: 5, y: 5 }, { id: 4, face: 0, r: 1, outer: true, x: 9, y: 9 }],
+          faceMarks: () => [{ id: 1, face: 1, r: 0, outer: false, x: 5, y: 5 }, { id: 4, face: 1, r: 1, outer: true, x: 9, y: 9 }], // INS-03: one per edge (tickPlan)
           render() { calls.render += 1; return true; }, dispose() { calls.disposed += 1; },
         };
       },
@@ -97,7 +97,7 @@ async function open(world, extra = {}) {
   const note = { textContent: '' };
   const session = await openSunInterior({
     disc: () => DISC, note, search: '', doc: world.doc, win: world.win, storage: memoryStorage(), now: () => world.win.performance.now(),
-    loadScene: async () => scene.module, loadData: async () => data, onClosed: (how) => closed.push(how), bloom: false, ...extra,
+    loadScene: async () => scene.module, loadData: async () => data, onClosed: (how) => closed.push(how), bloom: false, observe: () => null, ...extra,
   });
   const root = world.body.children[0];
   const find = (cls, node = root) => (node.className === cls ? node : node.children.map((c) => find(cls, c)).find(Boolean) || null);
@@ -210,12 +210,14 @@ describe('INS-02 shells from the model', () => {
     expect(plan[5].label.temperature).toBe('~50 000 K');
     expect(plan[8].label.temperature).toBe('white light');
     expect(plan.map((s) => s.label.tag)).toEqual(['COMPUTED', 'COMPUTED', 'COMPUTED', 'COMPUTED', 'OBSERVED', 'OBSERVED', 'OBSERVED', 'OBSERVED', 'OBSERVED']);
-    expect(controllerSrc).toMatch(/observed image · INS-03/);
+    expect(controllerSrc).toMatch(/OBSERVED_MODE_LABEL/); // INS-03: the real images replaced the note "observed image · INS-03"
     expect(INTERIOR_HUD_TEXT).toBe('spacing not to scale · colours: temperature scale (stylisation)');
   });
 
-  it('observed shells carry no texture (INS-03), computed ones none either', () => {
-    expect(sceneSrc).not.toMatch(/new THREE\.\w*Texture\b|TextureLoader|\bmap\s*:|\.map\s*=/);
+  it('computed shells carry no texture (INS-03: only the observed picture, tests/ins03-sun-interior-observed.test.js)', () => {
+    const computed = sceneSrc.slice(sceneSrc.indexOf('    if (s.computed) {'), sceneSrc.indexOf('// Observed: no cut.'));
+    expect(computed).not.toMatch(/Texture|\bmap\s*:|\.map\s*=/);
+    expect(sceneSrc).not.toMatch(/TextureLoader/);
   });
 });
 
@@ -373,7 +375,7 @@ describe('INS-02b solid cut faces', () => {
     expect(sceneSrc).toMatch(/colourAt\(s\.rInner\)/);
     expect(sceneSrc).toMatch(/vertexColors: true/);
   });
-  it('the controller shows r0 / r1 marks from scene.faceMarks (one at the centre)', async () => {
+  it('the controller shows the r0 / r1 marks of scene.faceMarks, each once', async () => {
     const world = fakeWorld();
     const { find } = await open(world);
     world.runFrames(4100);

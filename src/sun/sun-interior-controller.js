@@ -10,6 +10,11 @@
 // Reused from the flight (src/gateway/sun-flight-path.js, imported as exported, not changed): the watchdog's verdict
 // and limits (FLIGHT_WATCHDOG: first frame 1.5 s, stall 2 s, a hidden tab is not a failure) and the compact HUD width.
 //
+// INS-03: the observed shells wear the page's own images (sun-interior-observed.js: the same Helioviewer client, its
+// cache first, then the proxy). They load after the scene is open and never hold it: a picture that does not come
+// leaves its shell plain, "not loaded". Each observed label says how its image is laid on, the instrument, the
+// observation time and its age; the HUD says the observations are not simultaneous.
+//
 // INS-02b: a colour legend under the HUD (drawn with the scene's legendColours, the same function as the shells) and
 // the r0 / r1 marks (R☉) on the solid faces of the cut.
 //
@@ -19,12 +24,25 @@ import { FLIGHT_WATCHDOG, HUD_COMPACT_MAX_WIDTH, watchdogVerdict } from '../gate
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { NON_PERSISTENT_CACHE } from '../core/sky/sky-assets.js';
 import { createSunInteriorModel } from './sun-interior-model.js';
+import { createHelioviewerClient, sunProxyBase } from './helioviewer-client.js';
+import { createObservedLoader, observedLine, pageScene } from './sun-interior-observed.js';
+import { FAR_SIDE_NOTE, OBSERVED_MODE_LABEL } from './sun-interior-projection.js';
 
 /** ms: the explosion the first time in the session, then the short one; the way back (Skip ends it at once). */
 export const INTERIOR_TIMING = Object.freeze({ fullMs: 4000, shortMs: 1500, exitMs: 2000 });
 export const INTERIOR_SESSION_KEY = 'lumi:sun-interior:full-seen';
 export const INTERIOR_LOAD_TIMEOUT_MS = 15_000;
 export const INTERIOR_HUD_TEXT = 'spacing not to scale · colours: temperature scale (stylisation)';
+export const INTERIOR_OBSERVED_NOTE = 'observations not simultaneous';
+
+/** The page's images for the observed shells: its Helioviewer client kind, through the proxy only, its cache first. */
+export function defaultObserve({ doc, win, compact, signal }) {
+  const client = createHelioviewerClient({ base: sunProxyBase(win.location) });
+  const scene = pageScene(doc);
+  const loader = createObservedLoader({ client, scene, compact, signal, makeCanvas: (n) => Object.assign(doc.createElement('canvas'), { width: n, height: n }) });
+  return { scene, loader, done: () => client.storeInBackground(), dispose: () => client.dispose() };
+}
+
 export const INTERIOR_DATA_URL = new URL('./data/sun-interior.json', import.meta.url).href;
 
 /**
@@ -131,7 +149,7 @@ const tagCss = (kind) => `display:inline-block;margin-right:5px;padding:0 4px;fo
 export async function openSunInterior({
   disc, note = null, search = '', onClosed = () => {}, doc = globalThis.document, win = globalThis.window,
   loadScene = () => import('./sun-interior-scene.js'), loadData = loadInteriorData,
-  storage = globalThis.sessionStorage, now = () => win.performance.now(), bloom = null,
+  storage = globalThis.sessionStorage, now = () => win.performance.now(), bloom = null, observe = defaultObserve,
 } = {}) {
   const say = (text) => { if (note) note.textContent = text; };
   const controller = new AbortController();
@@ -190,8 +208,8 @@ export async function openSunInterior({
   const compact = (win.innerWidth || 1024) <= HUD_COMPACT_MAX_WIDTH;
   // Two rows; on a narrow screen the first one without its tag (its text says "stylisation") so that each fits a line.
   const rows = compact
-    ? [[[null, INTERIOR_HUD_TEXT]], [['COMPUTED', '1–4 Model S'], ['OBSERVED', '5–9 · INS-03']]]
-    : [[['STYLISATION', INTERIOR_HUD_TEXT]], [['COMPUTED', 'shells 1–4: Model S + helioseismology'], ['OBSERVED', 'shells 5–9: images in INS-03']]];
+    ? [[[null, INTERIOR_HUD_TEXT]], [['COMPUTED', '1–4 Model S'], ['OBSERVED', `5–9 · ${INTERIOR_OBSERVED_NOTE}`]]]
+    : [[['STYLISATION', INTERIOR_HUD_TEXT]], [['COMPUTED', 'shells 1–4: Model S + helioseismology'], ['OBSERVED', `shells 5–9: SDO, SOHO images · ${INTERIOR_OBSERVED_NOTE}`]]];
   if (compact) hud.style.font = `500 10px/1.45 Inter,system-ui,sans-serif`;
   rows.forEach((row) => {
     const line = doc.createElement('div');
@@ -260,6 +278,7 @@ export async function openSunInterior({
     win.clearInterval(watch);
     controller.abort();
     listeners.forEach(([target, type, fn, options]) => target.removeEventListener(type, fn, options));
+    try { observed?.dispose(); } catch (_) { /* nothing left to release */ }
     try { scene?.dispose(); } catch (_) { /* the context may already be lost */ }
     root.remove();
     if (how === 'watchdog') say('The interior view stopped responding; back on the disc.');
@@ -276,6 +295,27 @@ export async function openSunInterior({
     return { close() {}, dispose() {}, root, timeline, get reason() { return reason; } };
   }
   root.dataset.bloom = String(scene.bloom);
+  // INS-03: the observed images, after the scene is up; never awaited by it.
+  const observedNodes = new Map();
+  const observedState = {};
+  let observed = null;
+  function startObserved() {
+    try { observed = observe({ doc, win, compact, signal: controller.signal }); } catch (_) { observed = null; }
+    const ids = observed?.loader?.ids || [];
+    ids.forEach((id) => { observedState[id] = 'loading'; });
+    root.dataset.observed = JSON.stringify(observedState);
+    const at = observed?.scene || { sceneMs: Date.now(), followNow: true };
+    Promise.all(ids.map((id) => Promise.resolve(observed.loader.load(id)).catch(() => ({ id, status: 'not loaded' })).then((result) => {
+      if (closed) return;
+      let drawn = false;
+      try { drawn = scene.setObserved?.(id, result) || false; } catch (_) { drawn = false; }
+      const status = result.status === 'ready' && !drawn ? 'not loaded' : result.status;
+      observedState[id] = status;
+      root.dataset.observed = JSON.stringify(observedState);
+      const node = observedNodes.get(id);
+      if (node) node.textContent = observedLine({ ...result, status }, { now: Date.now(), ...at });
+    }))).then(() => { if (!closed) observed?.done?.(); });
+  }
   // Narrow screens: the row in the right half, the labels in the left one.
   const fitMargins = () => {
     legend.style.top = `${12 + (hud.offsetHeight || 40) + 6}px`;
@@ -290,7 +330,7 @@ export async function openSunInterior({
     const node = doc.createElement('div');
     node.className = 'sun-interior-label';
     node.dataset.shell = String(s.id);
-    node.style.cssText = `position:absolute;left:0;top:0;${compact ? `white-space:normal;max-width:${Math.round((win.innerWidth || 390) * 0.5) - 26}px;` : 'white-space:nowrap;'}padding:2px 6px;${BOX}font:${compact ? '500 10px/1.35' : '500 11px/1.4'} Inter,system-ui,sans-serif;opacity:0;`;
+    node.style.cssText = `position:absolute;left:0;top:0;${compact ? `white-space:normal;max-width:${Math.round((win.innerWidth || 390) * 0.5) - 26}px;` : 'white-space:nowrap;'}padding:2px 6px;${BOX}font:${compact ? (s.observed ? '500 9px/1.25' : '500 10px/1.35') : '500 11px/1.4'} Inter,system-ui,sans-serif;opacity:0;`;
     const title = doc.createElement('div');
     const tag = doc.createElement('span');
     tag.style.cssText = tagCss(s.label.tag);
@@ -301,23 +341,44 @@ export async function openSunInterior({
     title.append(tag, name);
     const detail = doc.createElement('div');
     detail.style.cssText = 'color:#b8c8d6;';
-    detail.textContent = `${s.label.radius} · ${s.label.temperature}${s.computed ? '' : ' · observed image · INS-03'}`;
-    node.append(title, detail);
+    detail.textContent = `${s.label.radius} · ${s.label.temperature}`;
+    // On a phone the observed labels keep what is new (how the image is laid on, its time); radius and temperature stay
+    // on a wide screen.
+    if (compact && s.observed) node.append(title); else node.append(title, detail);
+    if (s.observed) {
+      // INS-03: how the image is laid on, then the instrument, its time and age (filled in when it arrives).
+      const how = doc.createElement('div');
+      how.className = 'sun-interior-how';
+      how.style.cssText = 'color:#67e8f9;';
+      how.textContent = s.observed === 'ring' ? OBSERVED_MODE_LABEL.ring : `${OBSERVED_MODE_LABEL[s.observed]} · ${FAR_SIDE_NOTE}`;
+      const time = doc.createElement('div');
+      time.className = 'sun-interior-time';
+      time.style.cssText = 'color:#b8c8d6;';
+      time.textContent = 'loading the image…';
+      node.append(how, time);
+      observedNodes.set(s.id, time);
+    }
     labels.append(node);
     return node;
   });
+
+  startObserved();
 
   // Each label beside its shell, across the axis of the row (alternately on each side), kept inside the screen.
   function placeLabels(t) {
     const show = Math.min(1, Math.max(0, (t - 0.82) / 0.18));
     const boxes = scene.shellsOnScreen();
     const W = win.innerWidth || 0; const H = win.innerHeight || 0;
+    let above = Infinity; // compact: the top of the label below (the row climbs with the index)
     boxes.forEach((b, i) => {
       const node = labelNodes[i];
+      // INS-03, compact: a label may use the whole room left of its own shell.
+      if (compact) node.style.maxWidth = `${Math.max(120, Math.round(b.x - b.r - 16))}px`;
       const w = node.offsetWidth || 0; const h = node.offsetHeight || 0;
       let x; let y;
-      if (compact) { // all on the left, level with their shell
-        x = b.x - b.r - 8 - w; y = b.y - h / 2;
+      if (compact) { // all on the left, level with their shell, pushed up clear of the label below
+        x = b.x - b.r - 8 - w; y = Math.min(b.y - h / 2, above - h - 3);
+        if (b.visible) above = y;
       } else {
         const side = i % 2 === 0 ? 1 : -1;
         const nx = -b.axis.y * side; const ny = -b.axis.x * side; // screen y down: the normal (-ay, ax) of the world axis
@@ -342,7 +403,6 @@ export async function openSunInterior({
     const seen = new Set();
     const placed = [];
     (scene.faceMarks?.() || []).forEach((m) => {
-      if (m.r === 0 && m.face > 0) return; // the centre: one mark
       const key = `${m.id}:${m.face}:${m.r}`;
       let node = markNodes.get(key);
       if (!node) {

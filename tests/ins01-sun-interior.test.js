@@ -52,7 +52,7 @@ describe('INS-01 source and provenance', () => {
     // it, and sun-app.js reaches them only by a dynamic import behind ?interior=1 (tests/ins02-sun-interior-scene.test.js).
     const hits = [];
     const sunDir = path.join(ROOT, 'src', 'sun');
-    const interior = new Set(['sun-interior-model.js', 'sun-interior-controller.js', 'sun-interior-scene.js']);
+    const interior = new Set(['sun-interior-model.js', 'sun-interior-controller.js', 'sun-interior-scene.js', 'sun-interior-observed.js', 'sun-interior-projection.js']);
     for (const f of fs.readdirSync(sunDir)) {
       if (!/\.js$/.test(f) || interior.has(f)) continue;
       const src = fs.readFileSync(path.join(sunDir, f), 'utf8');
