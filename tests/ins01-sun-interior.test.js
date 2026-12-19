@@ -55,7 +55,8 @@ describe('INS-01 source and provenance', () => {
     const interior = new Set(['sun-interior-model.js', 'sun-interior-controller.js', 'sun-interior-scene.js', 'sun-interior-observed.js', 'sun-interior-projection.js',
       // INS-04: the colour scales, the panel's facts, the panel and the 2D diagram (loaded by the controller only)
       'sun-interior-colour.js', 'sun-interior-facts.js', 'sun-interior-panel.js', 'sun-interior-diagram.js',
-      'sun-interior-rotation.js']); // INS-05: the rotation scale and meridians
+      'sun-interior-rotation.js', // INS-05: the rotation scale and meridians
+      'sun-interior-textures.js', 'sun-interior-overlays.js', 'sun-interior-direction.js']); // INS-06: the textures and the directed entry
     for (const f of fs.readdirSync(sunDir)) {
       if (!/\.js$/.test(f) || interior.has(f)) continue;
       const src = fs.readFileSync(path.join(sunDir, f), 'utf8');

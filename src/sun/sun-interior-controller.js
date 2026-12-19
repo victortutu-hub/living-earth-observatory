@@ -32,6 +32,10 @@
 // speed-up declared in the HUD; the panel adds Ω at the equator and at 60° and the periods. Colours only: the geometry,
 // the layout and the way back are those of the temperature view.
 //
+// INS-06: textures driven by the JSON on shells 1-4 (the registry, sun-interior-textures.js; the panel shows the sentence
+// of each) and a directed first entry (sun-interior-direction.js). Phones, touch screens and modest devices (wantsBloom
+// false): the cells are still, no depth of field, no bloom. Reduced motion: the 2D diagram, unchanged.
+//
 // Requests: src/sun/data/sun-interior.json through the shared request runtime (no persistent cache: a versioned static
 // asset of this repository); three.js and the scene module by dynamic import (module assets).
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
@@ -42,6 +46,7 @@ import { createObservedLoader, observedLine, pageScene, shellInstrument } from '
 import { FAR_SIDE_NOTE, OBSERVED_MODE_LABEL } from './sun-interior-projection.js';
 import { createInteriorFacts, pickShell } from './sun-interior-facts.js';
 import { createInteriorPanel } from './sun-interior-panel.js';
+import { createTextureRegistry } from './sun-interior-textures.js';
 import {
   NOT_RESOLVED_HEX, NOT_RESOLVED_TEXT, hmiTag, meridianPlan, meridianSpeedup, rotationLegendColours, rotationLegendText, rotationPosition, rotationScale,
 } from './sun-interior-rotation.js';
@@ -311,6 +316,10 @@ export async function openSunInterior({
     minR: data.rotation.validity.minR, maxLatDeg: data.rotation.validity.maxLatDeg, tag: hmiTag(data),
   };
 
+  // INS-06: bloom, the cells' motion and the depth of field go together: a capable desktop only.
+  const cinematic = bloom ?? wantsBloom(win);
+  const textures = createTextureRegistry(data, model, { animated: cinematic });
+
   const root = doc.createElement('div');
   root.className = 'sun-interior';
   root.setAttribute('role', 'dialog');
@@ -471,19 +480,22 @@ export async function openSunInterior({
   }
 
   try {
-    scene = sceneModule.createSunInteriorScene({ host: root, model, profileRadii: data.profile.points.map((p) => p[0]), disc: disc(), bloom: bloom ?? wantsBloom(win), rotation });
+    scene = sceneModule.createSunInteriorScene({ host: root, model, profileRadii: data.profile.points.map((p) => p[0]), disc: disc(), bloom: cinematic, rotation, textures });
   } catch (error) {
     win.console?.warn?.('[Living Sun] The interior scene could not start.', error);
     finish('error');
     return { close() {}, dispose() {}, root, timeline, get reason() { return reason; } };
   }
   root.dataset.bloom = String(scene.bloom);
+  let directed = mode === 'full';
+  scene.setDirected?.(directed);
+  root.dataset.cells = cinematic ? 'moving' : 'still';
   // INS-04: the detail panel.
   const facts = createInteriorFacts(data, model);
   const panel = createInteriorPanel({ doc, host: root, compact, onClose: () => { delete root.dataset.panel; } });
   const observedResults = {};
   let colourMode = 'temperature';
-  const factsOf = (id) => facts.shell(id, { observed: observedResults[id] || null, observedText: observedNodes.get(id)?.textContent || '', instrument: shellInstrument(id), rotation: colourMode === 'rotation' });
+  const factsOf = (id) => ({ ...facts.shell(id, { observed: observedResults[id] || null, observedText: observedNodes.get(id)?.textContent || '', instrument: shellInstrument(id), rotation: colourMode === 'rotation' }), textures: textures.ofShell(id, colourMode) });
   function showPanel(id) { panel.show(factsOf(id)); root.dataset.panel = String(id); }
   function hidePanel() { panel.hide(); delete root.dataset.panel; }
   // INS-04: the view, exploded (0) or to scale (1), animated from where it is.
@@ -514,6 +526,7 @@ export async function openSunInterior({
     root.dataset.colour = next;
     legend.style.display = next === 'rotation' ? 'none' : '';
     legendRot.style.display = next === 'rotation' ? '' : 'none';
+    if (cellsNote) cellsNote.style.display = next === 'rotation' ? 'none' : '';
     updateHud();
     if (panel.open && panel.shell) showPanel(panel.shell);
   }
@@ -565,6 +578,7 @@ export async function openSunInterior({
     });
   }
   let labelNodes = null;
+  let cellsNote = null;
   fitMargins();
 
   labelNodes = scene.plan.map((s) => {
@@ -586,6 +600,13 @@ export async function openSunInterior({
     // On a phone the observed labels keep what is new (how the image is laid on, its time); radius and temperature stay
     // on a wide screen.
     if (compact && s.observed) node.append(title); else node.append(title, detail);
+    if (cinematic && s.id === textures.get('convection-cells').shell) { // INS-06: what moves is said where it moves
+      cellsNote = doc.createElement('div');
+      cellsNote.className = 'sun-interior-cells-note';
+      cellsNote.style.cssText = 'color:#d8cdfd;';
+      cellsNote.textContent = 'cells: motion stylised, not measured velocities';
+      node.append(cellsNote);
+    }
     if (s.observed) {
       // INS-03: how the image is laid on, then the instrument, its time and age (filled in when it arrives).
       const how = doc.createElement('div');
@@ -785,6 +806,9 @@ export async function openSunInterior({
     scene.setScaleMix?.(scaleNow);
     root.dataset.scaleMix = scaleNow.toFixed(3);
     if (colourMode === 'rotation') { const sec = (at - rotationSince) / 1000; scene.setRotationTime?.(sec); root.dataset.rotationSeconds = sec.toFixed(3); }
+    if (directed && state.phase === 'open') { directed = false; scene.setDirected?.(false); } // the way back is the plain one
+    if (cinematic) scene.setTextureTime?.((at - startedAt) / 1000);
+    if (scene.dof) root.dataset.dof = JSON.stringify(scene.dof);
     if (state.phase === 'exit') scene.relax(timeline.exitShare());
     try { scene.render(); } catch (error) { win.console?.warn?.('[Living Sun] The interior scene failed.', error); finish('error'); return; }
     if (firstFrameAt === null) firstFrameAt = at;

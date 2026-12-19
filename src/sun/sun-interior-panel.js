@@ -69,6 +69,17 @@ export function createInteriorPanel({ doc, host, compact, onClose = () => {} }) 
       block.append(src);
       node.append(block);
     });
+    // INS-06: the textures drawn on this shell: the sentence, its tag and what drives it.
+    (facts.textures || []).forEach((texture) => {
+      const block = el('div', 'margin-top:6px;padding-top:5px;border-top:1px solid rgba(227,238,246,0.12);');
+      block.className = 'sun-interior-texture';
+      block.dataset.texture = texture.id;
+      const line = el('div', 'color:#f2f7fb;');
+      line.append(el('span', `display:inline-block;margin-right:5px;padding:0 4px;font-size:9px;line-height:13px;letter-spacing:0.06em;text-transform:uppercase;${/^SIMULATED/.test(texture.tag) ? 'color:#d8cdfd;border:1px dashed rgba(196,181,253,0.7);' : TAG.COMPUTED}`, texture.tag));
+      line.append(el('span', '', `Texture: ${texture.sentence}`));
+      block.append(line, el('div', 'color:#9fb2c3;font-size:0.9em;', `driven by ${texture.driver.quantity}: ${texture.driver.formula}`));
+      node.append(block);
+    });
     node.hidden = false;
     open = true;
   }

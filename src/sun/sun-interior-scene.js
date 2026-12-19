@@ -31,9 +31,15 @@
 //     declared factor, and shear as differential rotation does. Geometry, layout and the way back are untouched.
 //   * INS-04: the far side of 5-8 very dark and neutral (its "far side · not observed" note is placed by the controller,
 //     farSides()); the off-limb ring of 171 / 193 fades out over its last band instead of ending on a hard edge.
+//   * INS-06: the computed shells get textures, each driven by a quantity of the JSON and registered with its tag and
+//     sentence (sun-interior-textures.js; drawn by sun-interior-overlays.js): the core's brightness (dL/dV), lines of equal
+//     density (1-2), shear streaks (3), convection cells α H_p (4). The first entry is directed (sun-interior-direction.js).
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { OBSERVED_SHELLS, discUv } from './sun-interior-projection.js';
 import { NOT_RESOLVED, meridianLongitude, rotationColourAt } from './sun-interior-rotation.js';
+import { clamp01, directedAppear, directedPose, directedProgress, dofVerdict, ease, entryBlur } from './sun-interior-direction.js';
+import { MIN_CELL_PX, coreBrightness } from './sun-interior-textures.js';
+import { createTextureOverlays } from './sun-interior-overlays.js';
 
 // ---- The colour scale (STYLISATION) ----------------------------------------------------------------------------------
 // INS-02b: a thermal scale on log10 T, interpolated in OKLab. INS-04: moved unchanged to sun-interior-colour.js (pure, no
@@ -117,9 +123,6 @@ export function explodeLayout(plan, axis = EXPLODE_AXIS) {
   return { along: centred, axis, min: { x: Math.min(...pts), y: Math.min(...ys) }, max: { x: Math.max(...pts), y: Math.max(...ys) } };
 }
 
-const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 4 * u * u * u : 1 - ((-2 * u + 2) ** 3) / 2);
-const clamp01 = (u) => Math.min(1, Math.max(0, u));
-
 /** Fade of the scene over the page (0 at t = 0: the page alone, untouched). */
 export const sceneFade = (t) => ease(clamp01(t / 0.22));
 
@@ -186,17 +189,64 @@ const BLUR_FRAGMENT = `
     s += (texture2D(tMap, vUv + uStep * 3.2308).rgb + texture2D(tMap, vUv - uStep * 3.2308).rgb) * 0.070270;
     gl_FragColor = vec4(s, 1.0);
   }`;
+// INS-06, depth of field: the scene softened at half size (colour and alpha), mixed in by the composite where out of focus.
+const DOF_SHELLS = 9;
+const SOFT_FRAGMENT = `
+  uniform sampler2D tMap; uniform vec2 uStep; varying vec2 vUv;
+  void main() {
+    vec4 s = texture2D(tMap, vUv) * 0.227027;
+    s += (texture2D(tMap, vUv + uStep * 1.3846) + texture2D(tMap, vUv - uStep * 1.3846)) * 0.316216;
+    s += (texture2D(tMap, vUv + uStep * 3.2308) + texture2D(tMap, vUv - uStep * 3.2308)) * 0.070270;
+    gl_FragColor = s;
+  }`;
 const COMPOSITE_FRAGMENT = `
   uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uStrength; varying vec2 vUv;
+  uniform sampler2D tSoft; uniform bool uDof; uniform vec4 uShells[${DOF_SHELLS}];
   void main() {
-    vec4 s = texture2D(tScene, vUv); vec3 b = texture2D(tBloom, vUv).rgb * uStrength;
+    vec4 s = texture2D(tScene, vUv);
+    if (uDof) { // INS-06: the blur of the nearest shell (x, y, r in px, w its blur)
+      float best = 1e9; float blur = 0.0;
+      for (int i = 0; i < ${DOF_SHELLS}; i++) { float d = distance(gl_FragCoord.xy, uShells[i].xy) - uShells[i].z; if (d < best) { best = d; blur = uShells[i].w; } }
+      s = mix(s, texture2D(tSoft, vUv), blur);
+    }
+    vec3 b = texture2D(tBloom, vUv).rgb * uStrength;
     gl_FragColor = vec4(s.rgb + b, clamp(s.a + max(b.r, max(b.g, b.b)), 0.0, 1.0));
     #include <colorspace_fragment>
   }`;
 
+/**
+ * INS-06: the GPU time of the depth of field's passes, measured (EXT_disjoint_timer_query_webgl2). It stays on only while
+ * the median is under DOF_BUDGET_MS; where the time cannot be measured it is never on.
+ */
+function createDofMeter(renderer) {
+  const gl = renderer.getContext();
+  const ext = gl.getExtension?.('EXT_disjoint_timer_query_webgl2') || null;
+  const state = { on: Boolean(ext), ms: null, samples: 0, reason: ext ? 'measuring' : 'GPU time not measurable' };
+  const samples = [];
+  const pending = [];
+  let open = null;
+  return {
+    state,
+    begin() {
+      while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+        const q = pending.shift();
+        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) samples.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+        gl.deleteQuery(q);
+      }
+      if (samples.length > 120) samples.splice(0, samples.length - 120);
+      const verdict = dofVerdict(samples);
+      state.samples = samples.length;
+      if (verdict) { state.ms = verdict.ms; state.reason = verdict.keep ? 'within budget' : 'over budget'; if (!verdict.keep) state.on = false; }
+      if (pending.length < 8) { open = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, open); }
+    },
+    end() { if (open) { gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push(open); open = null; } },
+    dispose() { pending.splice(0).forEach((q) => gl.deleteQuery(q)); },
+  };
+}
+
 /** Moderate bloom: bright pass + two separable blurs at half size, added over the scene. */
 function createBloom(renderer, width, height) {
-  const opts = { type: THREE.HalfFloatType, depthBuffer: true };
+  const opts = { type: THREE.HalfFloatType, depthBuffer: true, samples: 4 }; // INS-06: thin lines and edges antialiased, as without bloom
   const sceneTarget = new THREE.WebGLRenderTarget(1, 1, opts);
   const a = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
   const b = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -207,7 +257,13 @@ function createBloom(renderer, width, height) {
   const material = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false });
   const bright = material(BRIGHT_FRAGMENT, { tMap: { value: null }, uThreshold: { value: 0.9 } }); // INS-02b: only the near-white core glows
   const blur = material(BLUR_FRAGMENT, { tMap: { value: null }, uStep: { value: new THREE.Vector2() } });
-  const composite = material(COMPOSITE_FRAGMENT, { tScene: { value: null }, tBloom: { value: null }, uStrength: { value: 0.35 } });
+  const composite = material(COMPOSITE_FRAGMENT, { tScene: { value: null }, tBloom: { value: null }, uStrength: { value: 0.35 },
+    tSoft: { value: null }, uDof: { value: false }, uShells: { value: Array.from({ length: DOF_SHELLS }, () => new THREE.Vector4()) } });
+  const soft = material(SOFT_FRAGMENT, { tMap: { value: null }, uStep: { value: new THREE.Vector2() } });
+  soft.blending = THREE.NoBlending;
+  const c = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  const d = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  const dof = createDofMeter(renderer);
   composite.transparent = true;
   composite.blending = THREE.NoBlending;
   const pass = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(quadScene, quadCamera); };
@@ -216,9 +272,11 @@ function createBloom(renderer, width, height) {
       const dpr = renderer.getPixelRatio();
       sceneTarget.setSize(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)));
       const hw = Math.max(1, Math.round(w * dpr / 2)); const hh = Math.max(1, Math.round(h * dpr / 2));
-      a.setSize(hw, hh); b.setSize(hw, hh);
+      a.setSize(hw, hh); b.setSize(hw, hh); c.setSize(hw, hh); d.setSize(hw, hh);
     },
-    render(scene, camera) {
+    get dof() { return dof.state; },
+    /** shells: null, or [x, y, r, blur] per shell in device px from the bottom left (the depth of field of the entry). */
+    render(scene, camera, shells = null) {
       renderer.setRenderTarget(sceneTarget);
       renderer.clear();
       renderer.render(scene, camera);
@@ -227,13 +285,25 @@ function createBloom(renderer, width, height) {
         blur.uniforms.tMap.value = a.texture; blur.uniforms.uStep.value.set((1 + i) / a.width, 0); pass(blur, b);
         blur.uniforms.tMap.value = b.texture; blur.uniforms.uStep.value.set(0, (1 + i) / a.height); pass(blur, a);
       }
+      const focus = Boolean(shells) && dof.state.on;
+      if (focus) {
+        dof.begin();
+        for (let i = 0; i < 2; i += 1) {
+          soft.uniforms.tMap.value = i ? c.texture : sceneTarget.texture; soft.uniforms.uStep.value.set((1 + i) / c.width, 0); pass(soft, d);
+          soft.uniforms.tMap.value = d.texture; soft.uniforms.uStep.value.set(0, (1 + i) / c.height); pass(soft, c);
+        }
+        dof.end();
+        composite.uniforms.tSoft.value = c.texture;
+        shells.forEach((v, i) => composite.uniforms.uShells.value[i]?.set(...v));
+      }
+      composite.uniforms.uDof.value = focus;
       composite.uniforms.tScene.value = sceneTarget.texture; composite.uniforms.tBloom.value = a.texture;
       renderer.setRenderTarget(null);
       renderer.clear();
       pass(composite, null);
     },
     dispose() {
-      sceneTarget.dispose(); a.dispose(); b.dispose(); quad.geometry.dispose(); bright.dispose(); blur.dispose(); composite.dispose();
+      sceneTarget.dispose(); a.dispose(); b.dispose(); quad.geometry.dispose(); bright.dispose(); blur.dispose(); composite.dispose(); soft.dispose(); c.dispose(); d.dispose(); dof.dispose();
     },
   };
   bloom.setSize(width, height);
@@ -292,10 +362,10 @@ export function cutFaceGrid(rings, phi, M = 48) {
   return { positions, index, rings, M };
 }
 
-function cutFaceGeometry(rings, phi, colourOf, shade = 1, rotationOf = null) {
+function cutFaceGeometry(rings, phi, colourOf, shade = 1, rotationOf = null, lightOf = () => 1) {
   const grid = cutFaceGrid(rings, phi);
   const colours = [];
-  rings.forEach((r) => { const c = colourOf(r); for (let j = 0; j <= grid.M; j += 1) colours.push(c.r * shade, c.g * shade, c.b * shade); });
+  rings.forEach((r) => { const c = colourOf(r).multiplyScalar(lightOf(r)); for (let j = 0; j <= grid.M; j += 1) colours.push(c.r * shade, c.g * shade, c.b * shade); });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(grid.positions, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -385,7 +455,7 @@ export const faceMarkPoint = (r, phi) => ({ x: -r * Math.cos(phi), y: 0, z: r * 
  * @param {{ host: HTMLElement, model: ReturnType<typeof import('./sun-interior-model.js').createSunInteriorModel>,
  *   profileRadii: number[], disc: { cx: number, cy: number, r: number, pDeg: number }, bloom: boolean }} options
  */
-export function createSunInteriorScene({ host, model, profileRadii, disc, bloom: wantBloom = true, rotation = null }) {
+export function createSunInteriorScene({ host, model, profileRadii, disc, bloom: wantBloom = true, rotation = null, textures = null }) {
   const plan = shellPlan(model.layers());
   let layout = null;
   const canvas = document.createElement('canvas');
@@ -428,13 +498,16 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       const outer = new THREE.Mesh(sphere(s.dOuter), sh.material);
       outer.renderOrder = 10 + i;
       body.add(outer);
+      sh.outer = outer;
       // The two faces of the cut, solid and opaque, r0..r1, coloured by the profile; one a little darker.
       sh.faceMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
       const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
+      // INS-06: the core's face as bright as the energy released there (dL/dV); its hue stays the temperature's.
+      const lightOf = textures && s.id === textures.get('core-emissivity').shell ? (r) => coreBrightness(textures.drive.emissivity, r) : undefined;
       sh.edgeMaterial = keep(new THREE.LineBasicMaterial({ color: 0x03060d, transparent: true, opacity: 0, depthWrite: false }));
       const rotationOf = rotation ? (r, lat) => { const c = rotationFaceColour(model, rotation.scale, r, lat); return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace); } : null;
       CUT_FACES.forEach((phi, face) => {
-        const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt, FACE_SHADE[face], rotationOf)), sh.faceMaterial);
+        const mesh = new THREE.Mesh(keep(cutFaceGeometry(rings, phi, colourAt, FACE_SHADE[face], rotationOf, lightOf)), sh.faceMaterial);
         mesh.renderOrder = i;
         body.add(mesh);
         sh.faces.push(mesh);
@@ -499,6 +572,9 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
     }
     return sh;
   });
+
+  const overlays = textures ? createTextureOverlays({ registry: textures, shells: shells.filter((sh) => sh.plan.computed), keep, daysPerSecond: rotation?.speedup.daysPerSecond || 0 }) : null;
+  let directed = false; // INS-06: the directed first entry
 
   // INS-05: the meridians on the outside of the convection zone (the computed shell whose outer radius is 1).
   const czShell = shells.find((sh) => sh.plan.computed && sh.plan.rOuter >= 1);
@@ -580,12 +656,15 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   const toScale = scaleLayout(plan);
   let pose = null;
   let currentDisc = disc;
-  const poseAt = (t) => blendPose(cameraPose(t, currentDisc, viewport, layout, margins), cameraPose(t, currentDisc, viewport, toScale, scaleMargins || margins), scaleMix);
+  const plainPose = (t) => blendPose(cameraPose(t, currentDisc, viewport, layout, margins), cameraPose(t, currentDisc, viewport, toScale, scaleMargins || margins), scaleMix);
+  const poseAt = (t) => (directed ? directedPose(t, plainPose) : plainPose(t));
 
   /** The row along the diagonal of the free box (the viewport less the margins). */
   function relayout() {
     layout = explodeLayout(plan, explodeAxis({ width: viewport.width - margins.left - margins.right, height: viewport.height - margins.top - margins.bottom }));
     pose = poseAt(progress);
+    // INS-06: the smallest cell, MIN_CELL_PX on screen in the smaller of the two open views.
+    overlays?.setMinCell(MIN_CELL_PX / Math.min(cameraPose(1, currentDisc, viewport, layout, margins).k, cameraPose(1, currentDisc, viewport, toScale, scaleMargins || margins).k));
   }
   function setSize(width, height) {
     viewport = { width, height };
@@ -609,7 +688,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
     camera.position.x = pose.x; camera.position.y = pose.y;
     camera.updateProjectionMatrix();
     shells.forEach((sh) => {
-      const u = shellProgress(t, sh.index, shells.length);
+      const u = directed ? directedProgress(t, sh.index, shells.length) : shellProgress(t, sh.index, shells.length);
       const a = layout.along[sh.index] - layout.along[discIndex];
       // At t = 0 every shell is centred on the disc; the row is reached as u goes to 1.
       const along = (layout.along[discIndex] + a * u) * (1 - s); // INS-04: to scale, every shell on one centre
@@ -620,7 +699,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       sh.body.quaternion.copy(roll).multiply(work).multiply(user);
       sh.flat.quaternion.copy(roll); // the plane of the sky: facing the camera, turned by P only
       // The inner shells appear as the outer ones leave (an inner shell is hidden inside the disc at the start).
-      const appear = sh.index === discIndex || !sh.plan.computed ? fade : fade * clamp01(u * 1.6 + 0.15);
+      const appear = directed ? directedAppear(t, sh.index, shells.length, discIndex, fade) : sh.index === discIndex || !sh.plan.computed ? fade : fade * clamp01(u * 1.6 + 0.15);
       // INS-04: to scale, the observed spheres give way to their limb in the plane of the sky (the cut stays in view).
       const sphere = sh.plan.computed ? appear : appear * (1 - s);
       sh.material.uniforms.uOpacity.value = (sh.plan.computed ? 0.5 : 0.32) * sphere;
@@ -642,8 +721,21 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       if (sh.edgeMaterial) sh.edgeMaterial.opacity = 0.55 * appear;
       if (sh.axisMaterial) sh.axisMaterial.opacity = 0.9 * appear;
       if (meridians && sh === czShell) { meridians.material.opacity = 0.75 * appear; meridians.lines.visible = colourMode === 'rotation' && appear > 0.001; }
+      if (sh.plan.computed) overlays?.apply(sh.plan.id, appear, colourMode);
       sh.pivot.visible = appear > 0.001;
     });
+  }
+
+  /** INS-06: the shells for the depth of field (device px from the bottom left) and how out of focus each is. */
+  function focusShells() {
+    if (!directed || progress <= 0 || progress >= 1) return null;
+    const dpr = renderer.getPixelRatio();
+    const zoomed = { ...pose, k: pose.k * userZoom };
+    const out = shells.map((sh) => {
+      const at = toScreen(zoomed, viewport, sh.pivot.position.x, sh.pivot.position.y);
+      return [at.x * dpr, (viewport.height - at.y) * dpr, sh.pivot.visible ? (sh.plan.dExtent ?? sh.plan.dOuter) * zoomed.k * dpr : -1e6, entryBlur(progress, sh.index, shells.length)];
+    });
+    return out.some((v) => v[3] > 0.001) ? out : null;
   }
 
   return {
@@ -777,16 +869,24 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
     render() {
       apply();
       if (colourMode === 'rotation') updateMeridians();
-      if (bloom) bloom.render(scene, camera);
+      if (bloom) bloom.render(scene, camera, focusShells());
       else renderer.render(scene, camera);
       return true;
     },
     get bloom() { return Boolean(bloom); },
+    /** INS-06: the directed first entry (the controller ends it when the view is open: both agree at t = 1). */
+    setDirected(value) { directed = Boolean(value); },
+    /** INS-06: seconds of the cells' stylised motion (not called where they are still). */
+    setTextureTime(seconds) { overlays?.setTime(seconds); },
+    /** INS-06: { on, ms, samples, reason } of the depth of field, or null without it. */
+    get dof() { return bloom ? bloom.dof : null; },
+    /** INS-06: the layers of cells as drawn (sizes in R☉, enlarged or not). */
+    get cellLayers() { return overlays?.layers || []; },
     /** INS-05: 'temperature' (the thermal scale) or 'rotation' (Ω on its own scale): colours only. */
     setColourMode(mode) { const next = mode === 'rotation' && rotation ? 'rotation' : 'temperature'; if (next !== colourMode) { colourMode = next; applyColourMode(); } },
     get colourMode() { return colourMode; },
     /** INS-05: seconds of screen time since "Rotation" was chosen (the meridians' clock). */
-    setRotationTime(seconds) { rotationSeconds = seconds; },
+    setRotationTime(seconds) { rotationSeconds = seconds; overlays?.setSlide(seconds); },
     /** INS-05: screen points (CSS px) on the cut faces where the rotation is not resolved: the core, the radiative zone
      *  below the lowest resolved radius, the polar cap of the convection zone. { id, x, y } */
     notResolvedPoints() {
