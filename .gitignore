@@ -9,7 +9,9 @@ _deploy_cpanel/
 # Codex / local analysis artifacts
 .codex-analysis/
 .codex-validation/
-.claude/
+.claude/*
+!.claude/settings.json
+!.claude/hooks/
 .agents/
 tmp/
 
