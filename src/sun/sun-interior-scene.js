@@ -165,15 +165,22 @@ const SHELL_VERTEX = `
     vNormalView = normalize(normalMatrix * normal);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
+const GLOW_STEPS = 16;
 const SHELL_FRAGMENT = `
   uniform vec3 uColour;
   uniform float uOpacity;
+  uniform float uGlow; uniform float uLight[${GLOW_STEPS + 1}];
   varying vec3 vNormalView;
   void main() {
     float facing = abs(normalize(vNormalView).z);
     float rim = pow(1.0 - facing, 1.6);
     // INS-02b: the colour of the scale as it is (no darkening); only the opacity follows the rim.
-    gl_FragColor = vec4(uColour, uOpacity * (0.35 + 0.65 * rim));
+    float alpha = uOpacity * (0.35 + 0.65 * rim); vec3 colour = uColour;
+    if (uGlow > 0.0) { // INS-06b, the core: it shines, by the light at the depth the line of sight reaches
+      float at = sqrt(max(0.0, 1.0 - facing * facing)) * ${GLOW_STEPS}.0; int i = int(min(at, ${GLOW_STEPS - 1}.0));
+      colour *= mix(uLight[i], uLight[i + 1], at - float(i)); alpha = max(alpha, uGlow);
+    }
+    gl_FragColor = vec4(colour, alpha);
     #include <colorspace_fragment>
   }`;
 
@@ -480,7 +487,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   const farColour = new THREE.Color().setRGB(FAR_SIDE_GREY, FAR_SIDE_GREY, FAR_SIDE_GREY, THREE.SRGBColorSpace); // the far side: not observed (INS-04: neutral, very dark)
   const shellMaterial = (colour) => keep(new THREE.ShaderMaterial({
     vertexShader: SHELL_VERTEX, fragmentShader: SHELL_FRAGMENT,
-    uniforms: { uColour: { value: colour }, uOpacity: { value: 0 } },
+    uniforms: { uColour: { value: colour }, uOpacity: { value: 0 }, uGlow: { value: 0 }, uLight: { value: new Float32Array(GLOW_STEPS + 1).fill(1) } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }));
 
@@ -502,8 +509,9 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       // The two faces of the cut, solid and opaque, r0..r1, coloured by the profile; one a little darker.
       sh.faceMaterial = keep(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: true }));
       const rings = cutFaceRings(s.rInner, s.rOuter, profileRadii, tempAt);
-      // INS-06: the core's face as bright as the energy released there (dL/dV); its hue stays the temperature's.
+      // INS-06: the core as bright as the energy released there (dL/dV), never below its thermal colour (INS-06b).
       const lightOf = textures && s.id === textures.get('core-emissivity').shell ? (r) => coreBrightness(textures.drive.emissivity, r) : undefined;
+      if (lightOf) { sh.glows = true; sh.material.uniforms.uLight.value.forEach((_, n, all) => { all[n] = lightOf((s.rOuter * n) / GLOW_STEPS); }); }
       sh.edgeMaterial = keep(new THREE.LineBasicMaterial({ color: 0x03060d, transparent: true, opacity: 0, depthWrite: false }));
       const rotationOf = rotation ? (r, lat) => { const c = rotationFaceColour(model, rotation.scale, r, lat); return new THREE.Color().setRGB(c.r, c.g, c.b, THREE.SRGBColorSpace); } : null;
       CUT_FACES.forEach((phi, face) => {
@@ -675,6 +683,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
   if (wantBloom) {
     try { bloom = createBloom(renderer, viewport.width, viewport.height); } catch (_) { bloom = null; }
   }
+  overlays?.setEncoded(!bloom);
   setSize(viewport.width, viewport.height);
 
   function apply() {
@@ -703,6 +712,7 @@ export function createSunInteriorScene({ host, model, profileRadii, disc, bloom:
       // INS-04: to scale, the observed spheres give way to their limb in the plane of the sky (the cut stays in view).
       const sphere = sh.plan.computed ? appear : appear * (1 - s);
       sh.material.uniforms.uOpacity.value = (sh.plan.computed ? 0.5 : 0.32) * sphere;
+      if (sh.glows) sh.material.uniforms.uGlow.value = colourMode === 'temperature' ? appear : 0;
       if (sh.backMaterial) sh.backMaterial.uniforms.uOpacity.value = FAR_SIDE_OPACITY * sphere;
       if (sh.imageMaterial) sh.imageMaterial.opacity = sphere;
       if (sh.front) sh.front.visible = sphere > 0.001;

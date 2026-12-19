@@ -13,8 +13,23 @@ import { formatNumber, profileColumn } from './sun-interior-facts.js';
 export const MODEL_S_ALPHA = 1.990493515;
 export const MODEL_S_G = 6.67232e-8;
 
-/** Brightness of the core's face: FLOOR + GAIN x (dL/dV) / (dL/dV at the centre). A display choice, linear in the driver. */
-export const CORE_LIGHT = Object.freeze({ floor: 0.45, gain: 0.85 });
+/** INS-06b: the light of the core: its thermal colour x (1 + g e), e = (dL/dV) / (dL/dV at the centre). g is a display choice. */
+export const CORE_LIGHT = Object.freeze({ g: 0.6 });
+/**
+ * INS-06b: the textures modulate the light of the local thermal colour (linear light x a factor, the same for the three
+ * channels); none has a colour of its own. Lines: `lift` brighter as displayed, at `opacity`; streaks: up to `lift` more
+ * light where the shear is largest; cells: `centre` more light in the middle, `lane` less between them. Display choices.
+ */
+export const TEXTURE_LIGHT = Object.freeze({
+  line: Object.freeze({ lift: 0.15, opacity: 0.3 }), streak: Object.freeze({ lift: 0.45 }), cell: Object.freeze({ centre: 0.16, lane: 0.28 }),
+});
+/** The factors of linear light the overlays draw at full strength. */
+export const LIGHT_FACTORS = Object.freeze({
+  line: 1 + TEXTURE_LIGHT.line.opacity * ((1 + TEXTURE_LIGHT.line.lift) ** 2.2 - 1),
+  streak: 1 + TEXTURE_LIGHT.streak.lift,
+  cellCentre: 1 + TEXTURE_LIGHT.cell.centre,
+  cellLane: 1 - TEXTURE_LIGHT.cell.lane,
+});
 /** The smallest cell drawn (CSS px): smaller ones are enlarged to it, and the sentence says so. */
 export const MIN_CELL_PX = 4;
 export const MAX_CELL_LAYERS = 24;
@@ -46,8 +61,8 @@ export function createEmissivity(data) {
   };
   return Object.freeze({ at, centre, relative: (r) => at(r) / centre });
 }
-/** The brightness drawn at r on the face of the core. */
-export const coreBrightness = (emissivity, r) => CORE_LIGHT.floor + CORE_LIGHT.gain * emissivity.relative(r);
+/** The factor on the thermal colour of the core at r: never below 1. */
+export const coreBrightness = (emissivity, r) => 1 + CORE_LIGHT.g * emissivity.relative(r);
 
 /** Radii where ρ = ρ_c / 2^k (k = 1, 2, ...) up to rMax, by bisection on the model's own profile. */
 export function isodensityRadii(model, rMax) {
@@ -137,7 +152,7 @@ export function createTextureRegistry(data, model, { animated = false } = {}) {
   const entries = [
     {
       id: 'core-emissivity', shell: core.id, modes: ['temperature'], tag: 'COMPUTED',
-      driver: { quantity: 'energy released per volume, dL/dV (Model S)', formula: `dL/dV = (dL/dr) / (4π r²); brightness = ${CORE_LIGHT.floor} + ${CORE_LIGHT.gain} × dL/dV ÷ its value at the centre` },
+      driver: { quantity: 'energy released per volume, dL/dV (Model S)', formula: `dL/dV = (dL/dr) / (4π r²); brightness = 1 + ${CORE_LIGHT.g} × dL/dV ÷ its value at the centre` },
       sentence: `The brightness follows the energy released per volume: ${formatNumber(emissivity.centre)} erg/cm³ each second at the centre, ${(emissivity.relative(core.rOuter) * 100).toFixed(1)} % of that at r = ${rr(core.rOuter)} R☉. The hue stays that of the temperature.`,
     },
     isodensity('isodensity-core', core),
@@ -151,7 +166,7 @@ export function createTextureRegistry(data, model, { animated = false } = {}) {
     {
       id: 'convection-cells', shell: convection.id, modes: ['temperature'], tag: animated ? 'SIMULATED · motion: STYLISATION' : 'SIMULATED',
       driver: { quantity: 'pressure scale height H_p(r) (Model S)', formula: `cell size = α H_p; H_p = P / (ρ g), g = G m(r) / r²; α = ${MODEL_S_ALPHA.toFixed(3)}, the mixing-length parameter in the Model S file` },
-      sentence: `Cells as large as the mixing length, α × the pressure scale height: H_p falls from ${km(convection.rInner)} km at r = ${rr(convection.rInner)} to ${km(1)} km at the surface; smallest cells enlarged to stay visible. A procedural pattern, not the output of a simulation${animated ? '; motion stylised, not measured velocities' : ''}.`,
+      sentence: `Cells as large as the mixing length, α × the pressure scale height: H_p falls from ${km(convection.rInner)} km at r = ${rr(convection.rInner)} to ${km(1)} km at the surface; smallest cells enlarged to stay visible. A procedural pattern, not the output of a simulation${animated ? '; motion stylised, not measured velocities' : ''}; bright centres and dark lanes follow the observed look of granulation; the pattern itself is procedural.`,
     },
   ].map((e) => Object.freeze({ ...e, driver: Object.freeze(e.driver), modes: Object.freeze(e.modes) }));
   const byId = new Map(entries.map((e) => [e.id, e]));

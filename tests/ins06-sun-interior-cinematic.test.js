@@ -9,7 +9,7 @@ import { createSunInteriorModel } from '../src/sun/sun-interior-model.js';
 import * as sceneExports from '../src/sun/sun-interior-scene.js';
 import { createTextureOverlays } from '../src/sun/sun-interior-overlays.js';
 import {
-  CORE_LIGHT, MODEL_S_ALPHA, MODEL_S_G, convectionLayers, coreBrightness, createTextureRegistry, pressureScaleHeight, streakSlide,
+  CORE_LIGHT, LIGHT_FACTORS, TEXTURE_LIGHT, MODEL_S_ALPHA, MODEL_S_G, convectionLayers, coreBrightness, createTextureRegistry, pressureScaleHeight, streakSlide,
 } from '../src/sun/sun-interior-textures.js';
 import {
   DOF_BUDGET_MS, DOF_SAMPLES, ENTRY, directedAppear, directedPose, directedProgress, dofVerdict, entryBlur, ignition,
@@ -66,6 +66,7 @@ describe('INS-06 the registry', () => {
     expect(cells.sentence).toContain('smallest cells enlarged to stay visible');
     expect(cells.sentence).toContain('not the output of a simulation');
     expect(cells.sentence).toContain('motion stylised, not measured velocities');
+    expect(cells.sentence).toContain('bright centres and dark lanes follow the observed look of granulation; the pattern itself is procedural');
     expect(cells.tag).toBe('SIMULATED · motion: STYLISATION');
     const still = createTextureRegistry(data, model, { animated: false }).get('convection-cells');
     expect(still.sentence).not.toMatch(/motion/);
@@ -93,8 +94,52 @@ describe('INS-06 the core: dL/dV', () => {
     expect(Math.abs(sum / L / 0.99 - 1)).toBeLessThan(0.01); // the core's edge is where L(r) = 0.99 L☉
   });
   it('the brightness drawn is linear in it', () => {
-    expect(coreBrightness(drive.emissivity, 0)).toBeCloseTo(CORE_LIGHT.floor + CORE_LIGHT.gain, 12);
-    for (const r of [0.05, 0.1, 0.2]) expect((coreBrightness(drive.emissivity, r) - CORE_LIGHT.floor) / CORE_LIGHT.gain).toBeCloseTo(drive.emissivity.relative(r), 12);
+    expect(coreBrightness(drive.emissivity, 0)).toBeCloseTo(1 + CORE_LIGHT.g, 12);
+    for (const r of [0.05, 0.1, 0.2]) expect((coreBrightness(drive.emissivity, r) - 1) / CORE_LIGHT.g).toBeCloseTo(drive.emissivity.relative(r), 12);
+  });
+});
+
+describe('INS-06b the textures modulate the thermal light', () => {
+  const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const luminance = (r, factor = 1) => {
+    const c = sceneExports.thermalColour(model.profileAt(r).T);
+    const [R, G, B] = [c.r, c.g, c.b].map((v) => Math.min(1, linear(v) * factor));
+    return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+  };
+  /** Mean luminance of the half disc of a cut face between r0 and r1 (by area). */
+  const faceMean = (r0, r1, factorAt = () => 1) => {
+    let sum = 0; let area = 0;
+    for (let i = 0; i < 400; i += 1) { const r = r0 + ((r1 - r0) * (i + 0.5)) / 400; sum += luminance(r, factorAt(r)) * r; area += r; }
+    return sum / area;
+  };
+  it('the core is nowhere darker than its thermal colour (INS-02b) and the brightest of the computed shells', () => {
+    const core = layers[0];
+    const light = (r) => coreBrightness(drive.emissivity, r);
+    for (let r = 0; r <= core.rOuter; r += 0.004) expect(light(r)).toBeGreaterThanOrEqual(1);
+    const mean = faceMean(0, core.rOuter, light);
+    expect(mean).toBeGreaterThan(faceMean(0, core.rOuter));
+    // the others with their textures: at their brightest everywhere; the streaks at the mean shear of the grid
+    const shear = drive.shear.rows.reduce((a, r) => a + r.strength, 0) / drive.shear.rows.length;
+    expect(mean).toBeGreaterThan(faceMean(layers[1].rInner, layers[1].rOuter, () => LIGHT_FACTORS.line));
+    expect(mean).toBeGreaterThan(faceMean(layers[2].rInner, layers[2].rOuter, () => 1 + TEXTURE_LIGHT.streak.lift * shear));
+    expect(mean).toBeGreaterThan(faceMean(layers[3].rInner, layers[3].rOuter, () => LIGHT_FACTORS.cellCentre));
+  });
+  it('lines and streaks are brighter than what is under them; only the lanes are darker, by at most 35 %', () => {
+    expect(TEXTURE_LIGHT.line).toEqual({ lift: 0.15, opacity: 0.3 });
+    expect(LIGHT_FACTORS.line).toBeGreaterThan(1);
+    expect(LIGHT_FACTORS.streak).toBeGreaterThan(1);
+    expect(LIGHT_FACTORS.cellCentre).toBeGreaterThan(1);
+    expect(LIGHT_FACTORS.cellLane).toBeGreaterThanOrEqual(0.65);
+    expect(LIGHT_FACTORS.cellLane).toBeLessThanOrEqual(0.75);
+    expect(Math.max(...Object.values(LIGHT_FACTORS))).toBeLessThanOrEqual(2); // what the blending can carry
+  });
+  it('no texture has a colour: one factor for the three channels, multiplied into the surface, its alpha kept', () => {
+    for (const { material: m } of overlaysOf(registry).list) {
+      expect([m.blending, m.blendSrc, m.blendDst, m.blendSrcAlpha, m.blendDstAlpha]).toEqual([THREE.CustomBlending, THREE.DstColorFactor, THREE.SrcColorFactor, THREE.ZeroFactor, THREE.OneFactor]);
+      expect(Object.values(m.uniforms).some((u) => u.value?.isColor)).toBe(false);
+      expect(m.fragmentShader.match(/gl_FragColor/g)).toHaveLength(1);
+      expect(m.fragmentShader).toMatch(/gl_FragColor = vec4\(vec3\(/);
+    }
   });
 });
 
