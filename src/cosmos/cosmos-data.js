@@ -6,6 +6,7 @@
 // 25 pc file holds the first stars of the 100 pc file: an index means the same star in both.
 // Positions: heliocentric galactic cartesian, parsecs; x towards the galactic centre, y along the rotation, z to the north pole.
 
+const FORMAT = 'luminomorphism.cosmos/2';
 const BYTES = { Uint8: 1, Uint16: 2, Uint32: 4, Float32: 4 };
 const ARRAYS = { Uint8: Uint8Array, Uint16: Uint16Array, Uint32: Uint32Array, Float32: Float32Array };
 
@@ -35,11 +36,23 @@ export function octToUnit(u, v) {
 }
 
 /** Absolute magnitude from the apparent one and the distance in pc (no extinction). */
+/** Temperature of a colour index on a relation [[colour, Teff, ...], ...], linear between its rows; null outside it. */
+export function relationTeff(points, colour) {
+  if (colour === null || colour < points[0][0] || colour > points[points.length - 1][0]) return null;
+  let i = 1; while (points[i][0] < colour) i += 1;
+  const [a, b] = [points[i - 1], points[i]];
+  return a[1] + ((colour - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+}
+
 export const absoluteMagnitude = (mag, distPc) => mag - 5 * Math.log10(distPc) + 5;
 
 const normalise = (name) => String(name).toLowerCase().replace(/[\s'’.*-]+/g, ' ').trim();
 
+/** The stored step of the colours, without the noise of the floating point (it matters at the ends of the relation). */
+const thousandths = (value) => (value === null ? null : Math.round(value * 1000) / 1000);
+
 export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc') {
+  if (meta.format !== FORMAT) throw new Error(`cosmos: format ${meta.format}, this reader needs ${FORMAT}`);
   const schema = meta.binary.files[set];
   if (!schema) throw new Error(`cosmos: no set ${set}`);
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
@@ -73,11 +86,15 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     const flags = col.flags[i];
     const bits = meta.binary.flags;
     const entry = entries[col.nameIndex[i] - 1];
+    const colorSource = bits.colorSource.values[(flags >> bits.colorSource.shift) & bits.colorSource.mask];
+    const bpRp = thousandths(scaled('bpRp', i)); const teff = scaled('teff', i);
+    // The colour to draw: a temperature read from the measured colour index, not the Gaia temperature (teff); null when colorSource is 'none'.
+    const colorTeff = colorSource === 'bpRp' ? relationTeff(meta.temperature.relation.points, bpRp) : colorSource === 'bV' ? teff : null;
     return {
       x: positions[i * 3], y: positions[i * 3 + 1], z: positions[i * 3 + 2],
       dist16: e === null ? null : dist50 / (1 + e), dist50, dist84: e === null ? null : dist50 / (1 - e),
-      bpRp: scaled('bpRp', i), gMag, absG: gMag === null ? null : absoluteMagnitude(gMag, dist50),
-      teff: scaled('teff', i), teffSource: bits.teffSource.values[(flags >> bits.teffSource.shift) & bits.teffSource.mask],
+      bpRp, colorSource, colorTeff, gMag, absG: gMag === null ? null : absoluteMagnitude(gMag, dist50),
+      teff, teffSource: bits.teffSource.values[(flags >> bits.teffSource.shift) & bits.teffSource.mask],
       source: bits.source.values[(flags >> bits.source.shift) & bits.source.mask],
       teffConflict: Boolean((flags >> bits.teffConflict.shift) & 1),
       name: entry ? entry.name : null, planets: entry?.planets || [],

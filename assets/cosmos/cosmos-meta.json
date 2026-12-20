@@ -1,9 +1,9 @@
 {
- "format": "luminomorphism.cosmos/1",
- "note": "Living Cosmos (COS-01): the stars within 100 pc. Positions, magnitudes and colours are Gaia DR4 measurements; bright stars Gaia does not give come from the GCNS missing list and are marked; planets are reported by the NASA Exoplanet Archive. Built by tools/build-cosmos.mjs; the raw files are not distributed.",
+ "format": "luminomorphism.cosmos/2",
+ "note": "Living Cosmos (COS-01): the stars within 100 pc. Positions, magnitudes and colours are Gaia DR4 measurements; the bright stars Gaia does not give are listed by GCNS and measured by Hipparcos, and are marked; planets are reported by the NASA Exoplanet Archive. Built by tools/build-cosmos.mjs; the raw files are not distributed.",
  "provenance": {
   "positions": "OBSERVED (parallax and direction)",
-  "photometry": "OBSERVED",
+  "photometry": "OBSERVED; COMPUTED for the G of the Hipparcos stars (from V and V-I)",
   "absoluteMagnitude": "COMPUTED: G - 5 log10(distance in pc) + 5, no extinction",
   "temperature": "COMPUTED: Gaia DR4 astrophysical parameters, or a published colour relation",
   "planets": "REPORTED"
@@ -28,7 +28,7 @@
    "relErr": {
     "type": "Uint8",
     "min": 0.00001,
-    "logStep": 0.036261182566835366,
+    "logStep": 0.038990108474551685,
     "missing": 255,
     "note": "e = standard error of the parallax / parallax = min x exp(value x logStep); dist16 = dist50 / (1 + e), dist84 = dist50 / (1 - e)"
    },
@@ -71,7 +71,9 @@
      "Gaia DR4 teff",
      "colour relation (dwarf)",
      "colour relation (star far from the dwarf sequence)",
-     "none (colour outside the relation)"
+     "none (colour outside the relation)",
+     "colour relation B-V (dwarf)",
+     "colour relation B-V (star far from the dwarf sequence)"
     ]
    },
    "source": {
@@ -79,48 +81,60 @@
     "mask": 3,
     "values": [
      "Gaia DR4",
-     "GCNS missing list"
+     "GCNS missing list",
+     "Hipparcos (van Leeuwen 2007)",
+     "Hipparcos (ESA 1997)"
     ]
    },
    "teffConflict": {
     "shift": 5,
     "mask": 1,
     "note": "the Gaia temperature differs by more than 25 % from the dwarf relation at the same colour (kept as published, marked)"
+   },
+   "colorSource": {
+    "shift": 6,
+    "mask": 3,
+    "values": [
+     "none",
+     "bpRp",
+     "bV"
+    ],
+    "note": "where the colour of the star comes from, through temperature.relation: bpRp = Gaia BP-RP, bV = Johnson B-V of Hipparcos, none = no measured colour, or a colour outside the relation (no colour is given then)"
    }
   },
   "files": {
    "stars-100pc": {
     "file": "stars-100pc.bin",
-    "count": 304180,
-    "bytes": 6083600,
-    "sha256": "a6ef88c56f55f593d5563f1ef3285ba1e2592717289c2ced36e0f837ea2c027e",
+    "count": 304176,
+    "bytes": 6083520,
+    "sha256": "1fe1ec6864ca5239e592f72e925073e7ed3efc5cae93cef787deefdf8b782c7b",
     "offsets": {
      "dist50": 0,
-     "dirU": 1216720,
-     "dirV": 1825080,
-     "relErr": 2433440,
-     "gMag": 2737620,
-     "bpRp": 3345980,
-     "teff": 3954340,
-     "flags": 4562700,
-     "nameIndex": 4866880
+     "dirU": 1216704,
+     "dirV": 1825056,
+     "relErr": 2433408,
+     "gMag": 2737584,
+     "bpRp": 3345936,
+     "teff": 3954288,
+     "flags": 4562640,
+     "nameIndex": 4866816
     }
    },
    "stars-25pc": {
     "file": "stars-25pc.bin",
-    "count": 5325,
-    "bytes": 106500,
-    "sha256": "bedd2ebf5bd6423df3be898c79e494a87374f76d2652e7f4519006358f18860e",
+    "count": 5324,
+    "bytes": 106480,
+    "sha256": "dc46b19c95296aeb8490002762a4f39495b6c91b2f5783515ea9b9997e077f9f",
     "offsets": {
      "dist50": 0,
-     "dirU": 21300,
-     "dirV": 31950,
-     "relErr": 42600,
-     "gMag": 47925,
-     "bpRp": 58575,
-     "teff": 69225,
-     "flags": 79875,
-     "nameIndex": 85200
+     "dirU": 21296,
+     "dirV": 31944,
+     "relErr": 42592,
+     "gMag": 47916,
+     "bpRp": 58564,
+     "teff": 69212,
+     "flags": 79860,
+     "nameIndex": 85184
     }
    }
   }
@@ -149,28 +163,40 @@
   "epoch": "Gaia DR4 positions at J2017.5; the stars of the GCNS missing list at J2000 (SIMBAD)"
  },
  "counts": {
-  "total": 304180,
+  "total": 304176,
   "byRadiusPc": {
    "10": 351,
-   "25": 5325,
-   "50": 41241,
-   "100": 304180
+   "25": 5324,
+   "50": 41240,
+   "100": 304176
   },
   "bySource": {
    "Gaia DR4": 304088,
-   "GCNS missing list": 92
+   "GCNS missing list": 2,
+   "Hipparcos (van Leeuwen 2007)": 84,
+   "Hipparcos (ESA 1997)": 2
   },
   "temperature": {
-   "none (no colour)": 7131,
+   "none (no colour)": 7041,
    "Gaia DR4 teff": 291357,
    "colour relation (dwarf)": 4524,
    "colour relation (star far from the dwarf sequence)": 1112,
-   "none (colour outside the relation)": 56
+   "none (colour outside the relation)": 56,
+   "colour relation B-V (dwarf)": 60,
+   "colour relation B-V (star far from the dwarf sequence)": 26
   },
   "teffConflict": 22120,
-  "noColour": 8243,
-  "noGmag": 92,
-  "named": 1538,
+  "colorSource": {
+   "none": 11786,
+   "bpRp": 292304,
+   "bV": 86
+  },
+  "noneByReason": {
+   "no measured colour": 8153,
+   "measured colour outside the relation": 3633
+  },
+  "noGmag": 3,
+  "named": 1534,
   "iauNames": 212
  },
  "selection": {
@@ -244,13 +270,15 @@
  },
  "distance": {
   "method": "dist50 = 1000 / parallax (mas); dist16 and dist84 = 1000 / (parallax +/- parallax_error). gaia_source gives no geometric distance (distance_gspphot depends on a stellar model and is often missing), so the inverse of the parallax is used for every star.",
-  "limit": "Not a Bayesian distance: no prior. The tentative parallax bias of DR4 (median -0.059 mas for these stars, to be subtracted from the parallax) is not applied: at 100 pc it would shorten the distance by 0.6 %. Stars of the GCNS missing list have no interval, because the list gives no parallax error."
+  "limit": "Not a Bayesian distance: no prior. The tentative parallax bias of DR4 (median -0.059 mas for these stars, to be subtracted from the parallax) is not applied: at 100 pc it would shorten the distance by 0.6 %. The Hipparcos stars use the parallax and error of van Leeuwen 2007 in the same way, without the parallax_over_error threshold. A star left with the GCNS missing list alone has no interval, because the list gives no parallax error."
  },
  "temperature": {
   "rule": [
    "Gaia DR4 gaia_source.teff where it exists (for sources of the known issue on ap_hot, the GSP-Phot value, as ESA tells)",
    "otherwise the dwarf sequence of E. Mamajek, Bp-Rp -> Teff, linear between its rows",
-   "outside the range of the sequence no temperature is given"
+   "outside the range of the sequence no temperature is given",
+   "the Hipparcos stars: Johnson B-V -> Teff, on the B-V column of the same table, with the same limits",
+   "the colour drawn for a star comes from its colour index (colorSource), never from the Gaia temperature; with colorSource \"none\" the star has no colour"
   ],
   "relation": {
    "columns": [
@@ -577,6 +605,455 @@
    "url": "https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt",
    "citation": "Mamajek, E., A Modern Mean Dwarf Stellar Color and Effective Temperature Sequence, version 2022.04.16; Pecaut, M. J. & Mamajek, E. E. 2013, ApJS 208, 9 (Table 5)"
   },
+  "relationBV": {
+   "columns": [
+    "B-V",
+    "Teff [K]",
+    "M_V"
+   ],
+   "rangeBV": [
+    -0.33,
+    2.17
+   ],
+   "types": [
+    "O3V",
+    "M9V"
+   ],
+   "points": [
+    [
+     -0.33,
+     44900,
+     -5.8
+    ],
+    [
+     -0.326,
+     42900,
+     -5.5
+    ],
+    [
+     -0.323,
+     41400,
+     -5.35
+    ],
+    [
+     -0.322,
+     40500,
+     -5.2
+    ],
+    [
+     -0.321,
+     39500,
+     -5.1
+    ],
+    [
+     -0.319,
+     38300,
+     -4.95
+    ],
+    [
+     -0.318,
+     37100,
+     -4.8
+    ],
+    [
+     -0.317,
+     36100,
+     -4.65
+    ],
+    [
+     -0.315,
+     35100,
+     -4.5
+    ],
+    [
+     -0.314,
+     34300,
+     -4.35
+    ],
+    [
+     -0.312,
+     33300,
+     -4.2
+    ],
+    [
+     -0.307,
+     31900,
+     -4.05
+    ],
+    [
+     -0.301,
+     31400,
+     -3.9
+    ],
+    [
+     -0.289,
+     29000,
+     -3.5
+    ],
+    [
+     -0.278,
+     26000,
+     -3
+    ],
+    [
+     -0.252,
+     24500,
+     -2.6
+    ],
+    [
+     -0.215,
+     20600,
+     -1.8
+    ],
+    [
+     -0.198,
+     18500,
+     -1.5
+    ],
+    [
+     -0.178,
+     17000,
+     -1.2
+    ],
+    [
+     -0.165,
+     16400,
+     -1
+    ],
+    [
+     -0.156,
+     15700,
+     -0.85
+    ],
+    [
+     -0.14,
+     14500,
+     -0.55
+    ],
+    [
+     -0.128,
+     14000,
+     -0.4
+    ],
+    [
+     -0.109,
+     12300,
+     0
+    ],
+    [
+     -0.07,
+     10700,
+     0.5
+    ],
+    [
+     -0.05,
+     10400,
+     0.6
+    ],
+    [
+     0,
+     9700,
+     0.99
+    ],
+    [
+     0.035,
+     9300,
+     1.16
+    ],
+    [
+     0.07,
+     8800,
+     1.35
+    ],
+    [
+     0.1,
+     8600,
+     1.7
+    ],
+    [
+     0.14,
+     8250,
+     1.94
+    ],
+    [
+     0.16,
+     8100,
+     2.01
+    ],
+    [
+     0.185,
+     7910,
+     2.12
+    ],
+    [
+     0.21,
+     7760,
+     2.23
+    ],
+    [
+     0.25,
+     7590,
+     2.32
+    ],
+    [
+     0.27,
+     7400,
+     2.43
+    ],
+    [
+     0.295,
+     7220,
+     2.57
+    ],
+    [
+     0.33,
+     7020,
+     2.76
+    ],
+    [
+     0.37,
+     6820,
+     2.97
+    ],
+    [
+     0.39,
+     6750,
+     3.08
+    ],
+    [
+     0.41,
+     6670,
+     3.2
+    ],
+    [
+     0.44,
+     6550,
+     3.37
+    ],
+    [
+     0.486,
+     6350,
+     3.69
+    ],
+    [
+     0.5,
+     6280,
+     3.8
+    ],
+    [
+     0.53,
+     6180,
+     4.05
+    ],
+    [
+     0.56,
+     6050,
+     4.25
+    ],
+    [
+     0.58,
+     5990,
+     4.35
+    ],
+    [
+     0.595,
+     5930,
+     4.48
+    ],
+    [
+     0.622,
+     5860,
+     4.62
+    ],
+    [
+     0.65,
+     5770,
+     4.8
+    ],
+    [
+     0.66,
+     5720,
+     4.87
+    ],
+    [
+     0.67,
+     5680,
+     4.93
+    ],
+    [
+     0.68,
+     5660,
+     4.98
+    ],
+    [
+     0.7,
+     5600,
+     5.1
+    ],
+    [
+     0.71,
+     5550,
+     5.2
+    ],
+    [
+     0.73,
+     5480,
+     5.3
+    ],
+    [
+     0.775,
+     5380,
+     5.55
+    ],
+    [
+     0.816,
+     5270,
+     5.78
+    ],
+    [
+     0.857,
+     5170,
+     5.95
+    ],
+    [
+     0.884,
+     5100,
+     6.07
+    ],
+    [
+     0.99,
+     4830,
+     6.5
+    ],
+    [
+     1.09,
+     4600,
+     6.98
+    ],
+    [
+     1.15,
+     4440,
+     7.28
+    ],
+    [
+     1.24,
+     4300,
+     7.64
+    ],
+    [
+     1.34,
+     4100,
+     8.16
+    ],
+    [
+     1.363,
+     3990,
+     8.43
+    ],
+    [
+     1.4,
+     3930,
+     8.56
+    ],
+    [
+     1.42,
+     3850,
+     8.8
+    ],
+    [
+     1.445,
+     3770,
+     9.2
+    ],
+    [
+     1.485,
+     3660,
+     9.64
+    ],
+    [
+     1.495,
+     3620,
+     9.85
+    ],
+    [
+     1.505,
+     3560,
+     10.21
+    ],
+    [
+     1.522,
+     3470,
+     10.61
+    ],
+    [
+     1.53,
+     3430,
+     11.15
+    ],
+    [
+     1.6,
+     3270,
+     12.1
+    ],
+    [
+     1.65,
+     3210,
+     12.61
+    ],
+    [
+     1.69,
+     3110,
+     13.58
+    ],
+    [
+     1.83,
+     3060,
+     14.15
+    ],
+    [
+     1.94,
+     2930,
+     15.3
+    ],
+    [
+     2.01,
+     2810,
+     16.32
+    ],
+    [
+     2.07,
+     2740,
+     17.1
+    ],
+    [
+     2.12,
+     2680,
+     17.7
+    ],
+    [
+     2.14,
+     2630,
+     18.16
+    ],
+    [
+     2.15,
+     2570,
+     18.6
+    ],
+    [
+     2.16,
+     2420,
+     19.2
+    ],
+    [
+     2.17,
+     2380,
+     19.4
+    ]
+   ],
+   "system": "Johnson",
+   "limit": "made for dwarfs: for the giants (Arcturus, Aldebaran) the temperature is an approximation"
+  },
   "nonDwarf": "a star more than 3 mag from the sequence at its colour is marked (white dwarfs, giants): the relation is made for dwarfs",
   "correctedKnownIssue": 110
  },
@@ -892,7 +1369,157 @@
     "reason": "DR4 has it: 2678143182591522048"
    }
   ],
-  "limit": "the list has no magnitude, colour or parallax error: these fields are empty for its stars"
+  "limit": "the list has no magnitude, colour or parallax error: they come from Hipparcos (next section); a star without an entry of its own there keeps these fields empty"
+ },
+ "hipparcos": {
+  "tables": {
+   "parallax": "VizieR I/311/hip2 (HIP, Sn, Plx, e_Plx, F2)",
+   "photometry": "VizieR I/239/hip_main (HIP, AstroRef, Vmag, B-V, V-I, CombMag, Plx, e_Plx)",
+   "names": "VizieR IV/27A/catalog (HIP, Bayer, Fl, Cst)"
+  },
+  "match": "by name: the Bayer or Flamsteed name of the list -> HIP in the index of Kostjuk; a component letter must be the AstroRef of the entry; never by position",
+  "parallaxEqualToTheList": 76,
+  "stars": 92,
+  "complete": 85,
+  "excluded": [
+   {
+    "name": "* 1 Ari A",
+    "hip": "8544",
+    "parallaxMas": 5.57,
+    "errorMas": 0.75,
+    "listParallaxMas": 17.3,
+    "listBibcode": "1995GCTP..C......0V",
+    "reason": "beyond 100 pc in Hipparcos (van Leeuwen 2007)"
+   },
+   {
+    "name": "* 35 Ari",
+    "hip": "12719",
+    "parallaxMas": 9.51,
+    "errorMas": 0.85,
+    "listParallaxMas": 11.448,
+    "listBibcode": "2018yCat.1345....0G",
+    "reason": "beyond 100 pc in Hipparcos (van Leeuwen 2007)"
+   },
+   {
+    "name": "* 132 Tau",
+    "hip": "27468",
+    "parallaxMas": 8.97,
+    "errorMas": 1.98,
+    "listParallaxMas": 16.745,
+    "listBibcode": "2018yCat.1345....0G",
+    "reason": "beyond 100 pc in Hipparcos (van Leeuwen 2007)"
+   },
+   {
+    "name": "* ups Car A",
+    "hip": "48002",
+    "parallaxMas": 2.27,
+    "errorMas": 0.28,
+    "listParallaxMas": 25.5,
+    "listBibcode": "1995GCTP..C......0V",
+    "reason": "beyond 100 pc in Hipparcos (van Leeuwen 2007)"
+   }
+  ],
+  "incomplete": [
+   {
+    "name": "* gam02 Leo",
+    "missing": "all the Hipparcos values",
+    "reason": "no HIP number of its own in the index (the star shares the entry of its companion)"
+   },
+   {
+    "name": "* mu. Ori B",
+    "missing": "all the Hipparcos values",
+    "reason": "no Hipparcos entry of its own: component B is not the reference star of an entry"
+   },
+   {
+    "name": "* omi Cet",
+    "hip": "10826",
+    "missing": "G",
+    "reason": "V-I 5.71 is outside the range of the transformation (-0.3 to 4); V = 6.47"
+   }
+  ],
+  "failedSolutions": {
+   "rule": "F2 = 99 (the limit of the column) means that the new reduction has no valid solution; the parallax of the catalogue of 1997 is used, and the source says so",
+   "stars": [
+    {
+     "name": "* alf Cen A",
+     "hip": "71683",
+     "newReduction": {
+      "parallaxMas": 754.81,
+      "errorMas": 4.11,
+      "F2": 99
+     },
+     "used": {
+      "parallaxMas": 742.12,
+      "errorMas": 1.4
+     }
+    },
+    {
+     "name": "* alf Cen B",
+     "hip": "71681",
+     "newReduction": {
+      "parallaxMas": 796.92,
+      "errorMas": 25.9,
+      "F2": 99
+     },
+     "used": {
+      "parallaxMas": 742.12,
+      "errorMas": 1.4
+     }
+    }
+   ]
+  },
+  "gMag": {
+   "formula": "G - V = sum of c[k] (V-I)^k",
+   "coefficients": [
+    -0.00408,
+    -0.01065,
+    -0.29455,
+    0.06793,
+    -0.00799
+   ],
+   "rangeVI": [
+    -0.3,
+    4
+   ],
+   "citation": "Gaia DR4 documentation, section 5.5.1, Table 5.3 (coefficients, Johnson-Cousins of Pancino et al. 2022) and Table 5.5 (range)",
+   "url": "https://gea.esac.esa.int/archive/documentation/GDR4/Data_processing/chap_cu5pho/cu5pho_sec_photSystem/cu5pho_ssec_photRelations.html"
+  },
+  "combinedLight": {
+   "note": "CombMag = *: V, B-V and V-I are of the components together",
+   "stars": [
+    "* 1 Gem",
+    "* 13 Cet",
+    "* 15 Eri",
+    "* 21 Ari",
+    "* 24 Aqr",
+    "* 34 Leo",
+    "* alf Boo",
+    "* alf Cru",
+    "* alf Dor",
+    "* alf Gem",
+    "* alf Psc",
+    "* alf UMa",
+    "* bet Del",
+    "* bet Hya",
+    "* bet LMi",
+    "* del Equ",
+    "* eps Equ",
+    "* eta Oph",
+    "* gam Cen",
+    "* gam01 Leo",
+    "* i Ori",
+    "* iot Ser",
+    "* iot01 Nor",
+    "* kap Peg",
+    "* mu. Ori",
+    "* tau02 Lup",
+    "* tet Sco",
+    "* tet01 Eri",
+    "* zet Sge",
+    "* zet Sgr"
+   ]
+  },
+  "positions": "those of the list (J2000)"
  },
  "control": [
   {
@@ -919,16 +1546,20 @@
   {
    "name": "Rigil Kentaurus",
    "i": 1,
-   "source": "GCNS missing list",
+   "source": "Hipparcos (ESA 1997)",
    "gaiaDr4": null,
    "raDeg": 219.902058,
    "decDeg": -60.833993,
-   "parallaxMas": 743,
-   "parallaxErrorMas": null,
-   "distPc": 1.3458950201884252,
-   "gMag": null,
+   "parallaxMas": 742.12,
+   "parallaxErrorMas": 1.4,
+   "distPc": 1.3474909718104888,
+   "gMag": -0.1411592415979,
    "bpRp": null,
-   "teffK": null,
+   "teffK": 5550,
+   "hip": "71683",
+   "vMag": -0.01,
+   "bV": 0.71,
+   "vI": 0.69,
    "gcns": {
     "list": "gcns.missing_10mas",
     "mainId": "* alf Cen A",
@@ -938,16 +1569,20 @@
   {
    "name": "Toliman",
    "i": 2,
-   "source": "GCNS missing list",
+   "source": "Hipparcos (ESA 1997)",
    "gaiaDr4": null,
    "raDeg": 219.896096,
    "decDeg": -60.837528,
-   "parallaxMas": 743,
-   "parallaxErrorMas": null,
-   "distPc": 1.3458950201884252,
-   "gMag": null,
+   "parallaxMas": 742.12,
+   "parallaxErrorMas": 1.4,
+   "distPc": 1.3474909718104888,
+   "gMag": 1.1499493070336002,
    "bpRp": null,
-   "teffK": null,
+   "teffK": 5059.245283018868,
+   "hip": "71681",
+   "vMag": 1.35,
+   "bV": 0.9,
+   "vI": 0.88,
    "gcns": {
     "list": "gcns.missing_10mas",
     "mainId": "* alf Cen B",
@@ -978,16 +1613,20 @@
   {
    "name": "Sirius",
    "i": 9,
-   "source": "GCNS missing list",
+   "source": "Hipparcos (van Leeuwen 2007)",
    "gaiaDr4": null,
    "raDeg": 101.287155,
    "decDeg": -16.716116,
    "parallaxMas": 379.21,
-   "parallaxErrorMas": null,
+   "parallaxErrorMas": 1.58,
    "distPc": 2.6370612589330453,
-   "gMag": null,
+   "gMag": -1.4439853647184,
    "bpRp": null,
-   "teffK": null,
+   "teffK": 9597.142857142857,
+   "hip": "32349",
+   "vMag": -1.44,
+   "bV": 0.009,
+   "vI": -0.02,
    "gcns": {
     "list": "gcns.missing_10mas",
     "mainId": "* alf CMa",
@@ -1034,6 +1673,75 @@
     "dist16": 2.5017953,
     "dist84": 2.5462823,
     "gMag": 6.551172
+   }
+  },
+  {
+   "name": "Vega",
+   "i": 168,
+   "source": "Hipparcos (van Leeuwen 2007)",
+   "gaiaDr4": null,
+   "raDeg": 279.234735,
+   "decDeg": 38.783689,
+   "parallaxMas": 130.23,
+   "parallaxErrorMas": 0.36,
+   "distPc": 7.678722260615834,
+   "gMag": 0.0259969769901,
+   "bpRp": null,
+   "teffK": 9714,
+   "hip": "91262",
+   "vMag": 0.03,
+   "bV": -0.001,
+   "vI": -0.01,
+   "gcns": {
+    "list": "gcns.missing_10mas",
+    "mainId": "* alf Lyr",
+    "parallaxBibcode": "2007A&A...474..653V"
+   }
+  },
+  {
+   "name": "Arcturus",
+   "i": 505,
+   "source": "Hipparcos (van Leeuwen 2007)",
+   "gaiaDr4": null,
+   "raDeg": 213.9153,
+   "decDeg": 19.182409,
+   "parallaxMas": 88.83,
+   "parallaxErrorMas": 0.54,
+   "distPc": 11.257458065968704,
+   "gMag": -0.39983118849439997,
+   "bpRp": null,
+   "teffK": 4301.555555555556,
+   "hip": "69673",
+   "vMag": -0.05,
+   "bV": 1.239,
+   "vI": 1.22,
+   "gcns": {
+    "list": "gcns.missing_10mas",
+    "mainId": "* alf Boo",
+    "parallaxBibcode": "2007A&A...474..653V"
+   }
+  },
+  {
+   "name": "Canopus",
+   "i": 261067,
+   "source": "Hipparcos (van Leeuwen 2007)",
+   "gaiaDr4": null,
+   "raDeg": 95.987958,
+   "decDeg": -52.695661,
+   "parallaxMas": 10.55,
+   "parallaxErrorMas": 0.56,
+   "distPc": 94.78672985781989,
+   "gMag": -0.6413070499859,
+   "bpRp": null,
+   "teffK": 8069.6,
+   "hip": "30438",
+   "vMag": -0.62,
+   "bV": 0.164,
+   "vI": 0.23,
+   "gcns": {
+    "list": "gcns.missing_10mas",
+    "mainId": "* alf Car",
+    "parallaxBibcode": "2007A&A...474..653V"
    }
   }
  ],
@@ -1256,6 +1964,34 @@
  },
  "sources": [
   {
+   "name": "bayer-flamsteed-hip.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=IV/27A/catalog&-out=HD,HIP,HR,Bayer,Fl,Cst,Vmag&-out.max=unlimited",
+   "date": "2026-12-20",
+   "sha256": "a4f556dda24d86bfec0d0a986400e92797905944c3ad365a38bd98bc4c35dfa8",
+   "bytes": 145900,
+   "citation": "Kostjuk, N. D. 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index (VizieR IV/27A)",
+   "credit": "N. D. Kostjuk; VizieR, CDS Strasbourg"
+  },
+  {
+   "name": "hip-new-reduction.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/311/hip2&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,Sn,Plx,e_Plx,F2&-out.max=unlimited",
+   "date": "2026-12-20",
+   "sha256": "7dda8951640a17450a61d0543eafb60da7cbbce46a04dbbb8ca2e4413c32582b",
+   "bytes": 7889,
+   "citation": "van Leeuwen, F. 2007, Validation of the new Hipparcos reduction, A&A 474, 653 (VizieR I/311, table hip2)",
+   "credit": "F. van Leeuwen; ESA Hipparcos mission"
+  },
+  {
+   "name": "hip-main.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,AstroRef,Vmag,B-V,V-I,CombMag,Plx,e_Plx&-out.max=unlimited",
+   "date": "2026-12-20",
+   "sha256": "5eb6e4234f607cbf1190fc5ca36a8e460f296476d0ade3dd514b3b0bf3c54ffc",
+   "bytes": 10251,
+   "citation": "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200 (VizieR I/239, table hip_main)",
+   "credit": "Credit: ESA",
+   "license": "CC BY-NC 3.0 IGO"
+  },
+  {
    "name": "dr3-hosts-dr2.csv",
    "url": "https://gea.esac.esa.int/tap-server/tap",
    "date": "2026-12-20",
@@ -1437,7 +2173,8 @@
    "sha256": "84fac0c90f1b19abc491c2793469e0caa7b003ad1bc93a790ca41147010d0eb0",
    "bytes": 71800,
    "citation": "IAU Catalog of Star Names (IAU-CSN), IAU Division C Working Group on Star Names, file last updated 2022-04-04",
-   "credit": "IAU Working Group on Star Names (Creative Commons Attribution)"
+   "credit": "IAU Working Group on Star Names (WGSN)",
+   "license": "Creative Commons Attribution"
   },
   {
    "name": "mamajek-dwarfs.txt",
@@ -1491,7 +2228,24 @@
   },
   "iau": {
    "citation": "IAU Catalog of Star Names (IAU-CSN), IAU Division C Working Group on Star Names, file last updated 2022-04-04",
-   "credit": "IAU Working Group on Star Names (Creative Commons Attribution)"
+   "credit": "IAU Working Group on Star Names (WGSN)",
+   "license": "Creative Commons Attribution",
+   "licenseNote": "the file says: \"All IAU-produced products (Images, Videos, Texts) are released under Creative Commons Attribution (i.e. free to use in all perpetuity, world-wide, as long as the source is mentioned).\" It names no version."
+  },
+  "hipparcos": {
+   "citation": "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200 (VizieR I/239, table hip_main)",
+   "credit": "Credit: ESA",
+   "license": "CC BY-NC 3.0 IGO",
+   "licensePage": "https://www.cosmos.esa.int/web/hipparcos/catalogues"
+  },
+  "hipparcosNewReduction": {
+   "citation": "van Leeuwen, F. 2007, Validation of the new Hipparcos reduction, A&A 474, 653 (VizieR I/311, table hip2)",
+   "credit": "F. van Leeuwen; ESA Hipparcos mission",
+   "doi": "10.1051/0004-6361:20078357"
+  },
+  "kostjuk": {
+   "citation": "Kostjuk, N. D. 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index (VizieR IV/27A)",
+   "credit": "N. D. Kostjuk; VizieR, CDS Strasbourg"
   }
  }
 }

@@ -237,6 +237,28 @@ every source file is listed with its address, date and SHA-256 in
   Gaia data are distributed under **CC BY-NC 3.0 IGO**
   (https://cosmos.esa.int/web/gaia-users/license). Credit: “ESA/Gaia/DPAC”.
   Use here is **non-commercial**: luminomorphism.ro is a non-commercial site.
+- Hipparcos: the bright stars that Gaia does not give. Magnitudes and colours
+  come from ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200 (VizieR
+  I/239), distributed under **CC BY-NC 3.0 IGO**
+  (https://www.cosmos.esa.int/web/hipparcos/catalogues). “Credit: ESA”. Use here
+  is **non-commercial**.
+  Parallaxes come from van Leeuwen, F. 2007, “Validation of the new Hipparcos
+  reduction”, A&A 474, 653 (VizieR I/311; doi:10.1051/0004-6361:20078357). The
+  Bayer and Flamsteed names are linked to HIP numbers by Kostjuk, N. D. 2002,
+  HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index (VizieR IV/27A). These tables were
+  read from VizieR (CDS, Strasbourg), through its mirror at the CfA.
+- Star names: IAU Catalog of Star Names (IAU-CSN), IAU Division C Working Group
+  on Star Names (WGSN), file of 2022-04-04
+  (https://www.pas.rochester.edu/~emamajek/WGSN/IAU-CSN.txt). Licence, in the
+  words of the file: “All IAU-produced products (Images, Videos, Texts) are
+  released under Creative Commons Attribution (i.e. free to use in all
+  perpetuity, world-wide, as long as the source is mentioned).”
+- Colour and temperature relation: E. Mamajek, “A Modern Mean Dwarf Stellar Color
+  and Effective Temperature Sequence”, version 2022.04.16
+  (https://www.pas.rochester.edu/~emamajek/EEM_dwarf_UBVIJHK_colors_Teff.txt);
+  cited, as its author asks, through Pecaut, M. J. & Mamajek, E. E. 2013, ApJS
+  208, 9 (Table 5). The file states no licence; the rows used are in
+  `assets/cosmos/cosmos-meta.json`.
 - NASA Exoplanet Archive: the planets and host names in
   `assets/cosmos/cosmos-names.json` (table `pscomppars`; provenance
   `reported`). Credit, as the archive asks

@@ -92,8 +92,8 @@ describe('COS-01: geometry', () => {
 });
 
 describe('COS-01: stars', () => {
-  // Parallaxes [mas] read from the sources on 2026-12-20: gaiadr4.gaia_source, and gcns.missing_10mas for the last three.
-  const PARALLAX = { 'Proxima Centauri': 768.0238494578335, "Barnard's Star": 546.942835356706, 'Wolf 359': 415.1093166178932, 'Lalande 21185': 392.7447701715686, Sirius: 379.21, 'Rigil Kentaurus': 743, Toliman: 743 };
+  // Parallaxes [mas] read from the sources on 2026-12-20: gaiadr4.gaia_source, and for the last three Hipparcos (COS-01b): van Leeuwen 2007 for Sirius, the 1997 catalogue for Alpha Centauri.
+  const PARALLAX = { 'Proxima Centauri': 768.0238494578335, "Barnard's Star": 546.942835356706, 'Wolf 359': 415.1093166178932, 'Lalande 21185': 392.7447701715686, Sirius: 379.21, 'Rigil Kentaurus': 742.12, Toliman: 742.12 };
 
   it('the control stars have the distance of their source (within 1e-6) and are found by name', () => {
     for (const [name, parallax] of Object.entries(PARALLAX)) {
@@ -133,7 +133,7 @@ describe('COS-01: stars', () => {
   });
 
   it('a star of the GCNS missing list is marked, with empty fields where the list has no value', () => {
-    for (const name of ['Sirius', 'Rigil Kentaurus', 'Toliman']) expect(full.starAt(full.byName(name))).toMatchObject({ source: 'GCNS missing list', gMag: null, absG: null, bpRp: null, teff: null, dist16: null, dist84: null });
+    for (const name of ['gam02 Leo', 'mu. Ori B']) expect(full.starAt(full.byName(name))).toMatchObject({ source: 'GCNS missing list', gMag: null, absG: null, bpRp: null, teff: null, dist16: null, dist84: null });
     expect(full.starAt(0)).toMatchObject({ source: 'Gaia DR4', teffSource: 'Gaia DR4 teff' });
   });
 
