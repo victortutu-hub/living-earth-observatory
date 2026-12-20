@@ -8,9 +8,12 @@
 //   * the uncertainty: for each star a segment on the line Sun - star, from its 16 % to its 84 % distance.
 //   * the Milky Way: OBSERVED, ESA's Gaia map (tools/build-cosmos-sky.mjs) on the sky around the camera, dimmed. It is the sky
 //     seen from the Sun; within the limits of the camera (185 pc) the far Milky Way would look the same.
+//   * the diagram (COS-03): the same points, taken by the shader from their place on screen in 3D to their place by colour and
+//     M_G (cosmos-hr.js); there every star has the same small light, so that only their number makes a place bright.
 // The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { starColour } from './cosmos-colour.js';
+import { FLIGHT, diagramReason } from './cosmos-hr.js';
 
 export const RING_RADII_PC = Object.freeze([10, 25, 50, 100]);
 
@@ -32,18 +35,19 @@ export const POINT_PX = Object.freeze({ min: 1, scale: 9, max: 54 });
 /** The halo and the bloom: only above this light (about magnitude 6), full at `full`. Below: a plain point. */
 export const HALO = Object.freeze({ from: 0.5, full: 6, peak: 1.5 }); // peak: the drawn peak of a star of light 1
 export const pointSize = (light) => Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(light)));
-const NO_MAGNITUDE = 99; // the three stars without a G magnitude: a fixed faint light (BRIGHTNESS.unknown)
+const NO_MAGNITUDE = 99; // the three stars without a G magnitude: a fixed faint light (BRIGHTNESS.unknown); also for a missing BP-RP
 const MARKER_LIGHT = 3;
 
 // ---- What the stars give to the scene (pure) ------------------------------------------------------------------------
 export function createStarArrays(count) {
-  return { count, colour: new Float32Array(count * 3), absG: new Float32Array(count), dist16: new Float32Array(count), dist84: new Float32Array(count) };
+  return { count, colour: new Float32Array(count * 3), absG: new Float32Array(count), bpRp: new Float32Array(count), reason: new Uint8Array(count), dist16: new Float32Array(count), dist84: new Float32Array(count) };
 }
 export function fillStarArrays(arrays, data, from, to) {
   for (let i = from; i < to; i += 1) {
     const star = data.starAt(i);
     arrays.colour.set(starColour(star.colorTeff), i * 3);
     arrays.absG[i] = star.absG ?? NO_MAGNITUDE;
+    arrays.bpRp[i] = star.bpRp ?? NO_MAGNITUDE; arrays.reason[i] = diagramReason(star);
     arrays.dist16[i] = star.dist16 ?? star.dist50; // no published error: no segment
     arrays.dist84[i] = star.dist84 ?? star.dist50;
   }
@@ -73,10 +77,11 @@ export function uncertaintySegments(positions, { dist16, dist84 }, count) {
 // ---- Shaders --------------------------------------------------------------------------------------------------------
 const f = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
 export const STAR_VERTEX = `
-  attribute vec3 aColour; attribute float aAbsG; attribute float aLate;
+  attribute vec3 aColour; attribute float aAbsG; attribute float aLate; attribute float aBpRp;
   uniform float uDpr; uniform float uReveal; uniform float uFloor; uniform float uOpacity;
+  uniform float uFlight; uniform vec4 uMap; uniform vec4 uFrame; uniform vec2 uPoint; // the diagram: t, (BP-RP, M_G) -> clip space, its edges, (peak, core px)
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
-  const float LOG10 = 0.30102999566;
+  const float LOG10 = 0.30102999566; const float FLIGHT_SPREAD = ${f(FLIGHT.spread)}; const float FLIGHT_FADE = ${f(FLIGHT.fade)};
   void main() {
     vec4 eye = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * eye;
@@ -90,6 +95,24 @@ export const STAR_VERTEX = `
     vPeak = min(light * ${f(HALO.peak)}, 5.0) * uOpacity * mix(1.0, uReveal, aLate);
     vHalo = 0.07 * smoothstep(${f(HALO.from)}, ${f(HALO.full)}, light);
     vColour = aColour;
+    if (uFlight > 0.0) { // at 0 nothing here is touched: the 3D view comes back to the same pixel
+      float t = clamp(uFlight * (1.0 + FLIGHT_SPREAD) - FLIGHT_SPREAD * min(length(position) / 100.0, 1.0), 0.0, 1.0);
+      float e = t * t * t * (t * (6.0 * t - 15.0) + 10.0);
+      bool seen = gl_Position.w > 0.0; // a star behind the camera has no place on screen: it comes in at its place on the diagram
+      vec2 to = vec2(aBpRp, aAbsG) * uMap.xy + uMap.zw;
+      vec2 from = seen ? clamp(gl_Position.xy / gl_Position.w, -3.0, 3.0) : to;
+      float shown;
+      if (max(aBpRp, aAbsG) > 90.0) { to = from; shown = seen ? 1.0 - smoothstep(0.0, FLIGHT_FADE, uFlight) : 0.0; } // not on the diagram
+      else {
+        vec2 inside = step(uFrame.xy, to) * step(to, uFrame.zw);
+        shown = mix(1.0, inside.x * inside.y, smoothstep(0.6, 1.0, e)) * (seen ? 1.0 : e);
+      }
+      gl_Position = vec4(mix(from, to, e), 0.0, 1.0);
+      vCore = mix(vCore, uPoint.y * uDpr, e);
+      vRadius = mix(vRadius, 2.2 * uPoint.y * uDpr, e);
+      vPeak = mix(vPeak, uPoint.x * mix(1.0, uReveal, aLate), e) * shown;
+      vHalo *= 1.0 - e;
+    }
     gl_PointSize = 2.0 * vRadius;
   }`;
 const STAR_FRAGMENT = `
@@ -135,10 +158,10 @@ const SKY_LIGHT = 0.07; // the map dimmed, so that the stars of the neighbourhoo
 const RING_LOOK = [[0.95, false], [0.85, false], [0.8, true], [0.7, true]]; // opacity, dashed
 
 /**
- * @param {{ canvas: HTMLCanvasElement, width: number, height: number, dpr: number, bloom: boolean }} options
+ * @param {{ canvas: HTMLCanvasElement, width: number, height: number, dpr: number, bloom: boolean, sun: { bpRp: number, absG: number } }} options
  * Throws when WebGL is not available.
  */
-export function createCosmosScene({ canvas, width, height, dpr, bloom }) {
+export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: solar }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -156,20 +179,22 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom }) {
   const starMaterial = () => own(new THREE.ShaderMaterial({
     vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-    uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 } },
+    uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 },
+      uFlight: { value: 0 }, uMap: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4(-1, -1, 1, 1) }, uPoint: { value: new THREE.Vector2(1, 1) } },
   }));
-  const pointGeometry = (positions, colour, absG, late) => {
+  const pointGeometry = (positions, colour, absG, bpRp, late) => {
     const g = own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     g.setAttribute('aColour', new THREE.BufferAttribute(colour, 3));
     g.setAttribute('aAbsG', new THREE.BufferAttribute(absG, 1));
+    g.setAttribute('aBpRp', new THREE.BufferAttribute(bpRp, 1));
     g.setAttribute('aLate', new THREE.BufferAttribute(late, 1, true));
     return g;
   };
-  const stars = add(new THREE.Points(pointGeometry(new Float32Array(0), new Float32Array(0), new Float32Array(0), new Uint8Array(0)), starMaterial()), 3);
+  const stars = add(new THREE.Points(pointGeometry(new Float32Array(0), new Float32Array(0), new Float32Array(0), new Float32Array(0), new Uint8Array(0)), starMaterial()), 3);
   const gold = new THREE.Color('#fbbf24');
-  const sun = add(new THREE.Points(pointGeometry(new Float32Array(3), new Float32Array([gold.r, gold.g, gold.b]), new Float32Array([4.665]), new Uint8Array(1)), starMaterial()), 4);
-  sun.material.uniforms.uFloor.value = MARKER_LIGHT;
+  const sun = add(new THREE.Points(pointGeometry(new Float32Array(3), new Float32Array([gold.r, gold.g, gold.b]), new Float32Array([solar.absG]), new Float32Array([solar.bpRp]), new Uint8Array(1)), starMaterial()), 4);
+  sun.material.uniforms.uFloor.value = MARKER_LIGHT; sun.material.uniforms.uPoint.value.set(5, 3.5); // golden and large on the diagram too
 
   // The rings, in the galactic plane.
   const rings = RING_RADII_PC.map((r, i) => {
@@ -183,7 +208,7 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom }) {
 
   // The uncertainty of the distances.
   const segments = add(new THREE.LineSegments(own(new THREE.BufferGeometry()), own(new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }))), 1);
-  segments.visible = false;
+  segments.visible = false; let segmentsOpacity = 0.3;
 
   // Full-screen passes: the sky, the bloom, the last one.
   const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -219,17 +244,29 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom }) {
     setStars(positions, arrays, lateFrom = arrays.count) {
       const late = new Uint8Array(arrays.count).fill(255, lateFrom);
       const old = stars.geometry;
-      stars.geometry = pointGeometry(positions, arrays.colour, arrays.absG, late);
+      stars.geometry = pointGeometry(positions, arrays.colour, arrays.absG, arrays.bpRp, late);
       drop(old);
     },
     setReveal(v) { stars.material.uniforms.uReveal.value = v; },
     setSegments(positions) {
-      segments.material.opacity = positions?.length > 6 * 50000 ? 0.05 : 0.3; // hundreds of thousands add up
+      segmentsOpacity = positions?.length > 6 * 50000 ? 0.05 : 0.3; // hundreds of thousands add up
       const old = segments.geometry;
       segments.geometry = own(new THREE.BufferGeometry());
       if (positions) segments.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      segments.visible = Boolean(positions);
       drop(old);
+    },
+    setSegmentsShown(v) { segments.material.opacity = segmentsOpacity * v; segments.visible = v > 0.001 && Boolean(segments.geometry.getAttribute('position')); },
+    /** The flight to the diagram: t 0 (the 3D view) .. 1, the frame in the data, its rectangle on the page (CSS px), the light of a star. */
+    setDiagram({ t, frame, rect, point }) {
+      const left = (2 * rect.left) / size.width - 1; const right = (2 * (rect.left + rect.width)) / size.width - 1;
+      const top = 1 - (2 * rect.top) / size.height; const bottom = 1 - (2 * (rect.top + rect.height)) / size.height;
+      const kx = (right - left) / (frame.x[1] - frame.x[0]); const ky = (bottom - top) / (frame.y[1] - frame.y[0]);
+      for (const { uniforms } of [stars.material, sun.material]) {
+        uniforms.uFlight.value = t; uniforms.uFrame.value.set(left, bottom, right, top);
+        uniforms.uMap.value.set(kx, ky, left - frame.x[0] * kx, top - frame.y[0] * ky);
+      }
+      stars.material.uniforms.uPoint.value.set(point.peak, point.core);
+      if (bloom) final.uniforms.uBloom.value.set(0.3 * (1 - t), 0.35 * (1 - t)); // no glow on the diagram: a bright place is a full place
     },
     /** The Gaia map, decoded with its first row at the bottom (imageOrientation: 'flipY'). */
     setSky(bitmap) {

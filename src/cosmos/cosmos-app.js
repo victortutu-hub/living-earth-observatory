@@ -4,10 +4,13 @@
 //
 // Order of the requests: the metadata and the 25 pc set, then (the first picture drawn) the Gaia map and, on the desktop,
 // the 100 pc set. On a phone the full set is asked for only with "Load all stars". Everything is local.
+// COS-03: two views of the same stars, the 3D one and the colour-brightness diagram, with the flight between them.
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { createCosmosData } from './cosmos-data.js';
 import { LEGEND, legendGradient, legendPosition } from './cosmos-colour.js';
 import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView } from './cosmos-camera.js';
+import { countDiagram, createFlight, flightLook } from './cosmos-hr.js';
+import { createDiagramView } from './cosmos-hr-view.js';
 import { PARALLAX_TEXT, createOpening, openingMode, openingState } from './cosmos-opening.js';
 
 const BASE = new URL('../../assets/cosmos/', import.meta.url);
@@ -76,7 +79,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     ]);
     if (destroyed) return api;
     data = createCosmosData(meta, bytes, null, plan.first);
-    scene = kit.createCosmosScene({ canvas, width: win.innerWidth, height: win.innerHeight, dpr: Math.min(win.devicePixelRatio || 1, 2), bloom: !small });
+    scene = kit.createCosmosScene({ canvas, width: win.innerWidth, height: win.innerHeight, dpr: Math.min(win.devicePixelRatio || 1, 2), bloom: !small, sun: meta.sun });
   } catch (error) {
     if (destroyed) return api;
     showInterface();
@@ -103,6 +106,9 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   const narrow = () => win.innerWidth <= 760;
   const shiftY = () => win.innerHeight * (narrow() ? -0.09 : 0.055); // the Sun a little below the middle; on a phone above the panel
 
+  const diagram = createDiagramView({ doc, win, sun: meta.sun, formatCount });
+  const flight = createFlight({ reducedMotion, onEnd: (target) => arrived(target) });
+
   // ---- Labels.
   const label = (className, text) => { const el = doc.createElement('div'); el.className = className; el.textContent = text; $('cosmosLabels').append(el); return el; };
   const widths = new Map(); // of the labels, measured when their text changes
@@ -119,6 +125,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     $('cosmosCount').textContent = formatCount(data.starCount());
     $('cosmosCountNote').textContent = `stars within ${SET_RADIUS[set]} pc · Gaia DR4`;
     api.ringCounts = counts;
+    diagram.setCounts(countDiagram(arrays, meta.sun.absG));
   };
   updateCounts();
   /** Where the text of a ring goes: on its near side, a little to the right; the first place that is free on screen. */
@@ -140,20 +147,23 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     const position = inOpening ? state.position : cameraPosition(control.view);
     const forward = inOpening ? state.forward : direction(control.view.az, control.view.el).map((v) => -v);
     scene.setCamera({ position, forward, fovDeg: inOpening ? state.fovDeg : FOV_DEG, shiftY: shiftY() * state.settle });
-    const rings = state.rings.map((v) => v * fades.rings.value);
-    scene.setRings(rings); scene.setSun(state.sun);
-    scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value));
+    const { space, axes } = flightLook(flight.t);
+    const rings = state.rings.map((v) => v * fades.rings.value * space);
+    scene.setRings(rings); scene.setSun(state.sun); scene.setSegmentsShown(space);
+    scene.setDiagram({ t: flight.t, frame: diagram.frame, rect: diagram.rect, point: diagram.point });
+    scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value) * space);
     scene.render();
-    place(sunLabel, scene.project(0, 0, 0), state.sun * Math.min(1, state.settle * 1.5), 14, -24);
+    place(sunLabel, scene.project(0, 0, 0), state.sun * Math.min(1, state.settle * 1.5) * space, 14, -24);
     ringLabels.forEach((el, i) => place(el, rings[i] > 0.01 ? ringAnchor(kit.RING_RADII_PC[i], position) : null, rings[i], 0, 6));
     $('cosmosCaption').style.opacity = state.text.toFixed(3);
+    diagram.draw(axes);
   }
   let firstFrameDrawn; const firstFrame = new Promise((resolve) => { firstFrameDrawn = resolve; });
   function frame(now) {
     raf = 0;
     if (destroyed) return;
     const dt = last === null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-    if (!opening.done) { opening.frame(now); dirty = true; } else if (!pointers.size && control.update(dt)) dirty = true; // inertia only once the hand lets go
+    if (!opening.done) { opening.frame(now); dirty = true; } else if (flight.moving) { flight.frame(now); dirty = true; } else if (!flight.t && !pointers.size && control.update(dt)) dirty = true; // inertia only once the hand lets go
     for (const fade of Object.values(fades)) {
       if (fade.value === fade.to) continue;
       const step = (dt * 1000) / FADE_MS;
@@ -183,15 +193,38 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   $('cosmosCaption').textContent = PARALLAX_TEXT;
   if (opening.mode !== 'none') { body.classList.add('is-opening'); body.classList.remove('is-starting'); skip.hidden = false; }
   opening.begin();
-  skip.addEventListener('click', () => opening.skip(), { signal });
-  win.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !opening.done) { event.preventDefault(); opening.skip(); } }, { signal });
+  const skipNow = () => { if (!opening.done) opening.skip(); else { flight.skip(); change(); } };
+  skip.addEventListener('click', skipNow, { signal });
+  win.addEventListener('keydown', (event) => { if (event.key === 'Escape' && (!opening.done || flight.moving)) { event.preventDefault(); skipNow(); } }, { signal });
   change();
+
+  // ---- The two views. The camera of the 3D view is not touched while the diagram is shown: the way back ends on it.
+  const tabs = { space: $('cosmosView3d'), diagram: $('cosmosViewHr') };
+  const spaceText = canvas.getAttribute('aria-label');
+  function arrived(target) {
+    if (destroyed) return;
+    skip.hidden = true;
+    body.classList.remove('is-flying'); if (!target) body.classList.remove('is-diagram');
+    canvas.setAttribute('aria-label', target ? 'The same stars by colour and absolute brightness: hot ones on the left, bright ones at the top. Drag to move, scroll or pinch to zoom; arrow keys move, plus and minus zoom.' : spaceText);
+    change();
+  }
+  function show(target) {
+    if (destroyed || !opening.done || flight.target === target) return;
+    if (target && !flight.t) { control.halt(); diagram.home(); }
+    pointers.clear();
+    tabs.space[target ? 'removeAttribute' : 'setAttribute']('aria-current', 'true'); tabs.diagram[target ? 'setAttribute' : 'removeAttribute']('aria-current', 'true');
+    body.classList.add('is-diagram', 'is-flying'); skip.hidden = false;
+    flight.to(target); change();
+  }
+  tabs.space.addEventListener('click', () => show(0), { signal });
+  tabs.diagram.addEventListener('click', () => show(1), { signal });
+  $('cosmosHrBack').addEventListener('click', () => { show(0); tabs.space.focus?.(); }, { signal });
 
   // ---- The controls.
   let gestureAt = 0;
   const hand = (part) => { const now = win.performance.now(); control.drag(part, (now - gestureAt) / 1000); gestureAt = now; touched = true; change(); };
   canvas.addEventListener('pointerdown', (event) => {
-    if (!opening.done) return;
+    if (!opening.done || flight.moving || (flight.t && !diagram.holds(event.clientX, event.clientY))) return;
     canvas.setPointerCapture?.(event.pointerId); control.halt(); gestureAt = win.performance.now();
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pan: event.button === 2 || event.button === 1 || event.shiftKey || event.ctrlKey });
   }, { signal });
@@ -200,7 +233,10 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     const perPx = (2 * Math.tan((FOV_DEG * Math.PI) / 360)) / win.innerHeight; // in the plane of the target, for a distance of 1
     const dx = event.clientX - p.x; const dy = event.clientY - p.y;
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
-    if (other) {
+    if (flight.t) { // on the diagram: one finger moves, two also zoom around their middle
+      if (other) { diagram.pan(dx / 2, dy / 2); diagram.zoom(Math.max(10, Math.hypot(p.x - other.x, p.y - other.y)) / Math.max(10, Math.hypot(event.clientX - other.x, event.clientY - other.y)), (event.clientX + other.x) / 2, (event.clientY + other.y) / 2); } else diagram.pan(dx, dy);
+      change();
+    } else if (other) {
       const before = Math.max(10, Math.hypot(p.x - other.x, p.y - other.y)); const after = Math.max(10, Math.hypot(event.clientX - other.x, event.clientY - other.y));
       hand({ zoom: Math.log(before / after), x: -(dx / 2) * perPx, y: (dy / 2) * perPx });
     } else if (p.pan) hand({ x: -dx * perPx, y: dy * perPx });
@@ -209,6 +245,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   }, { signal });
   const release = (event) => {
     if (!pointers.delete(event.pointerId)) return;
+    if (flight.t) return;
     if (win.performance.now() - gestureAt > 80) control.halt(); // held still, then let go
     change();
   };
@@ -216,17 +253,21 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    if (!opening.done) return;
+    if (!opening.done || flight.moving) return;
     const amount = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
+    if (flight.t) { if (diagram.holds(event.clientX, event.clientY)) { diagram.zoom(Math.exp(Math.max(-0.5, Math.min(0.5, amount * 0.0016))), event.clientX, event.clientY); change(); } return; }
     control.push({ zoom: Math.max(-0.5, Math.min(0.5, amount * 0.0016)) }); touched = true; change();
   }, { signal, passive: false });
   const KEYS = { ArrowLeft: { az: -0.15 }, ArrowRight: { az: 0.15 }, ArrowUp: { el: 0.12 }, ArrowDown: { el: -0.12 }, '+': { zoom: -0.25 }, '=': { zoom: -0.25 }, '-': { zoom: 0.25 } };
+  const DIAGRAM_KEYS = { ArrowLeft: () => diagram.pan(60, 0), ArrowRight: () => diagram.pan(-60, 0), ArrowUp: () => diagram.pan(0, 60), ArrowDown: () => diagram.pan(0, -60), '+': () => diagram.zoom(0.8), '=': () => diagram.zoom(0.8), '-': () => diagram.zoom(1.25) };
   canvas.addEventListener('keydown', (event) => {
-    if (!KEYS[event.key] || !opening.done) return;
-    event.preventDefault(); control.push(KEYS[event.key]); touched = true; change();
+    if (!KEYS[event.key] || !opening.done || flight.moving) return;
+    event.preventDefault();
+    if (flight.t) { DIAGRAM_KEYS[event.key](); change(); return; }
+    control.push(KEYS[event.key]); touched = true; change();
   }, { signal });
   win.addEventListener('resize', () => {
-    scene.resize(win.innerWidth, win.innerHeight);
+    scene.resize(win.innerWidth, win.innerHeight); diagram.resize();
     home = homeView(); if (!touched) control.set(home);
     change();
   }, { signal });
@@ -290,6 +331,6 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     await sky;
   }
 
-  Object.assign(api, { control, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
+  Object.assign(api, { control, diagram, flight, show, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
   return api;
 }

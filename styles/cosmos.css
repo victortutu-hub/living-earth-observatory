@@ -44,6 +44,9 @@ a:hover { color: var(--cyan-light); }
 
 .cosmos-views { position: fixed; left: 32px; top: 222px; width: 212px; display: flex; flex-direction: column; gap: 6px; }
 .cosmos-views .cosmos-heading { padding: 0 0 6px 2px; }
+.cosmos-views button:not(:disabled) { cursor: pointer; }
+.cosmos-views button:not(:disabled):hover { color: var(--text); border-color: rgba(103, 232, 249, 0.55); }
+.cosmos-views button:focus-visible { outline: 1px solid var(--cyan-light); outline-offset: 2px; }
 .cosmos-views button { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.08); background: var(--panel); color: #9da2c4; font: inherit; font-size: 13px; text-align: left; }
 .cosmos-views button[aria-current] { border-color: rgba(99, 102, 241, 0.55); background: rgba(99, 102, 241, 0.2); color: var(--text); }
 .cosmos-views svg { flex: 0 0 auto; fill: none; stroke: var(--muted); stroke-width: 1.5; }
@@ -104,4 +107,65 @@ a:hover { color: var(--cyan-light); }
   .cosmos-credits { gap: 2px; font-size: 9.5px; line-height: 1.35; text-align: left; overflow: auto; pointer-events: auto; }
   .cosmos-credits b { font-size: 9px; }
   .cosmos-skip { right: 18px; bottom: 24px; }
+}
+
+/* COS-03: the colour-brightness diagram. The stars are on the canvas; here the axes, the names, the panel. */
+.cosmos-hr-box { position: fixed; visibility: hidden; border-left: 1px solid rgba(255, 255, 255, 0.18); border-bottom: 1px solid rgba(255, 255, 255, 0.18); pointer-events: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cosmos-hr-x, .cosmos-hr-y { position: absolute; white-space: nowrap; }
+.cosmos-hr-x { top: calc(100% + 9px); transform: translateX(-50%); }
+.cosmos-hr-x::before { content: ""; position: absolute; left: 50%; top: -9px; height: 5px; border-left: 1px solid rgba(255, 255, 255, 0.3); }
+.cosmos-hr-y { right: calc(100% + 10px); transform: translateY(-50%); }
+.cosmos-hr-y::after { content: ""; position: absolute; right: -10px; top: 50%; width: 5px; border-top: 1px solid rgba(255, 255, 255, 0.3); }
+.cosmos-hr-bottom { position: absolute; left: 0; right: 0; top: calc(100% + 34px); display: flex; justify-content: space-between; }
+.cosmos-hr-side { position: absolute; right: calc(100% + 42px); top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+.cosmos-hr-side span { writing-mode: vertical-rl; transform: rotate(180deg); }
+.cosmos-hr-title { letter-spacing: 0.14em; text-transform: uppercase; }
+.cosmos-hr-name { position: absolute; left: 0; top: -0.6em; white-space: nowrap; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; text-shadow: 0 0 6px #05060e, 0 0 2px #05060e; }
+.cosmos-hr-giants { color: #ffd9b0; }
+.cosmos-hr-sequence { color: #ffb38a; }
+.cosmos-hr-white { color: #cdd9ff; }
+.cosmos-hr-sun { position: absolute; left: 0; top: 0; }
+.cosmos-hr-sun::before { content: ""; position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; border: 1px solid rgba(251, 191, 36, 0.8); border-radius: 50%; }
+.cosmos-hr-sun::after { content: ""; position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 2px rgba(5, 6, 14, 0.75), 0 0 14px 5px rgba(251, 191, 36, 0.55); }
+.cosmos-hr-sun-text { position: absolute; right: 28px; top: 2px; white-space: nowrap; text-align: right; text-shadow: 0 0 6px #05060e, 0 0 2px #05060e; }
+.cosmos-hr-sun-name { font-size: 14px; font-weight: 500; color: #fde68a; }
+.cosmos-hr-sun-line { width: 108px; margin-top: 2px; white-space: normal; line-height: 1.35; font-size: 11px; color: #c9b98a; }
+
+.cosmos-hr-panel { position: fixed; right: 32px; top: 132px; width: 300px; max-height: calc(100vh - 164px); overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(165, 168, 245, 0.35) transparent; padding: 22px; border: 1px solid rgba(99, 102, 241, 0.3); background: rgba(6, 10, 22, 0.86); display: flex; flex-direction: column; gap: 12px; font-size: 12px; line-height: 1.55; color: #a0a5c6; opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0.4s; }
+.cosmos-hr-panel .cosmos-heading { color: var(--indigo-light); }
+.cosmos-hr-lead { font-size: 15px; font-weight: 300; line-height: 1.5; color: var(--text); }
+.cosmos-hr-tags { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 11px; color: var(--soft); }
+.cosmos-hr-tags p { display: flex; align-items: center; gap: 8px; }
+.cosmos-hr-tags b { flex: 0 0 auto; padding: 1px 6px; border: 1px solid currentColor; font-size: 10px; font-weight: 400; letter-spacing: 0.08em; color: var(--indigo-light); }
+.cosmos-hr-tags b[data-kind="observed"] { color: var(--cyan-light); }
+.cosmos-hr-tags b[data-kind="interpretive"] { color: #ffd9b0; }
+.cosmos-hr-panel sub, .cosmos-hr-side sub { font-size: 0.75em; line-height: 0; }
+.cosmos-hr-panel .cosmos-button { flex: 0 0 auto; min-height: 48px; border-color: rgba(99, 102, 241, 0.5); background: rgba(99, 102, 241, 0.1); color: var(--text); }
+.is-diagram:not(.is-flying) .cosmos-hr-panel { opacity: 1; visibility: visible; }
+.is-diagram .cosmos-show, .is-diagram .cosmos-total, .is-diagram .cosmos-credits, .is-diagram .cosmos-brand p { opacity: 0; visibility: hidden; transition: opacity 0.4s ease, visibility 0.4s; }
+.is-diagram .cosmos-footer { background: none; }
+.is-diagram .cosmos-legend { width: 212px; }
+.is-diagram .cosmos-legend-ticks { font-size: 9px; }
+.is-diagram #cosmosStage { cursor: move; }
+@media (prefers-reduced-motion: reduce) { .cosmos-hr-panel, .is-diagram .cosmos-show, .is-diagram .cosmos-total, .is-diagram .cosmos-credits, .is-diagram .cosmos-brand p { transition: none; } }
+
+@media (min-width: 761px) and (max-width: 1100px) {
+  .cosmos-hr-panel { left: 32px; right: auto; top: 480px; width: 212px; max-height: calc(100vh - 496px); padding: 14px; }
+  .is-diagram .cosmos-legend { visibility: hidden; }
+}
+@media (max-width: 760px) {
+  .cosmos-hr-box { font-size: 10px; }
+  .cosmos-hr-side { right: calc(100% + 24px); }
+  .cosmos-hr-y { right: calc(100% + 7px); }
+  .cosmos-hr-y::after { right: -7px; width: 4px; }
+  .cosmos-hr-bottom { top: calc(100% + 25px); }
+  .cosmos-hr-name { font-size: 9px; letter-spacing: 0.06em; }
+  .cosmos-hr-sun-name { font-size: 12px; }
+  .cosmos-hr-sun-line { display: none; }
+  .cosmos-hr-panel { left: 0; right: 0; top: auto; bottom: 0; width: auto; height: 304px; max-height: none; padding: 14px 18px 12px; gap: 8px; border: 0; border-top: 1px solid rgba(103, 232, 249, 0.2); font-size: 11px; line-height: 1.45; }
+  .cosmos-hr-lead { font-size: 13px; line-height: 1.4; }
+  .cosmos-hr-tags { gap: 4px; padding-top: 8px; font-size: 10px; }
+  .cosmos-hr-tags b { font-size: 9px; }
+  .cosmos-hr-panel .cosmos-button { order: -1; min-height: 44px; }
+  .is-diagram .cosmos-footer { visibility: hidden; opacity: 0; }
 }

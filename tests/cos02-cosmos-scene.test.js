@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { SKY_BEHIND_STARS, formatCount, loadPlan, ringTexts, startCosmos } from '../src/cosmos/cosmos-app.js';
+import { start } from './helpers/cosmos-page.js';
+import { SKY_BEHIND_STARS, formatCount, loadPlan, ringTexts } from '../src/cosmos/cosmos-app.js';
 import { LIMITS, cameraPosition, clampView, createCameraControl, finalView } from '../src/cosmos/cosmos-camera.js';
 import { NEUTRAL, blackBodyXy, starColour } from '../src/cosmos/cosmos-colour.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
@@ -42,11 +43,11 @@ describe('COS-02: a local page', () => {
     for (const f of fs.readdirSync(path.join(ROOT, 'src/cosmos'))) expect(read(`src/cosmos/${f}`), f).not.toMatch(/from '[^']*\/sun\//);
   });
 
-  it('has the approved interface: one view active, three coming soon, three switches, no search yet', () => {
+  it('has the approved interface: one view active, the diagram (COS-03) beside it, two coming soon, three switches, no search yet', () => {
     expect(html).toContain('<h1>Living Cosmos</h1>'); expect(html).toContain('Return to Atlas');
     const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
-    expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', 'off', 'off', 'off']);
-    expect(nav.match(/coming soon/g)).toHaveLength(3);
+    expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', '?', 'off', 'off']);
+    expect(nav.match(/coming soon/g)).toHaveLength(2);
     const switches = [...html.matchAll(/<input id="(\w+)" type="checkbox"( checked)?/g)].map(([, id, on]) => [id, Boolean(on)]);
     expect(switches).toEqual([['cosmosShowRings', true], ['cosmosShowUncertainty', false], ['cosmosShowSky', true]]);
     expect(html).not.toMatch(/type="search"|placeholder=/);
@@ -235,39 +236,6 @@ describe('COS-02: camera', () => {
     expect(n).toBeLessThan(150); expect(control.view.az).toBeCloseTo(0.3, 2);
   });
 });
-
-// ---- The application, with a page and a scene that only take notes.
-function page({ small = false, reduced = false, seen = false } = {}) {
-  const els = new Map(); const frames = []; let clock = 0;
-  const element = (id) => {
-    const on = {}; const classes = new Set(id === 'body' ? ['is-starting'] : []);
-    return { id, style: {}, textContent: '', hidden: id === 'cosmosSkip', checked: ['cosmosShowRings', 'cosmosShowSky'].includes(id), offsetWidth: 100, append() {}, replaceChildren() {},
-      classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)), contains: (c) => classes.has(c) },
-      addEventListener: (type, fn) => { on[type] = fn; }, fire: (type, event = {}) => on[type]?.({ preventDefault() {}, ...event }) };
-  };
-  const body = element('body'); const listeners = element('window');
-  const doc = { body, getElementById: (id) => { if (!els.has(id)) els.set(id, element(id)); return els.get(id); }, createElement: element };
-  const store = new Map(seen ? [['cosmos-opening-seen', '1']] : []);
-  const win = { innerWidth: small ? 390 : 1440, innerHeight: small ? 844 : 900, devicePixelRatio: 1, performance: { now: () => clock },
-    matchMedia: (q) => ({ matches: q.includes('reduced-motion') ? reduced : small }), addEventListener: listeners.addEventListener, setTimeout: (fn, ms) => setTimeout(fn, ms),
-    requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame: () => { frames.length = 0; }, createImageBitmap: async () => ({ close() {} }) };
-  const tick = (ms = 50) => { clock += ms; frames.splice(0).forEach((fn) => fn(clock)); };
-  return { doc, win, body, tick, key: (key) => listeners.fire('keydown', { key }), $: doc.getElementById, storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } };
-}
-function kit() {
-  const cameras = []; const sets = []; const skies = []; let disposed = 0;
-  const scene = { setStars: (p, a) => sets.push(a.count), setReveal() {}, setSegments() {}, setSky() {}, setSkyShown: (v) => skies.push(v), setRings() {}, setSun() {}, setCamera: (c) => cameras.push(c), resize() {}, render() {}, project: () => null, dispose() { disposed += 1; } };
-  return { cameras, sets, skies, get disposed() { return disposed; }, loadScene: async () => ({ RING_RADII_PC, countWithinRings, createStarArrays, fillStarArrays, uncertaintySegments, createCosmosScene: () => scene }) };
-}
-function runtimeOf(fail = () => false) {
-  const asked = [];
-  return { asked, abortAll: vi.fn(), fetchResource: async ({ url }) => {
-    const name = url.split('/').pop(); asked.push(name); expect(url.startsWith('file:')).toBe(true);
-    if (fail(name)) throw new Error('HTTP 503');
-    return { data: name.endsWith('.json') ? structuredClone(meta) : name.endsWith('.jpg') ? {} : asset(name) };
-  } };
-}
-const start = async (options = {}) => { const p = page(options); const k = kit(); const runtime = runtimeOf(options.fail); const app = await startCosmos({ doc: p.doc, win: p.win, runtime, loadScene: k.loadScene, storage: p.storage }); return { p, k, runtime, app }; };
 
 describe('COS-02: what is loaded, and when', () => {
   it('the plan: 25 pc first; the full set only on the desktop', () => {

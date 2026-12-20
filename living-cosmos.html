@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos02">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos03">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
@@ -27,12 +27,12 @@
 
   <nav class="cosmos-views cosmos-ui" aria-label="Views">
     <div class="cosmos-heading cosmos-wide">Views</div>
-    <button type="button" aria-current="true">
+    <button id="cosmosView3d" type="button" aria-current="true">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="5" ry="2"/></svg>
       <span><span class="cosmos-wide">Neighbourhood 3D</span><span class="cosmos-narrow">3D</span></span></button>
-    <button type="button" disabled>
+    <button id="cosmosViewHr" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M7 8c3 2 6 6 11 9"/><circle cx="16" cy="7" r="1"/><circle cx="9" cy="17" r="1"/></svg>
-      <span><span class="cosmos-wide">Colour–brightness (HR)</span><span class="cosmos-narrow">HR</span><small>coming soon</small></span></button>
+      <span><span class="cosmos-wide">Colour–brightness (HR)</span><span class="cosmos-narrow">HR</span></span></button>
     <button type="button" disabled>
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="14" cy="15" r="1"/></svg>
       <span><span class="cosmos-wide">Sky from another star</span><span class="cosmos-narrow">Sky</span><small>coming soon</small></span></button>
@@ -48,12 +48,33 @@
     <label><input id="cosmosShowSky" type="checkbox" checked autocomplete="off">Milky Way (Gaia map)</label>
   </div>
 
+  <div id="cosmosHrBox" class="cosmos-hr-box" aria-hidden="true">
+    <div id="cosmosHrMarks"></div>
+    <div id="cosmosHrThings"></div>
+    <div class="cosmos-hr-bottom"><span>bluer · hotter</span><span class="cosmos-hr-title">Colour, BP−RP</span><span>redder · cooler</span></div>
+    <div class="cosmos-hr-side"><span>brighter</span><span class="cosmos-hr-title">Absolute brightness, M<sub>G</sub></span><span>fainter</span></div>
+  </div>
+  <aside id="cosmosHrPanel" class="cosmos-hr-panel" aria-label="About the diagram">
+    <div class="cosmos-heading">Same stars, rearranged</div>
+    <p class="cosmos-hr-lead">Every point is one of <span id="cosmosHrCount">–</span> stars from the 3D view, now placed by its colour and its true brightness.</p>
+    <p>Most neighbours are faint red dwarfs. The Sun is brighter than <span id="cosmosHrPercent">–</span> of the stars shown here.</p>
+    <p id="cosmosHrMissing"></p>
+    <p id="cosmosHrOutside" hidden></p>
+    <div class="cosmos-hr-tags">
+      <p><b data-kind="computed">COMPUTED</b><span>M<sub>G</sub> from magnitude and distance</span></p>
+      <p><b data-kind="observed">OBSERVED</b><span>colour · ESA/Gaia/DPAC</span></p>
+      <p><b data-kind="interpretive">INTERPRETIVE</b><span>names of the regions</span></p>
+    </div>
+    <p>Sun: BP−RP 0.815, M<sub>G</sub> 4.665 (Casagrande et al. 2021).</p>
+    <button id="cosmosHrBack" class="cosmos-button" type="button">Back to the 3D view</button>
+  </aside>
+
   <footer class="cosmos-footer cosmos-ui">
     <div class="cosmos-legend">
       <div class="cosmos-heading">Colour = temperature</div>
       <div id="cosmosLegendBar" class="cosmos-legend-bar"></div>
       <div id="cosmosLegendTicks" class="cosmos-legend-ticks"></div>
-      <p>Grey-white: no colour to read a temperature from.</p>
+      <p>Grey-white: no temperature can be read from the colour.</p>
     </div>
     <div class="cosmos-total">
       <p id="cosmosStatus" class="cosmos-status" role="status" hidden></p>
