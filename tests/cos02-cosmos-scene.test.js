@@ -4,12 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
-import { formatCount, loadPlan, ringTexts, startCosmos } from '../src/cosmos/cosmos-app.js';
+import { SKY_BEHIND_STARS, formatCount, loadPlan, ringTexts, startCosmos } from '../src/cosmos/cosmos-app.js';
 import { LIMITS, cameraPosition, clampView, createCameraControl, finalView } from '../src/cosmos/cosmos-camera.js';
 import { NEUTRAL, blackBodyXy, starColour } from '../src/cosmos/cosmos-colour.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
 import { OPENING, createOpening, openingMode, openingState } from '../src/cosmos/cosmos-opening.js';
-import { BRIGHTNESS, POINT_PX, RING_RADII_PC, STAR_VERTEX, apparentMagnitude, countWithinRings, createStarArrays, displayLight, fillStarArrays, pointSize, uncertaintySegments } from '../src/cosmos/cosmos-scene.js';
+import { BRIGHTNESS, HALO, POINT_PX, RING_RADII_PC, STAR_VERTEX, apparentMagnitude, countWithinRings, createStarArrays, displayLight, fillStarArrays, pointSize, uncertaintySegments } from '../src/cosmos/cosmos-scene.js';
 import { DEPLOY_PAGES, DEPLOY_ROOTS } from '../tools/build-deploy.mjs';
 import { skyPixel } from '../tools/build-cosmos-sky.mjs';
 
@@ -95,6 +95,44 @@ describe('COS-02: brightness from the place of the camera', () => {
     expect(STAR_VERTEX).toContain(`-0.4 * ${BRIGHTNESS.exponent} / LOG10`);
     expect(STAR_VERTEX).toContain(`m - ${BRIGHTNESS.zero.toFixed(1)}`);
     expect(pointSize(displayLight(30))).toBe(POINT_PX.min); expect(pointSize(displayLight(-30))).toBe(POINT_PX.max);
+  });
+});
+
+describe('COS-02b: depth instead of a uniform field', () => {
+  const lightFrom = (d, [x, y, z]) => { const out = new Float64Array(d.starCount()); for (let i = 0; i < out.length; i += 1) { const s = d.starAt(i); out[i] = s.absG === null ? BRIGHTNESS.unknown : displayLight(apparentMagnitude(s.absG, Math.hypot(s.x - x, s.y - y, s.z - z))); } return out; };
+
+  it('the light on screen grows with the flux, and so does the point', () => {
+    for (let m = 25; m > -5; m -= 0.25) { expect(displayLight(m - 0.25)).toBeGreaterThan(displayLight(m)); expect(pointSize(displayLight(m - 0.25))).toBeGreaterThanOrEqual(pointSize(displayLight(m))); }
+    expect(html.match(/flux<sup>([\d.]+)<\/sup>/)[1]).toBe(String(BRIGHTNESS.exponent));
+    expect(POINT_PX).toMatchObject({ min: 1, max: 54 });
+  });
+
+  it('from the Sun, Sirius and Alpha Centauri stay among the brightest', () => {
+    const light = lightFrom(full, [0, 0, 0]); const rank = (i) => light.reduce((n, v) => n + (v > light[i] ? 1 : 0), 1);
+    expect(rank(9)).toBe(1); expect(rank(1)).toBeLessThanOrEqual(5); expect(rank(2)).toBeLessThanOrEqual(25);
+    for (const i of [9, 1, 2]) expect(light[i]).toBeGreaterThan(HALO.from);
+  });
+
+  it('a red dwarf at 50 pc is a plain point: no halo, no bloom', () => {
+    for (const absG of [8, 10, 13.4489]) expect(displayLight(apparentMagnitude(absG, 50))).toBeLessThan(HALO.from / 4);
+    expect(STAR_VERTEX).toContain(`smoothstep(${HALO.from}, ${HALO.full.toFixed(1)}, light)`);
+  });
+
+  it('in the final view 1 % of the stars lead and those beyond magnitude 10 are dust', () => {
+    const light = lightFrom(full, cameraPosition(finalView(1.6, 100))).sort(); const at = (p) => light[Math.floor(p * light.length)];
+    expect(at(0.99) / at(0.5)).toBeGreaterThan(100);
+    expect(HALO.peak * displayLight(10)).toBeLessThan(0.1);
+  });
+
+  it('the Milky Way keeps its light in the opening and is 30 to 40 % darker after it', async () => {
+    expect(1 - SKY_BEHIND_STARS).toBeGreaterThanOrEqual(0.3); expect(1 - SKY_BEHIND_STARS).toBeLessThanOrEqual(0.4);
+    const { p, k, app } = await start({}); p.tick(); await app.loaded;
+    for (let i = 0; i < 40; i += 1) p.tick();
+    expect(app.opening.done).toBe(false); expect(k.skies.at(-1)).toBe(1);
+    p.key('Escape'); for (let i = 0; i < 40; i += 1) p.tick();
+    expect(k.skies.at(-1)).toBeCloseTo(SKY_BEHIND_STARS, 6); app.destroy();
+    const still = await start({ reduced: true }); still.p.tick(); await still.app.loaded; for (let i = 0; i < 40; i += 1) still.p.tick();
+    expect(still.k.skies.at(-1)).toBeCloseTo(SKY_BEHIND_STARS, 6); still.app.destroy();
   });
 });
 
@@ -217,9 +255,9 @@ function page({ small = false, reduced = false, seen = false } = {}) {
   return { doc, win, body, tick, key: (key) => listeners.fire('keydown', { key }), $: doc.getElementById, storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } };
 }
 function kit() {
-  const cameras = []; const sets = []; let disposed = 0;
-  const scene = { setStars: (p, a) => sets.push(a.count), setReveal() {}, setSegments() {}, setSky() {}, setSkyShown() {}, setRings() {}, setSun() {}, setCamera: (c) => cameras.push(c), resize() {}, render() {}, project: () => null, dispose() { disposed += 1; } };
-  return { cameras, sets, get disposed() { return disposed; }, loadScene: async () => ({ RING_RADII_PC, countWithinRings, createStarArrays, fillStarArrays, uncertaintySegments, createCosmosScene: () => scene }) };
+  const cameras = []; const sets = []; const skies = []; let disposed = 0;
+  const scene = { setStars: (p, a) => sets.push(a.count), setReveal() {}, setSegments() {}, setSky() {}, setSkyShown: (v) => skies.push(v), setRings() {}, setSun() {}, setCamera: (c) => cameras.push(c), resize() {}, render() {}, project: () => null, dispose() { disposed += 1; } };
+  return { cameras, sets, skies, get disposed() { return disposed; }, loadScene: async () => ({ RING_RADII_PC, countWithinRings, createStarArrays, fillStarArrays, uncertaintySegments, createCosmosScene: () => scene }) };
 }
 function runtimeOf(fail = () => false) {
   const asked = [];

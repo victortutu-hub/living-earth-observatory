@@ -20,14 +20,17 @@ export const apparentMagnitude = (absG, dPc) => absG + 5 * Math.log10(dPc / 10);
 
 /**
  * The declared compression: light on screen = (flux / flux of a star of magnitude `zero`) ^ exponent, with
- * flux = 10^(-0.4 m). An exponent of 1 would be the real ratio; with 0.4, ten magnitudes (a factor 10 000 in flux) become a
- * factor 40, so the faint dwarfs stay visible beside Sirius.
+ * flux = 10^(-0.4 m). An exponent of 1 would be the real ratio; with 0.65, ten magnitudes (a factor 10 000 in flux) become a
+ * factor 400. COS-02b: from the final view 1 % of the stars are brighter than magnitude 8.5 and half are fainter than 16.9;
+ * the first lead the picture, those beyond magnitude ~10 are a fine dust, hardly visible (with 0.4 all looked alike).
  */
-export const BRIGHTNESS = Object.freeze({ exponent: 0.4, zero: 5, unknown: 0.03 });
+export const BRIGHTNESS = Object.freeze({ exponent: 0.65, zero: 5.2, unknown: 0.03 });
 export const displayLight = (m) => 10 ** (-0.4 * BRIGHTNESS.exponent * (m - BRIGHTNESS.zero));
 
 /** Diameter (CSS px) of the drawn point with its glow, limited at both ends. STYLISATION. */
-export const POINT_PX = Object.freeze({ min: 2.6, scale: 9, max: 54 });
+export const POINT_PX = Object.freeze({ min: 1, scale: 9, max: 54 });
+/** The halo and the bloom: only above this light (about magnitude 6), full at `full`. Below: a plain point. */
+export const HALO = Object.freeze({ from: 0.5, full: 6, peak: 1.5 }); // peak: the drawn peak of a star of light 1
 export const pointSize = (light) => Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(light)));
 const NO_MAGNITUDE = 99; // the three stars without a G magnitude: a fixed faint light (BRIGHTNESS.unknown)
 const MARKER_LIGHT = 3;
@@ -82,10 +85,10 @@ export const STAR_VERTEX = `
     if (aAbsG > 90.0) light = ${f(BRIGHTNESS.unknown)};
     light = max(light, uFloor);
     float size = clamp(${f(POINT_PX.scale)} * sqrt(light), ${f(POINT_PX.min)}, ${f(POINT_PX.max)});
-    vRadius = 0.5 * size * uDpr;
-    vCore = uDpr * min(1.0 + 0.55 * sqrt(light), 6.0);
-    vPeak = min(light * 1.5, 5.0) * uOpacity * mix(1.0, uReveal, aLate);
-    vHalo = 0.07 * smoothstep(6.0, 26.0, size);
+    vCore = uDpr * min(0.6 + sqrt(light), 6.0); // 0.6: a point 1 px wide at half its light
+    vRadius = max(0.5 * size * uDpr, 2.2 * vCore); // room for the soft edge, so that a faint star does not flicker between pixels
+    vPeak = min(light * ${f(HALO.peak)}, 5.0) * uOpacity * mix(1.0, uReveal, aLate);
+    vHalo = 0.07 * smoothstep(${f(HALO.from)}, ${f(HALO.full)}, light);
     vColour = aColour;
     gl_PointSize = 2.0 * vRadius;
   }`;
@@ -108,7 +111,7 @@ const SKY_FRAGMENT = `
   }`;
 const BRIGHT_FRAGMENT = `
   uniform sampler2D tMap; varying vec2 vUv;
-  void main() { vec3 c = texture2D(tMap, vUv).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.7, 1.6, l), 1.0); }`;
+  void main() { vec3 c = texture2D(tMap, vUv).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(${f(HALO.from * HALO.peak)}, ${f(HALO.from * HALO.peak * 2)}, l), 1.0); }`; // the bloom starts where the halo does
 const BLUR_FRAGMENT = `
   uniform sampler2D tMap; uniform vec2 uStep; varying vec2 vUv;
   void main() {

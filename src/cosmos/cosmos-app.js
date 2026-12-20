@@ -17,6 +17,7 @@ const NO_CACHE = Object.freeze({ // local files: the browser's own cache is enou
 const SET_NEAR = 'stars-25pc'; const SET_ALL = 'stars-100pc';
 const SET_RADIUS = Object.freeze({ [SET_NEAR]: 25, [SET_ALL]: 100 });
 const FADE_MS = 1200;
+export const SKY_BEHIND_STARS = 0.65; // after the opening the Milky Way is 35 % darker than in its flat sky, so that the neighbours stand out
 const SLICE = 12000; // stars prepared at a time: the loop of the opening goes on between two slices
 
 export const isSmallDevice = (win) => Boolean(win.matchMedia?.('(max-width: 760px), (pointer: coarse)')?.matches);
@@ -96,7 +97,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   let home = homeView(); let touched = false;
   const control = createCameraControl(home);
   const shows = { rings: $('cosmosShowRings').checked, uncertainty: $('cosmosShowUncertainty').checked, sky: $('cosmosShowSky').checked };
-  const fades = { late: { value: 1, to: 1 }, sky: { value: 0, to: 0 }, rings: { value: shows.rings ? 1 : 0, to: shows.rings ? 1 : 0 } };
+  const fades = { late: { value: 1, to: 1 }, sky: { value: 0, to: 0 }, rings: { value: shows.rings ? 1 : 0, to: shows.rings ? 1 : 0 }, calm: { value: 0, to: 0 } };
   const pointers = new Map(); // the fingers (or the mouse button) that are down
   let skyReady = false; let dirty = true; let last = null; let continuous = false;
   const narrow = () => win.innerWidth <= 760;
@@ -141,7 +142,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     scene.setCamera({ position, forward, fovDeg: inOpening ? state.fovDeg : FOV_DEG, shiftY: shiftY() * state.settle });
     const rings = state.rings.map((v) => v * fades.rings.value);
     scene.setRings(rings); scene.setSun(state.sun);
-    scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value);
+    scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value));
     scene.render();
     place(sunLabel, scene.project(0, 0, 0), state.sun * Math.min(1, state.settle * 1.5), 14, -24);
     ringLabels.forEach((el, i) => place(el, rings[i] > 0.01 ? ringAnchor(kit.RING_RADII_PC[i], position) : null, rings[i], 0, 6));
@@ -175,7 +176,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     onEnd: () => {
       if (destroyed) return;
       showInterface(); skip.hidden = true;
-      control.set(home); change();
+      control.set(home);
+      fades.calm = { value: opening.mode === 'none' ? 1 : 0, to: 1 }; change();
     },
   });
   $('cosmosCaption').textContent = PARALLAX_TEXT;
