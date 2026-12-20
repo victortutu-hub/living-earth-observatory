@@ -1,0 +1,60 @@
+// COS-02: the colour of a star, pure (no DOM, no three.js): temperature -> the chromaticity of a black body at that
+// temperature -> linear sRGB. The temperature is the colorTeff of cosmos-data.js (read from the measured colour index); a
+// star without one is drawn in a neutral grey-white, never in a guessed colour.
+//
+// Method: Planck's law weighted by the CIE 1931 2-degree colour matching functions, in the analytic fit of Wyman, Sloan &
+// Shirley 2013 (JCGT 2, 2), summed from 380 to 780 nm every 5 nm; XYZ -> linear sRGB (D65, IEC 61966-2-1). Only the
+// chromaticity is kept: the largest channel is 1, the brightness of the star comes from its magnitude.
+
+const lobe = (x, mu, s1, s2) => Math.exp(-0.5 * ((x - mu) * (x < mu ? s1 : s2)) ** 2);
+const xBar = (l) => 0.362 * lobe(l, 442, 0.0624, 0.0374) + 1.056 * lobe(l, 599.8, 0.0264, 0.0323) - 0.065 * lobe(l, 501.1, 0.049, 0.0382);
+const yBar = (l) => 0.821 * lobe(l, 568.8, 0.0213, 0.0247) + 0.286 * lobe(l, 530.9, 0.0613, 0.0322);
+const zBar = (l) => 1.217 * lobe(l, 437, 0.0845, 0.0278) + 0.681 * lobe(l, 459, 0.0385, 0.0725);
+const C2 = 1.438776877e7; // second radiation constant, nm K
+
+/** CIE 1931 x, y of a black body at tK. */
+export function blackBodyXy(tK) {
+  let X = 0; let Y = 0; let Z = 0;
+  for (let l = 380; l <= 780; l += 5) {
+    const radiance = 1 / ((l / 560) ** 5 * Math.expm1(C2 / (l * tK)));
+    X += radiance * xBar(l); Y += radiance * yBar(l); Z += radiance * zBar(l);
+  }
+  const sum = X + Y + Z;
+  return { x: X / sum, y: Y / sum };
+}
+
+/** Linear sRGB of a chromaticity, the largest channel 1, what lies outside the gamut clipped to 0. */
+function xyToLinear({ x, y }) {
+  const X = x / y; const Z = (1 - x - y) / y;
+  const rgb = [3.2404542 * X - 1.5371385 - 0.4985314 * Z, -0.969266 * X + 1.8760108 + 0.041556 * Z, 0.0556434 * X - 0.2040259 + 1.0572252 * Z].map((v) => Math.max(0, v));
+  const top = Math.max(...rgb);
+  return rgb.map((v) => v / top);
+}
+
+export const COLOUR_RANGE_K = Object.freeze([2000, 40000]); // the table; the colours of the data lie between 2 420 and 23 551 K
+const STEPS = 512;
+const lo = Math.log(COLOUR_RANGE_K[0]); const span = Math.log(COLOUR_RANGE_K[1]) - lo;
+let table = null;
+
+/** The neutral grey-white (linear sRGB) of a star whose colour is not measured, or lies outside the relation. */
+export const NEUTRAL = Object.freeze([0.62, 0.64, 0.68]);
+
+/** Linear sRGB (0..1) of a star: its colorTeff in K, or null. */
+export function starColour(colorTeff) {
+  if (!Number.isFinite(colorTeff) || colorTeff <= 0) return [...NEUTRAL];
+  table ||= Array.from({ length: STEPS + 1 }, (_, i) => xyToLinear(blackBodyXy(Math.exp(lo + (span * i) / STEPS))));
+  const u = Math.min(1, Math.max(0, (Math.log(colorTeff) - lo) / span)) * STEPS;
+  const i = Math.min(STEPS - 1, Math.floor(u)); const f = u - i;
+  return table[i].map((v, k) => v + (table[i + 1][k] - v) * f);
+}
+
+const gamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+export const cssColour = (linear) => `rgb(${linear.map((v) => Math.round(255 * gamma(Math.min(1, v)))).join(', ')})`;
+
+/** The legend: a logarithmic axis from 2 500 to 30 000 K, drawn with starColour (one source with the stars). */
+export const LEGEND = Object.freeze({ from: 2500, to: 30000, ticks: Object.freeze([2500, 5000, 10000, 30000]) });
+export const legendPosition = (tK) => Math.log(tK / LEGEND.from) / Math.log(LEGEND.to / LEGEND.from);
+export function legendGradient(n = 16) {
+  const stops = Array.from({ length: n + 1 }, (_, i) => `${cssColour(starColour(LEGEND.from * (LEGEND.to / LEGEND.from) ** (i / n)))} ${((100 * i) / n).toFixed(1)}%`);
+  return `linear-gradient(90deg, ${stops.join(', ')})`;
+}

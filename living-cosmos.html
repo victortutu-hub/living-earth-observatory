@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <title>Living Cosmos</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
+  <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
+  <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos02">
+</head>
+<body class="is-starting">
+  <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
+  <div id="cosmosLabels" class="cosmos-labels" aria-hidden="true"></div>
+  <p id="cosmosCaption" class="cosmos-caption" aria-hidden="true"></p>
+  <button id="cosmosSkip" class="cosmos-button cosmos-skip" type="button" hidden>Skip</button>
+
+  <header class="cosmos-header cosmos-ui">
+    <div class="cosmos-brand">
+      <div class="cosmos-eyebrow"><span class="cosmos-wide">Luminomorphism · </span>Galactic scale</div>
+      <h1>Living Cosmos</h1>
+      <p class="cosmos-wide">The Sun among its neighbours: the stars within 100 parsecs, placed where Gaia measured them.</p>
+    </div>
+    <a class="cosmos-button cosmos-return" href="./index.html?portalReturn=atlas" aria-label="Return to Atlas"><span class="cosmos-wide">Return to Atlas</span><svg class="cosmos-narrow" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 6l-6 6 6 6"/></svg></a>
+  </header>
+
+  <nav class="cosmos-views cosmos-ui" aria-label="Views">
+    <div class="cosmos-heading cosmos-wide">Views</div>
+    <button type="button" aria-current="true">
+      <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><ellipse cx="12" cy="12" rx="9" ry="4"/><ellipse cx="12" cy="12" rx="5" ry="2"/></svg>
+      <span><span class="cosmos-wide">Neighbourhood 3D</span><span class="cosmos-narrow">3D</span></span></button>
+    <button type="button" disabled>
+      <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M7 8c3 2 6 6 11 9"/><circle cx="16" cy="7" r="1"/><circle cx="9" cy="17" r="1"/></svg>
+      <span><span class="cosmos-wide">Colour–brightness (HR)</span><span class="cosmos-narrow">HR</span><small>coming soon</small></span></button>
+    <button type="button" disabled>
+      <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="14" cy="15" r="1"/></svg>
+      <span><span class="cosmos-wide">Sky from another star</span><span class="cosmos-narrow">Sky</span><small>coming soon</small></span></button>
+    <button type="button" disabled>
+      <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-20 12 12)"/></svg>
+      <span><span class="cosmos-wide">Stars with planets</span><span class="cosmos-narrow">Planets</span><small>coming soon</small></span></button>
+  </nav>
+
+  <div class="cosmos-show cosmos-ui" role="group" aria-labelledby="cosmosShowTitle">
+    <div id="cosmosShowTitle" class="cosmos-heading">Show</div>
+    <label><input id="cosmosShowRings" type="checkbox" checked autocomplete="off">Distance rings</label>
+    <label title="For each star, the line from its 16 % to its 84 % distance, towards the Sun"><input id="cosmosShowUncertainty" type="checkbox" autocomplete="off">Distance uncertainty</label>
+    <label><input id="cosmosShowSky" type="checkbox" checked autocomplete="off">Milky Way (Gaia map)</label>
+  </div>
+
+  <footer class="cosmos-footer cosmos-ui">
+    <div class="cosmos-legend">
+      <div class="cosmos-heading">Colour = temperature</div>
+      <div id="cosmosLegendBar" class="cosmos-legend-bar"></div>
+      <div id="cosmosLegendTicks" class="cosmos-legend-ticks"></div>
+      <p>Grey-white: no colour to read a temperature from.</p>
+    </div>
+    <div class="cosmos-total">
+      <p id="cosmosStatus" class="cosmos-status" role="status" hidden></p>
+      <div id="cosmosCount" class="cosmos-count">–</div>
+      <div id="cosmosCountNote" class="cosmos-count-note">loading the stars</div>
+      <button id="cosmosLoadAll" class="cosmos-button" type="button" hidden>Load all stars</button>
+    </div>
+    <div class="cosmos-credits">
+      <p><b data-kind="observed">OBSERVED</b> places, colours, Milky Way · ESA/Gaia/DPAC</p>
+      <p><b data-kind="computed">COMPUTED</b> brightness from the camera’s place, compressed (flux<sup>0.4</sup>)</p>
+      <p><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · golden Sun</p>
+      <p>Milky Way: <a href="https://sci.esa.int/web/gaia/-/the-colour-of-the-sky-from-gaia-s-early-data-release-3-equirectangular-projection" rel="noreferrer">the colour of the sky from Gaia’s EDR3</a>, ESA/Gaia/DPAC, acknowledgement A. Moitinho, <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/" rel="license noreferrer">CC BY-SA 3.0 IGO</a>. Adapted here: re-encoded, dimmed and reprojected on the sky around the camera; the adaptation is under the same licence.</p>
+      <p id="cosmosSources" class="cosmos-wide"></p>
+    </div>
+  </footer>
+
+  <noscript><p class="cosmos-status cosmos-noscript">Living Cosmos needs JavaScript and WebGL.</p></noscript>
+  <script type="module">
+    import { startCosmos } from './src/cosmos/cosmos-app.js';
+
+    const app = await startCosmos();
+    window.LUMINOMORPHISM_COSMOS = app;
+    window.addEventListener('pagehide', () => app.destroy(), { once: true });
+    window.addEventListener('pageshow', (event) => { if (event.persisted) window.location.reload(); }); // back from the history: the scene was disposed
+  </script>
+</body>
+</html>

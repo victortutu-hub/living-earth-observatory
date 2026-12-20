@@ -1,0 +1,287 @@
+// COS-02: the three.js scene of Living Cosmos. What is drawn, and what it is:
+//   * the stars: OBSERVED places (cosmos-data.js), one Points with its own shader. Colour: cosmos-colour.js (COMPUTED from the
+//     measured colour index). Brightness: COMPUTED, the apparent G magnitude for the place of the CAMERA,
+//     m = M_G + 5 log10(d / 10 pc), no extinction, then compressed (displayLight). The glow and the size are a STYLISATION:
+//     sizes are not to scale. No twinkling, no diffraction spikes.
+//   * the Sun: the origin, the only golden point (a marker, at least as bright as MARKER_LIGHT).
+//   * the rings: 10, 25, 50, 100 pc around the Sun, in the galactic plane.
+//   * the uncertainty: for each star a segment on the line Sun - star, from its 16 % to its 84 % distance.
+//   * the Milky Way: OBSERVED, ESA's Gaia map (tools/build-cosmos-sky.mjs) on the sky around the camera, dimmed. It is the sky
+//     seen from the Sun; within the limits of the camera (185 pc) the far Milky Way would look the same.
+// The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
+import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
+import { starColour } from './cosmos-colour.js';
+
+export const RING_RADII_PC = Object.freeze([10, 25, 50, 100]);
+
+// ---- Brightness (pure) ---------------------------------------------------------------------------------------------
+/** Apparent G magnitude of a star of absolute magnitude absG seen from dPc parsecs (no extinction). */
+export const apparentMagnitude = (absG, dPc) => absG + 5 * Math.log10(dPc / 10);
+
+/**
+ * The declared compression: light on screen = (flux / flux of a star of magnitude `zero`) ^ exponent, with
+ * flux = 10^(-0.4 m). An exponent of 1 would be the real ratio; with 0.4, ten magnitudes (a factor 10 000 in flux) become a
+ * factor 40, so the faint dwarfs stay visible beside Sirius.
+ */
+export const BRIGHTNESS = Object.freeze({ exponent: 0.4, zero: 5, unknown: 0.03 });
+export const displayLight = (m) => 10 ** (-0.4 * BRIGHTNESS.exponent * (m - BRIGHTNESS.zero));
+
+/** Diameter (CSS px) of the drawn point with its glow, limited at both ends. STYLISATION. */
+export const POINT_PX = Object.freeze({ min: 2.6, scale: 9, max: 54 });
+export const pointSize = (light) => Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(light)));
+const NO_MAGNITUDE = 99; // the three stars without a G magnitude: a fixed faint light (BRIGHTNESS.unknown)
+const MARKER_LIGHT = 3;
+
+// ---- What the stars give to the scene (pure) ------------------------------------------------------------------------
+export function createStarArrays(count) {
+  return { count, colour: new Float32Array(count * 3), absG: new Float32Array(count), dist16: new Float32Array(count), dist84: new Float32Array(count) };
+}
+export function fillStarArrays(arrays, data, from, to) {
+  for (let i = from; i < to; i += 1) {
+    const star = data.starAt(i);
+    arrays.colour.set(starColour(star.colorTeff), i * 3);
+    arrays.absG[i] = star.absG ?? NO_MAGNITUDE;
+    arrays.dist16[i] = star.dist16 ?? star.dist50; // no published error: no segment
+    arrays.dist84[i] = star.dist84 ?? star.dist50;
+  }
+}
+
+/** Stars within each ring, counted on the data (sorted by distance). null for a ring beyond the set that is loaded. */
+export function countWithinRings(dist50, setRadiusPc) {
+  return RING_RADII_PC.map((r) => {
+    if (r > setRadiusPc) return null;
+    let a = 0; let b = dist50.length;
+    while (a < b) { const mid = (a + b) >> 1; if (dist50[mid] <= r) a = mid + 1; else b = mid; }
+    return a;
+  });
+}
+
+/** The segment of each star's distance, 16 % .. 84 %, on its own line from the Sun. */
+export function uncertaintySegments(positions, { dist16, dist84 }, count) {
+  const out = new Float32Array(count * 6);
+  for (let i = 0; i < count; i += 1) {
+    const x = positions[i * 3]; const y = positions[i * 3 + 1]; const z = positions[i * 3 + 2]; const d = Math.hypot(x, y, z);
+    const a = dist16[i] / d; const b = dist84[i] / d;
+    out[i * 6] = x * a; out[i * 6 + 1] = y * a; out[i * 6 + 2] = z * a; out[i * 6 + 3] = x * b; out[i * 6 + 4] = y * b; out[i * 6 + 5] = z * b;
+  }
+  return out;
+}
+
+// ---- Shaders --------------------------------------------------------------------------------------------------------
+const f = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
+export const STAR_VERTEX = `
+  attribute vec3 aColour; attribute float aAbsG; attribute float aLate;
+  uniform float uDpr; uniform float uReveal; uniform float uFloor; uniform float uOpacity;
+  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
+  const float LOG10 = 0.30102999566;
+  void main() {
+    vec4 eye = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * eye;
+    float m = aAbsG + 5.0 * LOG10 * log2(max(length(eye.xyz), 1e-6) / 10.0);
+    float light = exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / LOG10) * (m - ${f(BRIGHTNESS.zero)}));
+    if (aAbsG > 90.0) light = ${f(BRIGHTNESS.unknown)};
+    light = max(light, uFloor);
+    float size = clamp(${f(POINT_PX.scale)} * sqrt(light), ${f(POINT_PX.min)}, ${f(POINT_PX.max)});
+    vRadius = 0.5 * size * uDpr;
+    vCore = uDpr * min(1.0 + 0.55 * sqrt(light), 6.0);
+    vPeak = min(light * 1.5, 5.0) * uOpacity * mix(1.0, uReveal, aLate);
+    vHalo = 0.07 * smoothstep(6.0, 26.0, size);
+    vColour = aColour;
+    gl_PointSize = 2.0 * vRadius;
+  }`;
+const STAR_FRAGMENT = `
+  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0;
+    if (r > 1.0) discard;
+    float core = exp(-pow(r * vRadius / vCore, 2.0)); float fade = 1.0 - r;
+    gl_FragColor = vec4(vColour * vPeak * (core * smoothstep(0.0, 0.3, fade) + vHalo * fade * fade * fade), 1.0);
+  }`;
+const QUAD_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const SKY_FRAGMENT = `
+  uniform sampler2D tMap; uniform mat4 uUnproject; uniform float uLight; varying vec2 vUv;
+  void main() {
+    vec4 p = uUnproject * vec4(vUv * 2.0 - 1.0, 0.5, 1.0);
+    vec3 d = normalize(p.xyz);
+    vec2 map = vec2(0.5 - atan(d.y, d.x) / 6.28318530718, 0.5 + asin(clamp(d.z, -1.0, 1.0)) / 3.14159265359); // longitude grows to the left
+    gl_FragColor = vec4(texture2D(tMap, map).rgb * uLight, 1.0);
+  }`;
+const BRIGHT_FRAGMENT = `
+  uniform sampler2D tMap; varying vec2 vUv;
+  void main() { vec3 c = texture2D(tMap, vUv).rgb; float l = max(c.r, max(c.g, c.b)); gl_FragColor = vec4(c * smoothstep(0.7, 1.6, l), 1.0); }`;
+const BLUR_FRAGMENT = `
+  uniform sampler2D tMap; uniform vec2 uStep; varying vec2 vUv;
+  void main() {
+    vec3 s = texture2D(tMap, vUv).rgb * 0.227027;
+    s += (texture2D(tMap, vUv + uStep * 1.3846).rgb + texture2D(tMap, vUv - uStep * 1.3846).rgb) * 0.316216;
+    s += (texture2D(tMap, vUv + uStep * 3.2308).rgb + texture2D(tMap, vUv - uStep * 3.2308).rgb) * 0.070270;
+    gl_FragColor = vec4(s, 1.0);
+  }`;
+const FINAL_FRAGMENT = `
+  uniform sampler2D tScene; uniform sampler2D tTight; uniform sampler2D tWide; uniform vec2 uBloom; uniform vec3 uGround; varying vec2 vUv;
+  void main() {
+    vec3 c = texture2D(tScene, vUv).rgb + uBloom.x * texture2D(tTight, vUv).rgb + uBloom.y * texture2D(tWide, vUv).rgb;
+    float l = max(c.r, max(c.g, c.b));
+    c *= l > 1e-5 ? (1.0 - exp(-l)) / l : 1.0; // the highlights compressed, the hue kept
+    gl_FragColor = vec4(c + uGround, 1.0);
+    #include <colorspace_fragment>
+    gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; // dither: no bands
+  }`;
+
+const SKY_LIGHT = 0.07; // the map dimmed, so that the stars of the neighbourhood stand out
+const RING_LOOK = [[0.95, false], [0.85, false], [0.8, true], [0.7, true]]; // opacity, dashed
+
+/**
+ * @param {{ canvas: HTMLCanvasElement, width: number, height: number, dpr: number, bloom: boolean }} options
+ * Throws when WebGL is not available.
+ */
+export function createCosmosScene({ canvas, width, height, dpr, bloom }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(dpr);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.autoClear = false;
+  const owned = new Set();
+  const own = (x) => { owned.add(x); return x; };
+  const drop = (x) => { if (x) { owned.delete(x); x.dispose(); } };
+
+  const camera = new THREE.PerspectiveCamera(45, width / height, 1e-5, 2000);
+  camera.up.set(0, 0, 1);
+  const scene = new THREE.Scene();
+  const add = (object, order) => { object.renderOrder = order; object.frustumCulled = false; scene.add(object); return object; };
+
+  // The stars.
+  const starMaterial = () => own(new THREE.ShaderMaterial({
+    vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 } },
+  }));
+  const pointGeometry = (positions, colour, absG, late) => {
+    const g = own(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    g.setAttribute('aColour', new THREE.BufferAttribute(colour, 3));
+    g.setAttribute('aAbsG', new THREE.BufferAttribute(absG, 1));
+    g.setAttribute('aLate', new THREE.BufferAttribute(late, 1, true));
+    return g;
+  };
+  const stars = add(new THREE.Points(pointGeometry(new Float32Array(0), new Float32Array(0), new Float32Array(0), new Uint8Array(0)), starMaterial()), 3);
+  const gold = new THREE.Color('#fbbf24');
+  const sun = add(new THREE.Points(pointGeometry(new Float32Array(3), new Float32Array([gold.r, gold.g, gold.b]), new Float32Array([4.665]), new Uint8Array(1)), starMaterial()), 4);
+  sun.material.uniforms.uFloor.value = MARKER_LIGHT;
+
+  // The rings, in the galactic plane.
+  const rings = RING_RADII_PC.map((r, i) => {
+    const [opacity, dashed] = RING_LOOK[i];
+    const points = Array.from({ length: 361 }, (_, k) => new THREE.Vector3(r * Math.cos((k * Math.PI) / 180), r * Math.sin((k * Math.PI) / 180), 0));
+    const options = { color: 0x6366f1, transparent: true, opacity, depthTest: false, depthWrite: false };
+    const line = add(new THREE.Line(own(new THREE.BufferGeometry().setFromPoints(points)), own(dashed ? new THREE.LineDashedMaterial({ ...options, dashSize: r * 0.02, gapSize: r * 0.015 }) : new THREE.LineBasicMaterial(options))), 5); // over the stars
+    if (dashed) line.computeLineDistances();
+    return { line, opacity };
+  });
+
+  // The uncertainty of the distances.
+  const segments = add(new THREE.LineSegments(own(new THREE.BufferGeometry()), own(new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false }))), 1);
+  segments.visible = false;
+
+  // Full-screen passes: the sky, the bloom, the last one.
+  const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new THREE.Mesh(own(new THREE.PlaneGeometry(2, 2)));
+  quad.frustumCulled = false;
+  const quadScene = new THREE.Scene(); quadScene.add(quad);
+  const passMaterial = (fragmentShader, uniforms) => own(new THREE.ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: THREE.NoBlending }));
+  const sky = passMaterial(SKY_FRAGMENT, { tMap: { value: null }, uUnproject: { value: new THREE.Matrix4() }, uLight: { value: 0 } });
+  const skyMesh = add(new THREE.Mesh(quad.geometry, sky), 0);
+  const bright = passMaterial(BRIGHT_FRAGMENT, { tMap: { value: null } });
+  const blur = passMaterial(BLUR_FRAGMENT, { tMap: { value: null }, uStep: { value: new THREE.Vector2() } });
+  const final = passMaterial(FINAL_FRAGMENT, { tScene: { value: null }, tTight: { value: null }, tWide: { value: null }, uBloom: { value: new THREE.Vector2(...(bloom ? [0.3, 0.35] : [0, 0])) }, uGround: { value: new THREE.Color('#05060e') } });
+  const type = renderer.getContext().getExtension('EXT_color_buffer_float') || renderer.getContext().getExtension('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  const target = (samples = 0) => own(new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false, samples }));
+  const main = target(4);
+  const glow = bloom ? [[target(), target()], [target(), target()]] : []; // half and an eighth of the size: a tight and a wide glow
+  const pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(quadScene, quadCamera); };
+
+  let size = { width, height };
+  let skyTexture = null; let skyShown = 0;
+  const unproject = new THREE.Matrix4(); const turn = new THREE.Matrix4(); const work = new THREE.Vector3();
+  function resize(w, h) {
+    size = { width: w, height: h };
+    renderer.setSize(w, h, false);
+    const W = Math.max(1, Math.round(w * dpr)); const H = Math.max(1, Math.round(h * dpr));
+    main.setSize(W, H);
+    glow.forEach((pair, i) => pair.forEach((t) => t.setSize(Math.max(1, W >> (1 + 2 * i)), Math.max(1, H >> (1 + 2 * i)))));
+  }
+  resize(width, height);
+
+  return {
+    /** The stars of a set. Those from `lateFrom` on (not there before) come in with setReveal. */
+    setStars(positions, arrays, lateFrom = arrays.count) {
+      const late = new Uint8Array(arrays.count).fill(255, lateFrom);
+      const old = stars.geometry;
+      stars.geometry = pointGeometry(positions, arrays.colour, arrays.absG, late);
+      drop(old);
+    },
+    setReveal(v) { stars.material.uniforms.uReveal.value = v; },
+    setSegments(positions) {
+      segments.material.opacity = positions?.length > 6 * 50000 ? 0.05 : 0.3; // hundreds of thousands add up
+      const old = segments.geometry;
+      segments.geometry = own(new THREE.BufferGeometry());
+      if (positions) segments.geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      segments.visible = Boolean(positions);
+      drop(old);
+    },
+    /** The Gaia map, decoded with its first row at the bottom (imageOrientation: 'flipY'). */
+    setSky(bitmap) {
+      skyTexture = own(new THREE.Texture(bitmap));
+      skyTexture.flipY = false; skyTexture.colorSpace = THREE.SRGBColorSpace; skyTexture.generateMipmaps = false;
+      skyTexture.minFilter = THREE.LinearFilter; skyTexture.wrapS = THREE.RepeatWrapping; skyTexture.needsUpdate = true;
+      sky.uniforms.tMap.value = skyTexture;
+      renderer.initTexture(skyTexture);
+    },
+    setSkyShown(v) { skyShown = v; },
+    /** shown: 0..1 for each ring. */
+    setRings(shown) { rings.forEach(({ line, opacity }, i) => { line.material.opacity = opacity * shown[i]; line.visible = shown[i] > 0.001; }); },
+    setSun(shown) { sun.material.uniforms.uOpacity.value = shown; sun.visible = shown > 0.001; },
+    /** shiftY: how far below the middle of the screen the look points (CSS px). */
+    setCamera({ position, forward, fovDeg, shiftY = 0 }) {
+      camera.fov = fovDeg; camera.aspect = size.width / size.height;
+      camera.position.fromArray(position);
+      camera.lookAt(work.set(position[0] + forward[0], position[1] + forward[1], position[2] + forward[2]));
+      camera.setViewOffset(size.width, size.height, 0, -shiftY, size.width, size.height);
+      camera.updateMatrixWorld();
+    },
+    resize,
+    /** A place on screen (CSS px), or null behind the camera. */
+    project(x, y, z) {
+      work.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+      if (work.z >= 0) return null;
+      work.applyMatrix4(camera.projectionMatrix);
+      return { x: ((work.x + 1) / 2) * size.width, y: ((1 - work.y) / 2) * size.height };
+    },
+    render() {
+      renderer.setRenderTarget(main);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear();
+      skyMesh.visible = Boolean(skyTexture) && skyShown > 0.001;
+      if (skyMesh.visible) {
+        turn.extractRotation(camera.matrixWorld);
+        sky.uniforms.uUnproject.value.copy(unproject.multiplyMatrices(turn, camera.projectionMatrixInverse));
+        sky.uniforms.uLight.value = SKY_LIGHT * skyShown;
+      }
+      renderer.render(scene, camera);
+      glow.forEach(([a, b], i) => {
+        bright.uniforms.tMap.value = main.texture;
+        if (i === 0) pass(bright, a); else { blur.uniforms.tMap.value = glow[i - 1][0].texture; blur.uniforms.uStep.value.set(1 / glow[i - 1][0].width, 0); pass(blur, a); }
+        for (let k = 0; k < 2; k += 1) {
+          blur.uniforms.tMap.value = a.texture; blur.uniforms.uStep.value.set((1 + k) / a.width, 0); pass(blur, b);
+          blur.uniforms.tMap.value = b.texture; blur.uniforms.uStep.value.set(0, (1 + k) / a.height); pass(blur, a);
+        }
+      });
+      if (glow.length) { final.uniforms.tTight.value = glow[0][0].texture; final.uniforms.tWide.value = glow[1][0].texture; }
+      final.uniforms.tScene.value = main.texture;
+      pass(final, null);
+    },
+    get info() { return { points: stars.geometry.getAttribute('position').count, bloom: glow.length > 0, halfFloat: type === THREE.HalfFloatType }; },
+    /** Waits for the GPU: only to measure. */
+    finish() { const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); },
+    dispose() { owned.forEach((x) => x.dispose()); owned.clear(); renderer.dispose(); renderer.forceContextLoss(); },
+  };
+}

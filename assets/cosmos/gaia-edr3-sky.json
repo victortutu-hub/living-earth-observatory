@@ -1,0 +1,69 @@
+{
+ "provenance": "observed",
+ "source": {
+  "title": "The colour of the sky from Gaia’s Early Data Release 3 – equirectangular projection",
+  "page": "https://sci.esa.int/web/gaia/-/the-colour-of-the-sky-from-gaia-s-early-data-release-3-equirectangular-projection",
+  "url": "https://sci.esa.int/documents/33580/35361/Gaia_EDR3_flux_cartesian_4k.png/4648ec09-6c63-47a5-d0da-3ab3e0b42afe?version=1.0&t=1606986362680&download=true",
+  "file": "Gaia_EDR3_flux_cartesian_4k.png",
+  "width": 4000,
+  "height": 2000,
+  "bytes": 18137183,
+  "sha256": "68fef2ee355015f84a43105bbf296f5a8d8b38d2fe8fe1a068ba1402e9ce5550",
+  "retrieved": "2026-12-20",
+  "credit": "ESA/Gaia/DPAC; CC BY-SA 3.0 IGO. Acknowledgement: A. Moitinho",
+  "license": "CC BY-SA 3.0 IGO",
+  "licensePage": "https://creativecommons.org/licenses/by-sa/3.0/igo/"
+ },
+ "frame": "equirectangular, galactic coordinates: centre l = 0, b = 0; longitude grows to the left; north galactic pole at the top",
+ "frameCheck": [
+  {
+   "name": "Omega Centauri",
+   "l": 309.1,
+   "b": 14.97,
+   "offsetDeg": 0.021
+  },
+  {
+   "name": "47 Tucanae",
+   "l": 305.89,
+   "b": -44.89,
+   "offsetDeg": 0.029
+  },
+  {
+   "name": "M5",
+   "l": 3.86,
+   "b": 46.8,
+   "offsetDeg": 0.05
+  },
+  {
+   "name": "M13",
+   "l": 59.01,
+   "b": 40.91,
+   "offsetDeg": 0.026
+  }
+ ],
+ "adaptation": {
+  "license": "CC BY-SA 3.0 IGO",
+  "changes": [
+   "re-encoded from PNG to JPEG",
+   "half-size version for phones (2 x 2 average in linear light)",
+   "on the page: projected on the sky around the camera and dimmed"
+  ],
+  "tool": "tools/build-cosmos-sky.mjs",
+  "quality": 84
+ },
+ "limit": "the sky as seen from the Sun; it also holds the light of the nearby stars that the page draws as points",
+ "files": {
+  "gaia-edr3-sky-4000.jpg": {
+   "width": 4000,
+   "height": 2000,
+   "bytes": 2964597,
+   "sha256": "6c37026eab012d67e025b6550c7769ebf42af101a579245821959144a2bf7e75"
+  },
+  "gaia-edr3-sky-2000.jpg": {
+   "width": 2000,
+   "height": 1000,
+   "bytes": 574201,
+   "sha256": "afe8aefc8ac9821888da55aa5257e4f39d31f567cbba3a9b906c87d73518c0a8"
+  }
+ }
+}

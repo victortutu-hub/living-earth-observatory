@@ -267,6 +267,26 @@ every source file is listed with its address, date and SHA-256 in
   (https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html):
   “This research has made use of the NASA Exoplanet Archive, which is operated by the California Institute of Technology, under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program.”
 
+## Living Cosmos Sky (COS-02)
+
+`assets/cosmos/gaia-edr3-sky-4000.jpg` and `assets/cosmos/gaia-edr3-sky-2000.jpg`
+are adapted from “The colour of the sky from Gaia’s Early Data Release 3 –
+equirectangular projection”. They are **not** covered by the licence of this
+repository.
+
+- Source page:
+  https://sci.esa.int/web/gaia/-/the-colour-of-the-sky-from-gaia-s-early-data-release-3-equirectangular-projection
+- Credit: ESA/Gaia/DPAC; CC BY-SA 3.0 IGO. Acknowledgement: A. Moitinho.
+- Licence: https://creativecommons.org/licenses/by-sa/3.0/igo/
+- Adapted: the original (4000 x 2000 PNG, already equirectangular in galactic
+  coordinates) was re-encoded as JPEG, with a half-size version for phones, by
+  `tools/build-cosmos-sky.mjs`; on the page it is dimmed and reprojected on the
+  sky around the camera.
+- The adapted images are distributed under the same licence, CC BY-SA 3.0 IGO.
+
+The file address, its SHA-256, the check of the orientation and the list of
+changes are in `assets/cosmos/gaia-edr3-sky.json`.
+
 ## Bundled Earth Surface Texture
 
 - `assets/blue-marble-ng-4096x2048.jpg`: NASA Blue Marble: Next Generation
