@@ -11,6 +11,16 @@ export const LIMITS = Object.freeze({
 export const FOV_DEG = 45;
 const INERTIA_S = 0.16; // the time in which a movement let go falls to 1/e
 
+/** How much a ring of radius r (pc, in the galactic plane) is shown, 0..1: one seen edge-on would be a thick line across the
+ *  picture. Two angles count: between the direction of the camera and the plane, and under which the camera, at its height
+ *  over the plane, sees the ring. Whole from 12 degrees up, none under 4. */
+export const RING_EDGE_DEG = Object.freeze({ none: 4, whole: 12 });
+export function ringEdgeFade(position, forward, r) {
+  const look = Math.abs(forward[2]) / Math.hypot(...forward); const height = Math.abs(position[2]) / Math.max(r, Math.hypot(...position));
+  const deg = (Math.asin(Math.min(1, look, height)) * 180) / Math.PI;
+  const t = Math.min(1, Math.max(0, (deg - RING_EDGE_DEG.none) / (RING_EDGE_DEG.whole - RING_EDGE_DEG.none))); return t * t * (3 - 2 * t);
+}
+
 export const direction = (az, el) => [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 

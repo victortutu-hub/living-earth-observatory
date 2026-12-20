@@ -1,10 +1,15 @@
 // COS-04: what a star is called, and how it is found, pure (no DOM, no request). The names are those of cosmos-names.json;
-// none is made up. The order: the IAU name, the Bayer or Flamsteed designation (written out: "eps Eri" -> "Epsilon Eridani"),
-// a catalogue number (HIP, GJ), another published name, "Gaia DR4 <source_id>". A star without any of them has no name.
+// none is made up. The order: the IAU name, the traditional name (COS-04b: "Wolf 359"), the Bayer or Flamsteed designation (written
+// out: "eps Eri" -> "Epsilon Eridani"), a catalogue number (HIP, GJ), another published name, "Gaia DR4 <source_id>". A star without any of them has no name.
 
 const IAU = 'IAU Catalog of Star Names';
 /** Names of the IAU Catalog of Star Names that the data hold under another source (checked on the file of 2022-04-04). */
 export const IAU_UNMARKED = Object.freeze(["Barnard's Star", 'Ran', 'Keid', 'Alsafi', 'Achird', 'Guniibuu', 'Tabit', 'Chara', 'Rana', 'Alula Australis']);
+
+/** The names in use that carry the one who found or listed the star, as the data hold them; and a component of a star named by the IAU. */
+const DISCOVERER = /^(?:Wolf|Ross|Lalande|Lacaille|Kruger|Stein|Luhman) \d+ ?[A-C]?$|^(?:van )?[A-Z][a-z]+'s Star(?: [A-C])?$/;
+const COMPONENT = /^(?:Sirius|Fomalhaut) [A-C]$/;
+export const isTraditional = (name) => DISCOVERER.test(name) || COMPONENT.test(name);
 
 const GREEK = { alf: 'Alpha', bet: 'Beta', gam: 'Gamma', del: 'Delta', eps: 'Epsilon', zet: 'Zeta', eta: 'Eta', tet: 'Theta', iot: 'Iota', kap: 'Kappa', lam: 'Lambda', mu: 'Mu', nu: 'Nu', ksi: 'Xi', xi: 'Xi', omi: 'Omicron', pi: 'Pi', rho: 'Rho', sig: 'Sigma', tau: 'Tau', ups: 'Upsilon', phi: 'Phi', chi: 'Chi', psi: 'Psi', ome: 'Omega' };
 const GENITIVE = Object.fromEntries(('And Andromedae,Ant Antliae,Aps Apodis,Aql Aquilae,Aqr Aquarii,Ara Arae,Ari Arietis,Aur Aurigae,Boo Bootis,CMa Canis Majoris,CMi Canis Minoris,CVn Canum Venaticorum,'
@@ -30,6 +35,7 @@ export function starTitle(entry) {
   const names = published(entry).filter(Boolean);
   if (entry.nameSource === IAU) return { text: entry.name, raw: entry.name, kind: 'IAU' };
   const unmarked = names.find((n) => IAU_UNMARKED.includes(n)); if (unmarked) return { text: unmarked, raw: unmarked, kind: 'IAU' };
+  const traditional = names.find(isTraditional); if (traditional) return { text: traditional, raw: traditional, kind: 'traditional' };
   for (const kind of ['Bayer', 'Flamsteed']) for (const n of names) { const d = writtenDesignation(n); if (d?.kind === kind) return { text: d.text, raw: n, kind }; }
   for (const [kind, form] of [['HIP', /^HIP \d/], ['GJ', /^(GJ|Gl|Gliese) \d/]]) { const n = names.find((x) => form.test(x)); if (n) return { text: n, raw: n, kind }; }
   if (names.length) return { text: names[0], raw: names[0], kind: 'published' };

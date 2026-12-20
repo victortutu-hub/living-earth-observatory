@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { start } from './helpers/cosmos-page.js';
 import { formatCount } from '../src/cosmos/cosmos-app.js';
-import { FOV_DEG, cameraPosition, direction, finalView } from '../src/cosmos/cosmos-camera.js';
+import { FOV_DEG, RING_EDGE_DEG, cameraPosition, direction, finalView, ringEdgeFade } from '../src/cosmos/cosmos-camera.js';
 import { RAMP_STOPS, bpRpColour } from '../src/cosmos/cosmos-colour.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
 import { HOME, flightDelay, flightProgress, toData, toScreen } from '../src/cosmos/cosmos-hr.js';
-import { createStarSearch, otherNames, starTitle, writtenDesignation } from '../src/cosmos/cosmos-names.js';
+import { createStarSearch, isTraditional, otherNames, starTitle, writtenDesignation } from '../src/cosmos/cosmos-names.js';
 import { SEEN_LIGHT, TIE_PX, createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagram } from '../src/cosmos/cosmos-pick.js';
 import { STAR_VERTEX, createStarArrays, fillStarArrays, starLight } from '../src/cosmos/cosmos-scene.js';
 import { LIGHT_YEARS_PER_PC, formatDistance, formatLightYears, formatPeriod, hostsWithin, starFacts, starType } from '../src/cosmos/cosmos-star.js';
@@ -66,9 +66,10 @@ describe('COS-04: the star under the pointer', () => {
 });
 
 describe('COS-04: what a star is called', () => {
-  it('IAU, then Bayer or Flamsteed, then HIP or GJ, then another published name, then Gaia', () => {
+  it('IAU, then the traditional name, then Bayer or Flamsteed, then HIP or GJ, then another published name, then Gaia', () => {
     const e = { i: 1, name: 'XX And', aliases: ['GJ 7', 'HIP 9', '12 And', 'eps And'], nameSource: 'a list', gaiaDr4: '123' };
     expect(starTitle({ ...e, nameSource: 'IAU Catalog of Star Names', name: 'Zorro' })).toMatchObject({ text: 'Zorro', kind: 'IAU' });
+    expect(starTitle({ ...e, aliases: [...e.aliases, 'Wolf 1'] })).toMatchObject({ text: 'Wolf 1', kind: 'traditional' });
     expect(starTitle(e)).toMatchObject({ text: 'Epsilon Andromedae', kind: 'Bayer' });
     expect(starTitle({ ...e, aliases: ['GJ 7', 'HIP 9', '12 And'] })).toMatchObject({ text: '12 Andromedae', kind: 'Flamsteed' });
     expect(starTitle({ ...e, aliases: ['GJ 7', 'HIP 9'] })).toMatchObject({ text: 'HIP 9', kind: 'HIP' });
@@ -80,10 +81,18 @@ describe('COS-04: what a star is called', () => {
   it('on the real names', () => {
     const t = (n) => starTitle(entry(n)).text;
     expect([t('Proxima Cen'), t('alf CMa'), t('GJ 699'), t('GX And'), t('tau Cet'), t('61 Cyg A'), t('Ran'), t('TRAPPIST-1'), t('Sirius B')])
-      .toEqual(['Proxima Centauri', 'Sirius', "Barnard's Star", 'GJ 15 A', 'Tau Ceti', '61 Cygni A', 'Ran', 'TRAPPIST-1', 'Alpha Canis Majoris B']);
+      .toEqual(['Proxima Centauri', 'Sirius', "Barnard's Star", 'GJ 15 A', 'Tau Ceti', '61 Cygni A', 'Ran', 'TRAPPIST-1', 'Sirius B']);
     expect(writtenDesignation('pi.03 Ori').text).toBe('Pi³ Orionis'); expect(writtenDesignation('ksi UMa Aa').text).toBe('Xi Ursae Majoris Aa'); expect(writtenDesignation('CN Leo')).toBeNull(); expect(writtenDesignation('G 99-49')).toBeNull();
     expect(otherNames(entry('GX And'), starTitle(entry('GX And')))).toEqual(['GX And']);
     for (const e of names.entries) { const title = starTitle(e); const known = [e.name, ...(e.aliases || []), ...(e.hip ? [`HIP ${e.hip}`] : [])]; expect(known, title.text).toContain(title.raw); expect(title.text === title.raw || writtenDesignation(title.raw).text === title.text).toBe(true); }
+  });
+
+  it('COS-04b: a traditional name stands before the catalogue numbers, which stay under "Also"', () => {
+    const both = (n) => { const e = entry(n); const t = starTitle(e); return [t.text, otherNames(e, t)]; };
+    expect(both('GJ 406')).toEqual(['Wolf 359', ['CN Leo', 'GJ 406']]);
+    expect(both('HIP 54035')).toEqual(['Lalande 21185', ['HD 95735', 'GJ 411', 'HIP 54035']]);
+    expect(["Teegarden's Star", "Kapteyn's Star", "van Maanen's Star", "Luyten's Star", 'Lacaille 9352', 'Ross 154', 'Kruger 60 A', 'Fomalhaut B'].map((n) => starTitle(entry(n)).text)).toEqual(["Teegarden's Star", "Kapteyn's Star", "van Maanen's Star", "Luyten's Star", 'Lacaille 9352', 'Ross 154', 'Kruger 60 A', 'Fomalhaut B']);
+    for (const n of ['GJ 406', 'HIP 70890', 'HD 95735', 'TOI-540', 'LHS 475', 'LP 731-58', 'L 372-58', 'G 51-15', 'K2-18', 'Kepler-42', 'WASP-80', 'CN Leo', 'V374 Peg', 'TRAPPIST-1', 'Barnard Star']) expect(isTraditional(n), n).toBe(false);
   });
 
   it('a star without a name gets none, and the panel says that its identifier is not in the files', () => {
@@ -128,6 +137,13 @@ describe('COS-04: what the panel says', () => {
     expect(facts('Aldebaran').planets[0]).toMatchObject({ name: 'alf Tau b', disputed: true }); expect(facts('Aldebaran').hostMatch).toContain('HIP'); expect(formatPeriod(null)).toBe('period not given');
   });
 
+  it('COS-04b: the year is disc_year of the archive, for every planet, as it gives it', () => {
+    const asked = JSON.stringify(meta).match(/select pl_name,[^"]* from pscomppars[^"]*/)[0]; expect(asked).toContain('disc_year'); expect(asked).not.toMatch(/pubdate|releasedate|rowupdate/);
+    expect(file('tools/build-cosmos.mjs').toString()).toContain('year: p.disc_year');
+    expect(entry('Proxima Centauri').planets.find((p) => p.name === 'Proxima Cen d').year).toBe(2025); // the archive says 2025
+    for (const e of names.entries) if (e.planets) { const shown = starFacts(full.starAt(e.i), e, e.i, relation).planets; e.planets.forEach((p, k) => { expect(Number.isInteger(p.year), p.name).toBe(true); expect(shown[k].text, p.name).toContain(` · ${p.year} · `); }); }
+  });
+
   it('hosts and planets shown are those of the data', () => {
     expect(hostsWithin(names.entries, full.starCount())).toMatchObject({ hosts: names.entries.filter((e) => e.planets?.length).length, planets: meta.planets.matchedPlanets });
     expect(hostsWithin(names.entries, 5324).indices.every((i) => i < 5324)).toBe(true);
@@ -155,6 +171,14 @@ describe('COS-04: the flight, the diagram', () => {
     expect(neighbours.filter((n) => { const q = p(...n.at); return q && q.x > 0 && q.x < 1440 && q.y > 0 && q.y < 900; }).length).toBeGreaterThanOrEqual(3);
     let left = Infinity; for (let u = 0; u <= 1; u += 0.01) { const w = travelPose(from, view, u); expect(Math.hypot(...w.forward)).toBeCloseTo(1, 9); expect(w.left).toBeLessThanOrEqual(left + 1e-9); left = w.left; }
     const last = travelPose(from, view, 0.9999); last.position.forEach((v, k) => expect(v).toBeCloseTo(b.position[k], 4));
+  });
+  it('COS-04b: a ring seen edge-on fades: none under 4 degrees, whole from 12, on both angles', () => {
+    expect(RING_EDGE_DEG).toEqual({ none: 4, whole: 12 }); const rad = Math.PI / 180;
+    const seen = (deg, r = 10) => { const el = deg * rad; const at = [200 * Math.cos(el), 0, 200 * Math.sin(el)]; return ringEdgeFade(at, at.map((v) => -v), r); };
+    expect([0, 2, 4].map((d) => seen(d))).toEqual([0, 0, 0]); expect(seen(8)).toBeCloseTo(0.5, 6); expect(seen(-8)).toBeCloseTo(0.5, 6); expect(seen(12.01)).toBe(1); expect(seen(60)).toBe(1);
+    let last = 0; for (let d = 0; d < 20; d += 0.25) { expect(seen(d)).toBeGreaterThanOrEqual(last); last = seen(d); }
+    expect(ringEdgeFade([0, 0, 1], [0.5, 0, -0.866], 100)).toBe(0); // close over the plane, looking down: still the edge of the ring
+    for (const [aspect, r] of [[1.6, 100], [390 / 844, 25]]) { const v = finalView(aspect, r); for (const ring of [10, 25, 50, 100]) expect(ringEdgeFade(cameraPosition(v), direction(v.az, v.el).map((c) => -c), ring), `${aspect} ${ring}`).toBe(1); }
   });
   it('lasts 3 to 5 s, longer for a longer way, and stops where the star is bright', () => {
     expect(travelMs(0)).toBe(3000); expect(travelMs(200)).toBe(5000); expect(travelMs(50)).toBeGreaterThan(travelMs(5));
@@ -198,7 +222,7 @@ describe('COS-04: in the page', () => {
       const { p, k, app } = await ready({ reduced: how === 'reduced' }); app.choose(0); p.tick(); const n = k.cameras.length; p.$('cosmosStarFly').fire('click');
       if (how !== 'reduced') { run(p, 15); expect(app.travel).not.toBeNull(); expect(p.body.classList.contains('is-travelling')).toBe(true); expect(p.$('cosmosTravelText').textContent).toBe('4.25 light-years from the Sun'); expect(k.focus.at(-1)).toBeGreaterThan(0); }
       if (how === 'skip') p.$('cosmosSkip').fire('click'); if (how === 'esc') p.key('Escape'); if (how === 'time') run(p); p.tick();
-      expect(app.travel).toBeNull(); expect(app.chosen.i).toBe(0); expect(p.$('cosmosSkip').hidden).toBe(true); expect(k.focus.at(-1)).toBe(0); expect(p.$('cosmosStarFly').textContent).toBe('Back to the Sun'); expect(app.near.slice(0, 2).map((n) => n.i)).toEqual([1, 2]);
+      expect(app.travel).toBeNull(); expect(app.chosen.i).toBe(0); expect(p.$('cosmosSkip').hidden).toBe(true); expect(k.focus.at(-1)).toBe(0); expect(p.$('cosmosStarFly').textContent).toBe('Back to the Sun'); expect(app.near.slice(0, 2).map((n) => n.i)).toEqual([1, 2]); expect(Math.max(...k.rings.at(-1))).toBeLessThan(0.01);
       if (how === 'reduced') expect(new Set(k.cameras.slice(n).map((c) => JSON.stringify(c))).size).toBe(1);
       last.push(k.cameras.at(-1)); if (how === 'time') { p.$('cosmosStarFly').fire('click'); run(p); expect(app.control.view).toEqual(finalView(1.6, 100)); }
       app.destroy();

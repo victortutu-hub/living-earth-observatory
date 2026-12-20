@@ -10,7 +10,7 @@
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { createCosmosData } from './cosmos-data.js';
 import { LEGEND, RAMP, legendGradient, legendPosition, rampGradient } from './cosmos-colour.js';
-import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView } from './cosmos-camera.js';
+import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView, ringEdgeFade } from './cosmos-camera.js';
 import { countDiagram, createFlight, flightLook, toData, toScreen } from './cosmos-hr.js';
 import { createDiagramView } from './cosmos-hr-view.js';
 import { createStarSearch, starTitle } from './cosmos-names.js';
@@ -178,7 +178,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     scene.setCamera(camera);
     scene.setFocus(way ? way.left : 1, way && blurAllowed ? FOCUS_BLUR_PX * Math.sin(Math.PI * Math.min(1, travel.clock.t)) ** 0.5 : 0);
     const { space, axes } = flightLook(flight.t);
-    const rings = state.rings.map((v) => v * fades.rings.value * space);
+    const rings = state.rings.map((v, i) => v * fades.rings.value * space * ringEdgeFade(position, forward, kit.RING_RADII_PC[i]));
     scene.setRings(rings); scene.setSun(state.sun); scene.setSegmentsShown(space); scene.setHostsShown(fades.hosts.value * space);
     scene.setDiagram({ t: flight.t, frame: diagram.frame, rect: diagram.rect, point: diagram.point });
     scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value) * (1 - 0.5 * fades.hosts.value) * space);
