@@ -70,18 +70,20 @@ export const REGIONS = Object.freeze([
 ]);
 
 // ---- The flight ------------------------------------------------------------------------------------------------------
-export const FLIGHT = Object.freeze({ ms: 3000, maxStepMs: 100, spread: 0.35, fade: 0.3, axesFrom: 0.86 });
+export const FLIGHT = Object.freeze({ ms: 3000, maxStepMs: 100, spread: 0.45, fade: 0.3, axesFrom: 0.86, firstMag: 5, lastMag: 15 });
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 export const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * t * (t * (6 * t - 15) + 10); };
-/** How far a star has come at t = 0..1 of the flight: the near ones leave first, all have arrived at 1. */
-export const flightProgress = (t, distPc) => smooth(0, 1, t * (1 + FLIGHT.spread) - FLIGHT.spread * Math.min(1, distPc / 100));
+/** COS-04, the declared delay: 0 for the stars seen at magnitude 5 or brighter in 3D, 1 for the dust from magnitude 15 on. */
+export const flightDelay = (mag) => clamp01((mag - FLIGHT.firstMag) / (FLIGHT.lastMag - FLIGHT.firstMag));
+/** How far a star has come at t = 0..1 of the flight: the brightest leave first, the dust follows, all have arrived at 1. */
+export const flightProgress = (t, mag) => smooth(0, 1, t * (1 + FLIGHT.spread) - FLIGHT.spread * flightDelay(mag));
 /** Where it is, between its place on screen in 3D and the one on the diagram. The shader (cosmos-scene.js) does the same. */
-export const flyingPlace = (from, to, t, distPc) => { const e = flightProgress(t, distPc); return { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }; };
+export const flyingPlace = (from, to, t, mag) => { const e = flightProgress(t, mag); return { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }; };
 /** What belongs to the 3D view goes first, the axes come last. */
 export const flightLook = (t) => ({ space: 1 - smooth(0, FLIGHT.fade, t), axes: smooth(FLIGHT.axesFrom, 1, t) });
 
 /** The clock of the flight: t = 0 the 3D view, 1 the diagram. It can be turned back on its way. onEnd(target) on arrival. */
-export function createFlight({ reducedMotion = false, onEnd = () => {} } = {}) {
+export function createFlight({ reducedMotion = false, ms = FLIGHT.ms, onEnd = () => {} } = {}) {
   let t = 0; let target = 0; let last = null;
   const arrive = () => { t = target; last = null; onEnd(target); };
   return {
@@ -89,7 +91,7 @@ export function createFlight({ reducedMotion = false, onEnd = () => {} } = {}) {
     to(next) { if (next === target) return; target = next; last = null; if (reducedMotion) arrive(); },
     frame(now) {
       if (t === target) return;
-      const step = last === null ? 0 : Math.min(FLIGHT.maxStepMs, Math.max(0, now - last)) / FLIGHT.ms; last = now;
+      const step = last === null ? 0 : Math.min(FLIGHT.maxStepMs, Math.max(0, now - last)) / ms; last = now;
       t = target > t ? Math.min(target, t + step) : Math.max(target, t - step);
       if (t === target) arrive();
     },

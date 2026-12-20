@@ -8,12 +8,13 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos03">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos04">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
   <div id="cosmosLabels" class="cosmos-labels" aria-hidden="true"></div>
   <p id="cosmosCaption" class="cosmos-caption" aria-hidden="true"></p>
+  <div id="cosmosTravel" class="cosmos-travel" aria-hidden="true"><p id="cosmosTravelText"></p><p class="cosmos-travel-note"><b data-kind="computed">COMPUTED</b><span id="cosmosTravelLeft"></span><b data-kind="stylised">STYLISATION</b><span>path and speed</span></p></div>
   <button id="cosmosSkip" class="cosmos-button cosmos-skip" type="button" hidden>Skip</button>
 
   <header class="cosmos-header cosmos-ui">
@@ -22,7 +23,16 @@
       <h1>Living Cosmos</h1>
       <p class="cosmos-wide">The Sun among its neighbours: the stars within 100 parsecs, placed where Gaia measured them.</p>
     </div>
-    <a class="cosmos-button cosmos-return" href="./index.html?portalReturn=atlas" aria-label="Return to Atlas"><span class="cosmos-wide">Return to Atlas</span><svg class="cosmos-narrow" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 6l-6 6 6 6"/></svg></a>
+    <div class="cosmos-tools">
+      <button id="cosmosSearchOpen" class="cosmos-button cosmos-search-open" type="button" aria-label="Find a star" aria-expanded="false" aria-controls="cosmosSearchBox"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+      <div id="cosmosSearchBox" class="cosmos-search">
+        <label for="cosmosSearch" class="cosmos-hidden">Find a star</label>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="cosmosSearch" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cosmosSuggestions" autocomplete="off" spellcheck="false" placeholder="Find a star — Proxima, Sirius, Barnard…">
+        <ul id="cosmosSuggestions" role="listbox" aria-label="Stars" hidden></ul>
+      </div>
+      <a class="cosmos-button cosmos-return" href="./index.html?portalReturn=atlas" aria-label="Return to Atlas"><span class="cosmos-wide">Return to Atlas</span><svg class="cosmos-narrow" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 6l-6 6 6 6"/></svg></a>
+    </div>
   </header>
 
   <nav class="cosmos-views cosmos-ui" aria-label="Views">
@@ -36,9 +46,9 @@
     <button type="button" disabled>
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="14" cy="15" r="1"/></svg>
       <span><span class="cosmos-wide">Sky from another star</span><span class="cosmos-narrow">Sky</span><small>coming soon</small></span></button>
-    <button type="button" disabled>
+    <button id="cosmosViewPlanets" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-20 12 12)"/></svg>
-      <span><span class="cosmos-wide">Stars with planets</span><span class="cosmos-narrow">Planets</span><small>coming soon</small></span></button>
+      <span><span class="cosmos-wide">Stars with planets</span><span class="cosmos-narrow">Planets</span></span></button>
   </nav>
 
   <div class="cosmos-show cosmos-ui" role="group" aria-labelledby="cosmosShowTitle">
@@ -62,24 +72,50 @@
     <p id="cosmosHrOutside" hidden></p>
     <div class="cosmos-hr-tags">
       <p><b data-kind="computed">COMPUTED</b><span>M<sub>G</sub> from magnitude and distance</span></p>
-      <p><b data-kind="observed">OBSERVED</b><span>colour · ESA/Gaia/DPAC</span></p>
+      <p><b data-kind="observed">OBSERVED</b><span>colour = measured BP−RP · ESA/Gaia/DPAC</span></p>
       <p><b data-kind="interpretive">INTERPRETIVE</b><span>names of the regions</span></p>
     </div>
     <p>Sun: BP−RP 0.815, M<sub>G</sub> 4.665 (Casagrande et al. 2021).</p>
     <button id="cosmosHrBack" class="cosmos-button" type="button">Back to the 3D view</button>
   </aside>
 
+  <aside id="cosmosStar" class="cosmos-star cosmos-ui" aria-label="Selected star" hidden>
+    <div class="cosmos-star-head">
+      <div>
+        <div class="cosmos-heading">Selected star</div>
+        <h2 id="cosmosStarName" tabindex="-1"></h2>
+        <p id="cosmosStarType" class="cosmos-star-type"></p>
+      </div>
+      <button id="cosmosStarClose" type="button" aria-label="Close panel"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="cosmos-star-body" tabindex="0" role="group" aria-label="About this star">
+      <p id="cosmosStarAlso"></p>
+      <div id="cosmosStarScale" class="cosmos-star-scale" aria-hidden="true"><div id="cosmosStarBar"></div><div id="cosmosStarMark"></div></div>
+      <dl id="cosmosStarFacts"></dl>
+      <p id="cosmosStarWarning" class="cosmos-star-warning" hidden></p>
+      <p id="cosmosStarOff" class="cosmos-star-warning" hidden>Not on this diagram: it has no measured BP−RP colour.</p>
+      <div id="cosmosStarPlanets" class="cosmos-star-planets" hidden>
+        <p class="cosmos-star-count"><b data-kind="reported">REPORTED</b><span id="cosmosStarPlanetCount"></span></p>
+        <ul id="cosmosStarPlanetList"></ul>
+        <p id="cosmosStarMatch" class="cosmos-star-match"></p>
+      </div>
+      <div id="cosmosStarTags" class="cosmos-star-tags"></div>
+    </div>
+    <button id="cosmosStarFly" class="cosmos-button cosmos-star-fly" type="button">Fly to this star</button>
+  </aside>
+
   <footer class="cosmos-footer cosmos-ui">
     <div class="cosmos-legend">
-      <div class="cosmos-heading">Colour = temperature</div>
+      <div id="cosmosLegendTitle" class="cosmos-heading">Colour = temperature</div>
       <div id="cosmosLegendBar" class="cosmos-legend-bar"></div>
       <div id="cosmosLegendTicks" class="cosmos-legend-ticks"></div>
-      <p>Grey-white: no temperature can be read from the colour.</p>
+      <p id="cosmosLegendNote">Grey-white: no temperature can be read from the colour.</p>
     </div>
     <div class="cosmos-total">
       <p id="cosmosStatus" class="cosmos-status" role="status" hidden></p>
       <div id="cosmosCount" class="cosmos-count">–</div>
       <div id="cosmosCountNote" class="cosmos-count-note">loading the stars</div>
+      <p id="cosmosHostNote" class="cosmos-host-note" hidden><b data-kind="reported">REPORTED</b> <span id="cosmosHostText"></span></p>
       <button id="cosmosLoadAll" class="cosmos-button" type="button" hidden>Load all stars</button>
     </div>
     <div class="cosmos-credits">

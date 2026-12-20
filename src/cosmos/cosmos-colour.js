@@ -51,6 +51,25 @@ export function starColour(colorTeff) {
 const gamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 export const cssColour = (linear) => `rgb(${linear.map((v) => Math.round(255 * gamma(Math.min(1, v)))).join(', ')})`;
 
+/**
+ * COS-04: the colour of the points on the HR diagram: a continuous scale directly on the measured BP-RP, from one end of its
+ * axis to the other (blue, white, orange, red). It is a scale to read the axis by, not a temperature and not a black body.
+ */
+const RAMP_CSS = [[-1, '7fa4ff'], [0, 'a9c1ff'], [0.5, 'dde6ff'], [1, 'fff0d6'], [2, 'ffcd98'], [3, 'ffab68'], [4, 'ff8748'], [5, 'f7643a'], [6, 'de4534']];
+const linear = (hex) => [0, 2, 4].map((k) => { const c = parseInt(hex.slice(k, k + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+export const RAMP = Object.freeze({ from: -1, to: 6, step: 0.5 });
+/** The scale every 0.5 mag, linear sRGB: the shader mixes between two of these, as bpRpColour does. */
+export const RAMP_STOPS = Object.freeze(Array.from({ length: 15 }, (_, i) => {
+  const v = RAMP.from + i * RAMP.step; let k = 1; while (RAMP_CSS[k][0] < v) k += 1;
+  const [a, b] = [RAMP_CSS[k - 1], RAMP_CSS[k]]; const t = (v - a[0]) / (b[0] - a[0]); const q = linear(b[1]);
+  return Object.freeze(linear(a[1]).map((c, n) => c + (q[n] - c) * t));
+}));
+export function bpRpColour(bpRp) {
+  const u = Math.min(RAMP_STOPS.length - 1, Math.max(0, (bpRp - RAMP.from) / RAMP.step)); const i = Math.min(RAMP_STOPS.length - 2, Math.floor(u));
+  return RAMP_STOPS[i].map((c, k) => c + (RAMP_STOPS[i + 1][k] - c) * (u - i));
+}
+export const rampGradient = () => `linear-gradient(90deg, ${RAMP_STOPS.map((c, i) => `${cssColour(c)} ${((100 * i) / (RAMP_STOPS.length - 1)).toFixed(1)}%`).join(', ')})`;
+
 /** The legend: a logarithmic axis from 2 500 to 30 000 K, drawn with starColour (one source with the stars). */
 export const LEGEND = Object.freeze({ from: 2500, to: 30000, ticks: Object.freeze([2500, 5000, 10000, 30000]) });
 export const legendPosition = (tK) => Math.log(tK / LEGEND.from) / Math.log(LEGEND.to / LEGEND.from);

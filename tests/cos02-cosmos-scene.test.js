@@ -43,14 +43,14 @@ describe('COS-02: a local page', () => {
     for (const f of fs.readdirSync(path.join(ROOT, 'src/cosmos'))) expect(read(`src/cosmos/${f}`), f).not.toMatch(/from '[^']*\/sun\//);
   });
 
-  it('has the approved interface: one view active, the diagram (COS-03) beside it, two coming soon, three switches, no search yet', () => {
+  it('has the approved interface: one view active, the diagram (COS-03) and the planets (COS-04) beside it, one coming soon, three switches, the search', () => {
     expect(html).toContain('<h1>Living Cosmos</h1>'); expect(html).toContain('Return to Atlas');
     const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
-    expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', '?', 'off', 'off']);
-    expect(nav.match(/coming soon/g)).toHaveLength(2);
+    expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', '?', 'off', '?']);
+    expect(nav.match(/coming soon/g)).toHaveLength(1);
     const switches = [...html.matchAll(/<input id="(\w+)" type="checkbox"( checked)?/g)].map(([, id, on]) => [id, Boolean(on)]);
     expect(switches).toEqual([['cosmosShowRings', true], ['cosmosShowUncertainty', false], ['cosmosShowSky', true]]);
-    expect(html).not.toMatch(/type="search"|placeholder=/);
+    expect(html).toMatch(/<label for="cosmosSearch"[^>]*>Find a star<\/label>/);
     for (const text of ['OBSERVED', 'COMPUTED', 'STYLISATION', 'star sizes not to scale', `flux<sup>${BRIGHTNESS.exponent}</sup>`]) expect(html).toContain(text);
   });
 
@@ -243,11 +243,11 @@ describe('COS-02: what is loaded, and when', () => {
     expect(loadPlan({ small: true })).toMatchObject({ first: 'stars-25pc', then: null });
   });
 
-  it('desktop: 25 pc, a first picture, then the sky and all the stars', async () => {
+  it('desktop: 25 pc, a first picture, then the sky, the names and all the stars', async () => {
     const { p, k, runtime, app } = await start({ seen: true });
     expect(runtime.asked.sort()).toEqual(['cosmos-meta.json', 'stars-25pc.bin']);
     p.tick(); await app.loaded;
-    expect(runtime.asked.slice(2).sort()).toEqual(['gaia-edr3-sky-4000.jpg', 'stars-100pc.bin']);
+    expect(runtime.asked.slice(2).sort()).toEqual(['cosmos-names.json', 'gaia-edr3-sky-4000.jpg', 'stars-100pc.bin']);
     expect(k.sets).toEqual([near.starCount(), full.starCount()]);
     expect(p.$('cosmosCount').textContent).toBe(formatCount(full.starCount())); expect(p.$('cosmosLoadAll').hidden).toBe(true);
     expect(app.ringCounts).toEqual(RING_RADII_PC.map((r) => meta.counts.byRadiusPc[r]));

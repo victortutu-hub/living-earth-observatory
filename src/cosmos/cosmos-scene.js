@@ -10,9 +10,12 @@
 //     seen from the Sun; within the limits of the camera (185 pc) the far Milky Way would look the same.
 //   * the diagram (COS-03): the same points, taken by the shader from their place on screen in 3D to their place by colour and
 //     M_G (cosmos-hr.js); there every star has the same small light, so that only their number makes a place bright.
+//   * COS-04: on the diagram the colour is a continuous scale on the measured BP-RP (cosmos-colour.js, bpRpColour); the stars
+//     with planets (REPORTED) get a thin golden ring, the others step back; while the camera flies to a star, what is far
+//     before or behind it is a little out of focus (STYLISATION, desktop only), only for the stars bright enough to show it.
 // The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
-import { starColour } from './cosmos-colour.js';
+import { RAMP, RAMP_STOPS, starColour } from './cosmos-colour.js';
 import { FLIGHT, diagramReason } from './cosmos-hr.js';
 
 export const RING_RADII_PC = Object.freeze([10, 25, 50, 100]);
@@ -29,6 +32,9 @@ export const apparentMagnitude = (absG, dPc) => absG + 5 * Math.log10(dPc / 10);
  */
 export const BRIGHTNESS = Object.freeze({ exponent: 0.65, zero: 5.2, unknown: 0.03 });
 export const displayLight = (m) => 10 ** (-0.4 * BRIGHTNESS.exponent * (m - BRIGHTNESS.zero));
+
+/** The light on screen of a star of absolute magnitude absG at dPc from the camera, as in the shader. */
+export const starLight = (absG, dPc) => (absG >= 90 ? BRIGHTNESS.unknown : displayLight(apparentMagnitude(absG, dPc)));
 
 /** Diameter (CSS px) of the drawn point with its glow, limited at both ends. STYLISATION. */
 export const POINT_PX = Object.freeze({ min: 1, scale: 9, max: 54 });
@@ -80,6 +86,7 @@ export const STAR_VERTEX = `
   attribute vec3 aColour; attribute float aAbsG; attribute float aLate; attribute float aBpRp;
   uniform float uDpr; uniform float uReveal; uniform float uFloor; uniform float uOpacity;
   uniform float uFlight; uniform vec4 uMap; uniform vec4 uFrame; uniform vec2 uPoint; // the diagram: t, (BP-RP, M_G) -> clip space, its edges, (peak, core px)
+  uniform vec3 uRamp[${RAMP_STOPS.length}]; uniform float uRampOn; uniform float uDim; uniform vec2 uFocus; // uFocus: the distance in focus (pc), the blur far from it (CSS px)
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
   const float LOG10 = 0.30102999566; const float FLIGHT_SPREAD = ${f(FLIGHT.spread)}; const float FLIGHT_FADE = ${f(FLIGHT.fade)};
   void main() {
@@ -92,11 +99,16 @@ export const STAR_VERTEX = `
     float size = clamp(${f(POINT_PX.scale)} * sqrt(light), ${f(POINT_PX.min)}, ${f(POINT_PX.max)});
     vCore = uDpr * min(0.6 + sqrt(light), 6.0); // 0.6: a point 1 px wide at half its light
     vRadius = max(0.5 * size * uDpr, 2.2 * vCore); // room for the soft edge, so that a faint star does not flicker between pixels
-    vPeak = min(light * ${f(HALO.peak)}, 5.0) * uOpacity * mix(1.0, uReveal, aLate);
+    vPeak = min(light * ${f(HALO.peak)}, 5.0) * uOpacity * uDim * mix(1.0, uReveal, aLate);
     vHalo = 0.07 * smoothstep(${f(HALO.from)}, ${f(HALO.full)}, light);
     vColour = aColour;
+    if (uFocus.y > 0.0) { // out of focus: the same light on a wider point
+      float blur = uDpr * uFocus.y * min(abs(1.0 - uFocus.x / max(length(eye.xyz), 1e-6)), 2.0) * smoothstep(0.02, 0.2, light);
+      float wide = sqrt(vCore * vCore + blur * blur);
+      vPeak *= vCore * vCore / (wide * wide); vCore = wide; vRadius = max(vRadius, 2.2 * vCore);
+    }
     if (uFlight > 0.0) { // at 0 nothing here is touched: the 3D view comes back to the same pixel
-      float t = clamp(uFlight * (1.0 + FLIGHT_SPREAD) - FLIGHT_SPREAD * min(length(position) / 100.0, 1.0), 0.0, 1.0);
+      float t = clamp(uFlight * (1.0 + FLIGHT_SPREAD) - FLIGHT_SPREAD * clamp((m - ${f(FLIGHT.firstMag)}) / ${f(FLIGHT.lastMag - FLIGHT.firstMag)}, 0.0, 1.0), 0.0, 1.0); // the brightest first
       float e = t * t * t * (t * (6.0 * t - 15.0) + 10.0);
       bool seen = gl_Position.w > 0.0; // a star behind the camera has no place on screen: it comes in at its place on the diagram
       vec2 to = vec2(aBpRp, aAbsG) * uMap.xy + uMap.zw;
@@ -112,6 +124,10 @@ export const STAR_VERTEX = `
       vRadius = mix(vRadius, 2.2 * uPoint.y * uDpr, e);
       vPeak = mix(vPeak, uPoint.x * mix(1.0, uReveal, aLate), e) * shown;
       vHalo *= 1.0 - e;
+      if (uRampOn > 0.0 && aBpRp < 90.0) {
+        float u = clamp((aBpRp - ${f(RAMP.from)}) / ${f(RAMP.step)}, 0.0, ${f(RAMP_STOPS.length - 1)}); int i = int(min(floor(u), ${f(RAMP_STOPS.length - 2)}));
+        vColour = mix(aColour, mix(uRamp[i], uRamp[i + 1], u - float(i)), e);
+      }
     }
     gl_PointSize = 2.0 * vRadius;
   }`;
@@ -122,6 +138,26 @@ const STAR_FRAGMENT = `
     if (r > 1.0) discard;
     float core = exp(-pow(r * vRadius / vCore, 2.0)); float fade = 1.0 - r;
     gl_FragColor = vec4(vColour * vPeak * (core * smoothstep(0.0, 0.3, fade) + vHalo * fade * fade * fade), 1.0);
+  }`;
+/** The stars with planets: the star itself, never fainter than a small point, and a ring that grows as the camera nears. STYLISATION. */
+const HOST_VERTEX = `
+  attribute vec3 aColour; attribute float aAbsG; uniform float uDpr; uniform float uShown;
+  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vRing; varying float vRingLight;
+  void main() {
+    vec4 eye = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * eye;
+    float d = max(length(eye.xyz), 1e-6); float m = aAbsG + 5.0 * 0.30102999566 * log2(d / 10.0);
+    float light = max(exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / 0.30102999566) * (m - ${f(BRIGHTNESS.zero)})), 0.12);
+    vCore = uDpr * min(0.6 + sqrt(light), 6.0); float near = exp(-d / 45.0);
+    vRing = uDpr * max(4.5 + 5.5 * near, 1.5 * vCore / uDpr + 3.0); vRingLight = uShown * mix(0.4, 1.0, near); vRadius = vRing + 2.0 * uDpr;
+    vPeak = uShown * min(light * ${f(HALO.peak)}, 5.0); vColour = aColour; gl_PointSize = 2.0 * vRadius;
+  }`;
+const HOST_FRAGMENT = `
+  uniform float uDpr; uniform vec3 uGold;
+  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vRing; varying float vRingLight;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0 * vRadius; float w = 0.75 * uDpr;
+    float ring = 1.0 - smoothstep(0.35 * w, 1.15 * w, abs(r - vRing));
+    gl_FragColor = vec4(vColour * vPeak * exp(-pow(r / vCore, 2.0)) + uGold * ring * vRingLight, 1.0);
   }`;
 const QUAD_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const SKY_FRAGMENT = `
@@ -180,7 +216,8 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 },
-      uFlight: { value: 0 }, uMap: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4(-1, -1, 1, 1) }, uPoint: { value: new THREE.Vector2(1, 1) } },
+      uFlight: { value: 0 }, uMap: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4(-1, -1, 1, 1) }, uPoint: { value: new THREE.Vector2(1, 1) },
+      uRamp: { value: RAMP_STOPS.map((c) => new THREE.Vector3(...c)) }, uRampOn: { value: 1 }, uDim: { value: 1 }, uFocus: { value: new THREE.Vector2(1, 0) } },
   }));
   const pointGeometry = (positions, colour, absG, bpRp, late) => {
     const g = own(new THREE.BufferGeometry());
@@ -194,7 +231,14 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
   const stars = add(new THREE.Points(pointGeometry(new Float32Array(0), new Float32Array(0), new Float32Array(0), new Float32Array(0), new Uint8Array(0)), starMaterial()), 3);
   const gold = new THREE.Color('#fbbf24');
   const sun = add(new THREE.Points(pointGeometry(new Float32Array(3), new Float32Array([gold.r, gold.g, gold.b]), new Float32Array([solar.absG]), new Float32Array([solar.bpRp]), new Uint8Array(1)), starMaterial()), 4);
-  sun.material.uniforms.uFloor.value = MARKER_LIGHT; sun.material.uniforms.uPoint.value.set(5, 3.5); // golden and large on the diagram too
+  sun.material.uniforms.uFloor.value = MARKER_LIGHT; sun.material.uniforms.uPoint.value.set(5, 3.5); sun.material.uniforms.uRampOn.value = 0; // golden and large on the diagram too
+
+  // The stars with planets.
+  const hosts = add(new THREE.Points(own(new THREE.BufferGeometry()), own(new THREE.ShaderMaterial({
+    vertexShader: HOST_VERTEX, fragmentShader: HOST_FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uDpr: { value: dpr }, uShown: { value: 0 }, uGold: { value: gold } },
+  }))), 4);
+  hosts.visible = false;
 
   // The rings, in the galactic plane.
   const rings = RING_RADII_PC.map((r, i) => {
@@ -247,6 +291,16 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
       stars.geometry = pointGeometry(positions, arrays.colour, arrays.absG, arrays.bpRp, late);
       drop(old);
     },
+    /** The stars with planets (cosmos-app.js gives their places, colours and magnitudes). */
+    setHosts({ positions, colour, absG }) {
+      const old = hosts.geometry; const g = own(new THREE.BufferGeometry());
+      g.setAttribute('position', new THREE.BufferAttribute(positions, 3)); g.setAttribute('aColour', new THREE.BufferAttribute(colour, 3)); g.setAttribute('aAbsG', new THREE.BufferAttribute(absG, 1));
+      hosts.geometry = g; drop(old);
+    },
+    /** 0: all the stars .. 1: those with planets ringed, the others at an eighth of their light. */
+    setHostsShown(v) { hosts.material.uniforms.uShown.value = v; hosts.visible = v > 0.001 && Boolean(hosts.geometry.getAttribute('position')); stars.material.uniforms.uDim.value = 1 - 0.875 * v; },
+    /** The distance in focus (pc) and the blur (CSS px) far from it; 0: everything sharp. */
+    setFocus(distance, blur) { stars.material.uniforms.uFocus.value.set(distance, blur); },
     setReveal(v) { stars.material.uniforms.uReveal.value = v; },
     setSegments(positions) {
       segmentsOpacity = positions?.length > 6 * 50000 ? 0.05 : 0.3; // hundreds of thousands add up

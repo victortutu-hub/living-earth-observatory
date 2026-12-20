@@ -68,7 +68,7 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     positions[i * 3] = ux * d; positions[i * 3 + 1] = uy * d; positions[i * 3 + 2] = uz * d;
   }
 
-  const entries = names ? names.entries : [];
+  let entries = names ? names.entries : [];
   let index = null;
   const buildIndex = () => {
     index = new Map();
@@ -76,6 +76,10 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
   };
 
   const starCount = () => count;
+  /** The names may come after the stars. */
+  const setNames = (next) => { entries = next.entries; index = null; };
+  /** The entry of cosmos-names.json of a star (names, HIP, planets), or null. */
+  const entryAt = (i) => entries[col.nameIndex[i] - 1] ?? null;
 
   const starAt = (i) => {
     if (!Number.isInteger(i) || i < 0 || i >= count) return null;
@@ -122,5 +126,5 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     return i === undefined || i >= count ? null : i;
   };
 
-  return { starCount, starAt, nearest, byName, positions, columns: col };
+  return { starCount, starAt, entryAt, setNames, nearest, byName, positions, columns: col };
 }

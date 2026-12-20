@@ -1,0 +1,65 @@
+// COS-04: what the panel says about a star, pure (no DOM). Every line has its kind: OBSERVED (place, colour), COMPUTED (light
+// time, temperature from the colour), REPORTED (planets), INTERPRETIVE (the type, read from the place on the diagram).
+import { otherNames, starTitle } from './cosmos-names.js';
+
+export const LIGHT_YEARS_PER_PC = 3.2616;
+export const lightYears = (pc) => pc * LIGHT_YEARS_PER_PC;
+export const formatLightYears = (pc) => lightYears(pc).toFixed(lightYears(pc) < 100 ? 2 : 1);
+const thousands = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** The distance and its 16-84 % interval, with as many decimals as the interval needs to be seen (1 to 5). */
+export function formatDistance({ dist16, dist50, dist84 }) {
+  if (dist16 === null || dist84 === null) return { value: `${dist50.toFixed(2)} pc`, interval: null };
+  const digits = Math.min(5, Math.max(1, Math.ceil(-Math.log10(dist84 - dist16))));
+  return { value: `${dist50.toFixed(Math.min(3, digits))} pc`, interval: `${dist16.toFixed(digits)}–${dist84.toFixed(digits)} pc` };
+}
+
+/**
+ * The type, only where the diagram tells it; null elsewhere. INTERPRETIVE: the edges are a choice of this page.
+ *   white dwarf: in the wide gap under the main sequence; giant: above it, on the red side;
+ *   red dwarf / main-sequence star: within 1.5 magnitudes of the dwarf sequence of the colour relation; red from M0V (BP-RP 1.84).
+ */
+export function starType({ bpRp, absG }, relation) {
+  if (bpRp === null || absG === null) return null;
+  if (bpRp < 1.7 && absG > 10.5 + 2.2 * bpRp) return 'white dwarf';
+  if (bpRp > 0.95 && bpRp < 2.5 && absG < 3.5) return 'giant';
+  const p = relation; if (bpRp < p[0][0] || bpRp > p[p.length - 1][0]) return null;
+  let i = 1; while (p[i][0] < bpRp) i += 1;
+  const expected = p[i - 1][2] + ((bpRp - p[i - 1][0]) / (p[i][0] - p[i - 1][0])) * (p[i][2] - p[i - 1][2]);
+  return Math.abs(absG - expected) > 1.5 ? null : bpRp >= 1.84 ? 'red dwarf' : 'main-sequence star';
+}
+
+export const HOST_MATCH = Object.freeze({
+  'gaia-id': 'host matched by its Gaia identifier', 'gaia-id-dpac': 'host matched through the DPAC list of the nearest stars', 'hip-name': 'host matched by its HIP number',
+});
+export function formatPeriod(days) {
+  if (!days) return 'period not given';
+  return days < 1000 ? `${days < 10 ? days.toFixed(2) : days.toFixed(1)} days` : `${(days / 365.25).toFixed(1)} years`;
+}
+const planetLine = (p) => ({ name: p.name, text: `${p.method} · ${p.year} · ${formatPeriod(p.periodDays)}`, disputed: Boolean(p.controversial) });
+
+/** Everything the panel shows. star: cosmos-data.js; entry: its names and planets, or null; i: its index (0 is the nearest). */
+export function starFacts(star, entry, i, relation) {
+  const title = starTitle(entry); const type = starType(star, relation); const distance = formatDistance(star);
+  const bV = star.colorSource === 'bV';
+  const colour = star.bpRp !== null ? { value: star.bpRp.toFixed(3), index: 'BP−RP' } : bV && entry ? { value: entry.bV.toFixed(3), index: 'B−V' } : { value: bV ? '…' : 'not measured', index: bV ? 'B−V' : 'BP−RP' };
+  const fromGaia = star.teffSource === 'Gaia DR4 teff' ? star.teff : null;
+  const temperature = star.colorTeff !== null
+    ? { value: `${thousands(Math.round(star.colorTeff / 10) * 10)} K`, source: `from ${colour.index} (Mamajek’s dwarf sequence)` }
+    : { value: 'not from the colour', source: star.colorLabel ?? '' };
+  return {
+    i, title: title?.text ?? 'Unnamed star', kind: title?.kind ?? null, also: title ? otherNames(entry, title) : [],
+    note: title ? null : 'The files of this page do not hold its Gaia source_id.',
+    type, nearest: i === 0, distance, lightYears: formatLightYears(star.dist50), colour,
+    temperature: { ...temperature, kelvin: star.colorTeff, gaia: fromGaia === null ? null : `${thousands(fromGaia)} K` },
+    warning: star.teffConflict ? `The two temperatures disagree by more than 25 %: ${temperature.value} from the colour, ${thousands(fromGaia)} K from Gaia DR4. Neither is certain.` : null,
+    source: star.source, together: Boolean(entry?.combinedLight), onDiagram: star.bpRp !== null && star.absG !== null,
+    planets: (entry?.planets || []).map(planetLine), hostMatch: entry?.planets?.length ? HOST_MATCH[entry.hostMatch] ?? entry.hostMatch : null,
+  };
+}
+
+/** The stars with planets among the first `count`, and how many planets are reported around them. */
+export function hostsWithin(entries, count) {
+  const hosts = entries.filter((e) => e.i < count && e.planets?.length); const planets = hosts.flatMap((e) => e.planets);
+  return { indices: hosts.map((e) => e.i), hosts: hosts.length, planets: planets.length, disputed: planets.filter((p) => p.controversial).length };
+}

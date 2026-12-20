@@ -5,12 +5,19 @@
 // Order of the requests: the metadata and the 25 pc set, then (the first picture drawn) the Gaia map and, on the desktop,
 // the 100 pc set. On a phone the full set is asked for only with "Load all stars". Everything is local.
 // COS-03: two views of the same stars, the 3D one and the colour-brightness diagram, with the flight between them.
+// COS-04: a star is chosen (pointer, search), has its panel, and the camera flies to it; the stars with planets. The names and
+// the planets (cosmos-names.json) are asked for after the first picture.
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { createCosmosData } from './cosmos-data.js';
-import { LEGEND, legendGradient, legendPosition } from './cosmos-colour.js';
+import { LEGEND, RAMP, legendGradient, legendPosition, rampGradient } from './cosmos-colour.js';
 import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView } from './cosmos-camera.js';
-import { countDiagram, createFlight, flightLook } from './cosmos-hr.js';
+import { countDiagram, createFlight, flightLook, toData, toScreen } from './cosmos-hr.js';
 import { createDiagramView } from './cosmos-hr-view.js';
+import { createStarSearch, starTitle } from './cosmos-names.js';
+import { createSearchBox, createStarPanel } from './cosmos-panel.js';
+import { createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagram } from './cosmos-pick.js';
+import { formatDistance, formatLightYears, hostsWithin, starFacts } from './cosmos-star.js';
+import { arrivalView, travelMs, travelPose } from './cosmos-travel.js';
 import { PARALLAX_TEXT, createOpening, openingMode, openingState } from './cosmos-opening.js';
 
 const BASE = new URL('../../assets/cosmos/', import.meta.url);
@@ -21,6 +28,9 @@ const SET_NEAR = 'stars-25pc'; const SET_ALL = 'stars-100pc';
 const SET_RADIUS = Object.freeze({ [SET_NEAR]: 25, [SET_ALL]: 100 });
 const FADE_MS = 1200;
 export const SKY_BEHIND_STARS = 0.65; // after the opening the Milky Way is 35 % darker than in its flat sky, so that the neighbours stand out
+const CLICK = Object.freeze({ movePx: 5, ms: 600, mouse: 8, touch: 18 }); // a press that hardly moves chooses; how far from the star it may be (px)
+export const FOCUS_BLUR_PX = 2.5; // out of focus in flight, far from the distance in focus; desktop only
+const SLOW_FRAME_MS = 24; // a flight whose frames take longer goes on without the blur
 const SLICE = 12000; // stars prepared at a time: the loop of the opening goes on between two slices
 
 export const isSmallDevice = (win) => Boolean(win.matchMedia?.('(max-width: 760px), (pointer: coarse)')?.matches);
@@ -64,10 +74,14 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   };
   const api = { destroy, timing, get scene() { return scene; }, get opening() { return opening; } };
 
-  $('cosmosLegendBar').style.background = legendGradient();
-  $('cosmosLegendTicks').replaceChildren(...LEGEND.ticks.map((t) => {
-    const el = doc.createElement('span'); el.textContent = `${formatCount(t)} K`; el.style.left = `${(100 * legendPosition(t)).toFixed(1)}%`; return el;
-  }));
+  function legend(onDiagram) {
+    $('cosmosLegendTitle').textContent = onDiagram ? 'Colour = measured BP−RP' : 'Colour = temperature';
+    $('cosmosLegendNote').textContent = onDiagram ? 'A scale on the axis, not a temperature.' : 'Grey-white: no temperature can be read from the colour.';
+    $('cosmosLegendBar').style.background = onDiagram ? rampGradient() : legendGradient();
+    const ticks = onDiagram ? [-1, 0, 1, 2, 3, 4, 5, 6].map((v) => [String(v).replace('-', '−'), (v - RAMP.from) / (RAMP.to - RAMP.from)]) : LEGEND.ticks.map((t) => [`${formatCount(t)} K`, legendPosition(t)]);
+    $('cosmosLegendTicks').replaceChildren(...ticks.map(([text, at]) => { const el = doc.createElement('span'); el.textContent = text; el.style.left = `${(100 * at).toFixed(1)}%`; return el; }));
+  }
+  legend(false);
 
   // ---- The first set, then the scene.
   const showInterface = () => body.classList.remove('is-starting', 'is-opening');
@@ -100,11 +114,17 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   let home = homeView(); let touched = false;
   const control = createCameraControl(home);
   const shows = { rings: $('cosmosShowRings').checked, uncertainty: $('cosmosShowUncertainty').checked, sky: $('cosmosShowSky').checked };
-  const fades = { late: { value: 1, to: 1 }, sky: { value: 0, to: 0 }, rings: { value: shows.rings ? 1 : 0, to: shows.rings ? 1 : 0 }, calm: { value: 0, to: 0 } };
+  const fades = { late: { value: 1, to: 1 }, sky: { value: 0, to: 0 }, rings: { value: shows.rings ? 1 : 0, to: shows.rings ? 1 : 0 }, calm: { value: 0, to: 0 }, hosts: { value: 0, to: 0 } };
   const pointers = new Map(); // the fingers (or the mouse button) that are down
   let skyReady = false; let dirty = true; let last = null; let continuous = false;
   const narrow = () => win.innerWidth <= 760;
-  const shiftY = () => win.innerHeight * (narrow() ? -0.09 : 0.055); // the Sun a little below the middle; on a phone above the panel
+  let names = null; let search = null; let hosts = null; let planetsShown = false;
+  let chosen = null; let near = []; // the star in the panel; after a flight the named neighbours around it
+  let travel = null; let waiting = null; let settled = 0; // the flight of the camera; the one that waits for the 3D view; 1 once at a star
+  let blurAllowed = !small; let slow = { frames: 0, ms: 0 }; let camera = null;
+  const homeShift = () => (narrow() ? -0.09 : 0.055); // the Sun a little below the middle; on a phone above the panel
+  const starShift = () => (narrow() ? -0.12 : 0); // a star flown to: in the middle; on a phone in the middle of what the panel leaves
+  const shiftY = (k) => win.innerHeight * (homeShift() + (starShift() - homeShift()) * k);
 
   const diagram = createDiagramView({ doc, win, sun: meta.sun, formatCount });
   const flight = createFlight({ reducedMotion, onEnd: (target) => arrived(target) });
@@ -113,6 +133,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   const label = (className, text) => { const el = doc.createElement('div'); el.className = className; el.textContent = text; $('cosmosLabels').append(el); return el; };
   const widths = new Map(); // of the labels, measured when their text changes
   const sunLabel = label('cosmos-label cosmos-label-sun', 'Sun');
+  const marker = label('cosmos-marker', ''); const markerLabel = label('cosmos-label cosmos-label-star', '');
+  const nearLabels = [0, 1, 2, 3].map(() => label('cosmos-label cosmos-label-near', ''));
   const ringLabels = kit.RING_RADII_PC.map(() => label('cosmos-label cosmos-label-ring', ''));
   const place = (el, at, shown, dx, dy) => {
     const on = Boolean(at) && shown > 0.01 && at.x > -40 && at.x < win.innerWidth + 40 && at.y > 0 && at.y < win.innerHeight;
@@ -122,8 +144,12 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   const updateCounts = () => {
     const counts = kit.countWithinRings(data.columns.dist50, SET_RADIUS[set]);
     ringTexts(kit.RING_RADII_PC, counts, catalogue).forEach((text, i) => { ringLabels[i].textContent = text; widths.set(ringLabels[i], ringLabels[i].offsetWidth); });
-    $('cosmosCount').textContent = formatCount(data.starCount());
-    $('cosmosCountNote').textContent = `stars within ${SET_RADIUS[set]} pc · Gaia DR4`;
+    if (names) hosts = hostsWithin(names.entries, data.starCount());
+    const withPlanets = planetsShown && hosts;
+    $('cosmosCount').textContent = formatCount(withPlanets ? hosts.hosts : data.starCount());
+    $('cosmosCountNote').textContent = withPlanets ? `stars with planets within ${SET_RADIUS[set]} pc` : `stars within ${SET_RADIUS[set]} pc · Gaia DR4`;
+    $('cosmosHostNote').hidden = !withPlanets;
+    $('cosmosHostText').textContent = withPlanets ? `${formatCount(hosts.planets)} planets, ${hosts.disputed} of them disputed · NASA Exoplanet Archive` : '';
     api.ringCounts = counts;
     diagram.setCounts(countDiagram(arrays, meta.sun.absG));
   };
@@ -143,27 +169,63 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   function draw() {
     const u = opening.progress;
     const inOpening = u < 1;
+    const way = !inOpening && travel ? travelPose(travel.from, travel.view, travel.clock.t) : null;
     const state = openingState(u, home);
-    const position = inOpening ? state.position : cameraPosition(control.view);
-    const forward = inOpening ? state.forward : direction(control.view.az, control.view.el).map((v) => -v);
-    scene.setCamera({ position, forward, fovDeg: inOpening ? state.fovDeg : FOV_DEG, shiftY: shiftY() * state.settle });
+    const position = inOpening ? state.position : way ? way.position : cameraPosition(control.view);
+    const forward = inOpening ? state.forward : way ? way.forward : direction(control.view.az, control.view.el).map((v) => -v);
+    const atStar = travel ? travel.fromSettled + (travel.toSettled - travel.fromSettled) * way.done : settled;
+    camera = { position, forward, fovDeg: inOpening ? state.fovDeg : FOV_DEG, shiftY: shiftY(atStar) * state.settle };
+    scene.setCamera(camera);
+    scene.setFocus(way ? way.left : 1, way && blurAllowed ? FOCUS_BLUR_PX * Math.sin(Math.PI * Math.min(1, travel.clock.t)) ** 0.5 : 0);
     const { space, axes } = flightLook(flight.t);
     const rings = state.rings.map((v) => v * fades.rings.value * space);
-    scene.setRings(rings); scene.setSun(state.sun); scene.setSegmentsShown(space);
+    scene.setRings(rings); scene.setSun(state.sun); scene.setSegmentsShown(space); scene.setHostsShown(fades.hosts.value * space);
     scene.setDiagram({ t: flight.t, frame: diagram.frame, rect: diagram.rect, point: diagram.point });
-    scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value) * space);
+    scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value) * (1 - 0.5 * fades.hosts.value) * space);
     scene.render();
     place(sunLabel, scene.project(0, 0, 0), state.sun * Math.min(1, state.settle * 1.5) * space, 14, -24);
-    ringLabels.forEach((el, i) => place(el, rings[i] > 0.01 ? ringAnchor(kit.RING_RADII_PC[i], position) : null, rings[i], 0, 6));
+    const taken = drawChosen(space); // the names of the stars first, then the rings where there is room
+    ringLabels.forEach((el, i) => { const p = rings[i] > 0.01 ? ringAnchor(kit.RING_RADII_PC[i], position) : null; const free = p && claim(taken, boxOf(el, p, 0, 6, 19)); place(el, free ? p : null, rings[i], 0, 6); });
+    if (way) {
+      const t = travel.clock.t; $('cosmosTravel').style.opacity = (Math.min(1, t / 0.12) * Math.min(1, (1 - t) / 0.06)).toFixed(3);
+      $('cosmosTravelLeft').textContent = `${formatLightYears(way.left)} light-years to go`;
+    }
     $('cosmosCaption').style.opacity = state.text.toFixed(3);
     diagram.draw(axes);
+  }
+  /** Where a label goes on screen, as place() puts it. */
+  const boxOf = (el, at, dx, dy, h) => { const w = widths.get(el) ?? 0; return { x: Math.min(at.x + dx, win.innerWidth - w - 8), y: at.y + dy, w, h }; };
+  const overlaps = (a, b) => a.x < b.x + b.w + 6 && b.x < a.x + a.w + 6 && a.y < b.y + b.h && b.y < a.y + a.h;
+  const claim = (taken, box) => { if (taken.some((t) => overlaps(box, t))) return false; taken.push(box); return true; };
+  let side = 0; // of the star's label: right above, left above, right below, left below; kept during a flight
+  /** The ring and the name of the star in the panel, in 3D or on the diagram; after a flight the names of its neighbours. Gives the places taken. */
+  function drawChosen(space) {
+    let at = null; const resting = !flight.moving && !travel;
+    if (chosen && opening.done && !flight.moving) {
+      if (flight.t) { const { star } = chosen; at = star.bpRp === null || star.absG === null ? null : toScreen(star.bpRp, star.absG, diagram.frame, diagram.rect); if (at && !diagram.holds(at.x, at.y)) at = null; }
+      else at = scene.project(chosen.star.x, chosen.star.y, chosen.star.z);
+    }
+    marker.style.visibility = at ? 'visible' : 'hidden'; if (at) marker.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    const taken = []; const sunAt = opening.done && space > 0 ? scene.project(0, 0, 0) : null; if (sunAt) taken.push({ x: sunAt.x - 6, y: sunAt.y - 24, w: 54, h: 30 });
+    if (at) {
+      const w = widths.get(markerLabel) ?? 0; const sides = [[26, -54], [-26 - w, -54], [26, 20], [-26 - w, 20]];
+      const fits = ([dx, dy]) => { const box = boxOf(markerLabel, at, dx, dy, 34); return box.x > 8 && !taken.some((t) => overlaps(box, t)); };
+      if (!travel && !fits(sides[side])) side = Math.max(0, sides.findIndex(fits)); else if (!travel && side && fits(sides[0])) side = 0;
+      taken.push({ x: at.x - 17, y: at.y - 17, w: 28, h: 34 }, boxOf(markerLabel, at, ...sides[side], 34)); place(markerLabel, at, 1, ...sides[side]);
+    } else place(markerLabel, null, 0, 0, 0);
+    nearLabels.forEach((el, k) => {
+      const n = resting && space === 1 && chosen ? near[k] : null; const p = n && scene.project(...n.at); if (!p) { place(el, null, 0, 0, 0); return; }
+      const dx = 7 + 2 * drawnRadius(kit.starLight(n.absG, Math.hypot(...n.at.map((v, a) => v - camera.position[a])))); // beside the glow
+      const free = p.x < win.innerWidth - 8 && claim(taken, boxOf(el, p, dx, -7, 14)); place(el, free ? p : null, 0.9, dx, -7);
+    });
+    return taken;
   }
   let firstFrameDrawn; const firstFrame = new Promise((resolve) => { firstFrameDrawn = resolve; });
   function frame(now) {
     raf = 0;
     if (destroyed) return;
     const dt = last === null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now;
-    if (!opening.done) { opening.frame(now); dirty = true; } else if (flight.moving) { flight.frame(now); dirty = true; } else if (!flight.t && !pointers.size && control.update(dt)) dirty = true; // inertia only once the hand lets go
+    if (!opening.done) { opening.frame(now); dirty = true; } else if (flight.moving) { flight.frame(now); dirty = true; } else if (travel) { watchSpeed(dt); travel.clock.frame(now); dirty = true; } else if (!flight.t && !pointers.size && control.update(dt)) dirty = true; // inertia only once the hand lets go
     for (const fade of Object.values(fades)) {
       if (fade.value === fade.to) continue;
       const step = (dt * 1000) / FADE_MS;
@@ -193,43 +255,144 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   $('cosmosCaption').textContent = PARALLAX_TEXT;
   if (opening.mode !== 'none') { body.classList.add('is-opening'); body.classList.remove('is-starting'); skip.hidden = false; }
   opening.begin();
-  const skipNow = () => { if (!opening.done) opening.skip(); else { flight.skip(); change(); } };
+  const skipNow = () => { if (!opening.done) opening.skip(); else { flight.skip(); travel?.clock.skip(); change(); } }; // a flight that waited for the 3D view starts and ends too
   skip.addEventListener('click', skipNow, { signal });
-  win.addEventListener('keydown', (event) => { if (event.key === 'Escape' && (!opening.done || flight.moving)) { event.preventDefault(); skipNow(); } }, { signal });
+  win.addEventListener('keydown', (event) => { if (event.key !== 'Escape') return; if (!opening.done || flight.moving || travel) { event.preventDefault(); skipNow(); } else if (body.classList.contains('is-searching')) searching(false); else if (chosen) { event.preventDefault(); choose(null); canvas.focus?.(); } }, { signal });
   change();
 
   // ---- The two views. The camera of the 3D view is not touched while the diagram is shown: the way back ends on it.
-  const tabs = { space: $('cosmosView3d'), diagram: $('cosmosViewHr') };
+  const tabs = { space: $('cosmosView3d'), diagram: $('cosmosViewHr'), planets: $('cosmosViewPlanets') };
+  const markTabs = () => { const on = flight.target ? 'diagram' : planetsShown ? 'planets' : 'space'; for (const [key, el] of Object.entries(tabs)) el[key === on ? 'setAttribute' : 'removeAttribute']('aria-current', 'true'); };
+  function showPlanets(on) {
+    if (planetsShown === on) return;
+    planetsShown = on; fades.hosts.to = on ? 1 : 0; body.classList[on ? 'add' : 'remove']('is-planets'); if (reducedMotion) fades.hosts.value = fades.hosts.to;
+    updateCounts(); markTabs(); change();
+  }
   const spaceText = canvas.getAttribute('aria-label');
   function arrived(target) {
     if (destroyed) return;
-    skip.hidden = true;
+    skip.hidden = true; legend(Boolean(target)); action();
     body.classList.remove('is-flying'); if (!target) body.classList.remove('is-diagram');
     canvas.setAttribute('aria-label', target ? 'The same stars by colour and absolute brightness: hot ones on the left, bright ones at the top. Drag to move, scroll or pinch to zoom; arrow keys move, plus and minus zoom.' : spaceText);
     change();
+    if (!target && waiting) { const next = waiting; waiting = null; flyTo(next.i); }
   }
   function show(target) {
-    if (destroyed || !opening.done || flight.target === target) return;
+    if (destroyed || !opening.done || travel || flight.target === target) return;
+    if (target) waiting = null;
     if (target && !flight.t) { control.halt(); diagram.home(); }
     pointers.clear();
-    tabs.space[target ? 'removeAttribute' : 'setAttribute']('aria-current', 'true'); tabs.diagram[target ? 'setAttribute' : 'removeAttribute']('aria-current', 'true');
     body.classList.add('is-diagram', 'is-flying'); skip.hidden = false;
-    flight.to(target); change();
+    flight.to(target); markTabs(); change();
   }
-  tabs.space.addEventListener('click', () => show(0), { signal });
-  tabs.diagram.addEventListener('click', () => show(1), { signal });
+  tabs.space.addEventListener('click', () => { if (!opening.done || travel) return; if (!flight.target && !flight.moving && !planetsShown && settled) { flyTo(null); return; } showPlanets(false); show(0); }, { signal }); // a second time: back to the Sun
+  tabs.diagram.addEventListener('click', () => { if (!opening.done || travel) return; showPlanets(false); show(1); }, { signal });
+  tabs.planets.addEventListener('click', () => { if (!opening.done || travel) return; showPlanets(true); show(0); }, { signal });
   $('cosmosHrBack').addEventListener('click', () => { show(0); tabs.space.focus?.(); }, { signal });
+
+  // ---- COS-04: the chosen star, its panel, the flight to it.
+  const panel = createStarPanel({ doc });
+  const nameOf = (i) => starTitle(data.entryAt(i))?.text ?? null;
+  function action() {
+    if (!chosen) return;
+    panel.setAction(settled && chosen.i === chosen.visited && !flight.target ? 'Back to the Sun' : `Fly to ${nameOf(chosen.i) ?? 'this star'}`);
+    $('cosmosStarOff').hidden = !flight.target || chosen.facts.onDiagram;
+  }
+  function choose(i) {
+    const star = i === null ? null : data.starAt(i);
+    if (!star) { chosen = null; near = []; panel.hide(); body.classList.remove('has-star'); change(); return; }
+    const facts = starFacts(star, data.entryAt(i), i, meta.temperature.relation.points);
+    if (chosen?.i !== i) near = [];
+    chosen = { i, star, facts, visited: chosen?.i === i ? chosen.visited : null };
+    markerLabel.replaceChildren(...[facts.title, `${facts.distance.value} · ${facts.lightYears} light-years`].map((text) => { const el = doc.createElement('div'); el.textContent = text; return el; }));
+    widths.set(markerLabel, markerLabel.offsetWidth);
+    panel.show(facts); body.classList.add('has-star'); action(); change();
+  }
+  /** The stars near the end of a flight, for the last view and for their names. */
+  const around = (star, i) => data.nearest(star.x, star.y, star.z, 40).filter((k) => k !== i).map((k) => { const s = data.starAt(k); return { i: k, at: [s.x, s.y, s.z], absG: s.absG, weight: 0.3 + Math.min(1, s.absG === null ? 0 : 10 ** (-0.1 * (s.absG - 8))) }; });
+  function arrivedAt() {
+    const { view, i, toSettled } = travel; travel = null; settled = toSettled;
+    if (destroyed) return;
+    control.set(view); touched = i !== null; skip.hidden = true; body.classList.remove('is-travelling'); $('cosmosTravel').style.opacity = '0';
+    if (i !== null && chosen) {
+      chosen.visited = i; near = around(chosen.star, i).filter((n) => nameOf(n.i)).slice(0, nearLabels.length).sort((a, b) => (a.absG ?? 99) - (b.absG ?? 99)); // the brighter one has its name first
+      nearLabels.forEach((el, k) => { if (near[k]) { el.textContent = nameOf(near[k].i); widths.set(el, el.offsetWidth); } });
+    } else { near = []; if (chosen) chosen.visited = null; }
+    action(); change();
+  }
+  /** The camera to a star, or back to the Sun (null). From the diagram the stars go back to their places first. */
+  function flyTo(i) {
+    if (destroyed || !opening.done || travel) return;
+    if (flight.t || flight.moving) { waiting = { i }; show(0); return; }
+    if (i !== null && chosen?.i !== i) choose(i);
+    control.halt(); pointers.clear(); near = [];
+    const from = { position: cameraPosition(control.view), forward: direction(control.view.az, control.view.el).map((v) => -v) };
+    const star = i === null ? null : chosen.star; const wide = win.innerWidth / win.innerHeight;
+    const view = star ? arrivalView({ star: [star.x, star.y, star.z], absG: star.absG, from: from.position, neighbours: [{ at: [0, 0, 0], weight: 1.5 }, ...around(star, i)],
+      free: narrow() ? { left: -0.8 * wide, right: 0.6 * wide, bottom: -0.3, top: 0.45 } : { left: -0.6 * wide, right: 0.4 * wide, bottom: -0.6, top: 0.6 } }) : home;
+    const way = Math.hypot(...from.position.map((v, k) => v - view.target[k])); slow = { frames: 0, ms: 0 };
+    travel = { i, from, view, fromSettled: settled, toSettled: star ? 1 : 0, clock: createFlight({ reducedMotion, ms: travelMs(star ? way : view.distance), onEnd: arrivedAt }) };
+    $('cosmosTravelText').textContent = star ? `${chosen.facts.lightYears} light-years from the Sun` : 'Back to the Sun';
+    body.classList.add('is-travelling'); skip.hidden = false; travel.clock.to(1); change();
+  }
+  /** The blur is a luxury: a flight that runs slowly drops it. */
+  function watchSpeed(dt) { if (!blurAllowed || !dt) return; slow.frames += 1; slow.ms += dt * 1000; if (slow.frames >= 20 && slow.ms / slow.frames > SLOW_FRAME_MS) blurAllowed = false; }
+  $('cosmosStarClose').addEventListener('click', () => { choose(null); canvas.focus?.(); }, { signal });
+  $('cosmosStarFly').addEventListener('click', () => { if (chosen) flyTo(settled && chosen.visited === chosen.i && !flight.target ? null : chosen.i); }, { signal });
+
+  // Which star is under the pointer: the grids are made once for each set.
+  let grids = null;
+  function gridsOfSet() {
+    if (grids?.data === data) return grids;
+    const p = data.positions; const a = arrays;
+    grids = { data, space: createPointGrid(a.count, (i, axis) => p[i * 3 + axis], [8, 8, 8]), diagram: createPointGrid(a.count, (i, axis) => (axis === 0 ? a.bpRp[i] : axis === 1 ? a.absG[i] : 0), [0.1, 0.25, 1], (i) => a.reason[i] === 0) };
+    return grids;
+  }
+  function starUnder(x, y, radius) {
+    const g = gridsOfSet();
+    if (flight.t) return pickOnDiagram({ grid: g.diagram, bpRp: arrays.bpRp, absG: arrays.absG, x, y, radius, toScreen: (c, m) => toScreen(c, m, diagram.frame, diagram.rect), toData: (px, py) => toData(px, py, diagram.frame, diagram.rect) })?.i ?? null;
+    const only = planetsShown && hosts ? new Set(hosts.indices) : null;
+    const projector = createProjector({ ...camera, width: win.innerWidth, height: win.innerHeight });
+    return pickInSpace({ grid: g.space, positions: data.positions, projector, x, y, radius, allow: only ? (i) => only.has(i) : undefined, light: (i, d) => Math.max(only ? 0.12 : 0, kit.starLight(arrays.absG[i], d)) })?.i ?? null;
+  }
+  function press(event, p) {
+    if (!p.still || p.pan || win.performance.now() - p.at > CLICK.ms || travel || flight.moving) return;
+    const i = starUnder(event.clientX, event.clientY, event.pointerType === 'touch' ? CLICK.touch : CLICK.mouse); if (i !== null) choose(i);
+  }
+
+  // The search.
+  function searching(on) { body.classList[on ? 'add' : 'remove']('is-searching'); $('cosmosSearchOpen').setAttribute('aria-expanded', String(on)); if (on) $('cosmosSearch').focus?.(); }
+  const searchBox = createSearchBox({
+    doc, signal,
+    find: (text) => (search ? search(text) : []).map((s) => { const off = s.i >= data.starCount(); return { i: s.i, title: s.title, off, note: off ? `beyond ${SET_RADIUS[set]} pc: load all the stars first` : [s.matched !== s.title && s.matched, formatDistance(data.starAt(s.i)).value].filter(Boolean).join(' · ') }; }),
+    onPick: (i) => { if (!opening.done || travel) return; searching(false); choose(i); $('cosmosStarName').focus?.(); },
+  });
+  $('cosmosSearchOpen').addEventListener('click', () => searching(!body.classList.contains('is-searching')), { signal });
+
+  function setHosts() {
+    if (!names) return;
+    hosts = hostsWithin(names.entries, data.starCount());
+    const pick = (from, n) => { const out = new Float32Array(hosts.hosts * n); hosts.indices.forEach((i, k) => { for (let a = 0; a < n; a += 1) out[k * n + a] = from[i * n + a]; }); return out; };
+    scene.setHosts({ positions: pick(data.positions, 3), colour: pick(arrays.colour, 3), absG: pick(arrays.absG, 1) });
+  }
+  async function loadNames() {
+    const next = await request('names', 'cosmos-names.json', 'json');
+    if (destroyed) return;
+    names = next; data.setNames(names); search = createStarSearch(names.entries); setHosts(); updateCounts(); if (chosen) choose(chosen.i); change();
+  }
 
   // ---- The controls.
   let gestureAt = 0;
   const hand = (part) => { const now = win.performance.now(); control.drag(part, (now - gestureAt) / 1000); gestureAt = now; touched = true; change(); };
   canvas.addEventListener('pointerdown', (event) => {
-    if (!opening.done || flight.moving || (flight.t && !diagram.holds(event.clientX, event.clientY))) return;
+    if (!opening.done || flight.moving || travel || (flight.t && !diagram.holds(event.clientX, event.clientY))) return;
     canvas.setPointerCapture?.(event.pointerId); control.halt(); gestureAt = win.performance.now();
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pan: event.button === 2 || event.button === 1 || event.shiftKey || event.ctrlKey });
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pan: event.button === 2 || event.button === 1 || event.shiftKey || event.ctrlKey, x0: event.clientX, y0: event.clientY, at: gestureAt, still: !pointers.size });
+    if (pointers.size > 1) for (const p of pointers.values()) p.still = false; // two fingers never choose
   }, { signal });
   canvas.addEventListener('pointermove', (event) => {
     const p = pointers.get(event.pointerId); if (!p) return;
+    if (Math.hypot(event.clientX - p.x0, event.clientY - p.y0) > CLICK.movePx) p.still = false;
     const perPx = (2 * Math.tan((FOV_DEG * Math.PI) / 360)) / win.innerHeight; // in the plane of the target, for a distance of 1
     const dx = event.clientX - p.x; const dy = event.clientY - p.y;
     const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
@@ -244,7 +407,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     p.x = event.clientX; p.y = event.clientY;
   }, { signal });
   const release = (event) => {
-    if (!pointers.delete(event.pointerId)) return;
+    const pressed = pointers.get(event.pointerId); if (!pointers.delete(event.pointerId)) return;
+    if (event.type !== 'pointercancel') press(event, pressed);
     if (flight.t) return;
     if (win.performance.now() - gestureAt > 80) control.halt(); // held still, then let go
     change();
@@ -253,7 +417,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   canvas.addEventListener('contextmenu', (event) => event.preventDefault(), { signal });
   canvas.addEventListener('wheel', (event) => {
     event.preventDefault();
-    if (!opening.done || flight.moving) return;
+    if (!opening.done || flight.moving || travel) return;
     const amount = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
     if (flight.t) { if (diagram.holds(event.clientX, event.clientY)) { diagram.zoom(Math.exp(Math.max(-0.5, Math.min(0.5, amount * 0.0016))), event.clientX, event.clientY); change(); } return; }
     control.push({ zoom: Math.max(-0.5, Math.min(0.5, amount * 0.0016)) }); touched = true; change();
@@ -261,7 +425,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   const KEYS = { ArrowLeft: { az: -0.15 }, ArrowRight: { az: 0.15 }, ArrowUp: { el: 0.12 }, ArrowDown: { el: -0.12 }, '+': { zoom: -0.25 }, '=': { zoom: -0.25 }, '-': { zoom: 0.25 } };
   const DIAGRAM_KEYS = { ArrowLeft: () => diagram.pan(60, 0), ArrowRight: () => diagram.pan(-60, 0), ArrowUp: () => diagram.pan(0, 60), ArrowDown: () => diagram.pan(0, -60), '+': () => diagram.zoom(0.8), '=': () => diagram.zoom(0.8), '-': () => diagram.zoom(1.25) };
   canvas.addEventListener('keydown', (event) => {
-    if (!KEYS[event.key] || !opening.done || flight.moving) return;
+    if (!KEYS[event.key] || !opening.done || flight.moving || travel) return;
     event.preventDefault();
     if (flight.t) { DIAGRAM_KEYS[event.key](); change(); return; }
     control.push(KEYS[event.key]); touched = true; change();
@@ -294,7 +458,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
       await new Promise((resolve) => { win.setTimeout(resolve, 0); });
       if (destroyed) return;
     }
-    data = all; arrays = next; set = SET_ALL;
+    if (names) all.setNames(names);
+    data = all; arrays = next; set = SET_ALL; setHosts();
     fades.late = { value: 0, to: 1 };
     scene.setStars(data.positions, arrays, nearCount);
     if (shows.uncertainty) updateUncertainty();
@@ -327,10 +492,17 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
       $('cosmosShowSky').checked = false; $('cosmosShowSky').disabled = true;
       status(`The Gaia map of the sky could not be loaded (${error.message}).`);
     });
+    const named = loadNames().catch((error) => {
+      if (destroyed) return;
+      $('cosmosSearch').disabled = true; $('cosmosSearchOpen').disabled = true; showPlanets(false); tabs.planets.disabled = true;
+      status(`The names and the planets could not be loaded (${error.message}).`);
+    });
     if (plan.then) await loadAllSafely();
-    await sky;
+    await Promise.all([sky, named]);
+    if (!destroyed) gridsOfSet(); // ready before the first press
   }
 
-  Object.assign(api, { control, diagram, flight, show, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors({ get chosen() { return chosen; }, get travel() { return travel; }, get near() { return near; }, get hosts() { return hosts; }, get camera() { return camera; }, get blurAllowed() { return blurAllowed; } }));
+  Object.assign(api, { control, diagram, flight, show, choose, flyTo, showPlanets, starUnder, searchBox, blur: (on) => { blurAllowed = Boolean(on); }, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
   return api;
 }
