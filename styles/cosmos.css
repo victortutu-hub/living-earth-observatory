@@ -208,6 +208,12 @@ a:hover { color: var(--cyan-light); }
 #cosmosStarClose:focus-visible, .cosmos-star-body:focus-visible { outline: 1px solid var(--cyan-light); outline-offset: 2px; }
 .cosmos-star-body { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: rgba(165, 168, 245, 0.35) transparent; display: flex; flex-direction: column; gap: 14px; font-size: 12px; line-height: 1.5; color: #a0a5c6; }
 .cosmos-star-body > * { flex: 0 0 auto; }
+.cosmos-star h2.is-number { font-size: 18px; font-variant-numeric: tabular-nums; }
+.cosmos-star-names { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.cosmos-star-names p { flex: 1 1 120px; }
+.cosmos-star-copy { flex: 0 0 auto; min-height: 28px; padding: 0 10px; border: 1px solid rgba(255, 255, 255, 0.14); background: transparent; color: var(--soft); font: inherit; font-size: 11px; cursor: pointer; }
+.cosmos-star-copy:hover { border-color: rgba(103, 232, 249, 0.55); color: var(--text); }
+.cosmos-star-copy:focus-visible { outline: 1px solid var(--cyan-light); outline-offset: 2px; }
 .cosmos-star-scale { position: relative; margin: 5px 0; }
 #cosmosStarBar { height: 6px; }
 #cosmosStarMark { position: absolute; top: -5px; width: 2px; height: 16px; margin-left: -1px; background: var(--text); }
@@ -256,6 +262,9 @@ a:hover { color: var(--cyan-light); }
   .cosmos-star, .is-diagram .cosmos-star { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 330px; padding: 12px 18px 16px; gap: 10px; border: 0; border-top: 1px solid rgba(103, 232, 249, 0.25); background: rgba(6, 10, 22, 0.95); }
   .cosmos-star::before { content: ""; align-self: center; flex: 0 0 auto; width: 40px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.18); }
   .cosmos-star h2 { margin-top: 4px; font-size: 20px; }
+  .cosmos-star h2.is-number { font-size: 17px; }
+  .cosmos-star-names { align-items: center; }
+  .cosmos-star-copy { min-height: 44px; }
   .cosmos-star dl { gap: 10px; }
   .cosmos-star dd { font-size: 14px; }
   .cosmos-star dt { font-size: 9px; }

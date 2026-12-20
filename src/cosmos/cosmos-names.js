@@ -1,5 +1,5 @@
 // COS-04: what a star is called, and how it is found, pure (no DOM, no request). The names are those of cosmos-names.json;
-// none is made up. The order: the IAU name, the traditional name (COS-04b: "Wolf 359"), the Bayer or Flamsteed designation (written
+// none is made up. The order: the IAU name, the host name of the archive for a star with planets (COS-04c), the traditional name (COS-04b: "Wolf 359"), the Bayer or Flamsteed designation (written
 // out: "eps Eri" -> "Epsilon Eridani"), a catalogue number (HIP, GJ), another published name, "Gaia DR4 <source_id>". A star without any of them has no name.
 
 const IAU = 'IAU Catalog of Star Names';
@@ -27,6 +27,15 @@ export function writtenDesignation(name) {
   return { kind: /^\d/.test(letter) ? 'Flamsteed' : 'Bayer', text: `${GREEK[letter] ?? letter}${index ? '⁰¹²³⁴⁵⁶⁷⁸⁹'[index] : ''} ${GENITIVE[con]}${component ? ` ${component}` : ''}` };
 }
 
+const ARCHIVE = 'NASA Exoplanet Archive (host name)';
+/** COS-04c: the host name that the NASA Exoplanet Archive uses for a star with planets: the published name its planets are called
+ *  after; else the first name of a star whose names come from there only; else null. */
+export function archiveHostName(entry) {
+  if (!entry?.planets?.length) return null;
+  const names = [entry.name, ...(entry.aliases || [])];
+  return names.filter((n) => entry.planets.every((p) => p.name.startsWith(`${n} `))).sort((a, b) => b.length - a.length)[0] ?? (entry.nameSource === ARCHIVE ? entry.name : null);
+}
+
 const published = (entry) => [entry.name, ...(entry.aliases || []), ...(entry.hip ? [`HIP ${entry.hip}`] : [])];
 
 /** The name to show, with what it is; null for a star without an entry. */
@@ -35,6 +44,10 @@ export function starTitle(entry) {
   const names = published(entry).filter(Boolean);
   if (entry.nameSource === IAU) return { text: entry.name, raw: entry.name, kind: 'IAU' };
   const unmarked = names.find((n) => IAU_UNMARKED.includes(n)); if (unmarked) return { text: unmarked, raw: unmarked, kind: 'IAU' };
+  // A host of planets is called as in the archive ("GJ 436", not "Ross 905"), unless its first name in the Gaia list of the nearest
+  // stars is itself a traditional one ("Lalande 21185").
+  const host = isTraditional(entry.name) ? null : archiveHostName(entry);
+  if (host) { const d = writtenDesignation(host); return { text: d?.text ?? host, raw: host, kind: 'host' }; }
   const traditional = names.find(isTraditional); if (traditional) return { text: traditional, raw: traditional, kind: 'traditional' };
   for (const kind of ['Bayer', 'Flamsteed']) for (const n of names) { const d = writtenDesignation(n); if (d?.kind === kind) return { text: d.text, raw: n, kind }; }
   for (const [kind, form] of [['HIP', /^HIP \d/], ['GJ', /^(GJ|Gl|Gliese) \d/]]) { const n = names.find((x) => form.test(x)); if (n) return { text: n, raw: n, kind }; }

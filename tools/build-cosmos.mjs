@@ -601,8 +601,18 @@ const creditOf = (name) => CREDITS[/^hip-new/.test(name) ? 'hipparcosNewReductio
 
 // ---- Build.
 export const OUTPUT_FILES = Object.freeze(['stars-100pc.bin', 'stars-25pc.bin', 'cosmos-names.json', 'cosmos-meta.json']);
-export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false, recorded = RECORDED } = {}) {
-  const existing = OUTPUT_FILES.filter((f) => fs.existsSync(path.join(outDir, f)));
+/** COS-04c: the Gaia DR4 source_id of every star, in its own file, asked for only when it is needed; its hash is in a file of its own,
+ *  so that the files above stay as they are. */
+export const ID_FILES = Object.freeze(['cosmos-ids.bin', 'cosmos-ids.json']);
+/** One signed 64-bit integer per star, little-endian, in the order of the binaries; 0 for a star that DR4 does not give. */
+export function encodeIds(stars) {
+  const out = Buffer.alloc(stars.length * 8);
+  stars.forEach((s, i) => { if (s.id) out.writeBigInt64LE(BigInt(s.id), i * 8); });
+  return out;
+}
+/** idsOnly: the files of OUTPUT_FILES must be there and equal, byte for byte, to what is built; only ID_FILES are written. */
+export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false, idsOnly = false, recorded = RECORDED } = {}) {
+  const existing = [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES].filter((f) => fs.existsSync(path.join(outDir, f)));
   if (existing.length && !force) throw new Error(`refused: ${existing.join(', ')} already in ${outDir} (use --force to replace); nothing written`);
   const src = openSources(sourceDir, recorded);
   const table = readDwarfTable(src.text('mamajek-dwarfs.txt'));
@@ -687,9 +697,15 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
   const outputs = { 'stars-100pc.bin': full.bytes, 'stars-25pc.bin': small.bytes,
     'cosmos-names.json': Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-names/3', note: 'i = index of the star in the binaries; gaiaDr4 = Gaia DR4 source_id; planets as reported by the NASA Exoplanet Archive', entries })}\n`),
     'cosmos-meta.json': Buffer.from(`${JSON.stringify(meta, null, 1)}\n`) };
+  const ids = encodeIds(stars);
+  outputs['cosmos-ids.bin'] = ids;
+  outputs['cosmos-ids.json'] = Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-ids/1', note: 'Gaia DR4 source_id of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs', provenance: 'OBSERVED (identifiers of the catalogue)',
+    file: 'cosmos-ids.bin', type: 'BigInt64', byteOrder: 'little-endian', count: stars.length, zero: 'the star is not from Gaia DR4', withoutId: stars.filter((s) => !s.id).length, bytes: ids.length, sha256: sha256(ids), stars: { file: 'stars-100pc.bin', sha256: sha256(full.bytes) }, credit: CREDITS.gaia.credit, citation: CREDITS.gaia.citation, license: CREDITS.gaia.license, licensePage: CREDITS.gaia.licensePage }, null, 1)}\n`);
+  if (idsOnly) for (const name of OUTPUT_FILES) { const file = path.join(outDir, name); if (!fs.existsSync(file) || !fs.readFileSync(file).equals(outputs[name])) throw new Error(`refused: ${name} in ${outDir} is not what is built now, so the identifiers would not match it; nothing written`); }
+  const written = [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES];
   fs.mkdirSync(outDir, { recursive: true });
-  for (const name of OUTPUT_FILES) fs.writeFileSync(path.join(outDir, name), outputs[name], { flag: force ? 'w' : 'wx' });
-  return { meta, sizes: Object.fromEntries(OUTPUT_FILES.map((n) => [n, { bytes: outputs[n].length, gzip: zlib.gzipSync(outputs[n], { level: 9 }).length }])) };
+  for (const name of written) fs.writeFileSync(path.join(outDir, name), outputs[name], { flag: force ? 'w' : 'wx' });
+  return { meta, sizes: Object.fromEntries(written.map((n) => [n, { bytes: outputs[n].length, gzip: zlib.gzipSync(outputs[n], { level: 9 }).length }])) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -697,7 +713,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (process.argv.includes('--fetch')) await fetchSources();
     else {
-      const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force') });
+      const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), idsOnly: process.argv.includes('--ids-only') });
       console.log(JSON.stringify({ counts: meta.counts, added: meta.selection.added, notConfirmed: meta.selection.notConfirmed, duplicatesDropped: meta.selection.duplicatesDropped, gcns: meta.gcns, planets: { ...meta.planets, unmatched: meta.planets.unmatched.map((u) => `${u.host}: ${u.reason}`) }, sizes }, null, 1));
     }
   } catch (error) { console.error(error.message); process.exit(1); }

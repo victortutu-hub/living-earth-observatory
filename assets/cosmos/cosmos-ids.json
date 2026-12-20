@@ -1,0 +1,21 @@
+{
+ "format": "luminomorphism.cosmos-ids/1",
+ "note": "Gaia DR4 source_id of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs",
+ "provenance": "OBSERVED (identifiers of the catalogue)",
+ "file": "cosmos-ids.bin",
+ "type": "BigInt64",
+ "byteOrder": "little-endian",
+ "count": 304176,
+ "zero": "the star is not from Gaia DR4",
+ "withoutId": 88,
+ "bytes": 2433408,
+ "sha256": "7c9fc8ca38edbef92a4827aab026f1e7406de71db1c335db6fae18ba622076fd",
+ "stars": {
+  "file": "stars-100pc.bin",
+  "sha256": "396160f5ea9e9d52790a929d2b02fb01cf3de7857e789bab81066272431633a2"
+ },
+ "credit": "ESA/Gaia/DPAC",
+ "citation": "Gaia Collaboration, Prusti, T., et al. 2016, The Gaia mission, A&A 595, A1; Gaia Collaboration et al. 2026, Gaia Data Release 4: content and properties (2026b in the DR4 documentation)",
+ "license": "CC BY-NC 3.0 IGO",
+ "licensePage": "https://cosmos.esa.int/web/gaia-users/license"
+}

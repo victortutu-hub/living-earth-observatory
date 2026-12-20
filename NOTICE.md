@@ -231,7 +231,8 @@ the licence of this repository. They are built by `tools/build-cosmos.mjs`;
 every source file is listed with its address, date and SHA-256 in
 `assets/cosmos/cosmos-meta.json`.
 
-- Gaia: `assets/cosmos/stars-100pc.bin`, `assets/cosmos/stars-25pc.bin` and the
+- Gaia: `assets/cosmos/stars-100pc.bin`, `assets/cosmos/stars-25pc.bin`,
+  `assets/cosmos/cosmos-ids.bin` (the DR4 identifiers of all the stars) and the
   star identifiers in `assets/cosmos/cosmos-names.json` are derived from Gaia
   DR4 and from the Gaia Catalogue of Nearby Stars (GCNS, based on Gaia EDR3).
   Gaia data are distributed under **CC BY-NC 3.0 IGO**

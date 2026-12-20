@@ -95,9 +95,9 @@ describe('COS-04: what a star is called', () => {
     for (const n of ['GJ 406', 'HIP 70890', 'HD 95735', 'TOI-540', 'LHS 475', 'LP 731-58', 'L 372-58', 'G 51-15', 'K2-18', 'Kepler-42', 'WASP-80', 'CN Leo', 'V374 Peg', 'TRAPPIST-1', 'Barnard Star']) expect(isTraditional(n), n).toBe(false);
   });
 
-  it('a star without a name gets none, and the panel says that its identifier is not in the files', () => {
-    let i = 100; while (full.entryAt(i)) i += 1; const f = starFacts(full.starAt(i), full.entryAt(i), i, relation);
-    expect(f).toMatchObject({ title: 'Unnamed star', kind: null, also: [], planets: [], source: 'Gaia DR4' }); expect(f.note).toContain('source_id');
+  it('a star without a name gets none: it is called by its Gaia DR4 number (COS-04c)', () => {
+    let i = 100; while (full.entryAt(i)) i += 1; const f = starFacts(full.starAt(i), full.entryAt(i), i, relation, { id: '1234567890123', state: null });
+    expect(f).toMatchObject({ title: 'Gaia DR4 1234567890123', subtitle: 'No common name · catalogued by Gaia DR4', kind: null, also: [], planets: [], source: 'Gaia DR4' });
     let unnamed = 0; for (let k = 0; k < full.starCount(); k += 1) if (!full.entryAt(k)) unnamed += 1; expect(unnamed).toBe(meta.counts.total - names.entries.length);
   });
 });

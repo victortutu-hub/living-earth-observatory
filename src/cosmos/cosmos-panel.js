@@ -10,9 +10,12 @@ export function createStarPanel({ doc }) {
   $('cosmosStarBar').style.background = legendGradient();
   return {
     show(f) {
-      $('cosmosStarName').textContent = f.title;
-      $('cosmosStarType').textContent = [f.type && f.type[0].toUpperCase() + f.type.slice(1), f.nearest && 'nearest star to the Sun'].filter(Boolean).join(' · ');
-      $('cosmosStarAlso').textContent = f.also.length ? `Also ${f.also.join(' · ')}` : f.note ?? ''; $('cosmosStarAlso').hidden = !f.also.length && !f.note;
+      $('cosmosStarName').textContent = f.title; $('cosmosStarName').classList[f.subtitle ? 'add' : 'remove']('is-number');
+      const type = [f.type && f.type[0].toUpperCase() + f.type.slice(1), f.nearest && 'nearest star to the Sun'].filter(Boolean).join(' · ');
+      $('cosmosStarType').textContent = f.subtitle ?? type;
+      const also = [f.subtitle && type, f.also.length && `Also ${f.also.join(' · ')}`, f.note].filter(Boolean).join(' · ');
+      $('cosmosStarAlso').textContent = also; $('cosmosStarAlso').hidden = !also;
+      $('cosmosStarCopy').hidden = !f.gaiaId; $('cosmosStarCopy').textContent = 'Copy Gaia ID'; $('cosmosStarCopy').title = f.gaiaId ? `Gaia DR4 ${f.gaiaId}` : '';
       const t = f.temperature.kelvin; $('cosmosStarScale').hidden = t === null;
       if (t !== null) $('cosmosStarMark').style.left = `${(100 * Math.min(1, Math.max(0, legendPosition(t)))).toFixed(1)}%`;
       $('cosmosStarFacts').replaceChildren(
@@ -36,12 +39,13 @@ export function createStarPanel({ doc }) {
       $('cosmosStar').hidden = false;
     },
     hide() { $('cosmosStar').hidden = true; },
+    setCopied(ok) { $('cosmosStarCopy').textContent = ok ? 'Copied' : 'Copying is not allowed here'; },
     /** The button: to the star, or back to the Sun once there. off: a word instead of a flight. */
     setAction(text) { $('cosmosStarFly').textContent = text; },
   };
 }
 
-/** The field: suggestions under it, arrows to move, Enter to take one, Esc to close. find(text) -> [{ i, title, note, off }]. */
+/** The field: suggestions under it, arrows to move, Enter to take one, Esc to close. find(text) -> [{ i, title, note, off }], or a message. */
 export function createSearchBox({ doc, signal, find, onPick }) {
   const input = doc.getElementById('cosmosSearch'); const list = doc.getElementById('cosmosSuggestions');
   let found = []; let at = -1;
@@ -53,8 +57,8 @@ export function createSearchBox({ doc, signal, find, onPick }) {
   const take = (k) => { const s = found[k]; if (!s || s.off) return; input.value = s.title; close(); onPick(s.i); };
   const look = () => {
     const text = (input.value ?? '').trim(); if (!text) { close(); return; }
-    found = find(text);
-    list.replaceChildren(...(found.length ? found : [{ title: 'No star of this name in the data', none: true }]).map((s, k) => {
+    const result = find(text); found = Array.isArray(result) ? result : [];
+    list.replaceChildren(...(found.length ? found : [{ title: typeof result === 'string' ? result : 'No star of this name in the data', none: true }]).map((s, k) => {
       const el = doc.createElement('li'); el.id = `cosmosSuggestion${k}`; el.setAttribute('role', 'option'); el.setAttribute('aria-selected', 'false');
       if (s.off || s.none) el.setAttribute('aria-disabled', 'true');
       const name = doc.createElement('span'); name.textContent = s.title; el.append(name);
@@ -72,5 +76,7 @@ export function createSearchBox({ doc, signal, find, onPick }) {
     else if (event.key === 'Enter') { event.preventDefault(); take(at); }
     else if (event.key === 'Escape' && !list.hidden) { event.preventDefault(); event.stopPropagation?.(); close(); }
   }, { signal });
-  return { look, close, get found() { return found; } };
+  /** The same search again, if its answer is still on the screen: something it waited for has come. */
+  const again = () => { if (!list.hidden) look(); };
+  return { look, again, close, get found() { return found; } };
 }

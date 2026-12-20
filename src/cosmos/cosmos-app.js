@@ -7,12 +7,15 @@
 // COS-03: two views of the same stars, the 3D one and the colour-brightness diagram, with the flight between them.
 // COS-04: a star is chosen (pointer, search), has its panel, and the camera flies to it; the stars with planets. The names and
 // the planets (cosmos-names.json) are asked for after the first picture.
+// COS-04c: the Gaia DR4 numbers of all the stars (cosmos-ids.bin, 2.4 MB) are asked for only when a star without a name is chosen
+// or a Gaia number is searched.
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { createCosmosData } from './cosmos-data.js';
 import { LEGEND, RAMP, legendGradient, legendPosition, rampGradient } from './cosmos-colour.js';
 import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView, ringEdgeFade } from './cosmos-camera.js';
 import { countDiagram, createFlight, flightLook, toData, toScreen } from './cosmos-hr.js';
 import { createDiagramView } from './cosmos-hr-view.js';
+import { createGaiaIds, gaiaNumber } from './cosmos-ids.js';
 import { createStarSearch, starTitle } from './cosmos-names.js';
 import { createSearchBox, createStarPanel } from './cosmos-panel.js';
 import { createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagram } from './cosmos-pick.js';
@@ -57,7 +60,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   const small = isSmallDevice(win); const plan = loadPlan({ small });
   const reducedMotion = Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
   const status = (text) => { $('cosmosStatus').textContent = text; $('cosmosStatus').hidden = !text; };
-  const timing = { firstFrameMs: null, allStarsMs: null, skyMs: null }; // since the navigation
+  const timing = { firstFrameMs: null, allStarsMs: null, skyMs: null, idsMs: null }; // since the navigation; idsMs: how long the request took
   const request = async (key, file, responseType) => (await runtime.fetchResource({
     key: `cosmos:${key}`, url: new URL(file, BASE).href, responseType, ttl: 0, staleTtl: 0, timeout: 120_000, retries: 1, signal,
   })).data;
@@ -298,10 +301,30 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     panel.setAction(settled && chosen.i === chosen.visited && !flight.target ? 'Back to the Sun' : `Fly to ${nameOf(chosen.i) ?? 'this star'}`);
     $('cosmosStarOff').hidden = !flight.target || chosen.facts.onDiagram;
   }
-  function choose(i) {
+  // The Gaia numbers: one request, kept; a failed one is made again at the next need.
+  let ids = null; let idsAsked = null; let namesFailed = false;
+  function needIds() {
+    if (ids || idsAsked || destroyed) return;
+    const from = win.performance.now();
+    idsAsked = request('ids', 'cosmos-ids.bin', 'arrayBuffer').then((bytes) => {
+      if (destroyed) return;
+      ids = createGaiaIds(bytes, total); timing.idsMs = Math.round(win.performance.now() - from);
+    }).catch((error) => { if (!destroyed) idsAsked = { failed: error.message }; }).then(() => {
+      if (destroyed) return;
+      if (chosen && !data.entryAt(chosen.i)) { const failed = idsAsked?.failed; choose(chosen.i, !failed); }
+      searchBox.again(); if (idsAsked?.failed) idsAsked = null;
+    });
+  }
+  function gaiaOf(i, ask) {
+    const entry = data.entryAt(i); if (entry) return { id: entry.gaiaDr4 ?? null, state: null };
+    if (!names && !namesFailed) return { id: null, state: 'names' };
+    if (ask) needIds();
+    return ids ? { id: ids.at(i), state: null } : { id: null, state: idsAsked?.failed ? 'failed' : 'loading' };
+  }
+  function choose(i, ask = true) {
     const star = i === null ? null : data.starAt(i);
     if (!star) { chosen = null; near = []; panel.hide(); body.classList.remove('has-star'); change(); return; }
-    const facts = starFacts(star, data.entryAt(i), i, meta.temperature.relation.points);
+    const facts = starFacts(star, data.entryAt(i), i, meta.temperature.relation.points, gaiaOf(i, ask));
     if (chosen?.i !== i) near = [];
     chosen = { i, star, facts, visited: chosen?.i === i ? chosen.visited : null };
     markerLabel.replaceChildren(...[facts.title, `${facts.distance.value} · ${facts.lightYears} light-years`].map((text) => { const el = doc.createElement('div'); el.textContent = text; return el; }));
@@ -338,6 +361,11 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   /** The blur is a luxury: a flight that runs slowly drops it. */
   function watchSpeed(dt) { if (!blurAllowed || !dt) return; slow.frames += 1; slow.ms += dt * 1000; if (slow.frames >= 20 && slow.ms / slow.frames > SLOW_FRAME_MS) blurAllowed = false; }
   $('cosmosStarClose').addEventListener('click', () => { choose(null); canvas.focus?.(); }, { signal });
+  $('cosmosStarCopy').addEventListener('click', async () => {
+    const id = chosen?.facts.gaiaId; if (!id) return;
+    let ok = true; try { await win.navigator.clipboard.writeText(id); } catch (_) { ok = false; }
+    if (!destroyed && chosen?.facts.gaiaId === id) panel.setCopied(ok);
+  }, { signal });
   $('cosmosStarFly').addEventListener('click', () => { if (chosen) flyTo(settled && chosen.visited === chosen.i && !flight.target ? null : chosen.i); }, { signal });
 
   // Which star is under the pointer: the grids are made once for each set.
@@ -361,10 +389,20 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   }
 
   // The search.
+  const suggestion = (i, title, matched) => { const off = i >= data.starCount(); return { i, title, off, note: off ? `beyond ${SET_RADIUS[set]} pc: load all the stars first` : [matched !== title && matched, formatDistance(data.starAt(i)).value].filter(Boolean).join(' · ') }; };
+  function findStars(text) {
+    const byName = search ? search(text) : []; const digits = gaiaNumber(text);
+    if (digits && byName[0]?.rank !== 0) { // not the number of a star with a name: in the file of all the numbers
+      needIds(); if (!ids) return idsAsked?.failed ? 'The Gaia numbers could not be loaded' : 'Loading the Gaia numbers…';
+      const i = ids.find(digits); if (i !== null) return [suggestion(i, nameOf(i) ?? `Gaia DR4 ${digits}`, null)];
+      if (!byName.length) return 'No star with this Gaia DR4 number in the data';
+    }
+    return byName.map((s) => suggestion(s.i, s.title, s.matched));
+  }
   function searching(on) { body.classList[on ? 'add' : 'remove']('is-searching'); $('cosmosSearchOpen').setAttribute('aria-expanded', String(on)); if (on) $('cosmosSearch').focus?.(); }
   const searchBox = createSearchBox({
     doc, signal,
-    find: (text) => (search ? search(text) : []).map((s) => { const off = s.i >= data.starCount(); return { i: s.i, title: s.title, off, note: off ? `beyond ${SET_RADIUS[set]} pc: load all the stars first` : [s.matched !== s.title && s.matched, formatDistance(data.starAt(s.i)).value].filter(Boolean).join(' · ') }; }),
+    find: findStars,
     onPick: (i) => { if (!opening.done || travel) return; searching(false); choose(i); $('cosmosStarName').focus?.(); },
   });
   $('cosmosSearchOpen').addEventListener('click', () => searching(!body.classList.contains('is-searching')), { signal });
@@ -494,6 +532,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     });
     const named = loadNames().catch((error) => {
       if (destroyed) return;
+      namesFailed = true; if (chosen) choose(chosen.i);
       $('cosmosSearch').disabled = true; $('cosmosSearchOpen').disabled = true; showPlanets(false); tabs.planets.disabled = true;
       status(`The names and the planets could not be loaded (${error.message}).`);
     });
@@ -502,7 +541,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     if (!destroyed) gridsOfSet(); // ready before the first press
   }
 
-  Object.defineProperties(api, Object.getOwnPropertyDescriptors({ get chosen() { return chosen; }, get travel() { return travel; }, get near() { return near; }, get hosts() { return hosts; }, get camera() { return camera; }, get blurAllowed() { return blurAllowed; } }));
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors({ get chosen() { return chosen; }, get travel() { return travel; }, get near() { return near; }, get hosts() { return hosts; }, get ids() { return ids; }, get camera() { return camera; }, get blurAllowed() { return blurAllowed; } }));
   Object.assign(api, { control, diagram, flight, show, choose, flyTo, showPlanets, starUnder, searchBox, blur: (on) => { blurAllowed = Boolean(on); }, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
   return api;
 }

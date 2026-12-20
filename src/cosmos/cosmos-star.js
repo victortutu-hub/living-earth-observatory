@@ -38,8 +38,17 @@ export function formatPeriod(days) {
 }
 const planetLine = (p) => ({ name: p.name, text: `${p.method} · ${p.year} · ${formatPeriod(p.periodDays)}`, disputed: Boolean(p.controversial) });
 
+export const NO_NAME = 'No common name · catalogued by Gaia DR4';
+/** What stands for the name of a star without one. gaia: { id, state }; state: 'names' (they are not here yet), 'loading', 'failed'. */
+function nameless(star, { id, state }) {
+  if (state === 'names') return { title: 'Star', subtitle: null, note: 'Its name is still loading.' };
+  if (id) return { title: `Gaia DR4 ${id}`, subtitle: NO_NAME, note: null };
+  if (star.source !== 'Gaia DR4') return { title: 'Star', subtitle: null, note: 'Its name could not be loaded.' };
+  return { title: state === 'loading' ? 'Gaia DR4 …' : 'Gaia DR4 star', subtitle: NO_NAME, note: state === 'loading' ? 'Its number is loading.' : state === 'failed' ? 'Its number could not be loaded. Choose the star again to retry.' : null };
+}
+
 /** Everything the panel shows. star: cosmos-data.js; entry: its names and planets, or null; i: its index (0 is the nearest). */
-export function starFacts(star, entry, i, relation) {
+export function starFacts(star, entry, i, relation, gaia = { id: null, state: null }) {
   const title = starTitle(entry); const type = starType(star, relation); const distance = formatDistance(star);
   const bV = star.colorSource === 'bV';
   const colour = star.bpRp !== null ? { value: star.bpRp.toFixed(3), index: 'BP−RP' } : bV && entry ? { value: entry.bV.toFixed(3), index: 'B−V' } : { value: bV ? '…' : 'not measured', index: bV ? 'B−V' : 'BP−RP' };
@@ -48,8 +57,8 @@ export function starFacts(star, entry, i, relation) {
     ? { value: `${thousands(Math.round(star.colorTeff / 10) * 10)} K`, source: `from ${colour.index} (Mamajek’s dwarf sequence)` }
     : { value: 'not from the colour', source: star.colorLabel ?? '' };
   return {
-    i, title: title?.text ?? 'Unnamed star', kind: title?.kind ?? null, also: title ? otherNames(entry, title) : [],
-    note: title ? null : 'The files of this page do not hold its Gaia source_id.',
+    i, kind: title?.kind ?? null, also: title ? otherNames(entry, title) : [], ...(title ? { title: title.text, subtitle: null, note: null } : nameless(star, gaia)),
+    gaiaId: entry?.gaiaDr4 ?? gaia.id,
     type, nearest: i === 0, distance, lightYears: formatLightYears(star.dist50), colour,
     temperature: { ...temperature, kelvin: star.colorTeff, gaia: fromGaia === null ? null : `${thousands(fromGaia)} K` },
     warning: star.teffConflict ? `The two temperatures disagree by more than 25 %: ${temperature.value} from the colour, ${thousands(fromGaia)} K from Gaia DR4. Neither is certain.` : null,

@@ -22,7 +22,7 @@ export function page({ small = false, reduced = false, seen = false } = {}) {
   const store = new Map(seen ? [['cosmos-opening-seen', '1']] : []);
   const win = { innerWidth: small ? 390 : 1440, innerHeight: small ? 844 : 900, devicePixelRatio: 1, performance: { now: () => clock },
     matchMedia: (q) => ({ matches: q.includes('reduced-motion') ? reduced : small }), addEventListener: listeners.addEventListener, setTimeout: (fn, ms) => setTimeout(fn, ms),
-    requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame: () => { frames.length = 0; }, createImageBitmap: async () => ({ close() {} }) };
+    requestAnimationFrame: (fn) => frames.push(fn), cancelAnimationFrame: () => { frames.length = 0; }, createImageBitmap: async () => ({ close() {} }), copied: [], navigator: { clipboard: { writeText: async (text) => { if (win.copyRefused) throw new Error('refused'); win.copied.push(text); } } } };
   const tick = (ms = 50) => { clock += ms; frames.splice(0).forEach((fn) => fn(clock)); };
   return { doc, win, body, tick, key: (key) => listeners.fire('keydown', { key }), $: doc.getElementById, storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } };
 }

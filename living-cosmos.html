@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos04">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos04c">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
@@ -89,7 +89,7 @@
       <button id="cosmosStarClose" type="button" aria-label="Close panel"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
     <div class="cosmos-star-body" tabindex="0" role="group" aria-label="About this star">
-      <p id="cosmosStarAlso"></p>
+      <div class="cosmos-star-names"><p id="cosmosStarAlso"></p><button id="cosmosStarCopy" class="cosmos-star-copy" type="button" aria-live="polite" hidden>Copy Gaia ID</button></div>
       <div id="cosmosStarScale" class="cosmos-star-scale" aria-hidden="true"><div id="cosmosStarBar"></div><div id="cosmosStarMark"></div></div>
       <dl id="cosmosStarFacts"></dl>
       <p id="cosmosStarWarning" class="cosmos-star-warning" hidden></p>
@@ -97,6 +97,7 @@
       <div id="cosmosStarPlanets" class="cosmos-star-planets" hidden>
         <p class="cosmos-star-count"><b data-kind="reported">REPORTED</b><span id="cosmosStarPlanetCount"></span></p>
         <ul id="cosmosStarPlanetList"></ul>
+        <p class="cosmos-star-match">Discovery year as listed in the NASA Exoplanet Archive</p>
         <p id="cosmosStarMatch" class="cosmos-star-match"></p>
       </div>
       <div id="cosmosStarTags" class="cosmos-star-tags"></div>
