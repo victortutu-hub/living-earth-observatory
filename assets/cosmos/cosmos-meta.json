@@ -1,5 +1,5 @@
 {
- "format": "luminomorphism.cosmos/2",
+ "format": "luminomorphism.cosmos/3",
  "note": "Living Cosmos (COS-01): the stars within 100 pc. Positions, magnitudes and colours are Gaia DR4 measurements; the bright stars Gaia does not give are listed by GCNS and measured by Hipparcos, and are marked; planets are reported by the NASA Exoplanet Archive. Built by tools/build-cosmos.mjs; the raw files are not distributed.",
  "provenance": {
   "positions": "OBSERVED (parallax and direction)",
@@ -83,7 +83,7 @@
      "Gaia DR4",
      "GCNS missing list",
      "Hipparcos (van Leeuwen 2007)",
-     "Hipparcos (ESA 1997)"
+     "Kervella et al. 2016"
     ]
    },
    "teffConflict": {
@@ -97,9 +97,14 @@
     "values": [
      "none",
      "bpRp",
-     "bV"
+     "bV",
+     "outside-relation"
     ],
-    "note": "where the colour of the star comes from, through temperature.relation: bpRp = Gaia BP-RP, bV = Johnson B-V of Hipparcos, none = no measured colour, or a colour outside the relation (no colour is given then)"
+    "labels": {
+     "none": "no colour measured",
+     "outside-relation": "colour outside the relation"
+    },
+    "note": "where the colour of the star comes from, through temperature.relation: bpRp = Gaia BP-RP, bV = Johnson B-V of Hipparcos, none = no measured colour, outside-relation = a measured colour that the relation does not cover; the last two give no colour to draw"
    }
   },
   "files": {
@@ -107,7 +112,7 @@
     "file": "stars-100pc.bin",
     "count": 304176,
     "bytes": 6083520,
-    "sha256": "1fe1ec6864ca5239e592f72e925073e7ed3efc5cae93cef787deefdf8b782c7b",
+    "sha256": "396160f5ea9e9d52790a929d2b02fb01cf3de7857e789bab81066272431633a2",
     "offsets": {
      "dist50": 0,
      "dirU": 1216704,
@@ -124,7 +129,7 @@
     "file": "stars-25pc.bin",
     "count": 5324,
     "bytes": 106480,
-    "sha256": "dc46b19c95296aeb8490002762a4f39495b6c91b2f5783515ea9b9997e077f9f",
+    "sha256": "04f15f8248d9e745f0de41f8402aa39ae0fcd43f45a10fc23136a5cab5579bb6",
     "offsets": {
      "dist50": 0,
      "dirU": 21296,
@@ -174,7 +179,7 @@
    "Gaia DR4": 304088,
    "GCNS missing list": 2,
    "Hipparcos (van Leeuwen 2007)": 84,
-   "Hipparcos (ESA 1997)": 2
+   "Kervella et al. 2016": 2
   },
   "temperature": {
    "none (no colour)": 7041,
@@ -187,13 +192,10 @@
   },
   "teffConflict": 22120,
   "colorSource": {
-   "none": 11786,
+   "none": 8153,
    "bpRp": 292304,
-   "bV": 86
-  },
-  "noneByReason": {
-   "no measured colour": 8153,
-   "measured colour outside the relation": 3633
+   "bV": 86,
+   "outside-relation": 3633
   },
   "noGmag": 3,
   "named": 1534,
@@ -278,7 +280,7 @@
    "otherwise the dwarf sequence of E. Mamajek, Bp-Rp -> Teff, linear between its rows",
    "outside the range of the sequence no temperature is given",
    "the Hipparcos stars: Johnson B-V -> Teff, on the B-V column of the same table, with the same limits",
-   "the colour drawn for a star comes from its colour index (colorSource), never from the Gaia temperature; with colorSource \"none\" the star has no colour"
+   "the colour drawn for a star comes from its colour index (colorSource), never from the Gaia temperature; with colorSource \"none\" or \"outside-relation\" the star has no colour"
   ],
   "relation": {
    "columns": [
@@ -1438,7 +1440,7 @@
    }
   ],
   "failedSolutions": {
-   "rule": "F2 = 99 (the limit of the column) means that the new reduction has no valid solution; the parallax of the catalogue of 1997 is used, and the source says so",
+   "rule": "F2 = 99 (the limit of the column) means that the new reduction has no valid solution; a parallax published for the star is used instead, and the source says so; V, B-V and V-I stay those of Hipparcos",
    "stars": [
     {
      "name": "* alf Cen A",
@@ -1448,9 +1450,19 @@
       "errorMas": 4.11,
       "F2": 99
      },
-     "used": {
+     "catalogue1997": {
       "parallaxMas": 742.12,
       "errorMas": 1.4
+     },
+     "used": {
+      "parallaxMas": 747.17,
+      "errorMas": 0.61,
+      "source": 3,
+      "citation": "Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, Close stellar conjunctions of alpha Centauri A and B until 2050, A&A 594, A107 (section 3.1 and Table 1)",
+      "doi": "10.1051/0004-6361/201629201",
+      "url": "https://arxiv.org/pdf/1610.06079",
+      "sha256": "8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2",
+      "date": "2026-12-20"
      }
     },
     {
@@ -1461,9 +1473,19 @@
       "errorMas": 25.9,
       "F2": 99
      },
-     "used": {
+     "catalogue1997": {
       "parallaxMas": 742.12,
       "errorMas": 1.4
+     },
+     "used": {
+      "parallaxMas": 747.17,
+      "errorMas": 0.61,
+      "source": 3,
+      "citation": "Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, Close stellar conjunctions of alpha Centauri A and B until 2050, A&A 594, A107 (section 3.1 and Table 1)",
+      "doi": "10.1051/0004-6361/201629201",
+      "url": "https://arxiv.org/pdf/1610.06079",
+      "sha256": "8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2",
+      "date": "2026-12-20"
      }
     }
    ]
@@ -1546,13 +1568,13 @@
   {
    "name": "Rigil Kentaurus",
    "i": 1,
-   "source": "Hipparcos (ESA 1997)",
+   "source": "Kervella et al. 2016",
    "gaiaDr4": null,
    "raDeg": 219.902058,
    "decDeg": -60.833993,
-   "parallaxMas": 742.12,
-   "parallaxErrorMas": 1.4,
-   "distPc": 1.3474909718104888,
+   "parallaxMas": 747.17,
+   "parallaxErrorMas": 0.61,
+   "distPc": 1.338383500408207,
    "gMag": -0.1411592415979,
    "bpRp": null,
    "teffK": 5550,
@@ -1569,13 +1591,13 @@
   {
    "name": "Toliman",
    "i": 2,
-   "source": "Hipparcos (ESA 1997)",
+   "source": "Kervella et al. 2016",
    "gaiaDr4": null,
    "raDeg": 219.896096,
    "decDeg": -60.837528,
-   "parallaxMas": 742.12,
-   "parallaxErrorMas": 1.4,
-   "distPc": 1.3474909718104888,
+   "parallaxMas": 747.17,
+   "parallaxErrorMas": 0.61,
+   "distPc": 1.338383500408207,
    "gMag": 1.1499493070336002,
    "bpRp": null,
    "teffK": 5059.245283018868,
@@ -1794,13 +1816,20 @@
   "source": "NASA Exoplanet Archive, pscomppars, sy_dist <= 100 pc",
   "hosts": 1101,
   "planets": 1624,
-  "matchedHosts": 1075,
-  "matchedPlanets": 1594,
+  "matchedHosts": 1086,
+  "matchedPlanets": 1608,
   "identifierRule": "gaiadr4.dr3_neighbourhood: the rows with probable_match = true; if a source has none, its neighbour with the same source_id; never a match by position",
   "matchedVia": {
    "gaia_dr4_id": 940,
    "gaia_dr3_id -> dr3_neighbourhood": 132,
-   "gaia_dr2_id -> dr2_neighbourhood -> dr3_neighbourhood": 3
+   "gaia_dr2_id -> dr2_neighbourhood -> dr3_neighbourhood": 3,
+   "gaia-id-dpac": 5,
+   "hip-name": 6
+  },
+  "hostMatch": {
+   "gaia-id": "a Gaia identifier of the archive",
+   "gaia-id-dpac": "gaiadr4.nearest_stars_dynamics: the DR3 identifier or the Gliese name of the host gives the DR4 source",
+   "hip-name": "the HIP number of the archive, for a star taken from Hipparcos"
   },
   "dr4IdDiffersFromNeighbourhood": [],
   "unmatched": [
@@ -1823,38 +1852,8 @@
     "reason": "no Gaia identifier in the archive"
    },
    {
-    "host": "GJ 15 A",
-    "distPc": 3.56228,
-    "planets": 2,
-    "reason": "no counterpart in dr3_neighbourhood"
-   },
-   {
-    "host": "GJ 273",
-    "distPc": 5.921535,
-    "planets": 2,
-    "reason": "no Gaia identifier in the archive"
-   },
-   {
-    "host": "GJ 411",
-    "distPc": 5.675773,
-    "planets": 2,
-    "reason": "no Gaia identifier in the archive"
-   },
-   {
     "host": "GJ 86",
     "distPc": 10.7836,
-    "planets": 1,
-    "reason": "no counterpart in dr3_neighbourhood"
-   },
-   {
-    "host": "Gl 725 A",
-    "distPc": 3.5214,
-    "planets": 1,
-    "reason": "no counterpart in dr3_neighbourhood"
-   },
-   {
-    "host": "Gl 725 B",
-    "distPc": 6.842357,
     "planets": 1,
     "reason": "no counterpart in dr3_neighbourhood"
    },
@@ -1862,25 +1861,15 @@
     "host": "HD 196067",
     "distPc": 39.9346,
     "planets": 2,
-    "reason": "no counterpart in dr3_neighbourhood"
+    "reason": "no counterpart in dr3_neighbourhood",
+    "note": "ambiguous, pending SIMBAD"
    },
    {
     "host": "HD 220842",
     "distPc": 64.6498,
     "planets": 1,
-    "reason": "no counterpart in dr3_neighbourhood"
-   },
-   {
-    "host": "HD 62509",
-    "distPc": 10.34,
-    "planets": 1,
-    "reason": "no Gaia identifier in the archive"
-   },
-   {
-    "host": "HD 6860",
-    "distPc": 61.12469,
-    "planets": 1,
-    "reason": "no Gaia identifier in the archive"
+    "reason": "no counterpart in dr3_neighbourhood",
+    "note": "ambiguous, pending SIMBAD"
    },
    {
     "host": "HD 87646",
@@ -1935,34 +1924,20 @@
     "distPc": 10.1,
     "planets": 1,
     "reason": "no Gaia identifier in the archive"
-   },
-   {
-    "host": "alf Ari",
-    "distPc": 20.21019,
-    "planets": 1,
-    "reason": "no Gaia identifier in the archive"
-   },
-   {
-    "host": "alf Tau",
-    "distPc": 20.4332,
-    "planets": 1,
-    "reason": "no Gaia identifier in the archive"
-   },
-   {
-    "host": "bet UMi",
-    "distPc": 38.77472,
-    "planets": 1,
-    "reason": "no Gaia identifier in the archive"
-   },
-   {
-    "host": "gam1 Leo",
-    "distPc": 39.8883,
-    "planets": 1,
-    "reason": "no Gaia identifier in the archive"
    }
   ]
  },
  "sources": [
+  {
+   "name": "nasa-hosts-hip.json",
+   "url": "https://exoplanetarchive.ipac.caltech.edu/TAP",
+   "date": "2026-12-20",
+   "sha256": "5427a5f386ab39d26ead5a30e05c1c849412fe52b70309b6134217e93afb7337",
+   "bytes": 34408,
+   "query": "select distinct hostname,hip_name from pscomppars where sy_dist<=100 and hip_name is not null order by hostname",
+   "citation": "Christiansen et al. 2025 (the archive paper named by its acknowledgement page, Planetary Science Journal); NASA Exoplanet Archive, Planetary Systems Composite Parameters (pscomppars)",
+   "credit": "This research has made use of the NASA Exoplanet Archive, which is operated by the California Institute of Technology, under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program."
+  },
   {
    "name": "bayer-flamsteed-hip.tsv",
    "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=IV/27A/catalog&-out=HD,HIP,HR,Bayer,Fl,Cst,Vmag&-out.max=unlimited",

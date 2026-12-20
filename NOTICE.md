@@ -243,7 +243,9 @@ every source file is listed with its address, date and SHA-256 in
   (https://www.cosmos.esa.int/web/hipparcos/catalogues). “Credit: ESA”. Use here
   is **non-commercial**.
   Parallaxes come from van Leeuwen, F. 2007, “Validation of the new Hipparcos
-  reduction”, A&A 474, 653 (VizieR I/311; doi:10.1051/0004-6361:20078357). The
+  reduction”, A&A 474, 653 (VizieR I/311; doi:10.1051/0004-6361:20078357); for
+  Alpha Centauri A and B, from Kervella, P., Mignard, F., Mérand, A. & Thévenin,
+  F. 2016, A&A 594, A107 (doi:10.1051/0004-6361/201629201). The
   Bayer and Flamsteed names are linked to HIP numbers by Kostjuk, N. D. 2002,
   HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index (VizieR IV/27A). These tables were
   read from VizieR (CDS, Strasbourg), through its mirror at the CfA.

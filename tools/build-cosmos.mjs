@@ -50,6 +50,7 @@ const QUERIES = [
   { name: 'gcns-main.csv', base: GAVO_TAP, format: 'csv', maxrec: 400000, queries: ['SELECT source_id, ra, dec, parallax, parallax_error, pmra, pmdec, phot_g_mean_mag, phot_bp_mean_mag, phot_rp_mean_mag, adoptedrv, ruwe, gcns_prob, dist_16, dist_50, dist_84 FROM gcns.main'], sort: ['source_id'] },
   { name: 'gcns-missing.csv', base: GAVO_TAP, format: 'csv', maxrec: 10000, queries: ['SELECT main_id, ra, dec, plx_value, plx_bibcode, otype FROM gcns.missing_10mas'], sort: ['main_id'] },
   { name: 'nasa-pscomppars.json', base: NASA_TAP, format: 'json', sync: true, queries: ['select pl_name,hostname,gaia_dr4_id,gaia_dr3_id,gaia_dr2_id,sy_dist,discoverymethod,disc_year,pl_orbper,pl_rade,pl_bmasse,pl_bmassprov,pl_controv_flag from pscomppars where sy_dist<=100 order by pl_name'] },
+  { name: 'nasa-hosts-hip.json', base: NASA_TAP, format: 'json', sync: true, queries: ['select distinct hostname,hip_name from pscomppars where sy_dist<=100 and hip_name is not null order by hostname'] },
 ];
 // VizieR through its mirror at the CfA: the TAP service of the CDS did not answer on 2026-12-20. The mirror gives the same tables.
 const VIZIER = 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv';
@@ -206,6 +207,7 @@ export function readStarNames(text) {
 
 // ---- The sources used, as downloaded (url, date, size, sha256). The build refuses a file that differs.
 export const RECORDED = Object.freeze({
+  'nasa-hosts-hip.json': { url: 'https://exoplanetarchive.ipac.caltech.edu/TAP', date: '2026-12-20', bytes: 34408, sha256: '5427a5f386ab39d26ead5a30e05c1c849412fe52b70309b6134217e93afb7337' },
   'bayer-flamsteed-hip.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=IV/27A/catalog&-out=HD,HIP,HR,Bayer,Fl,Cst,Vmag&-out.max=unlimited', date: '2026-12-20', bytes: 145900, sha256: 'a4f556dda24d86bfec0d0a986400e92797905944c3ad365a38bd98bc4c35dfa8' },
   'hip-new-reduction.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/311/hip2&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,Sn,Plx,e_Plx,F2&-out.max=unlimited', date: '2026-12-20', bytes: 7889, sha256: '7dda8951640a17450a61d0543eafb60da7cbbce46a04dbbb8ca2e4413c32582b' },
   'hip-main.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,AstroRef,Vmag,B-V,V-I,CombMag,Plx,e_Plx&-out.max=unlimited', date: '2026-12-20', bytes: 10251, sha256: '5eb6e4234f607cbf1190fc5ca36a8e460f296476d0ade3dd514b3b0bf3c54ffc' },
@@ -301,10 +303,11 @@ const FIELDS = {
   nameIndex: { type: 'Uint32', note: '0 = no name; otherwise 1 + the position in the entries of cosmos-names.json' },
 };
 const TEFF_SOURCES = ['none (no colour)', 'Gaia DR4 teff', 'colour relation (dwarf)', 'colour relation (star far from the dwarf sequence)', 'none (colour outside the relation)', 'colour relation B-V (dwarf)', 'colour relation B-V (star far from the dwarf sequence)'];
-const STAR_SOURCES = ['Gaia DR4', 'GCNS missing list', 'Hipparcos (van Leeuwen 2007)', 'Hipparcos (ESA 1997)'];
-const COLOR_SOURCES = ['none', 'bpRp', 'bV'];
+const STAR_SOURCES = ['Gaia DR4', 'GCNS missing list', 'Hipparcos (van Leeuwen 2007)', 'Kervella et al. 2016'];
+const COLOR_SOURCES = ['none', 'bpRp', 'bV', 'outside-relation'];
+const COLOR_LABELS = { none: 'no colour measured', 'outside-relation': 'colour outside the relation' };
 const FLAGS = { teffSource: { shift: 0, mask: 7, values: TEFF_SOURCES }, source: { shift: 3, mask: 3, values: STAR_SOURCES }, teffConflict: { shift: 5, mask: 1, note: `the Gaia temperature differs by more than ${SELECTION.teffConflict * 100} % from the dwarf relation at the same colour (kept as published, marked)` },
-  colorSource: { shift: 6, mask: 3, values: COLOR_SOURCES, note: 'where the colour of the star comes from, through temperature.relation: bpRp = Gaia BP-RP, bV = Johnson B-V of Hipparcos, none = no measured colour, or a colour outside the relation (no colour is given then)' } };
+  colorSource: { shift: 6, mask: 3, values: COLOR_SOURCES, labels: COLOR_LABELS, note: 'where the colour of the star comes from, through temperature.relation: bpRp = Gaia BP-RP, bV = Johnson B-V of Hipparcos, none = no measured colour, outside-relation = a measured colour that the relation does not cover; the last two give no colour to draw' } };
 const ARRAYS = { Uint8: Uint8Array, Uint16: Uint16Array, Uint32: Uint32Array, Float32: Float32Array };
 
 export function encode(stars) {
@@ -404,9 +407,12 @@ const G_FROM_V = Object.freeze({ formula: 'G - V = sum of c[k] (V-I)^k', coeffic
 export const gFromV = (v, vi) => (vi > G_FROM_V.rangeVI[0] && vi < G_FROM_V.rangeVI[1] ? v + G_FROM_V.coefficients.reduce((sum, c, k) => sum + c * vi ** k, 0) : null);
 const FAILED_F2 = 99; // the largest value the goodness-of-fit column can hold: the new reduction found no solution
 const LEEUWEN = '2007A&A...474..653V';
+// Where the new reduction failed: a parallax read from a published article (section 3.1 and Table 1; one value for the system).
+const ALPHA_CEN = Object.freeze({ parallaxMas: 747.17, errorMas: 0.61, source: 3, citation: 'Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, Close stellar conjunctions of alpha Centauri A and B until 2050, A&A 594, A107 (section 3.1 and Table 1)', doi: '10.1051/0004-6361/201629201', url: 'https://arxiv.org/pdf/1610.06079', sha256: '8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2', date: '2026-12-20' });
+const PUBLISHED_PARALLAX = Object.freeze({ 71683: ALPHA_CEN, 71681: ALPHA_CEN });
 
 /** Completes the stars of the GCNS missing list from Hipparcos. Returns the ones kept and what is missing, with the reason. */
-export function addHipparcos(list, { index, newReduction, main }) {
+export function addHipparcos(list, { index, newReduction, main, published = PUBLISHED_PARALLAX }) {
   const byHip = (rows) => new Map(rows.map((r) => [r.HIP, r])); const leeuwen = byHip(newReduction); const catalogue = byHip(main);
   const kept = []; const excluded = []; const incomplete = []; const failedSolutions = []; let confirmed = 0;
   for (const s of list) {
@@ -414,11 +420,15 @@ export function addHipparcos(list, { index, newReduction, main }) {
     // A named component must be the one the entry of the catalogue refers to (AstroRef): the light or place of another star is not used.
     if (component) hips = hips.filter((h) => catalogue.get(h)?.AstroRef === component);
     if (hips.length !== 1) { incomplete.push({ name: s.mainId, missing: 'all the Hipparcos values', reason: component ? `no Hipparcos entry of its own: component ${component} is not the reference star of an entry` : 'no HIP number of its own in the index (the star shares the entry of its companion)' }); kept.push(s); continue; }
-    const [hip] = hips; const cat = catalogue.get(hip); let solution = leeuwen.get(hip); let source = 2;
+    const [hip] = hips; const cat = catalogue.get(hip); const solution = leeuwen.get(hip); let source = 2;
     if (!cat || !solution) throw new Error(`HIP ${hip} (${s.mainId}) is not in the two Hipparcos files`);
     if (s.bibcode === LEEUWEN) { if (Number(solution.Plx) !== s.parallax) throw new Error(`${s.mainId}: the list says ${s.parallax} mas from van Leeuwen 2007, HIP ${hip} has ${solution.Plx}`); confirmed += 1; }
-    if (Number(solution.F2) >= FAILED_F2) { failedSolutions.push({ name: s.mainId, hip, newReduction: { parallaxMas: Number(solution.Plx), errorMas: Number(solution.e_Plx), F2: Number(solution.F2) }, used: { parallaxMas: Number(cat.Plx), errorMas: Number(cat.e_Plx) } }); solution = cat; source = 3; }
-    const parallax = Number(solution.Plx); const error = Number(solution.e_Plx);
+    let parallax = Number(solution.Plx); let error = Number(solution.e_Plx);
+    if (Number(solution.F2) >= FAILED_F2) {
+      const other = published[hip]; if (!other) throw new Error(`${s.mainId}: the new reduction has no valid solution for HIP ${hip}, and no published parallax is given`);
+      failedSolutions.push({ name: s.mainId, hip, newReduction: { parallaxMas: Number(solution.Plx), errorMas: Number(solution.e_Plx), F2: Number(solution.F2) }, catalogue1997: { parallaxMas: Number(cat.Plx), errorMas: Number(cat.e_Plx) }, used: other });
+      parallax = other.parallaxMas; error = other.errorMas; source = other.source;
+    }
     if (parallax < SELECTION.minParallaxMas) { excluded.push({ name: s.mainId, hip, parallaxMas: parallax, errorMas: error, listParallaxMas: s.parallax, listBibcode: s.bibcode, reason: 'beyond 100 pc in Hipparcos (van Leeuwen 2007)' }); continue; }
     const vMag = Number(cat.Vmag); const bV = num(cat['B-V']); const vI = num(cat['V-I']); const gMag = vI === null ? null : gFromV(vMag, vI);
     if (gMag === null) incomplete.push({ name: s.mainId, hip, missing: 'G', reason: `V-I ${vI} is outside the range of the transformation (${G_FROM_V.rangeVI.join(' to ')}); V = ${vMag}` });
@@ -431,7 +441,7 @@ export function addHipparcos(list, { index, newReduction, main }) {
 /** Johnson B-V of a Hipparcos star: the same rule as BP-RP, on the B-V column of the same table. */
 function assignColourBV(star, table) {
   const dwarf = star.bV === null ? null : dwarfAt(table, star.bV);
-  star.teffConflict = false; star.teff = dwarf ? dwarf.teff : null; star.colorSource = dwarf ? 2 : 0;
+  star.teffConflict = false; star.teff = dwarf ? dwarf.teff : null; star.colorSource = dwarf ? 2 : star.bV === null ? 0 : 3;
   const far = dwarf && Math.abs(star.vMag - 5 * Math.log10(star.dist) + 5 - dwarf.absG) > SELECTION.nonDwarfMag;
   star.teffSource = star.bV === null ? 0 : !dwarf ? 4 : far ? 6 : 5;
 }
@@ -440,7 +450,7 @@ function assignTemperature(star, table, hot) {
   const dwarf = star.bpRp === null ? null : dwarfAt(table, star.bpRp);
   const absG = star.gMag === null ? null : star.gMag - 5 * Math.log10(star.dist) + 5;
   const gaia = hot.get(star.id) ?? star.gaiaTeff;
-  star.colorSource = star.bpRp !== null && dwarfAt(table, Math.round(star.bpRp * 1000) / 1000) ? 1 : 0; // on the stored value (0.001 mag), which the reader sees
+  star.colorSource = star.bpRp === null ? 0 : dwarfAt(table, Math.round(star.bpRp * 1000) / 1000) ? 1 : 3; // on the stored value (0.001 mag), which the reader sees
   star.teffConflict = gaia !== null && dwarf !== null && Math.abs(gaia / dwarf.teff - 1) > SELECTION.teffConflict;
   star.teff = gaia ?? (dwarf ? dwarf.teff : null);
   const far = dwarf !== null && absG !== null && Math.abs(absG - dwarf.absG) > SELECTION.nonDwarfMag;
@@ -496,7 +506,15 @@ function whyNot(r, rejected) {
 }
 
 // ---- Planets: a host is matched by its Gaia identifier only.
-function matchPlanets(src, gaiaById, dropped, rejected) {
+const gliese = (name) => (name || '').replace(/^Gl\b/, 'GJ').replace(/\s+/g, ' ').trim(); // Gl and GJ are the same catalogue
+const AMBIGUOUS = Object.freeze({ 'HD 196067': 'ambiguous, pending SIMBAD', 'HD 220842': 'ambiguous, pending SIMBAD' }); // one DR4 neighbour of nearly the same magnitude, with another identifier and not marked probable
+
+function matchPlanets(src, gaiaById, dropped, rejected, aux) {
+  // Two more ways, for the hosts the identifiers of the archive leave out: the DPAC sample of 10 pc (its DR3 identifier, or its
+  // Gliese name), and the HIP number of the archive for the stars taken from Hipparcos.
+  const sample = src.csv('dr4-nearest-dynamics.csv'); const hipOf = new Map(JSON.parse(src.text('nasa-hosts-hip.json')).map((r) => [r.hostname, r.hip_name.match(/\d+/)[0]]));
+  const byHip = new Map(aux.filter((s) => s.hip).map((s) => [s.hip, s]));
+  const inSample = (h) => gaiaById.get(sample.find((r) => (h.dr3 && r.dr3_source_id === h.dr3) || (r.gliese && gliese(r.gliese) === gliese(h.host)))?.source_id);
   const probable = (name, key) => new Map([...counterparts(src.csv(name), key).groups].map(([id, rows]) => [id, rows.map((r) => r.source_id)]));
   const dr3 = probable('dr4-hosts-dr3.csv', 'dr3_source_id'); const dr2 = probable('dr3-hosts-dr2.csv', 'dr2_source_id');
   const rows = new Map(src.csv('dr4-hosts-rows.csv').map((r) => [r.source_id, r]));
@@ -505,19 +523,21 @@ function matchPlanets(src, gaiaById, dropped, rejected) {
     if (!hosts.has(p.hostname)) hosts.set(p.hostname, { host: p.hostname, distPc: p.sy_dist, dr4: idOf(p.gaia_dr4_id), dr3: idOf(p.gaia_dr3_id), dr2: idOf(p.gaia_dr2_id), planets: [] });
     hosts.get(p.hostname).planets.push({ name: p.pl_name, method: p.discoverymethod, year: p.disc_year, periodDays: p.pl_orbper, radiusEarth: p.pl_rade, massEarth: p.pl_bmasse, massKind: p.pl_bmassprov, ...(p.pl_controv_flag ? { controversial: true } : {}) });
   }
-  const matched = []; const unmatched = []; const via = { 'gaia_dr4_id': 0, 'gaia_dr3_id -> dr3_neighbourhood': 0, 'gaia_dr2_id -> dr2_neighbourhood -> dr3_neighbourhood': 0 }; const differ = [];
+  const matched = []; const unmatched = []; const via = { 'gaia_dr4_id': 0, 'gaia_dr3_id -> dr3_neighbourhood': 0, 'gaia_dr2_id -> dr2_neighbourhood -> dr3_neighbourhood': 0, 'gaia-id-dpac': 0, 'hip-name': 0 }; const differ = [];
   for (const h of hosts.values()) {
     const routes = Object.keys(via); const viaDr3 = dr3.get(h.dr3) || [];
     const [route, ids] = h.dr4 ? [routes[0], [h.dr4]] : h.dr3 ? [routes[1], viaDr3] : [routes[2], dr2.get(h.dr2) || []];
     if (h.dr4 && viaDr3.length && !viaDr3.includes(h.dr4)) differ.push(h.host);
     const star = ids.map((id) => gaiaById.get(id) || gaiaById.get(dropped.get(id))).find(Boolean);
-    if (star) { via[route] += 1; matched.push({ ...h, star }); continue; }
+    if (star) { via[route] += 1; matched.push({ ...h, star, match: 'gaia-id' }); continue; }
+    const near = inSample(h); const bright = byHip.get(hipOf.get(h.host));
+    if (near || bright) { const match = near ? 'gaia-id-dpac' : 'hip-name'; via[match] += 1; matched.push({ ...h, star: near || bright, match }); continue; }
     const r = rows.get(ids[0]); let reason;
     if (!h.dr4 && !h.dr3 && !h.dr2) reason = 'no Gaia identifier in the archive';
     else if (!ids.length) reason = 'no counterpart in dr3_neighbourhood';
     else if (!r) reason = 'identifier not in gaiadr4.gaia_source';
     else reason = whyNot(r, rejected);
-    unmatched.push({ host: h.host, distPc: h.distPc, planets: h.planets.length, reason });
+    unmatched.push({ host: h.host, distPc: h.distPc, planets: h.planets.length, reason, ...(AMBIGUOUS[h.host] ? { note: AMBIGUOUS[h.host] } : {}) });
   }
   return { hosts: hosts.size, planets: [...hosts.values()].reduce((n, h) => n + h.planets.length, 0), matched, unmatched, via, differ };
 }
@@ -600,11 +620,11 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
   stars.forEach((s, i) => { s.i = i; s.oct = unitToOct(icrsToGalactic(s.ra, s.dec)); s.nameIndex = 0; if (s.hip) assignColourBV(s, tableBV); else assignTemperature(s, table, hot); });
 
   const { names, add, iau } = collectNames(src, gaiaById, aux);
-  const planets = matchPlanets(src, gaiaById, dropped, rejected);
-  for (const h of planets.matched) { add(h.star, h.host, 'NASA Exoplanet Archive (host name)'); (h.star.planets ||= []).push(...h.planets); }
+  const planets = matchPlanets(src, gaiaById, dropped, rejected, aux);
+  for (const h of planets.matched) { add(h.star, h.host, 'NASA Exoplanet Archive (host name)'); (h.star.planets ||= []).push(...h.planets); h.star.hostMatch ??= h.match; }
   const entries = [...names].sort((a, b) => a[0].i - b[0].i).map(([star, n], k) => {
     star.nameIndex = k + 1;
-    return { i: star.i, name: n.name, ...(n.aliases.length ? { aliases: n.aliases } : {}), nameSource: n.nameSource, ...(star.id ? { gaiaDr4: star.id } : star.hip ? { hip: star.hip, vMag: star.vMag, bV: star.bV, vI: star.vI, ...(star.combined ? { combinedLight: true } : {}) } : { parallaxBibcode: star.bibcode }), ...(star.planets ? { planets: star.planets } : {}) };
+    return { i: star.i, name: n.name, ...(n.aliases.length ? { aliases: n.aliases } : {}), nameSource: n.nameSource, ...(star.id ? { gaiaDr4: star.id } : star.hip ? { hip: star.hip, vMag: star.vMag, bV: star.bV, vI: star.vI, ...(star.combined ? { combinedLight: true } : {}) } : { parallaxBibcode: star.bibcode }), ...(star.planets ? { hostMatch: star.hostMatch, planets: star.planets } : {}) };
   });
 
   const comparison = compareGcns(src, gaiaById, dropped, rejected, link);
@@ -627,13 +647,13 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
   }
   const biases = gaiaStars.map((s) => s.bias).filter((b) => b !== null).sort((a, b) => a - b); const bias = biases[biases.length >> 1];
   const meta = {
-    format: 'luminomorphism.cosmos/2',
+    format: 'luminomorphism.cosmos/3',
     note: 'Living Cosmos (COS-01): the stars within 100 pc. Positions, magnitudes and colours are Gaia DR4 measurements; the bright stars Gaia does not give are listed by GCNS and measured by Hipparcos, and are marked; planets are reported by the NASA Exoplanet Archive. Built by tools/build-cosmos.mjs; the raw files are not distributed.',
     provenance: { positions: 'OBSERVED (parallax and direction)', photometry: 'OBSERVED; COMPUTED for the G of the Hipparcos stars (from V and V-I)', absoluteMagnitude: 'COMPUTED: G - 5 log10(distance in pc) + 5, no extinction', temperature: 'COMPUTED: Gaia DR4 astrophysical parameters, or a published colour relation', planets: 'REPORTED' },
     binary: { byteOrder: 'little-endian; every column is split into byte planes (the lowest byte of all the stars first, the highest last)', order: 'increasing distance; stars-25pc.bin holds the first stars of stars-100pc.bin, with the same indices', fields: FIELDS, flags: FLAGS,
       files: { 'stars-100pc': { file: 'stars-100pc.bin', count: stars.length, bytes: full.bytes.length, sha256: sha256(full.bytes), offsets: full.offsets }, 'stars-25pc': { file: 'stars-25pc.bin', count: near.length, bytes: small.bytes.length, sha256: sha256(small.bytes), offsets: small.offsets } } },
     frame: { axes: 'heliocentric galactic cartesian, pc: x to the galactic centre, y along the galactic rotation, z to the north galactic pole; the Sun at the origin', matrixIcrsToGalactic: GALACTIC_MATRIX, ...GALACTIC_SOURCE, epoch: 'Gaia DR4 positions at J2017.5; the stars of the GCNS missing list at J2000 (SIMBAD)' },
-    counts: { total: stars.length, byRadiusPc: countWithin(stars), bySource: tally(STAR_SOURCES, (s) => s.source), temperature: tally(TEFF_SOURCES, (s) => s.teffSource), teffConflict: stars.filter((s) => s.teffConflict).length, colorSource: tally(COLOR_SOURCES, (s) => s.colorSource), noneByReason: { 'no measured colour': stars.filter((s) => !s.colorSource && s.bpRp === null && (s.bV ?? null) === null).length, 'measured colour outside the relation': stars.filter((s) => !s.colorSource && (s.bpRp !== null || (s.bV ?? null) !== null)).length }, noGmag: stars.filter((s) => s.gMag === null).length, named: entries.length, iauNames: iau },
+    counts: { total: stars.length, byRadiusPc: countWithin(stars), bySource: tally(STAR_SOURCES, (s) => s.source), temperature: tally(TEFF_SOURCES, (s) => s.teffSource), teffConflict: stars.filter((s) => s.teffConflict).length, colorSource: tally(COLOR_SOURCES, (s) => s.colorSource), noGmag: stars.filter((s) => s.gMag === null).length, named: entries.length, iauNames: iau },
     selection: {
       choice: 'These thresholds are a choice of this observatory, not of Gaia.', ...SELECTION,
       rule: [`parallax >= ${SELECTION.minParallaxMas} mas and parallax / parallax_error >= ${SELECTION.minParallaxOverError}`,
@@ -647,7 +667,7 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
     distance: { method: 'dist50 = 1000 / parallax (mas); dist16 and dist84 = 1000 / (parallax +/- parallax_error). gaia_source gives no geometric distance (distance_gspphot depends on a stellar model and is often missing), so the inverse of the parallax is used for every star.',
       limit: `Not a Bayesian distance: no prior. The tentative parallax bias of DR4 (median ${bias.toFixed(3)} mas for these stars, to be subtracted from the parallax) is not applied: at 100 pc it would shorten the distance by ${(Math.abs(bias) * 10).toFixed(1)} %. The Hipparcos stars use the parallax and error of van Leeuwen 2007 in the same way, without the parallax_over_error threshold. A star left with the GCNS missing list alone has no interval, because the list gives no parallax error.` },
     temperature: { rule: ['Gaia DR4 gaia_source.teff where it exists (for sources of the known issue on ap_hot, the GSP-Phot value, as ESA tells)', 'otherwise the dwarf sequence of E. Mamajek, Bp-Rp -> Teff, linear between its rows', 'outside the range of the sequence no temperature is given', 'the Hipparcos stars: Johnson B-V -> Teff, on the B-V column of the same table, with the same limits',
-        'the colour drawn for a star comes from its colour index (colorSource), never from the Gaia temperature; with colorSource "none" the star has no colour'],
+        'the colour drawn for a star comes from its colour index (colorSource), never from the Gaia temperature; with colorSource "none" or "outside-relation" the star has no colour'],
       relation: { columns: ['Bp-Rp', 'Teff [K]', 'M_G'], rangeBpRp: [table[0].bpRp, table.at(-1).bpRp], types: [table[0].type, table.at(-1).type], points: table.map((r) => [r.bpRp, r.teff, r.absG]), system: 'Gaia DR2 colours, applied to DR4 colours', url: FILES.find((f) => f.name === 'mamajek-dwarfs.txt').url, citation: CREDITS.mamajek.citation },
       relationBV: { columns: ['B-V', 'Teff [K]', 'M_V'], rangeBV: [tableBV[0].bpRp, tableBV.at(-1).bpRp], types: [tableBV[0].type, tableBV.at(-1).type], points: tableBV.map((r) => [r.bpRp, r.teff, r.absG]), system: 'Johnson', limit: 'made for dwarfs: for the giants (Arcturus, Aldebaran) the temperature is an approximation' },
       nonDwarf: `a star more than ${SELECTION.nonDwarfMag} mag from the sequence at its colour is marked (white dwarfs, giants): the relation is made for dwarfs`, correctedKnownIssue: gaiaStars.filter((s) => hot.has(s.id)).length },
@@ -656,16 +676,16 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
     hipparcos: { tables: { parallax: 'VizieR I/311/hip2 (HIP, Sn, Plx, e_Plx, F2)', photometry: 'VizieR I/239/hip_main (HIP, AstroRef, Vmag, B-V, V-I, CombMag, Plx, e_Plx)', names: 'VizieR IV/27A/catalog (HIP, Bayer, Fl, Cst)' },
       match: 'by name: the Bayer or Flamsteed name of the list -> HIP in the index of Kostjuk; a component letter must be the AstroRef of the entry; never by position', parallaxEqualToTheList: hipparcos.confirmed,
       stars: listed.length, complete: aux.filter((s) => s.hip && s.gMag !== null && s.bV !== null).length, excluded: hipparcos.excluded, incomplete: hipparcos.incomplete,
-      failedSolutions: { rule: `F2 = ${FAILED_F2} (the limit of the column) means that the new reduction has no valid solution; the parallax of the catalogue of 1997 is used, and the source says so`, stars: hipparcos.failedSolutions },
+      failedSolutions: { rule: `F2 = ${FAILED_F2} (the limit of the column) means that the new reduction has no valid solution; a parallax published for the star is used instead, and the source says so; V, B-V and V-I stay those of Hipparcos`, stars: hipparcos.failedSolutions },
       gMag: G_FROM_V, combinedLight: { note: 'CombMag = *: V, B-V and V-I are of the components together', stars: aux.filter((s) => s.combined).map((s) => s.mainId) }, positions: 'those of the list (J2000)' },
     control, gcns: comparison.summary,
-    planets: { source: 'NASA Exoplanet Archive, pscomppars, sy_dist <= 100 pc', hosts: planets.hosts, planets: planets.planets, matchedHosts: planets.matched.length, matchedPlanets: planets.matched.reduce((n, h) => n + h.planets.length, 0), identifierRule: DR3_RULE, matchedVia: planets.via, dr4IdDiffersFromNeighbourhood: planets.differ, unmatched: planets.unmatched },
+    planets: { source: 'NASA Exoplanet Archive, pscomppars, sy_dist <= 100 pc', hosts: planets.hosts, planets: planets.planets, matchedHosts: planets.matched.length, matchedPlanets: planets.matched.reduce((n, h) => n + h.planets.length, 0), identifierRule: DR3_RULE, matchedVia: planets.via, hostMatch: { 'gaia-id': 'a Gaia identifier of the archive', 'gaia-id-dpac': 'gaiadr4.nearest_stars_dynamics: the DR3 identifier or the Gliese name of the host gives the DR4 source', 'hip-name': 'the HIP number of the archive, for a star taken from Hipparcos' }, dr4IdDiffersFromNeighbourhood: planets.differ, unmatched: planets.unmatched },
     sources: Object.entries(recorded).map(([name, r]) => { const c = creditOf(name); const q = QUERIES.find((x) => x.name === name)?.queries; return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(q ? { query: queryText(q[0]) } : {}), citation: c.citation, credit: c.credit, ...(c.license ? { license: c.license } : {}) }; }),
     documentation: { gaia_source: `${DM}/sec_dm_main_source_catalogue/ssec_dm_gaia_source.html`, dr3_neighbourhood: `${DM}/sec_dm_cross_match/ssec_dm_dr3_neighbourhood.html`, bright_source_astrometry: `${DM}/sec_dm_bright_stars/ssec_dm_bright_source_astrometry.html`, nearest_stars_dynamics: `${DM}/sec_dm_performance_verification/ssec_dm_nearest_stars_dynamics.html` },
     credits: CREDITS,
   };
   const outputs = { 'stars-100pc.bin': full.bytes, 'stars-25pc.bin': small.bytes,
-    'cosmos-names.json': Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-names/2', note: 'i = index of the star in the binaries; gaiaDr4 = Gaia DR4 source_id; planets as reported by the NASA Exoplanet Archive', entries })}\n`),
+    'cosmos-names.json': Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-names/3', note: 'i = index of the star in the binaries; gaiaDr4 = Gaia DR4 source_id; planets as reported by the NASA Exoplanet Archive', entries })}\n`),
     'cosmos-meta.json': Buffer.from(`${JSON.stringify(meta, null, 1)}\n`) };
   fs.mkdirSync(outDir, { recursive: true });
   for (const name of OUTPUT_FILES) fs.writeFileSync(path.join(outDir, name), outputs[name], { flag: force ? 'w' : 'wx' });

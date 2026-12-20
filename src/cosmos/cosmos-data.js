@@ -6,7 +6,7 @@
 // 25 pc file holds the first stars of the 100 pc file: an index means the same star in both.
 // Positions: heliocentric galactic cartesian, parsecs; x towards the galactic centre, y along the rotation, z to the north pole.
 
-const FORMAT = 'luminomorphism.cosmos/2';
+const FORMAT = 'luminomorphism.cosmos/3';
 const BYTES = { Uint8: 1, Uint16: 2, Uint32: 4, Float32: 4 };
 const ARRAYS = { Uint8: Uint8Array, Uint16: Uint16Array, Uint32: Uint32Array, Float32: Float32Array };
 
@@ -88,12 +88,13 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     const entry = entries[col.nameIndex[i] - 1];
     const colorSource = bits.colorSource.values[(flags >> bits.colorSource.shift) & bits.colorSource.mask];
     const bpRp = thousandths(scaled('bpRp', i)); const teff = scaled('teff', i);
-    // The colour to draw: a temperature read from the measured colour index, not the Gaia temperature (teff); null when colorSource is 'none'.
+    // The colour to draw: a temperature read from the measured colour index, not the Gaia temperature (teff); null when colorSource is 'none' or
+    // 'outside-relation' (colorLabel then says which).
     const colorTeff = colorSource === 'bpRp' ? relationTeff(meta.temperature.relation.points, bpRp) : colorSource === 'bV' ? teff : null;
     return {
       x: positions[i * 3], y: positions[i * 3 + 1], z: positions[i * 3 + 2],
       dist16: e === null ? null : dist50 / (1 + e), dist50, dist84: e === null ? null : dist50 / (1 - e),
-      bpRp, colorSource, colorTeff, gMag, absG: gMag === null ? null : absoluteMagnitude(gMag, dist50),
+      bpRp, colorSource, colorTeff, colorLabel: bits.colorSource.labels[colorSource] ?? null, gMag, absG: gMag === null ? null : absoluteMagnitude(gMag, dist50),
       teff, teffSource: bits.teffSource.values[(flags >> bits.teffSource.shift) & bits.teffSource.mask],
       source: bits.source.values[(flags >> bits.source.shift) & bits.source.mask],
       teffConflict: Boolean((flags >> bits.teffConflict.shift) & 1),

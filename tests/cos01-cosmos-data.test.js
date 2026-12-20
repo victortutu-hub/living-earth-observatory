@@ -92,8 +92,8 @@ describe('COS-01: geometry', () => {
 });
 
 describe('COS-01: stars', () => {
-  // Parallaxes [mas] read from the sources on 2026-12-20: gaiadr4.gaia_source, and for the last three Hipparcos (COS-01b): van Leeuwen 2007 for Sirius, the 1997 catalogue for Alpha Centauri.
-  const PARALLAX = { 'Proxima Centauri': 768.0238494578335, "Barnard's Star": 546.942835356706, 'Wolf 359': 415.1093166178932, 'Lalande 21185': 392.7447701715686, Sirius: 379.21, 'Rigil Kentaurus': 742.12, Toliman: 742.12 };
+  // Parallaxes [mas] read from the sources on 2026-12-20: gaiadr4.gaia_source, and for the last three Hipparcos (COS-01b): van Leeuwen 2007 for Sirius; Kervella et al. 2016 for Alpha Centauri (COS-01c).
+  const PARALLAX = { 'Proxima Centauri': 768.0238494578335, "Barnard's Star": 546.942835356706, 'Wolf 359': 415.1093166178932, 'Lalande 21185': 392.7447701715686, Sirius: 379.21, 'Rigil Kentaurus': 747.17, Toliman: 747.17 };
 
   it('the control stars have the distance of their source (within 1e-6) and are found by name', () => {
     for (const [name, parallax] of Object.entries(PARALLAX)) {
@@ -168,7 +168,7 @@ describe('COS-01: stars', () => {
 describe('COS-01: planets', () => {
   it('every host is either on a star of the set, by identifier, or listed by name with the reason', () => {
     const withPlanets = names.entries.filter((e) => e.planets);
-    expect(withPlanets.every((e) => /^\d+$/.test(e.gaiaDr4))).toBe(true);
+    expect(withPlanets.every((e) => /^\d+$/.test(e.hostMatch === 'hip-name' ? e.hip : e.gaiaDr4))).toBe(true);
     expect(Object.values(meta.planets.matchedVia).reduce((a, b) => a + b, 0)).toBe(meta.planets.matchedHosts);
     expect(withPlanets.length).toBeLessThanOrEqual(meta.planets.matchedHosts); // two host names can share one Gaia source
     expect(meta.planets.matchedHosts + meta.planets.unmatched.length).toBe(meta.planets.hosts);

@@ -14,7 +14,7 @@ const names = JSON.parse(asset('cosmos-names.json'));
 const full = createCosmosData(meta, asset('stars-100pc.bin'), names);
 const stars = Array.from({ length: full.starCount() }, (_, i) => full.starAt(i));
 const LEEUWEN = 'Hipparcos (van Leeuwen 2007)';
-const ESA97 = 'Hipparcos (ESA 1997)';
+const KERVELLA = 'Kervella et al. 2016';
 
 describe('COS-01b: the 92 bright stars', () => {
   it('each one has parallax, magnitude, colour and a Hipparcos source, or is reported with the reason', () => {
@@ -22,7 +22,7 @@ describe('COS-01b: the 92 bright stars', () => {
     const placed = stars.map((s, i) => ({ ...s, i })).filter((s) => s.source !== 'Gaia DR4');
     expect(h.stars).toBe(92);
     expect(placed.length + h.excluded.length).toBe(92);
-    const whole = placed.filter((s) => s.source.startsWith('Hipparcos') && s.gMag !== null && s.dist16 !== null && s.dist84 !== null && s.colorSource === 'bV');
+    const whole = placed.filter((s) => s.source !== 'GCNS missing list' && s.gMag !== null && s.dist16 !== null && s.dist84 !== null && s.colorSource === 'bV');
     expect(whole.length).toBe(h.complete);
     expect(h.complete + h.excluded.length + h.incomplete.length).toBe(92);
     for (const x of h.excluded) { expect(x.parallaxMas).toBeLessThan(10); expect(x.reason).toContain('beyond 100 pc'); expect(full.byName(x.name.slice(2))).toBeNull(); }
@@ -37,8 +37,8 @@ describe('COS-01b: the 92 bright stars', () => {
   });
 
   it('the control stars have the Hipparcos values', () => {
-    // [parallax mas, error, V, B-V, V-I], read from VizieR I/311 (I/239 for Alpha Centauri) and I/239 on 2026-12-20.
-    const control = { Sirius: [379.21, 1.58, -1.44, 0.009, -0.02, LEEUWEN], Vega: [130.23, 0.36, 0.03, -0.001, -0.01, LEEUWEN], Arcturus: [88.83, 0.54, -0.05, 1.239, 1.22, LEEUWEN], Canopus: [10.55, 0.56, -0.62, 0.164, 0.23, LEEUWEN], 'Rigil Kentaurus': [742.12, 1.4, -0.01, 0.71, 0.69, ESA97], Toliman: [742.12, 1.4, 1.35, 0.9, 0.88, ESA97] };
+    // [parallax mas, error, V, B-V, V-I], read from VizieR I/311 and I/239 on 2026-12-20; the parallax of Alpha Centauri from Kervella et al. 2016.
+    const control = { Sirius: [379.21, 1.58, -1.44, 0.009, -0.02, LEEUWEN], Vega: [130.23, 0.36, 0.03, -0.001, -0.01, LEEUWEN], Arcturus: [88.83, 0.54, -0.05, 1.239, 1.22, LEEUWEN], Canopus: [10.55, 0.56, -0.62, 0.164, 0.23, LEEUWEN], 'Rigil Kentaurus': [747.17, 0.61, -0.01, 0.71, 0.69, KERVELLA], Toliman: [747.17, 0.61, 1.35, 0.9, 0.88, KERVELLA] };
     for (const [name, [plx, e, v, bV, vI, source]] of Object.entries(control)) {
       const i = full.byName(name); const s = stars[i]; const entry = names.entries.find((x) => x.i === i);
       expect(entry, name).toMatchObject({ vMag: v, bV, vI });
@@ -50,26 +50,25 @@ describe('COS-01b: the 92 bright stars', () => {
     }
   });
 
-  it('Alpha Centauri A and B are at 1.34 pc (within 0.01 pc), farther than Proxima, with the shared parallax of 1997', () => {
+  it('Alpha Centauri A and B are at the distance of Kervella et al. 2016 (within its published error), farther than Proxima', () => {
     const [a, b, p] = ['Rigil Kentaurus', 'Toliman', 'Proxima Centauri'].map((n) => stars[full.byName(n)]);
-    for (const s of [a, b]) { expect(Math.abs(s.dist50 - 1.34)).toBeLessThan(0.01); expect(s.dist50).toBeGreaterThan(p.dist50); }
+    for (const s of [a, b]) { expect(Math.abs(1000 / s.dist50 - 747.17)).toBeLessThan(0.61); expect(s.source).toBe(KERVELLA); expect(s.dist50).toBeGreaterThan(p.dist50); }
     expect(a.dist50).toBe(b.dist50);
     expect(meta.hipparcos.failedSolutions.stars.map((s) => [s.hip, s.newReduction.F2])).toEqual([['71683', 99], ['71681', 99]]);
   });
 });
 
 describe('COS-01b: colour', () => {
-  it('a star with colorSource none has no colour; every other one has', () => {
-    const count = { none: 0, bpRp: 0, bV: 0 };
+  it('a star with colorSource none or outside-relation has no colour; every other one has', () => {
+    const count = { none: 0, bpRp: 0, bV: 0, 'outside-relation': 0 };
     const [lo, hi] = meta.temperature.relation.rangeBpRp; let bad = 0;
     for (const s of stars) {
       count[s.colorSource] += 1;
-      if ((s.colorTeff === null) !== (s.colorSource === 'none')) bad += 1;
+      if ((s.colorTeff === null) !== ['none', 'outside-relation'].includes(s.colorSource)) bad += 1;
       if (s.source === 'Gaia DR4' && (s.colorSource === 'bpRp') !== (s.bpRp !== null && s.bpRp >= lo && s.bpRp <= hi)) bad += 1;
     }
     expect(bad).toBe(0);
     expect(count).toEqual(meta.counts.colorSource);
-    expect(Object.values(meta.counts.noneByReason).reduce((a, b) => a + b, 0)).toBe(count.none);
   });
 
   it('the colour comes from the colour index, not from the Gaia temperature (61 Cyg A)', () => {
@@ -102,12 +101,13 @@ describe('COS-01b: matching', () => {
   });
 
   it('components are told apart by the catalogue; failed, far and companion stars are reported; a different parallax stops the build', () => {
-    const data = { index, newReduction: [row('1', '50.00'), row('2', '5.00'), row('3', '20.00'), row('4', '60.00', '99.00'), row('5', '70.00', '99.00'), row('6', '30.00')], main: [cat('1'), cat('2'), cat('3', '', '5.71'), cat('4', 'A'), cat('5', 'B'), cat('6', 'A')] };
+    const data = { index, newReduction: [row('1', '50.00'), row('2', '5.00'), row('3', '20.00'), row('4', '60.00', '99.00'), row('5', '70.00', '99.00'), row('6', '30.00')], main: [cat('1'), cat('2'), cat('3', '', '5.71'), cat('4', 'A'), cat('5', 'B'), cat('6', 'A')], published: { 4: { parallaxMas: 40, errorMas: 0.4, source: 3 }, 5: { parallaxMas: 40, errorMas: 0.4, source: 3 } } };
     const r = addHipparcos([star('* alf CMa', 50, '2007A&A...474..653V'), star('* alf Cru', 10), star('* tet Sco', 20), star('* alf Cen A', 743), star('* alf Cen B', 743), star('* mu. Ori B', 21), star('* gam02 Leo', 25)], data);
     expect(r.kept.map((s) => [s.mainId, s.hip ?? null, s.parallax])).toEqual([['* alf CMa', '1', 50], ['* tet Sco', '3', 20], ['* alf Cen A', '4', 40], ['* alf Cen B', '5', 40], ['* mu. Ori B', null, 21], ['* gam02 Leo', null, 25]]);
     expect(r.excluded.map((s) => s.name)).toEqual(['* alf Cru']);
     expect(r.incomplete.map((s) => [s.name, s.missing])).toEqual([['* tet Sco', 'G'], ['* mu. Ori B', 'all the Hipparcos values'], ['* gam02 Leo', 'all the Hipparcos values']]);
     expect(r.confirmed).toBe(1);
+    expect(() => addHipparcos([star('* alf Cen A', 743)], { ...data, published: {} })).toThrow(/no valid solution for HIP 4/);
     expect(() => addHipparcos([star('* alf CMa', 51, '2007A&A...474..653V')], data)).toThrow(/HIP 1 has 50/);
   });
 
@@ -117,11 +117,11 @@ describe('COS-01b: matching', () => {
 });
 
 describe('COS-01b: files', () => {
-  it('the sets stay under the gzip targets, and the schema version is 2', () => {
+  it('the sets stay under the gzip targets, and the schema version is 3', () => {
     expect(zlib.gzipSync(asset('stars-100pc.bin')).length).toBeLessThanOrEqual(4 * 1024 * 1024);
     expect(zlib.gzipSync(asset('stars-25pc.bin')).length).toBeLessThanOrEqual(300 * 1024);
-    expect(meta.format).toBe('luminomorphism.cosmos/2');
-    expect(() => createCosmosData({ ...meta, format: 'luminomorphism.cosmos/1' }, asset('stars-100pc.bin'), names)).toThrow(/needs luminomorphism\.cosmos\/2/);
+    expect(meta.format).toBe('luminomorphism.cosmos/3');
+    expect(() => createCosmosData({ ...meta, format: 'luminomorphism.cosmos/2' }, asset('stars-100pc.bin'), names)).toThrow(/needs luminomorphism\.cosmos\/3/);
   });
 
   it('the notices name Hipparcos, the star names and the dwarf table', () => {
