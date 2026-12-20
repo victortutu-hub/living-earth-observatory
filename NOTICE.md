@@ -224,6 +224,25 @@ licence of this repository:
   shown for the 6 selected Nepal peaks (the permission covers the 14
   eight-thousanders only).
 
+## Living Cosmos Data (COS-01)
+
+These files are distributed under the terms of their sources, separately from
+the licence of this repository. They are built by `tools/build-cosmos.mjs`;
+every source file is listed with its address, date and SHA-256 in
+`assets/cosmos/cosmos-meta.json`.
+
+- Gaia: `assets/cosmos/stars-100pc.bin`, `assets/cosmos/stars-25pc.bin` and the
+  star identifiers in `assets/cosmos/cosmos-names.json` are derived from Gaia
+  DR4 and from the Gaia Catalogue of Nearby Stars (GCNS, based on Gaia EDR3).
+  Gaia data are distributed under **CC BY-NC 3.0 IGO**
+  (https://cosmos.esa.int/web/gaia-users/license). Credit: “ESA/Gaia/DPAC”.
+  Use here is **non-commercial**: luminomorphism.ro is a non-commercial site.
+- NASA Exoplanet Archive: the planets and host names in
+  `assets/cosmos/cosmos-names.json` (table `pscomppars`; provenance
+  `reported`). Credit, as the archive asks
+  (https://exoplanetarchive.ipac.caltech.edu/docs/acknowledge.html):
+  “This research has made use of the NASA Exoplanet Archive, which is operated by the California Institute of Technology, under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program.”
+
 ## Bundled Earth Surface Texture
 
 - `assets/blue-marble-ng-4096x2048.jpg`: NASA Blue Marble: Next Generation
