@@ -29,7 +29,7 @@ import { createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagr
 import { SHORT_PC, formatDistance, formatLightYears, hostsWithin, shortDistanceParts, starFacts } from './cosmos-star.js';
 import { arrivalDistance, arrivalView, travelMs, travelPose } from './cosmos-travel.js';
 import { PARALLAX_TEXT, createOpening, openingMode, openingState } from './cosmos-opening.js';
-import { GALAXY_WARNING, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, yearsToBar } from './cosmos-motion.js';
+import { FAST_TEXT, GALAXY_WARNING, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
 
 const BASE = new URL('../../assets/cosmos/', import.meta.url);
 const NO_CACHE = Object.freeze({ // local files: the browser's own cache is enough (as src/core/sky/sky-assets.js)
@@ -135,7 +135,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   let blurAllowed = !small; let slow = { frames: 0, ms: 0 }; let camera = null;
   let sky = null; let skyWanted = null; // COS-06: the sky from a star; the star whose sky is opened at the end of the flight
   // COS-06b: the Time mode. years: from the epoch of the catalogue; rate: years per second of playback (0: paused).
-  const time = { open: false, years: 0, rate: 0, speed: TIME.speeds[1], hideStill: false, motion: null, source: null, asked: null, listedAt: -1e9 };
+  const time = { open: false, years: 0, rate: 0, speed: TIME.speeds[1], hideStill: false, details: false, motion: null, source: null, asked: null, listedAt: -1e9 };
   let moved = null; // the places of all the stars at time.years, made only on demand (picking, the brightest of a sky)
   /** Where star i is at the time shown (the place of today without the motions, or for a star that is not moved). */
   const placeOf = (i) => (time.motion && time.years && i < time.motion.count && time.motion.moving[i] ? time.motion.placeAt(data.positions, i, time.years) : [data.positions[i * 3], data.positions[i * 3 + 1], data.positions[i * 3 + 2]]);
@@ -409,7 +409,12 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     if (chosen?.i !== i) near = [];
     chosen = { i, star, facts, visited: chosen?.i === i ? chosen.visited : null };
     markerText(chosenLines(chosen));
-    panel.show(facts); body.classList.add('has-star'); action(); change();
+    panel.show({ ...facts, fast: fastNote(i) }); body.classList.add('has-star'); action(); change();
+  }
+  /** COS-06d: a star faster than the threshold of the data, once the motions are loaded: flagged, neither hidden nor corrected. */
+  function fastNote(i) {
+    const v = time.motion?.fastAt(i); if (v === null || v === undefined) return null;
+    return `${FAST_TEXT}: ${v.toFixed(1)} km/s relative to the Sun from its catalogue values (above ${time.motion.fastAbove} km/s); shown and moved as measured`;
   }
   /** The stars near the end of a flight, for the last view and for their names. */
   const around = (star, i) => data.nearest(...placeOf(i), 40).filter((k) => k !== i).map((k) => { const s = data.starAt(k); return { i: k, at: placeOf(k), absG: s.absG, weight: 0.3 + Math.min(1, s.absG === null ? 0 : 10 ** (-0.1 * (s.absG - 8))) }; }); // COS-06b: at the time shown
@@ -557,7 +562,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     scene.setMotion({ velocity: time.motion.velocity, still }); setHosts();
     $('cosmosTimeStill').textContent = formatCount(time.motion.still);
     for (const id of ['cosmosTimeBack', 'cosmosTimePause', 'cosmosTimeForward', 'cosmosTimeRange', 'cosmosTimeReset', 'cosmosTimeSpeed']) $(id).disabled = false;
-    markMoments(); timeChanged(true); change();
+    markMoments(); if (chosen && !sky) choose(chosen.i); timeChanged(true); change();
   }
   const pcText = (pc) => (pc < SHORT_PC ? `${pc.toFixed(3)} pc (${formatCount(Math.round((pc * 206264.806) / 100) * 100)} AU)` : `${pc.toFixed(2)} pc`);
   const momentText = (e) => `${e.label} closest to the Sun: ${formatYears(e.years)}, ${pcText(e.pc)}`;
@@ -573,7 +578,9 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     $('cosmosTimeList').replaceChildren(...list.map((e) => {
       const row = doc.createElement('li'); const button = doc.createElement('button'); button.type = 'button'; button.className = 'cosmos-time-item';
       const main = doc.createElement('span'); main.textContent = momentText(e); const small = doc.createElement('small'); small.textContent = momentRange(e);
-      button.append(main, small); button.addEventListener('click', go(e), { signal }); row.append(button); return row;
+      button.append(main, small);
+      const published = publishedText(e.published); // COS-06d: read from the data, with its citation
+      if (published) { const p = doc.createElement('small'); p.className = 'cosmos-time-published'; p.textContent = published; p.title = `${e.published.citation}, doi:${e.published.doi}; ${e.published.model}`; button.append(p); } button.addEventListener('click', go(e), { signal }); row.append(button); return row;
     }));
   }
   /** The time shown (years from the epoch of the catalogue), within ±2 million years; the playback stops at the ends. */
@@ -584,7 +591,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     time.years = y;
     $('cosmosTimeRange').value = String(Math.round(yearsToBar(y) * TIME.steps));
     $('cosmosTimeNow').textContent = formatYears(y);
-    $('cosmosTimeWarning').hidden = Math.abs(y) <= TIME.warnYears;
+    $('cosmosTimeWarning').hidden = Math.abs(y) <= TIME.warnYears; $('cosmosTimePredicted').hidden = !y;
     timeChanged(!time.rate); change();
   }
   /** What is written from the places: the label of the chosen star, the brightest of a sky (at most every 0.4 s while it plays). */
@@ -613,8 +620,12 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   $('cosmosTimeReset').addEventListener('click', () => { time.rate = 0; markPlay(); setYears(0); timeChanged(true); }, { signal });
   $('cosmosTimeSpeed').addEventListener('change', (event) => { time.speed = Number(event.target.value) || TIME.speeds[1]; if (time.rate) time.rate = Math.sign(time.rate) * time.speed; change(); }, { signal });
   $('cosmosTimeRange').addEventListener('input', (event) => { time.rate = 0; markPlay(); setYears(barToYears(Number(event.target.value) / TIME.steps)); }, { signal });
+  /** COS-06d: the panel is a narrow bar; Details shows the moments, the option to hide, the provenance. */
+  function showDetails(on) { time.details = on; $('cosmosTimeMore').hidden = !on; $('cosmosTimeDetails').setAttribute('aria-expanded', String(on)); $('cosmosTimeDetails').textContent = on ? 'Less' : 'Details'; change(); }
+  $('cosmosTimeDetails').addEventListener('click', () => showDetails(!time.details), { signal });
   $('cosmosTimeHide').addEventListener('change', (event) => { time.hideStill = Boolean(event.target.checked); change(); }, { signal });
   $('cosmosTimeWarning').textContent = GALAXY_WARNING;
+  $('cosmosTimeMore').hidden = true; $('cosmosTimeDetails').setAttribute('aria-expanded', 'false'); $('cosmosTimePredicted').hidden = true; // COS-06d: narrow at first
   $('cosmosTimeTicks').replaceChildren(...TICKS.map(([years, text]) => { const el = doc.createElement('span'); el.textContent = text; el.style.left = `${(50 * (1 + yearsToBar(years))).toFixed(2)}%`; return el; }));
   $('cosmosTimeSpeed').replaceChildren(...TIME.speeds.map((v) => { const el = doc.createElement('option'); el.value = String(v); el.textContent = `${formatCount(v)} years / s`; if (v === time.speed) el.selected = true; return el; }));
   markPlay();
@@ -820,6 +831,6 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   }
 
   Object.defineProperties(api, Object.getOwnPropertyDescriptors({ get chosen() { return chosen; }, get travel() { return travel; }, get near() { return near; }, get hosts() { return hosts; }, get ids() { return ids; }, get camera() { return camera; }, get blurAllowed() { return blurAllowed; }, get sky() { return sky; }, get time() { return time; } }));
-  Object.assign(api, { control, diagram, flight, show, choose, flyTo, showPlanets, starUnder, openSky, exitSky, skySelect, searchBox, openTime, setYears, playTime: play, placeOf, blur: (on) => { blurAllowed = Boolean(on); }, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
+  Object.assign(api, { control, diagram, flight, show, choose, flyTo, showPlanets, starUnder, openSky, exitSky, skySelect, searchBox, openTime, showTimeDetails: (on) => showDetails(Boolean(on)), setYears, playTime: play, placeOf, blur: (on) => { blurAllowed = Boolean(on); }, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
   return api;
 }

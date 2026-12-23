@@ -25,6 +25,7 @@ export function createStarPanel({ doc }) {
         fact('Temperature', f.temperature.value, [f.temperature.source, f.temperature.gaia && !f.warning && `Gaia DR4: ${f.temperature.gaia}`].filter(Boolean).join(' · ')),
       );
       $('cosmosStarWarning').textContent = f.warning ?? ''; $('cosmosStarWarning').hidden = !f.warning;
+      $('cosmosStarFastText').textContent = f.fast ?? ''; $('cosmosStarFast').hidden = !f.fast; // COS-06d: INTERPRETIVE, only in the Time mode
       $('cosmosStarPlanets').hidden = !f.planets.length;
       $('cosmosStarPlanetCount').textContent = f.planets.length === 1 ? '1 planet' : `${f.planets.length} planets`;
       $('cosmosStarPlanetList').replaceChildren(...f.planets.map((p) => make('li', '', make('strong', '', p.name), make('span', '', p.text), p.disputed ? make('em', '', 'disputed in the archive') : null)));

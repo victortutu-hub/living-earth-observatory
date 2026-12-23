@@ -125,6 +125,6176 @@
    "p99": 210.4,
    "max": 936.6
   },
+  "implausible": {
+   "aboveKmS": 550,
+   "rule": "INTERPRETIVE: a speed relative to the Sun above this is flagged on the page as unusually high, possibly a catalogue error; the star is neither hidden nor corrected",
+   "count": 616,
+   "byKind": {
+    "Gaia DR4": 616
+   },
+   "stars": [
+    {
+     "i": 163576,
+     "gaiaDr4": "3616909474562756608",
+     "hip": null,
+     "name": null,
+     "speedKmS": 936.6,
+     "rvKmS": -935.5,
+     "rvErrorKmS": 11.3,
+     "gMag": 15.94
+    },
+    {
+     "i": 57702,
+     "gaiaDr4": "6829637405307222272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 932.7,
+     "rvKmS": -931.2,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.58
+    },
+    {
+     "i": 276809,
+     "gaiaDr4": "1705030655631987584",
+     "hip": null,
+     "name": null,
+     "speedKmS": 920.6,
+     "rvKmS": -916.8,
+     "rvErrorKmS": 8,
+     "gMag": 16.74
+    },
+    {
+     "i": 84991,
+     "gaiaDr4": "6061867539699566976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 913.1,
+     "rvKmS": 912.3,
+     "rvErrorKmS": 6.4,
+     "gMag": 16.23
+    },
+    {
+     "i": 73105,
+     "gaiaDr4": "2098459830430650112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 912.1,
+     "rvKmS": -911.3,
+     "rvErrorKmS": 5.6,
+     "gMag": 16.11
+    },
+    {
+     "i": 200388,
+     "gaiaDr4": "3912131026680876416",
+     "hip": null,
+     "name": null,
+     "speedKmS": 904.8,
+     "rvKmS": 904.7,
+     "rvErrorKmS": 7.2,
+     "gMag": 15.95
+    },
+    {
+     "i": 174147,
+     "gaiaDr4": "5692356110008013952",
+     "hip": null,
+     "name": null,
+     "speedKmS": 902.1,
+     "rvKmS": -901.2,
+     "rvErrorKmS": 17,
+     "gMag": 16.81
+    },
+    {
+     "i": 271797,
+     "gaiaDr4": "3310514994521617152",
+     "hip": null,
+     "name": null,
+     "speedKmS": 902,
+     "rvKmS": -901.7,
+     "rvErrorKmS": 14.8,
+     "gMag": 16.03
+    },
+    {
+     "i": 143323,
+     "gaiaDr4": "2627884295632546048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 900.5,
+     "rvKmS": -900.3,
+     "rvErrorKmS": 13.1,
+     "gMag": 16.66
+    },
+    {
+     "i": 144214,
+     "gaiaDr4": "4139760788680170240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 898.7,
+     "rvKmS": -896.6,
+     "rvErrorKmS": 6.6,
+     "gMag": 15.69
+    },
+    {
+     "i": 110309,
+     "gaiaDr4": "3062338418224259584",
+     "hip": null,
+     "name": null,
+     "speedKmS": 896.1,
+     "rvKmS": 896,
+     "rvErrorKmS": 11.8,
+     "gMag": 16.45
+    },
+    {
+     "i": 264301,
+     "gaiaDr4": "3704085937598573312",
+     "hip": null,
+     "name": null,
+     "speedKmS": 895.5,
+     "rvKmS": -895.2,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.86
+    },
+    {
+     "i": 87626,
+     "gaiaDr4": "945096047269843712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 894.8,
+     "rvKmS": -894.4,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.02
+    },
+    {
+     "i": 19809,
+     "gaiaDr4": "5335381685611610368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 894.3,
+     "rvKmS": -894.3,
+     "rvErrorKmS": 10.8,
+     "gMag": 16.29
+    },
+    {
+     "i": 174773,
+     "gaiaDr4": "3304209187961249920",
+     "hip": null,
+     "name": null,
+     "speedKmS": 893.8,
+     "rvKmS": 893.4,
+     "rvErrorKmS": 18.2,
+     "gMag": 17.48
+    },
+    {
+     "i": 262440,
+     "gaiaDr4": "3335099593483641472",
+     "hip": null,
+     "name": null,
+     "speedKmS": 891.6,
+     "rvKmS": 890.6,
+     "rvErrorKmS": 9.2,
+     "gMag": 15.91
+    },
+    {
+     "i": 298687,
+     "gaiaDr4": "222160486217581056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 889.8,
+     "rvKmS": -889.1,
+     "rvErrorKmS": 9.4,
+     "gMag": 16.63
+    },
+    {
+     "i": 166244,
+     "gaiaDr4": "6762089080273462400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 889.5,
+     "rvKmS": 889.4,
+     "rvErrorKmS": 14,
+     "gMag": 15.86
+    },
+    {
+     "i": 53059,
+     "gaiaDr4": "3243216636566057600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 889.2,
+     "rvKmS": -889.1,
+     "rvErrorKmS": 8,
+     "gMag": 16.54
+    },
+    {
+     "i": 176237,
+     "gaiaDr4": "1500163876708766976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 888.6,
+     "rvKmS": -888.3,
+     "rvErrorKmS": 23.5,
+     "gMag": 15.97
+    },
+    {
+     "i": 71214,
+     "gaiaDr4": "5325017212282683136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 887.5,
+     "rvKmS": -886.9,
+     "rvErrorKmS": 15.9,
+     "gMag": 16.74
+    },
+    {
+     "i": 4029,
+     "gaiaDr4": "6862687522250677376",
+     "hip": null,
+     "name": null,
+     "speedKmS": 886.4,
+     "rvKmS": -886.2,
+     "rvErrorKmS": 14,
+     "gMag": 16.11
+    },
+    {
+     "i": 66519,
+     "gaiaDr4": "1469323159665870592",
+     "hip": null,
+     "name": null,
+     "speedKmS": 885,
+     "rvKmS": 884.2,
+     "rvErrorKmS": 12.6,
+     "gMag": 16.1
+    },
+    {
+     "i": 98852,
+     "gaiaDr4": "6449647423700250112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 881.2,
+     "rvKmS": -881.1,
+     "rvErrorKmS": 18,
+     "gMag": 16.15
+    },
+    {
+     "i": 281333,
+     "gaiaDr4": "5515355181990862848",
+     "hip": null,
+     "name": null,
+     "speedKmS": 879.3,
+     "rvKmS": -879.1,
+     "rvErrorKmS": 14.9,
+     "gMag": 16.63
+    },
+    {
+     "i": 114856,
+     "gaiaDr4": "40532675820226944",
+     "hip": null,
+     "name": null,
+     "speedKmS": 877.7,
+     "rvKmS": 875.2,
+     "rvErrorKmS": 9.3,
+     "gMag": 16.32
+    },
+    {
+     "i": 111758,
+     "gaiaDr4": "4588487736133486592",
+     "hip": null,
+     "name": null,
+     "speedKmS": 877.4,
+     "rvKmS": -877.4,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.26
+    },
+    {
+     "i": 241118,
+     "gaiaDr4": "6405223030768220544",
+     "hip": null,
+     "name": null,
+     "speedKmS": 875.7,
+     "rvKmS": -875,
+     "rvErrorKmS": 13.1,
+     "gMag": 16.3
+    },
+    {
+     "i": 67952,
+     "gaiaDr4": "5951264744439669248",
+     "hip": null,
+     "name": null,
+     "speedKmS": 872.3,
+     "rvKmS": -870.2,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.68
+    },
+    {
+     "i": 134793,
+     "gaiaDr4": "4291928314587265792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 872.3,
+     "rvKmS": -872.3,
+     "rvErrorKmS": 11.2,
+     "gMag": 16.24
+    },
+    {
+     "i": 301078,
+     "gaiaDr4": "885310068149044096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 872,
+     "rvKmS": -871.7,
+     "rvErrorKmS": 17.1,
+     "gMag": 16.42
+    },
+    {
+     "i": 216575,
+     "gaiaDr4": "2497511461011164416",
+     "hip": null,
+     "name": null,
+     "speedKmS": 871.3,
+     "rvKmS": 870.6,
+     "rvErrorKmS": 10,
+     "gMag": 16.33
+    },
+    {
+     "i": 46788,
+     "gaiaDr4": "2615549531811036416",
+     "hip": null,
+     "name": null,
+     "speedKmS": 866.8,
+     "rvKmS": -866.3,
+     "rvErrorKmS": 8,
+     "gMag": 16.2
+    },
+    {
+     "i": 250923,
+     "gaiaDr4": "2635928911112404096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 866,
+     "rvKmS": 859.8,
+     "rvErrorKmS": 13,
+     "gMag": 17.06
+    },
+    {
+     "i": 110045,
+     "gaiaDr4": "6652369914436384640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 865.6,
+     "rvKmS": -857.6,
+     "rvErrorKmS": 9.2,
+     "gMag": 17.45
+    },
+    {
+     "i": 130751,
+     "gaiaDr4": "3635911986132631424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 865.6,
+     "rvKmS": 865.5,
+     "rvErrorKmS": 7.6,
+     "gMag": 16.21
+    },
+    {
+     "i": 133626,
+     "gaiaDr4": "2709498986472947072",
+     "hip": null,
+     "name": null,
+     "speedKmS": 864.9,
+     "rvKmS": -863.4,
+     "rvErrorKmS": 6.6,
+     "gMag": 16.43
+    },
+    {
+     "i": 59547,
+     "gaiaDr4": "1019577819631697920",
+     "hip": null,
+     "name": null,
+     "speedKmS": 864.7,
+     "rvKmS": -864,
+     "rvErrorKmS": 7.6,
+     "gMag": 16.55
+    },
+    {
+     "i": 240417,
+     "gaiaDr4": "6734775248623642880",
+     "hip": null,
+     "name": null,
+     "speedKmS": 861.8,
+     "rvKmS": -861.6,
+     "rvErrorKmS": 7.9,
+     "gMag": 16.29
+    },
+    {
+     "i": 126275,
+     "gaiaDr4": "1591627816617733504",
+     "hip": null,
+     "name": null,
+     "speedKmS": 861.5,
+     "rvKmS": -861.5,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.15
+    },
+    {
+     "i": 129548,
+     "gaiaDr4": "3110407417325002368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 861.5,
+     "rvKmS": -860.4,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.6
+    },
+    {
+     "i": 249609,
+     "gaiaDr4": "4417172691964155520",
+     "hip": null,
+     "name": null,
+     "speedKmS": 859.9,
+     "rvKmS": -859.5,
+     "rvErrorKmS": 19.9,
+     "gMag": 16.25
+    },
+    {
+     "i": 232156,
+     "gaiaDr4": "2561488331779715456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 858.4,
+     "rvKmS": -858.3,
+     "rvErrorKmS": 14.2,
+     "gMag": 15.9
+    },
+    {
+     "i": 214916,
+     "gaiaDr4": "904801935407860608",
+     "hip": null,
+     "name": null,
+     "speedKmS": 857.7,
+     "rvKmS": -857,
+     "rvErrorKmS": 24.3,
+     "gMag": 16.48
+    },
+    {
+     "i": 206286,
+     "gaiaDr4": "5410935073791698048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 857.4,
+     "rvKmS": -855.6,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.66
+    },
+    {
+     "i": 231855,
+     "gaiaDr4": "6365853917424611328",
+     "hip": null,
+     "name": null,
+     "speedKmS": 857.2,
+     "rvKmS": -856.4,
+     "rvErrorKmS": 8.7,
+     "gMag": 16.92
+    },
+    {
+     "i": 88250,
+     "gaiaDr4": "274494868880956928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 857.1,
+     "rvKmS": -855.2,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.66
+    },
+    {
+     "i": 89710,
+     "gaiaDr4": "1819127217768951808",
+     "hip": null,
+     "name": null,
+     "speedKmS": 855.7,
+     "rvKmS": -855.5,
+     "rvErrorKmS": 16.4,
+     "gMag": 16.35
+    },
+    {
+     "i": 268536,
+     "gaiaDr4": "6546074730892546304",
+     "hip": null,
+     "name": null,
+     "speedKmS": 855,
+     "rvKmS": -848.9,
+     "rvErrorKmS": 7.1,
+     "gMag": 16.28
+    },
+    {
+     "i": 17751,
+     "gaiaDr4": "5717375703264080896",
+     "hip": null,
+     "name": null,
+     "speedKmS": 853.1,
+     "rvKmS": -848.5,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.33
+    },
+    {
+     "i": 12445,
+     "gaiaDr4": "3935405179579025152",
+     "hip": null,
+     "name": null,
+     "speedKmS": 852.2,
+     "rvKmS": -847.1,
+     "rvErrorKmS": 6.3,
+     "gMag": 16.6
+    },
+    {
+     "i": 178878,
+     "gaiaDr4": "205862459720000256",
+     "hip": null,
+     "name": null,
+     "speedKmS": 852.1,
+     "rvKmS": 851.6,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.78
+    },
+    {
+     "i": 279774,
+     "gaiaDr4": "4351444848930018432",
+     "hip": null,
+     "name": null,
+     "speedKmS": 850.5,
+     "rvKmS": 846.7,
+     "rvErrorKmS": 10.4,
+     "gMag": 15.96
+    },
+    {
+     "i": 16364,
+     "gaiaDr4": "4311541716587634432",
+     "hip": null,
+     "name": null,
+     "speedKmS": 850.3,
+     "rvKmS": 850.2,
+     "rvErrorKmS": 12.1,
+     "gMag": 16.83
+    },
+    {
+     "i": 80825,
+     "gaiaDr4": "317820811036348544",
+     "hip": null,
+     "name": null,
+     "speedKmS": 849.9,
+     "rvKmS": -849.7,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.09
+    },
+    {
+     "i": 79347,
+     "gaiaDr4": "3634193312019138688",
+     "hip": null,
+     "name": null,
+     "speedKmS": 848.9,
+     "rvKmS": 846.7,
+     "rvErrorKmS": 13.7,
+     "gMag": 16.11
+    },
+    {
+     "i": 154483,
+     "gaiaDr4": "763503520028121600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 848.3,
+     "rvKmS": -847.3,
+     "rvErrorKmS": 7.2,
+     "gMag": 15.41
+    },
+    {
+     "i": 51469,
+     "gaiaDr4": "6907630815948236032",
+     "hip": null,
+     "name": null,
+     "speedKmS": 847.7,
+     "rvKmS": -846.7,
+     "rvErrorKmS": 8.5,
+     "gMag": 15.93
+    },
+    {
+     "i": 84631,
+     "gaiaDr4": "6167322490140748544",
+     "hip": null,
+     "name": null,
+     "speedKmS": 847.7,
+     "rvKmS": -846.5,
+     "rvErrorKmS": 10.6,
+     "gMag": 17.04
+    },
+    {
+     "i": 86407,
+     "gaiaDr4": "4738006474097498368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 847.7,
+     "rvKmS": -846.4,
+     "rvErrorKmS": 6,
+     "gMag": 15.95
+    },
+    {
+     "i": 285003,
+     "gaiaDr4": "6039094592260165632",
+     "hip": null,
+     "name": null,
+     "speedKmS": 847.6,
+     "rvKmS": -846,
+     "rvErrorKmS": 18.4,
+     "gMag": 16.74
+    },
+    {
+     "i": 292010,
+     "gaiaDr4": "3265406052522999936",
+     "hip": null,
+     "name": null,
+     "speedKmS": 847,
+     "rvKmS": 846.6,
+     "rvErrorKmS": 9,
+     "gMag": 16.77
+    },
+    {
+     "i": 293514,
+     "gaiaDr4": "1670349962947465088",
+     "hip": null,
+     "name": null,
+     "speedKmS": 846.6,
+     "rvKmS": -843.5,
+     "rvErrorKmS": 12.3,
+     "gMag": 17.14
+    },
+    {
+     "i": 17393,
+     "gaiaDr4": "6261419038847838848",
+     "hip": null,
+     "name": null,
+     "speedKmS": 845,
+     "rvKmS": 842.3,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.33
+    },
+    {
+     "i": 204075,
+     "gaiaDr4": "1478982094439681280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 841.9,
+     "rvKmS": -840.6,
+     "rvErrorKmS": 15.7,
+     "gMag": 16.87
+    },
+    {
+     "i": 49965,
+     "gaiaDr4": "5374790454393699456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 841.4,
+     "rvKmS": -841,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.11
+    },
+    {
+     "i": 152432,
+     "gaiaDr4": "339376534636869760",
+     "hip": null,
+     "name": null,
+     "speedKmS": 840.8,
+     "rvKmS": -836.7,
+     "rvErrorKmS": 7,
+     "gMag": 16.23
+    },
+    {
+     "i": 24998,
+     "gaiaDr4": "2648425479237195136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 840.6,
+     "rvKmS": -837.6,
+     "rvErrorKmS": 8.2,
+     "gMag": 16.61
+    },
+    {
+     "i": 159983,
+     "gaiaDr4": "1189307337963622272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 840.5,
+     "rvKmS": -838.1,
+     "rvErrorKmS": 29.9,
+     "gMag": 17.39
+    },
+    {
+     "i": 119618,
+     "gaiaDr4": "2205245189998223360",
+     "hip": null,
+     "name": null,
+     "speedKmS": 838.8,
+     "rvKmS": -837.5,
+     "rvErrorKmS": 12.2,
+     "gMag": 16.54
+    },
+    {
+     "i": 69660,
+     "gaiaDr4": "6864387298508801024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 838.1,
+     "rvKmS": 836.9,
+     "rvErrorKmS": 10.6,
+     "gMag": 15.99
+    },
+    {
+     "i": 289371,
+     "gaiaDr4": "6758791644891428992",
+     "hip": null,
+     "name": null,
+     "speedKmS": 837.9,
+     "rvKmS": 837.2,
+     "rvErrorKmS": 10.4,
+     "gMag": 16.25
+    },
+    {
+     "i": 166099,
+     "gaiaDr4": "5825610150439422976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 837.5,
+     "rvKmS": -835,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.45
+    },
+    {
+     "i": 201213,
+     "gaiaDr4": "5996328262876488832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 836.4,
+     "rvKmS": -832.2,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.06
+    },
+    {
+     "i": 11995,
+     "gaiaDr4": "2649997540346725504",
+     "hip": null,
+     "name": null,
+     "speedKmS": 834.1,
+     "rvKmS": -833.8,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.41
+    },
+    {
+     "i": 26218,
+     "gaiaDr4": "4664064317139122816",
+     "hip": null,
+     "name": null,
+     "speedKmS": 833.5,
+     "rvKmS": -833.2,
+     "rvErrorKmS": 11.1,
+     "gMag": 16.15
+    },
+    {
+     "i": 145503,
+     "gaiaDr4": "3337665647464218752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 831.9,
+     "rvKmS": -831.8,
+     "rvErrorKmS": 12.4,
+     "gMag": 17.27
+    },
+    {
+     "i": 112830,
+     "gaiaDr4": "5353859257717146624",
+     "hip": null,
+     "name": null,
+     "speedKmS": 830.7,
+     "rvKmS": -829,
+     "rvErrorKmS": 7.9,
+     "gMag": 16.76
+    },
+    {
+     "i": 134682,
+     "gaiaDr4": "37008294377860096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 829.6,
+     "rvKmS": -825.8,
+     "rvErrorKmS": 14.6,
+     "gMag": 16.06
+    },
+    {
+     "i": 58169,
+     "gaiaDr4": "173708994511121536",
+     "hip": null,
+     "name": null,
+     "speedKmS": 828.4,
+     "rvKmS": -827.9,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.02
+    },
+    {
+     "i": 290838,
+     "gaiaDr4": "1012062146555937664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 828.4,
+     "rvKmS": -826.2,
+     "rvErrorKmS": 6.9,
+     "gMag": 16.57
+    },
+    {
+     "i": 133548,
+     "gaiaDr4": "6847344009282106752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 827.9,
+     "rvKmS": -827.2,
+     "rvErrorKmS": 11.2,
+     "gMag": 16.1
+    },
+    {
+     "i": 75212,
+     "gaiaDr4": "3606184735066225024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 827.3,
+     "rvKmS": -825.8,
+     "rvErrorKmS": 10.3,
+     "gMag": 16.05
+    },
+    {
+     "i": 224964,
+     "gaiaDr4": "1273543672546898048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 827,
+     "rvKmS": -826.6,
+     "rvErrorKmS": 11,
+     "gMag": 16.64
+    },
+    {
+     "i": 259664,
+     "gaiaDr4": "3377651002717350400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 826.2,
+     "rvKmS": -826.2,
+     "rvErrorKmS": 9,
+     "gMag": 16.4
+    },
+    {
+     "i": 168803,
+     "gaiaDr4": "3347403678354726144",
+     "hip": null,
+     "name": null,
+     "speedKmS": 825.9,
+     "rvKmS": -825.8,
+     "rvErrorKmS": 8.7,
+     "gMag": 16.48
+    },
+    {
+     "i": 101816,
+     "gaiaDr4": "2709253726661371136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 823.2,
+     "rvKmS": -822.8,
+     "rvErrorKmS": 9.6,
+     "gMag": 17.41
+    },
+    {
+     "i": 52084,
+     "gaiaDr4": "4461115842401787264",
+     "hip": null,
+     "name": null,
+     "speedKmS": 822.7,
+     "rvKmS": -822.4,
+     "rvErrorKmS": 9.4,
+     "gMag": 16.4
+    },
+    {
+     "i": 181639,
+     "gaiaDr4": "2495608412542019840",
+     "hip": null,
+     "name": null,
+     "speedKmS": 822.1,
+     "rvKmS": -821.1,
+     "rvErrorKmS": 13.2,
+     "gMag": 16.9
+    },
+    {
+     "i": 227418,
+     "gaiaDr4": "1509357855501310976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 821.1,
+     "rvKmS": 821.1,
+     "rvErrorKmS": 9.7,
+     "gMag": 16.83
+    },
+    {
+     "i": 15882,
+     "gaiaDr4": "5504688441724593152",
+     "hip": null,
+     "name": null,
+     "speedKmS": 819.1,
+     "rvKmS": -818.6,
+     "rvErrorKmS": 21.5,
+     "gMag": 16.47
+    },
+    {
+     "i": 271328,
+     "gaiaDr4": "2736296077707283456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 817.7,
+     "rvKmS": 812.7,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.43
+    },
+    {
+     "i": 50678,
+     "gaiaDr4": "181671176683958400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 815.8,
+     "rvKmS": -815.5,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.29
+    },
+    {
+     "i": 4093,
+     "gaiaDr4": "4392525249043536256",
+     "hip": null,
+     "name": null,
+     "speedKmS": 814.4,
+     "rvKmS": -813.8,
+     "rvErrorKmS": 7,
+     "gMag": 17.54
+    },
+    {
+     "i": 142586,
+     "gaiaDr4": "970774759083270912",
+     "hip": null,
+     "name": null,
+     "speedKmS": 814.4,
+     "rvKmS": -810.9,
+     "rvErrorKmS": 9.1,
+     "gMag": 16.57
+    },
+    {
+     "i": 175966,
+     "gaiaDr4": "1787222104744285056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 814.1,
+     "rvKmS": -811.9,
+     "rvErrorKmS": 6.7,
+     "gMag": 16.34
+    },
+    {
+     "i": 71869,
+     "gaiaDr4": "6456753567349721728",
+     "hip": null,
+     "name": null,
+     "speedKmS": 813.3,
+     "rvKmS": -812.6,
+     "rvErrorKmS": 8.6,
+     "gMag": 15.96
+    },
+    {
+     "i": 76173,
+     "gaiaDr4": "643006700710114176",
+     "hip": null,
+     "name": null,
+     "speedKmS": 812.8,
+     "rvKmS": -811.5,
+     "rvErrorKmS": 14.4,
+     "gMag": 17.67
+    },
+    {
+     "i": 131152,
+     "gaiaDr4": "3060900085217953792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 812.7,
+     "rvKmS": -812.4,
+     "rvErrorKmS": 10,
+     "gMag": 16.29
+    },
+    {
+     "i": 149192,
+     "gaiaDr4": "3392712280495514368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 810.6,
+     "rvKmS": -810.4,
+     "rvErrorKmS": 9.6,
+     "gMag": 17.32
+    },
+    {
+     "i": 56524,
+     "gaiaDr4": "2101531900282410240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 810,
+     "rvKmS": -809.9,
+     "rvErrorKmS": 11.1,
+     "gMag": 16.04
+    },
+    {
+     "i": 276442,
+     "gaiaDr4": "68160241930734208",
+     "hip": null,
+     "name": null,
+     "speedKmS": 809.8,
+     "rvKmS": -809.7,
+     "rvErrorKmS": 11.9,
+     "gMag": 15.92
+    },
+    {
+     "i": 138186,
+     "gaiaDr4": "413007770341725824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 808.8,
+     "rvKmS": -807.9,
+     "rvErrorKmS": 8.4,
+     "gMag": 16.36
+    },
+    {
+     "i": 159469,
+     "gaiaDr4": "3739119332996860800",
+     "hip": null,
+     "name": null,
+     "speedKmS": 808.6,
+     "rvKmS": 808.1,
+     "rvErrorKmS": 10.3,
+     "gMag": 16.41
+    },
+    {
+     "i": 188623,
+     "gaiaDr4": "878973754437747968",
+     "hip": null,
+     "name": null,
+     "speedKmS": 808.4,
+     "rvKmS": -806.9,
+     "rvErrorKmS": 11.2,
+     "gMag": 16.21
+    },
+    {
+     "i": 184072,
+     "gaiaDr4": "5744459217270138368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 807.9,
+     "rvKmS": -802.7,
+     "rvErrorKmS": 7.6,
+     "gMag": 15.91
+    },
+    {
+     "i": 222048,
+     "gaiaDr4": "5262000726251500160",
+     "hip": null,
+     "name": null,
+     "speedKmS": 806.1,
+     "rvKmS": -804.5,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.07
+    },
+    {
+     "i": 86107,
+     "gaiaDr4": "4332201333859267072",
+     "hip": null,
+     "name": null,
+     "speedKmS": 805.5,
+     "rvKmS": -804.6,
+     "rvErrorKmS": 10,
+     "gMag": 16.63
+    },
+    {
+     "i": 147956,
+     "gaiaDr4": "3778013354237896320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 805.1,
+     "rvKmS": -804.8,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.22
+    },
+    {
+     "i": 249913,
+     "gaiaDr4": "5833352292890775936",
+     "hip": null,
+     "name": null,
+     "speedKmS": 805,
+     "rvKmS": 799.1,
+     "rvErrorKmS": 12.3,
+     "gMag": 17.55
+    },
+    {
+     "i": 246350,
+     "gaiaDr4": "6091437835428633856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 803.4,
+     "rvKmS": -803.3,
+     "rvErrorKmS": 10.9,
+     "gMag": 17.07
+    },
+    {
+     "i": 144412,
+     "gaiaDr4": "5508392284081527424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 800.9,
+     "rvKmS": -800.8,
+     "rvErrorKmS": 19.3,
+     "gMag": 17.09
+    },
+    {
+     "i": 266816,
+     "gaiaDr4": "6047941159735661696",
+     "hip": null,
+     "name": null,
+     "speedKmS": 800.5,
+     "rvKmS": -800.3,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.58
+    },
+    {
+     "i": 199859,
+     "gaiaDr4": "4887763496853724928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 800.2,
+     "rvKmS": 798.9,
+     "rvErrorKmS": 18.5,
+     "gMag": 16.25
+    },
+    {
+     "i": 184945,
+     "gaiaDr4": "6651778991356299776",
+     "hip": null,
+     "name": null,
+     "speedKmS": 800,
+     "rvKmS": -798.7,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.89
+    },
+    {
+     "i": 130260,
+     "gaiaDr4": "892350138022024832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 799,
+     "rvKmS": -796.9,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.33
+    },
+    {
+     "i": 146231,
+     "gaiaDr4": "6590389103943131008",
+     "hip": null,
+     "name": null,
+     "speedKmS": 796.4,
+     "rvKmS": -795.9,
+     "rvErrorKmS": 20.6,
+     "gMag": 16.01
+    },
+    {
+     "i": 174150,
+     "gaiaDr4": "4038989134948852992",
+     "hip": null,
+     "name": null,
+     "speedKmS": 796,
+     "rvKmS": 795.8,
+     "rvErrorKmS": 14,
+     "gMag": 16.24
+    },
+    {
+     "i": 81628,
+     "gaiaDr4": "955462685276563072",
+     "hip": null,
+     "name": null,
+     "speedKmS": 795.8,
+     "rvKmS": -795.5,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.67
+    },
+    {
+     "i": 241533,
+     "gaiaDr4": "5732779655003327360",
+     "hip": null,
+     "name": null,
+     "speedKmS": 795.5,
+     "rvKmS": -793.5,
+     "rvErrorKmS": 6.5,
+     "gMag": 16.04
+    },
+    {
+     "i": 80950,
+     "gaiaDr4": "3375989125252453120",
+     "hip": null,
+     "name": null,
+     "speedKmS": 794,
+     "rvKmS": -793.7,
+     "rvErrorKmS": 7.3,
+     "gMag": 15.94
+    },
+    {
+     "i": 206925,
+     "gaiaDr4": "171794229371068288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 792.7,
+     "rvKmS": -792,
+     "rvErrorKmS": 10.5,
+     "gMag": 17.1
+    },
+    {
+     "i": 158253,
+     "gaiaDr4": "1279501165847410560",
+     "hip": null,
+     "name": null,
+     "speedKmS": 792.4,
+     "rvKmS": 791.7,
+     "rvErrorKmS": 15.7,
+     "gMag": 17.84
+    },
+    {
+     "i": 8508,
+     "gaiaDr4": "291057843317534464",
+     "hip": null,
+     "name": null,
+     "speedKmS": 787.9,
+     "rvKmS": -787.8,
+     "rvErrorKmS": 7.5,
+     "gMag": 14.05
+    },
+    {
+     "i": 65082,
+     "gaiaDr4": "4962193390308361728",
+     "hip": null,
+     "name": null,
+     "speedKmS": 787.8,
+     "rvKmS": -786.7,
+     "rvErrorKmS": 7.1,
+     "gMag": 14.37
+    },
+    {
+     "i": 81011,
+     "gaiaDr4": "6812705815296874240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 786.7,
+     "rvKmS": -786.6,
+     "rvErrorKmS": 10,
+     "gMag": 17.29
+    },
+    {
+     "i": 114389,
+     "gaiaDr4": "141972617872963968",
+     "hip": null,
+     "name": null,
+     "speedKmS": 785,
+     "rvKmS": -783.7,
+     "rvErrorKmS": 10.1,
+     "gMag": 16.45
+    },
+    {
+     "i": 100543,
+     "gaiaDr4": "5898625659613337344",
+     "hip": null,
+     "name": null,
+     "speedKmS": 784.9,
+     "rvKmS": 779.9,
+     "rvErrorKmS": 9.4,
+     "gMag": 16.09
+    },
+    {
+     "i": 85879,
+     "gaiaDr4": "3654617294556570496",
+     "hip": null,
+     "name": null,
+     "speedKmS": 783.9,
+     "rvKmS": -783.8,
+     "rvErrorKmS": 10.2,
+     "gMag": 17.32
+    },
+    {
+     "i": 108550,
+     "gaiaDr4": "3669018491698810240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 783.4,
+     "rvKmS": -783.3,
+     "rvErrorKmS": 13.1,
+     "gMag": 16.75
+    },
+    {
+     "i": 47528,
+     "gaiaDr4": "5020671362906979328",
+     "hip": null,
+     "name": null,
+     "speedKmS": 783.3,
+     "rvKmS": -775,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.23
+    },
+    {
+     "i": 137821,
+     "gaiaDr4": "3324033180750233344",
+     "hip": null,
+     "name": null,
+     "speedKmS": 781.4,
+     "rvKmS": -780.3,
+     "rvErrorKmS": 6.2,
+     "gMag": 16.2
+    },
+    {
+     "i": 33973,
+     "gaiaDr4": "828682333108901760",
+     "hip": null,
+     "name": null,
+     "speedKmS": 781,
+     "rvKmS": -780.8,
+     "rvErrorKmS": 9.1,
+     "gMag": 17.07
+    },
+    {
+     "i": 158077,
+     "gaiaDr4": "41468772533484288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 780.1,
+     "rvKmS": -779.6,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.95
+    },
+    {
+     "i": 139905,
+     "gaiaDr4": "2529067994485028352",
+     "hip": null,
+     "name": null,
+     "speedKmS": 779.6,
+     "rvKmS": 779.5,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.12
+    },
+    {
+     "i": 182441,
+     "gaiaDr4": "5663299213142310400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 779,
+     "rvKmS": -778.7,
+     "rvErrorKmS": 10.1,
+     "gMag": 16.12
+    },
+    {
+     "i": 292927,
+     "gaiaDr4": "6332925537036661760",
+     "hip": null,
+     "name": null,
+     "speedKmS": 778.9,
+     "rvKmS": -777.4,
+     "rvErrorKmS": 6.8,
+     "gMag": 16.28
+    },
+    {
+     "i": 41373,
+     "gaiaDr4": "2343064505766671360",
+     "hip": null,
+     "name": null,
+     "speedKmS": 777.1,
+     "rvKmS": -777,
+     "rvErrorKmS": 9.9,
+     "gMag": 17.2
+    },
+    {
+     "i": 206134,
+     "gaiaDr4": "2625592505378897792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 776.8,
+     "rvKmS": -775.4,
+     "rvErrorKmS": 11.7,
+     "gMag": 16.22
+    },
+    {
+     "i": 158861,
+     "gaiaDr4": "6123544747486685312",
+     "hip": null,
+     "name": null,
+     "speedKmS": 775.3,
+     "rvKmS": -775,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.71
+    },
+    {
+     "i": 54101,
+     "gaiaDr4": "4166644294658054016",
+     "hip": null,
+     "name": null,
+     "speedKmS": 774.9,
+     "rvKmS": -770.2,
+     "rvErrorKmS": 7,
+     "gMag": 16.31
+    },
+    {
+     "i": 116407,
+     "gaiaDr4": "3801269674432959104",
+     "hip": null,
+     "name": null,
+     "speedKmS": 772.4,
+     "rvKmS": -771.6,
+     "rvErrorKmS": 12.1,
+     "gMag": 16.5
+    },
+    {
+     "i": 16576,
+     "gaiaDr4": "2935405916836377984",
+     "hip": null,
+     "name": null,
+     "speedKmS": 772.1,
+     "rvKmS": -770,
+     "rvErrorKmS": 8.4,
+     "gMag": 16.34
+    },
+    {
+     "i": 41773,
+     "gaiaDr4": "4776747972460494208",
+     "hip": null,
+     "name": null,
+     "speedKmS": 772.1,
+     "rvKmS": -771.4,
+     "rvErrorKmS": 10.9,
+     "gMag": 14.38
+    },
+    {
+     "i": 130371,
+     "gaiaDr4": "1178547139216365568",
+     "hip": null,
+     "name": null,
+     "speedKmS": 771.1,
+     "rvKmS": 770.2,
+     "rvErrorKmS": 13.9,
+     "gMag": 16.7
+    },
+    {
+     "i": 139181,
+     "gaiaDr4": "968300827857013888",
+     "hip": null,
+     "name": null,
+     "speedKmS": 770.5,
+     "rvKmS": 763.6,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.28
+    },
+    {
+     "i": 35238,
+     "gaiaDr4": "3306722607119077120",
+     "hip": null,
+     "name": null,
+     "speedKmS": 769.4,
+     "rvKmS": -769.1,
+     "rvErrorKmS": 22.2,
+     "gMag": 14.26
+    },
+    {
+     "i": 152914,
+     "gaiaDr4": "6832778228991552768",
+     "hip": null,
+     "name": null,
+     "speedKmS": 768.2,
+     "rvKmS": 767.9,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.86
+    },
+    {
+     "i": 24323,
+     "gaiaDr4": "957675010046557952",
+     "hip": null,
+     "name": null,
+     "speedKmS": 767.8,
+     "rvKmS": -767.6,
+     "rvErrorKmS": 6.7,
+     "gMag": 16.57
+    },
+    {
+     "i": 293624,
+     "gaiaDr4": "981449921772889856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 767.7,
+     "rvKmS": 767.5,
+     "rvErrorKmS": 10.7,
+     "gMag": 17.56
+    },
+    {
+     "i": 94961,
+     "gaiaDr4": "6130623815670857344",
+     "hip": null,
+     "name": null,
+     "speedKmS": 766.6,
+     "rvKmS": 759.7,
+     "rvErrorKmS": 9.9,
+     "gMag": 17.43
+    },
+    {
+     "i": 186503,
+     "gaiaDr4": "4633782667389240704",
+     "hip": null,
+     "name": null,
+     "speedKmS": 765.5,
+     "rvKmS": -765.4,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.88
+    },
+    {
+     "i": 184989,
+     "gaiaDr4": "5489827816224171136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 765,
+     "rvKmS": -764.4,
+     "rvErrorKmS": 11.4,
+     "gMag": 17.51
+    },
+    {
+     "i": 217798,
+     "gaiaDr4": "720646068608004096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 765,
+     "rvKmS": -764.8,
+     "rvErrorKmS": 16.4,
+     "gMag": 16.42
+    },
+    {
+     "i": 191806,
+     "gaiaDr4": "5206538752702044800",
+     "hip": null,
+     "name": null,
+     "speedKmS": 764.7,
+     "rvKmS": -761.4,
+     "rvErrorKmS": 14.6,
+     "gMag": 16.5
+    },
+    {
+     "i": 94777,
+     "gaiaDr4": "5292408927204536320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 764.4,
+     "rvKmS": 764.1,
+     "rvErrorKmS": 13.4,
+     "gMag": 16.82
+    },
+    {
+     "i": 104995,
+     "gaiaDr4": "4764770339464279040",
+     "hip": null,
+     "name": null,
+     "speedKmS": 763.1,
+     "rvKmS": -762.6,
+     "rvErrorKmS": 6.9,
+     "gMag": 16.3
+    },
+    {
+     "i": 101920,
+     "gaiaDr4": "2441884277248549632",
+     "hip": null,
+     "name": null,
+     "speedKmS": 763,
+     "rvKmS": -761.6,
+     "rvErrorKmS": 14.1,
+     "gMag": 16.81
+    },
+    {
+     "i": 71218,
+     "gaiaDr4": "6143179688695802112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 761.2,
+     "rvKmS": 760.4,
+     "rvErrorKmS": 10.7,
+     "gMag": 16.1
+    },
+    {
+     "i": 288415,
+     "gaiaDr4": "1498760934230299520",
+     "hip": null,
+     "name": null,
+     "speedKmS": 761.1,
+     "rvKmS": -759.6,
+     "rvErrorKmS": 13.3,
+     "gMag": 16.49
+    },
+    {
+     "i": 254382,
+     "gaiaDr4": "6282936653196612608",
+     "hip": null,
+     "name": null,
+     "speedKmS": 761,
+     "rvKmS": 761,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.5
+    },
+    {
+     "i": 134638,
+     "gaiaDr4": "3678298266758216832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 760.7,
+     "rvKmS": -758.6,
+     "rvErrorKmS": 6.9,
+     "gMag": 16.51
+    },
+    {
+     "i": 300871,
+     "gaiaDr4": "5901841490624636288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 758.9,
+     "rvKmS": 758.9,
+     "rvErrorKmS": 10.2,
+     "gMag": 17.62
+    },
+    {
+     "i": 9661,
+     "gaiaDr4": "2509333410032899456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 758.8,
+     "rvKmS": -757.5,
+     "rvErrorKmS": 9.7,
+     "gMag": 16.16
+    },
+    {
+     "i": 32912,
+     "gaiaDr4": "4745984770987243136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 758.7,
+     "rvKmS": -756.1,
+     "rvErrorKmS": 7.7,
+     "gMag": 17.1
+    },
+    {
+     "i": 254876,
+     "gaiaDr4": "3936982081116330496",
+     "hip": null,
+     "name": null,
+     "speedKmS": 758.7,
+     "rvKmS": 757.7,
+     "rvErrorKmS": 12,
+     "gMag": 17.06
+    },
+    {
+     "i": 130175,
+     "gaiaDr4": "142780179098215424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 758.5,
+     "rvKmS": 754.6,
+     "rvErrorKmS": 8.4,
+     "gMag": 15.94
+    },
+    {
+     "i": 208509,
+     "gaiaDr4": "2946935945515008256",
+     "hip": null,
+     "name": null,
+     "speedKmS": 757.9,
+     "rvKmS": 757.7,
+     "rvErrorKmS": 14.5,
+     "gMag": 16.08
+    },
+    {
+     "i": 19316,
+     "gaiaDr4": "4824978943367323648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 757.4,
+     "rvKmS": -757,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.18
+    },
+    {
+     "i": 164668,
+     "gaiaDr4": "322220854707549824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 757.2,
+     "rvKmS": 756.6,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.5
+    },
+    {
+     "i": 236347,
+     "gaiaDr4": "2351578780215036800",
+     "hip": null,
+     "name": null,
+     "speedKmS": 756.8,
+     "rvKmS": -756.4,
+     "rvErrorKmS": 12.2,
+     "gMag": 16.41
+    },
+    {
+     "i": 278127,
+     "gaiaDr4": "6358537457815192448",
+     "hip": null,
+     "name": null,
+     "speedKmS": 755.8,
+     "rvKmS": -753.9,
+     "rvErrorKmS": 9,
+     "gMag": 16.47
+    },
+    {
+     "i": 233433,
+     "gaiaDr4": "1668936472030760064",
+     "hip": null,
+     "name": null,
+     "speedKmS": 754.5,
+     "rvKmS": -744,
+     "rvErrorKmS": 5.4,
+     "gMag": 16.22
+    },
+    {
+     "i": 75545,
+     "gaiaDr4": "44442917126833664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 753.8,
+     "rvKmS": -753.1,
+     "rvErrorKmS": 12,
+     "gMag": 17.38
+    },
+    {
+     "i": 242187,
+     "gaiaDr4": "6316408978306145664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 753.5,
+     "rvKmS": 748.3,
+     "rvErrorKmS": 9.7,
+     "gMag": 16.5
+    },
+    {
+     "i": 211447,
+     "gaiaDr4": "3757546666841691648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 753.3,
+     "rvKmS": 753,
+     "rvErrorKmS": 70.9,
+     "gMag": 16.82
+    },
+    {
+     "i": 192481,
+     "gaiaDr4": "5321056462156468480",
+     "hip": null,
+     "name": null,
+     "speedKmS": 753.2,
+     "rvKmS": 751.4,
+     "rvErrorKmS": 9,
+     "gMag": 14.47
+    },
+    {
+     "i": 293097,
+     "gaiaDr4": "2891328351097688960",
+     "hip": null,
+     "name": null,
+     "speedKmS": 753.2,
+     "rvKmS": 752.7,
+     "rvErrorKmS": 12.2,
+     "gMag": 16.4
+    },
+    {
+     "i": 139974,
+     "gaiaDr4": "1227360679485964032",
+     "hip": null,
+     "name": null,
+     "speedKmS": 752.9,
+     "rvKmS": -752.8,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.77
+    },
+    {
+     "i": 34103,
+     "gaiaDr4": "3648494286100179200",
+     "hip": null,
+     "name": null,
+     "speedKmS": 752.3,
+     "rvKmS": -751.9,
+     "rvErrorKmS": 7.3,
+     "gMag": 16.05
+    },
+    {
+     "i": 212528,
+     "gaiaDr4": "2567540078138721664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 752.1,
+     "rvKmS": -751.9,
+     "rvErrorKmS": 7.2,
+     "gMag": 16.08
+    },
+    {
+     "i": 65378,
+     "gaiaDr4": "2153224992780813952",
+     "hip": null,
+     "name": null,
+     "speedKmS": 751.8,
+     "rvKmS": -748.2,
+     "rvErrorKmS": 7.9,
+     "gMag": 16.05
+    },
+    {
+     "i": 239753,
+     "gaiaDr4": "6454411676302445952",
+     "hip": null,
+     "name": null,
+     "speedKmS": 751.7,
+     "rvKmS": -751.2,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.81
+    },
+    {
+     "i": 48695,
+     "gaiaDr4": "3523553275142767488",
+     "hip": null,
+     "name": null,
+     "speedKmS": 751.1,
+     "rvKmS": -749,
+     "rvErrorKmS": 9.6,
+     "gMag": 15.95
+    },
+    {
+     "i": 37240,
+     "gaiaDr4": "2854333530032732928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 750.8,
+     "rvKmS": -749.5,
+     "rvErrorKmS": 5.3,
+     "gMag": 16.5
+    },
+    {
+     "i": 166192,
+     "gaiaDr4": "601852775051910272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 750.3,
+     "rvKmS": 749.6,
+     "rvErrorKmS": 8.3,
+     "gMag": 17.14
+    },
+    {
+     "i": 76093,
+     "gaiaDr4": "2122145063237903744",
+     "hip": null,
+     "name": null,
+     "speedKmS": 749.8,
+     "rvKmS": -745.9,
+     "rvErrorKmS": 10.3,
+     "gMag": 16.3
+    },
+    {
+     "i": 220027,
+     "gaiaDr4": "5405067534305547264",
+     "hip": null,
+     "name": null,
+     "speedKmS": 749.6,
+     "rvKmS": 749.3,
+     "rvErrorKmS": 10.3,
+     "gMag": 16.25
+    },
+    {
+     "i": 266111,
+     "gaiaDr4": "722443224656645504",
+     "hip": null,
+     "name": null,
+     "speedKmS": 749.1,
+     "rvKmS": 748.2,
+     "rvErrorKmS": 7.5,
+     "gMag": 16.96
+    },
+    {
+     "i": 167992,
+     "gaiaDr4": "701953413157889536",
+     "hip": null,
+     "name": null,
+     "speedKmS": 749,
+     "rvKmS": 747.7,
+     "rvErrorKmS": 9.9,
+     "gMag": 17.07
+    },
+    {
+     "i": 231806,
+     "gaiaDr4": "325853160089370752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 748.8,
+     "rvKmS": -748.6,
+     "rvErrorKmS": 9.8,
+     "gMag": 16.96
+    },
+    {
+     "i": 290231,
+     "gaiaDr4": "6734755667893019008",
+     "hip": null,
+     "name": null,
+     "speedKmS": 748.6,
+     "rvKmS": 748.3,
+     "rvErrorKmS": 17,
+     "gMag": 16.19
+    },
+    {
+     "i": 57098,
+     "gaiaDr4": "6904737038780809472",
+     "hip": null,
+     "name": null,
+     "speedKmS": 748.3,
+     "rvKmS": -748.3,
+     "rvErrorKmS": 7.8,
+     "gMag": 15.03
+    },
+    {
+     "i": 265202,
+     "gaiaDr4": "3380065873846240000",
+     "hip": null,
+     "name": null,
+     "speedKmS": 746.3,
+     "rvKmS": -744.8,
+     "rvErrorKmS": 13.3,
+     "gMag": 16.35
+    },
+    {
+     "i": 243302,
+     "gaiaDr4": "5745920292128333440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 745.7,
+     "rvKmS": -744.6,
+     "rvErrorKmS": 14.9,
+     "gMag": 17.7
+    },
+    {
+     "i": 71156,
+     "gaiaDr4": "929639800000008832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 745.3,
+     "rvKmS": -744.9,
+     "rvErrorKmS": 16.8,
+     "gMag": 16.5
+    },
+    {
+     "i": 153825,
+     "gaiaDr4": "6053193045781088640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 745.3,
+     "rvKmS": 743.9,
+     "rvErrorKmS": 25.8,
+     "gMag": 17.06
+    },
+    {
+     "i": 184978,
+     "gaiaDr4": "4358948466033955328",
+     "hip": null,
+     "name": null,
+     "speedKmS": 743.7,
+     "rvKmS": -743.3,
+     "rvErrorKmS": 17.2,
+     "gMag": 17.21
+    },
+    {
+     "i": 259569,
+     "gaiaDr4": "5743554937675145216",
+     "hip": null,
+     "name": null,
+     "speedKmS": 743,
+     "rvKmS": -742.7,
+     "rvErrorKmS": 6.4,
+     "gMag": 15.87
+    },
+    {
+     "i": 112640,
+     "gaiaDr4": "62747724144865408",
+     "hip": null,
+     "name": null,
+     "speedKmS": 742.1,
+     "rvKmS": -741.6,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.67
+    },
+    {
+     "i": 58971,
+     "gaiaDr4": "3764814679218701184",
+     "hip": null,
+     "name": null,
+     "speedKmS": 741.3,
+     "rvKmS": -740.8,
+     "rvErrorKmS": 14.3,
+     "gMag": 17.04
+    },
+    {
+     "i": 285956,
+     "gaiaDr4": "94756912809697024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 740.8,
+     "rvKmS": 740.4,
+     "rvErrorKmS": 7.1,
+     "gMag": 15.9
+    },
+    {
+     "i": 258900,
+     "gaiaDr4": "5984507894409904768",
+     "hip": null,
+     "name": null,
+     "speedKmS": 740.3,
+     "rvKmS": -738.8,
+     "rvErrorKmS": 11.2,
+     "gMag": 17.4
+    },
+    {
+     "i": 249900,
+     "gaiaDr4": "1959511281854763648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 739.9,
+     "rvKmS": 736,
+     "rvErrorKmS": 14.1,
+     "gMag": 17.41
+    },
+    {
+     "i": 211837,
+     "gaiaDr4": "3361089265223214080",
+     "hip": null,
+     "name": null,
+     "speedKmS": 739.8,
+     "rvKmS": -739.6,
+     "rvErrorKmS": 11,
+     "gMag": 16.01
+    },
+    {
+     "i": 99570,
+     "gaiaDr4": "661688330978784640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 739.6,
+     "rvKmS": 738,
+     "rvErrorKmS": 8.7,
+     "gMag": 16.82
+    },
+    {
+     "i": 246154,
+     "gaiaDr4": "4102644643380442112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 739.3,
+     "rvKmS": 738.1,
+     "rvErrorKmS": 17.7,
+     "gMag": 16.31
+    },
+    {
+     "i": 227384,
+     "gaiaDr4": "4304701036256927232",
+     "hip": null,
+     "name": null,
+     "speedKmS": 739.2,
+     "rvKmS": -739.2,
+     "rvErrorKmS": 11,
+     "gMag": 16.04
+    },
+    {
+     "i": 243201,
+     "gaiaDr4": "6722913343516720256",
+     "hip": null,
+     "name": null,
+     "speedKmS": 738,
+     "rvKmS": -734.3,
+     "rvErrorKmS": 20.1,
+     "gMag": 16.95
+    },
+    {
+     "i": 62531,
+     "gaiaDr4": "4715516582226067712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 737.7,
+     "rvKmS": -735.7,
+     "rvErrorKmS": 7.4,
+     "gMag": 16.09
+    },
+    {
+     "i": 93179,
+     "gaiaDr4": "6216560716777198976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 737.3,
+     "rvKmS": -735,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.78
+    },
+    {
+     "i": 114651,
+     "gaiaDr4": "6028786155505577344",
+     "hip": null,
+     "name": null,
+     "speedKmS": 737.3,
+     "rvKmS": -735.2,
+     "rvErrorKmS": 17,
+     "gMag": 16.92
+    },
+    {
+     "i": 166036,
+     "gaiaDr4": "4132404815372918912",
+     "hip": null,
+     "name": null,
+     "speedKmS": 736,
+     "rvKmS": 735.9,
+     "rvErrorKmS": 7.6,
+     "gMag": 15.94
+    },
+    {
+     "i": 268515,
+     "gaiaDr4": "3415600543468288384",
+     "hip": null,
+     "name": null,
+     "speedKmS": 735.9,
+     "rvKmS": 733.1,
+     "rvErrorKmS": 19.8,
+     "gMag": 17.75
+    },
+    {
+     "i": 294361,
+     "gaiaDr4": "341480450136965376",
+     "hip": null,
+     "name": null,
+     "speedKmS": 735.7,
+     "rvKmS": 735.6,
+     "rvErrorKmS": 6.1,
+     "gMag": 15.95
+    },
+    {
+     "i": 273398,
+     "gaiaDr4": "5931981711373895936",
+     "hip": null,
+     "name": null,
+     "speedKmS": 734.3,
+     "rvKmS": 733.8,
+     "rvErrorKmS": 11.9,
+     "gMag": 16.4
+    },
+    {
+     "i": 268289,
+     "gaiaDr4": "3330493945437006208",
+     "hip": null,
+     "name": null,
+     "speedKmS": 732.2,
+     "rvKmS": -729.8,
+     "rvErrorKmS": 6.8,
+     "gMag": 16.45
+    },
+    {
+     "i": 135401,
+     "gaiaDr4": "4829456601391738496",
+     "hip": null,
+     "name": null,
+     "speedKmS": 731.7,
+     "rvKmS": -728.8,
+     "rvErrorKmS": 11.1,
+     "gMag": 16.75
+    },
+    {
+     "i": 263363,
+     "gaiaDr4": "5135867780264630400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 731.7,
+     "rvKmS": -728.5,
+     "rvErrorKmS": 5.5,
+     "gMag": 15.91
+    },
+    {
+     "i": 881,
+     "gaiaDr4": "2158285185808357504",
+     "hip": null,
+     "name": null,
+     "speedKmS": 731.5,
+     "rvKmS": 730,
+     "rvErrorKmS": 7.7,
+     "gMag": 15.42
+    },
+    {
+     "i": 255037,
+     "gaiaDr4": "5504419817290508928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 731.2,
+     "rvKmS": 731.2,
+     "rvErrorKmS": 7.3,
+     "gMag": 15.97
+    },
+    {
+     "i": 285387,
+     "gaiaDr4": "120536062435238528",
+     "hip": null,
+     "name": null,
+     "speedKmS": 730.8,
+     "rvKmS": -726.9,
+     "rvErrorKmS": 12.1,
+     "gMag": 16.22
+    },
+    {
+     "i": 298220,
+     "gaiaDr4": "4905617607183939840",
+     "hip": null,
+     "name": null,
+     "speedKmS": 730.2,
+     "rvKmS": -726.1,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.52
+    },
+    {
+     "i": 212240,
+     "gaiaDr4": "6193618062337643008",
+     "hip": null,
+     "name": null,
+     "speedKmS": 729.5,
+     "rvKmS": -727.5,
+     "rvErrorKmS": 9.7,
+     "gMag": 16.79
+    },
+    {
+     "i": 245426,
+     "gaiaDr4": "5869105181216442240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 728.7,
+     "rvKmS": -728.5,
+     "rvErrorKmS": 11,
+     "gMag": 16.46
+    },
+    {
+     "i": 66633,
+     "gaiaDr4": "6124523312835101824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 728,
+     "rvKmS": 725.9,
+     "rvErrorKmS": 12.2,
+     "gMag": 16.68
+    },
+    {
+     "i": 134070,
+     "gaiaDr4": "3481894909871959424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 727,
+     "rvKmS": 726,
+     "rvErrorKmS": 8.1,
+     "gMag": 15.94
+    },
+    {
+     "i": 267528,
+     "gaiaDr4": "5638515774385056768",
+     "hip": null,
+     "name": null,
+     "speedKmS": 726.6,
+     "rvKmS": 726,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.22
+    },
+    {
+     "i": 2116,
+     "gaiaDr4": "4983839647522981504",
+     "hip": null,
+     "name": null,
+     "speedKmS": 725.8,
+     "rvKmS": -723.9,
+     "rvErrorKmS": 16.8,
+     "gMag": 14.71
+    },
+    {
+     "i": 141646,
+     "gaiaDr4": "636723099131676544",
+     "hip": null,
+     "name": null,
+     "speedKmS": 725.5,
+     "rvKmS": -724.4,
+     "rvErrorKmS": 6.4,
+     "gMag": 16.22
+    },
+    {
+     "i": 248818,
+     "gaiaDr4": "4493124653110756224",
+     "hip": null,
+     "name": null,
+     "speedKmS": 724.9,
+     "rvKmS": 723.7,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.58
+    },
+    {
+     "i": 232697,
+     "gaiaDr4": "15879731043983360",
+     "hip": null,
+     "name": null,
+     "speedKmS": 724.8,
+     "rvKmS": -724.8,
+     "rvErrorKmS": 10.5,
+     "gMag": 17.05
+    },
+    {
+     "i": 235722,
+     "gaiaDr4": "1601629524139434112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 724.1,
+     "rvKmS": -719.5,
+     "rvErrorKmS": 6.9,
+     "gMag": 16.65
+    },
+    {
+     "i": 196343,
+     "gaiaDr4": "1728476675942829568",
+     "hip": null,
+     "name": null,
+     "speedKmS": 723.5,
+     "rvKmS": -721.2,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.69
+    },
+    {
+     "i": 57247,
+     "gaiaDr4": "2895632320645959296",
+     "hip": null,
+     "name": null,
+     "speedKmS": 722.8,
+     "rvKmS": -722.2,
+     "rvErrorKmS": 11.3,
+     "gMag": 17.3
+    },
+    {
+     "i": 15101,
+     "gaiaDr4": "3209308900555979776",
+     "hip": null,
+     "name": null,
+     "speedKmS": 721.3,
+     "rvKmS": -720.9,
+     "rvErrorKmS": 8,
+     "gMag": 13.88
+    },
+    {
+     "i": 38962,
+     "gaiaDr4": "125952943908854144",
+     "hip": null,
+     "name": null,
+     "speedKmS": 721.3,
+     "rvKmS": 719.9,
+     "rvErrorKmS": 8.4,
+     "gMag": 14.25
+    },
+    {
+     "i": 23952,
+     "gaiaDr4": "2444248815659551616",
+     "hip": null,
+     "name": null,
+     "speedKmS": 721.1,
+     "rvKmS": -720.3,
+     "rvErrorKmS": 10.5,
+     "gMag": 16.2
+    },
+    {
+     "i": 78112,
+     "gaiaDr4": "1496886026388040960",
+     "hip": null,
+     "name": null,
+     "speedKmS": 721.1,
+     "rvKmS": -719.8,
+     "rvErrorKmS": 9.3,
+     "gMag": 16.21
+    },
+    {
+     "i": 261271,
+     "gaiaDr4": "6792634097389655424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 720.8,
+     "rvKmS": 715.1,
+     "rvErrorKmS": 6.8,
+     "gMag": 15.97
+    },
+    {
+     "i": 277062,
+     "gaiaDr4": "2936675028127346048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 720.4,
+     "rvKmS": 720.2,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.08
+    },
+    {
+     "i": 143095,
+     "gaiaDr4": "2548729976809866368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 720.2,
+     "rvKmS": -720,
+     "rvErrorKmS": 5.9,
+     "gMag": 15.97
+    },
+    {
+     "i": 163706,
+     "gaiaDr4": "5127785716965307136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 720,
+     "rvKmS": 718.8,
+     "rvErrorKmS": 11,
+     "gMag": 16.42
+    },
+    {
+     "i": 234821,
+     "gaiaDr4": "6808102885963133056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 720,
+     "rvKmS": -719.1,
+     "rvErrorKmS": 8.3,
+     "gMag": 16.25
+    },
+    {
+     "i": 103758,
+     "gaiaDr4": "3938256728626257152",
+     "hip": null,
+     "name": null,
+     "speedKmS": 716,
+     "rvKmS": 712.6,
+     "rvErrorKmS": 13.4,
+     "gMag": 16.83
+    },
+    {
+     "i": 134376,
+     "gaiaDr4": "1174674350025623296",
+     "hip": null,
+     "name": null,
+     "speedKmS": 714.2,
+     "rvKmS": -714,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.96
+    },
+    {
+     "i": 248794,
+     "gaiaDr4": "2171334430338949248",
+     "hip": null,
+     "name": null,
+     "speedKmS": 714.2,
+     "rvKmS": -709.7,
+     "rvErrorKmS": 14.9,
+     "gMag": 17.41
+    },
+    {
+     "i": 114894,
+     "gaiaDr4": "5433222518083949312",
+     "hip": null,
+     "name": null,
+     "speedKmS": 713.4,
+     "rvKmS": 713.2,
+     "rvErrorKmS": 11.8,
+     "gMag": 17.17
+    },
+    {
+     "i": 166563,
+     "gaiaDr4": "277107067987682816",
+     "hip": null,
+     "name": null,
+     "speedKmS": 712.9,
+     "rvKmS": 712.9,
+     "rvErrorKmS": 14.8,
+     "gMag": 16.7
+    },
+    {
+     "i": 82498,
+     "gaiaDr4": "12695171708571776",
+     "hip": null,
+     "name": null,
+     "speedKmS": 712.6,
+     "rvKmS": -712.6,
+     "rvErrorKmS": 14.4,
+     "gMag": 16.85
+    },
+    {
+     "i": 151617,
+     "gaiaDr4": "3379420975919316480",
+     "hip": null,
+     "name": null,
+     "speedKmS": 712.4,
+     "rvKmS": 709.8,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.38
+    },
+    {
+     "i": 156426,
+     "gaiaDr4": "6239792744638052224",
+     "hip": null,
+     "name": null,
+     "speedKmS": 712.4,
+     "rvKmS": -708.8,
+     "rvErrorKmS": 15.5,
+     "gMag": 16.46
+    },
+    {
+     "i": 216804,
+     "gaiaDr4": "446021667811242752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 711.8,
+     "rvKmS": 711.3,
+     "rvErrorKmS": 12.4,
+     "gMag": 17.77
+    },
+    {
+     "i": 154118,
+     "gaiaDr4": "3245574401812045824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 711.7,
+     "rvKmS": -709.7,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.48
+    },
+    {
+     "i": 258224,
+     "gaiaDr4": "199606028102132608",
+     "hip": null,
+     "name": null,
+     "speedKmS": 710.7,
+     "rvKmS": 710.4,
+     "rvErrorKmS": 8.2,
+     "gMag": 16.63
+    },
+    {
+     "i": 79740,
+     "gaiaDr4": "6612044122889782400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 710.5,
+     "rvKmS": -709.2,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.25
+    },
+    {
+     "i": 190102,
+     "gaiaDr4": "2294545291016560256",
+     "hip": null,
+     "name": null,
+     "speedKmS": 708.9,
+     "rvKmS": 708.7,
+     "rvErrorKmS": 11.5,
+     "gMag": 15.13
+    },
+    {
+     "i": 46625,
+     "gaiaDr4": "1109053159620782976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 708.5,
+     "rvKmS": 707.9,
+     "rvErrorKmS": 10.7,
+     "gMag": 16.61
+    },
+    {
+     "i": 179673,
+     "gaiaDr4": "6041088109919303680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 708.5,
+     "rvKmS": 708.4,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.19
+    },
+    {
+     "i": 151965,
+     "gaiaDr4": "4017208226210446464",
+     "hip": null,
+     "name": null,
+     "speedKmS": 707.5,
+     "rvKmS": 706.8,
+     "rvErrorKmS": 6.6,
+     "gMag": 16.11
+    },
+    {
+     "i": 103020,
+     "gaiaDr4": "2261425698686198272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 707.3,
+     "rvKmS": -706.8,
+     "rvErrorKmS": 10.1,
+     "gMag": 17.23
+    },
+    {
+     "i": 262378,
+     "gaiaDr4": "5185416481496217984",
+     "hip": null,
+     "name": null,
+     "speedKmS": 707.3,
+     "rvKmS": 695.9,
+     "rvErrorKmS": 9.5,
+     "gMag": 16.58
+    },
+    {
+     "i": 123623,
+     "gaiaDr4": "2683398023539220480",
+     "hip": null,
+     "name": null,
+     "speedKmS": 707.1,
+     "rvKmS": -705.5,
+     "rvErrorKmS": 6.8,
+     "gMag": 16.09
+    },
+    {
+     "i": 220428,
+     "gaiaDr4": "908384384809330560",
+     "hip": null,
+     "name": null,
+     "speedKmS": 706.4,
+     "rvKmS": 700.4,
+     "rvErrorKmS": 7.3,
+     "gMag": 16.44
+    },
+    {
+     "i": 152069,
+     "gaiaDr4": "6315218967423346048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 706,
+     "rvKmS": 703.9,
+     "rvErrorKmS": 12.3,
+     "gMag": 17.62
+    },
+    {
+     "i": 107992,
+     "gaiaDr4": "3218870047511978112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 705,
+     "rvKmS": -704.8,
+     "rvErrorKmS": 18.4,
+     "gMag": 16.57
+    },
+    {
+     "i": 130682,
+     "gaiaDr4": "2585698821909037952",
+     "hip": null,
+     "name": null,
+     "speedKmS": 704.4,
+     "rvKmS": 703.4,
+     "rvErrorKmS": 8.3,
+     "gMag": 16.91
+    },
+    {
+     "i": 141040,
+     "gaiaDr4": "73609765154519424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 704,
+     "rvKmS": -703.1,
+     "rvErrorKmS": 10.4,
+     "gMag": 16.21
+    },
+    {
+     "i": 121908,
+     "gaiaDr4": "6912072391951640320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 703.7,
+     "rvKmS": -702.4,
+     "rvErrorKmS": 16,
+     "gMag": 17.13
+    },
+    {
+     "i": 237221,
+     "gaiaDr4": "3831697731018503168",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702.8,
+     "rvKmS": -702.7,
+     "rvErrorKmS": 14.6,
+     "gMag": 16.16
+    },
+    {
+     "i": 150775,
+     "gaiaDr4": "4047952976617958656",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702.6,
+     "rvKmS": -700.5,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.32
+    },
+    {
+     "i": 245559,
+     "gaiaDr4": "1733382795608583680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702.5,
+     "rvKmS": -701.5,
+     "rvErrorKmS": 21.1,
+     "gMag": 17.33
+    },
+    {
+     "i": 169977,
+     "gaiaDr4": "1402623485788991872",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702.4,
+     "rvKmS": 702.4,
+     "rvErrorKmS": 9.5,
+     "gMag": 16.11
+    },
+    {
+     "i": 117739,
+     "gaiaDr4": "4180584246674853120",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702.2,
+     "rvKmS": 702,
+     "rvErrorKmS": 10.5,
+     "gMag": 16.39
+    },
+    {
+     "i": 181308,
+     "gaiaDr4": "5768302779755307648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702.2,
+     "rvKmS": 702.1,
+     "rvErrorKmS": 11,
+     "gMag": 16.53
+    },
+    {
+     "i": 184055,
+     "gaiaDr4": "2399862970059649408",
+     "hip": null,
+     "name": null,
+     "speedKmS": 702,
+     "rvKmS": -701.3,
+     "rvErrorKmS": 13.7,
+     "gMag": 16.19
+    },
+    {
+     "i": 27481,
+     "gaiaDr4": "3955854240430700928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 701.6,
+     "rvKmS": -701.5,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.65
+    },
+    {
+     "i": 266607,
+     "gaiaDr4": "3701361313424741376",
+     "hip": null,
+     "name": null,
+     "speedKmS": 701,
+     "rvKmS": -699.5,
+     "rvErrorKmS": 13.5,
+     "gMag": 16.7
+    },
+    {
+     "i": 175717,
+     "gaiaDr4": "4066525033615940224",
+     "hip": null,
+     "name": null,
+     "speedKmS": 699.5,
+     "rvKmS": 696.2,
+     "rvErrorKmS": 9.3,
+     "gMag": 15.94
+    },
+    {
+     "i": 102838,
+     "gaiaDr4": "6051350637911106048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 698.5,
+     "rvKmS": 698.4,
+     "rvErrorKmS": 10.1,
+     "gMag": 16.06
+    },
+    {
+     "i": 122174,
+     "gaiaDr4": "2327585306192481536",
+     "hip": null,
+     "name": null,
+     "speedKmS": 698.2,
+     "rvKmS": 696.1,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.83
+    },
+    {
+     "i": 64446,
+     "gaiaDr4": "5845968982621379584",
+     "hip": null,
+     "name": null,
+     "speedKmS": 698.1,
+     "rvKmS": 697.8,
+     "rvErrorKmS": 7.2,
+     "gMag": 16.48
+    },
+    {
+     "i": 169472,
+     "gaiaDr4": "5265698452574317056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 698,
+     "rvKmS": 694.8,
+     "rvErrorKmS": 10.4,
+     "gMag": 15.88
+    },
+    {
+     "i": 256783,
+     "gaiaDr4": "142813473685179904",
+     "hip": null,
+     "name": null,
+     "speedKmS": 697.4,
+     "rvKmS": 696.6,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.27
+    },
+    {
+     "i": 108045,
+     "gaiaDr4": "3800402159758800384",
+     "hip": null,
+     "name": null,
+     "speedKmS": 697.2,
+     "rvKmS": 696.6,
+     "rvErrorKmS": 10.2,
+     "gMag": 15.98
+    },
+    {
+     "i": 286819,
+     "gaiaDr4": "3966523076632097152",
+     "hip": null,
+     "name": null,
+     "speedKmS": 697.1,
+     "rvKmS": -696.9,
+     "rvErrorKmS": 10.1,
+     "gMag": 16.71
+    },
+    {
+     "i": 215008,
+     "gaiaDr4": "4768622031775444480",
+     "hip": null,
+     "name": null,
+     "speedKmS": 696.8,
+     "rvKmS": -696.7,
+     "rvErrorKmS": 11,
+     "gMag": 16.2
+    },
+    {
+     "i": 42113,
+     "gaiaDr4": "938481793338160640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 696.5,
+     "rvKmS": 695.2,
+     "rvErrorKmS": 17.3,
+     "gMag": 16.72
+    },
+    {
+     "i": 106532,
+     "gaiaDr4": "5403570995881586048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 695.6,
+     "rvKmS": 694.5,
+     "rvErrorKmS": 11.2,
+     "gMag": 16.06
+    },
+    {
+     "i": 187771,
+     "gaiaDr4": "3860255032994024448",
+     "hip": null,
+     "name": null,
+     "speedKmS": 693.5,
+     "rvKmS": -693.2,
+     "rvErrorKmS": 8.4,
+     "gMag": 17.08
+    },
+    {
+     "i": 114661,
+     "gaiaDr4": "5819811875871516928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 693.2,
+     "rvKmS": -693.2,
+     "rvErrorKmS": 7,
+     "gMag": 16.27
+    },
+    {
+     "i": 151142,
+     "gaiaDr4": "782036067687352064",
+     "hip": null,
+     "name": null,
+     "speedKmS": 693.1,
+     "rvKmS": -691.4,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.23
+    },
+    {
+     "i": 191154,
+     "gaiaDr4": "5482807370057035520",
+     "hip": null,
+     "name": null,
+     "speedKmS": 692.9,
+     "rvKmS": 691.8,
+     "rvErrorKmS": 8.1,
+     "gMag": 15.94
+    },
+    {
+     "i": 248023,
+     "gaiaDr4": "5284836384466004608",
+     "hip": null,
+     "name": null,
+     "speedKmS": 692.3,
+     "rvKmS": 691.5,
+     "rvErrorKmS": 14,
+     "gMag": 17.28
+    },
+    {
+     "i": 127065,
+     "gaiaDr4": "6687530234702920960",
+     "hip": null,
+     "name": null,
+     "speedKmS": 691.9,
+     "rvKmS": 685.9,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.01
+    },
+    {
+     "i": 295200,
+     "gaiaDr4": "3337286212872994304",
+     "hip": null,
+     "name": null,
+     "speedKmS": 691,
+     "rvKmS": 689.4,
+     "rvErrorKmS": 12.1,
+     "gMag": 16.52
+    },
+    {
+     "i": 112409,
+     "gaiaDr4": "332068733682071552",
+     "hip": null,
+     "name": null,
+     "speedKmS": 690.8,
+     "rvKmS": 687.6,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.99
+    },
+    {
+     "i": 302706,
+     "gaiaDr4": "578410809190255744",
+     "hip": null,
+     "name": null,
+     "speedKmS": 689.8,
+     "rvKmS": -689.4,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.69
+    },
+    {
+     "i": 288402,
+     "gaiaDr4": "2362485965626424064",
+     "hip": null,
+     "name": null,
+     "speedKmS": 689.2,
+     "rvKmS": -688.1,
+     "rvErrorKmS": 7.3,
+     "gMag": 17.07
+    },
+    {
+     "i": 138864,
+     "gaiaDr4": "1563705375232246528",
+     "hip": null,
+     "name": null,
+     "speedKmS": 688.2,
+     "rvKmS": 686.3,
+     "rvErrorKmS": 38.4,
+     "gMag": 16.24
+    },
+    {
+     "i": 163462,
+     "gaiaDr4": "2994502021123833600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 687.8,
+     "rvKmS": -687.2,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.06
+    },
+    {
+     "i": 30529,
+     "gaiaDr4": "1809844934461976832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 687.6,
+     "rvKmS": -687.5,
+     "rvErrorKmS": 8.5,
+     "gMag": 15.22
+    },
+    {
+     "i": 165588,
+     "gaiaDr4": "218494817531279616",
+     "hip": null,
+     "name": null,
+     "speedKmS": 687.4,
+     "rvKmS": -686.3,
+     "rvErrorKmS": 8.7,
+     "gMag": 16.2
+    },
+    {
+     "i": 184658,
+     "gaiaDr4": "6852312461810216960",
+     "hip": null,
+     "name": null,
+     "speedKmS": 687.2,
+     "rvKmS": 685.2,
+     "rvErrorKmS": 9.7,
+     "gMag": 16.35
+    },
+    {
+     "i": 179495,
+     "gaiaDr4": "3938010060066065280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 686.6,
+     "rvKmS": -685.9,
+     "rvErrorKmS": 14.1,
+     "gMag": 16.79
+    },
+    {
+     "i": 210880,
+     "gaiaDr4": "3772795209491489792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 686.3,
+     "rvKmS": 685.4,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.1
+    },
+    {
+     "i": 277080,
+     "gaiaDr4": "6834819777270157568",
+     "hip": null,
+     "name": null,
+     "speedKmS": 684.9,
+     "rvKmS": -684.6,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.52
+    },
+    {
+     "i": 63575,
+     "gaiaDr4": "6129448334667265664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 684.5,
+     "rvKmS": -684.3,
+     "rvErrorKmS": 7.9,
+     "gMag": 16.08
+    },
+    {
+     "i": 168304,
+     "gaiaDr4": "4774248232775182080",
+     "hip": null,
+     "name": null,
+     "speedKmS": 684.4,
+     "rvKmS": -684,
+     "rvErrorKmS": 10.4,
+     "gMag": 15.9
+    },
+    {
+     "i": 83561,
+     "gaiaDr4": "5472356443315391872",
+     "hip": null,
+     "name": null,
+     "speedKmS": 684,
+     "rvKmS": -683.8,
+     "rvErrorKmS": 14.3,
+     "gMag": 17.32
+    },
+    {
+     "i": 101701,
+     "gaiaDr4": "2907430252209520000",
+     "hip": null,
+     "name": null,
+     "speedKmS": 683.9,
+     "rvKmS": -680.8,
+     "rvErrorKmS": 8.2,
+     "gMag": 16.65
+    },
+    {
+     "i": 206242,
+     "gaiaDr4": "5493204077133922048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 683.5,
+     "rvKmS": -680.6,
+     "rvErrorKmS": 10.5,
+     "gMag": 16
+    },
+    {
+     "i": 285692,
+     "gaiaDr4": "2047854361110777600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 683.1,
+     "rvKmS": 682.6,
+     "rvErrorKmS": 10.8,
+     "gMag": 16.18
+    },
+    {
+     "i": 109855,
+     "gaiaDr4": "6815966623188529152",
+     "hip": null,
+     "name": null,
+     "speedKmS": 682.2,
+     "rvKmS": -681.9,
+     "rvErrorKmS": 14.3,
+     "gMag": 16.1
+    },
+    {
+     "i": 110183,
+     "gaiaDr4": "2937127099206712320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 681.8,
+     "rvKmS": -681.7,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.16
+    },
+    {
+     "i": 213800,
+     "gaiaDr4": "5655490344123207808",
+     "hip": null,
+     "name": null,
+     "speedKmS": 681.7,
+     "rvKmS": 681.1,
+     "rvErrorKmS": 12,
+     "gMag": 17.02
+    },
+    {
+     "i": 262504,
+     "gaiaDr4": "2613381324945508864",
+     "hip": null,
+     "name": null,
+     "speedKmS": 681.5,
+     "rvKmS": 681.3,
+     "rvErrorKmS": 9.8,
+     "gMag": 16.73
+    },
+    {
+     "i": 273750,
+     "gaiaDr4": "6142234035680020096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 681.5,
+     "rvKmS": 680.6,
+     "rvErrorKmS": 10.7,
+     "gMag": 15.96
+    },
+    {
+     "i": 208525,
+     "gaiaDr4": "4425597150057658880",
+     "hip": null,
+     "name": null,
+     "speedKmS": 681.1,
+     "rvKmS": -680.7,
+     "rvErrorKmS": 21.6,
+     "gMag": 16.13
+    },
+    {
+     "i": 242075,
+     "gaiaDr4": "2406491651523584",
+     "hip": null,
+     "name": null,
+     "speedKmS": 680.9,
+     "rvKmS": -680.3,
+     "rvErrorKmS": 4.9,
+     "gMag": 16.01
+    },
+    {
+     "i": 44995,
+     "gaiaDr4": "4923806518804834944",
+     "hip": null,
+     "name": null,
+     "speedKmS": 680.2,
+     "rvKmS": -678.6,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.53
+    },
+    {
+     "i": 142846,
+     "gaiaDr4": "6178145223610750208",
+     "hip": null,
+     "name": null,
+     "speedKmS": 680,
+     "rvKmS": -679.2,
+     "rvErrorKmS": 9.8,
+     "gMag": 16.22
+    },
+    {
+     "i": 101650,
+     "gaiaDr4": "6749507506138019456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 678,
+     "rvKmS": 675.9,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.19
+    },
+    {
+     "i": 140166,
+     "gaiaDr4": "214821722841988480",
+     "hip": null,
+     "name": null,
+     "speedKmS": 677.8,
+     "rvKmS": 674.8,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.22
+    },
+    {
+     "i": 273540,
+     "gaiaDr4": "5629452087718165376",
+     "hip": null,
+     "name": null,
+     "speedKmS": 677,
+     "rvKmS": -676.4,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.85
+    },
+    {
+     "i": 75041,
+     "gaiaDr4": "1831709066771240704",
+     "hip": null,
+     "name": null,
+     "speedKmS": 675.6,
+     "rvKmS": 675.3,
+     "rvErrorKmS": 13.9,
+     "gMag": 16.65
+    },
+    {
+     "i": 208398,
+     "gaiaDr4": "1758252619054079872",
+     "hip": null,
+     "name": null,
+     "speedKmS": 675.6,
+     "rvKmS": -675.6,
+     "rvErrorKmS": 9.7,
+     "gMag": 17.39
+    },
+    {
+     "i": 192973,
+     "gaiaDr4": "4318627484912691840",
+     "hip": null,
+     "name": null,
+     "speedKmS": 675.5,
+     "rvKmS": -675,
+     "rvErrorKmS": 11.8,
+     "gMag": 16.69
+    },
+    {
+     "i": 114709,
+     "gaiaDr4": "4328819785848886272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 675,
+     "rvKmS": -675,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.95
+    },
+    {
+     "i": 266843,
+     "gaiaDr4": "4437485688253321472",
+     "hip": null,
+     "name": null,
+     "speedKmS": 675,
+     "rvKmS": -675,
+     "rvErrorKmS": 13,
+     "gMag": 16.42
+    },
+    {
+     "i": 133589,
+     "gaiaDr4": "6129384386886673664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 674.9,
+     "rvKmS": 673.8,
+     "rvErrorKmS": 10,
+     "gMag": 16.73
+    },
+    {
+     "i": 174543,
+     "gaiaDr4": "3285137063562114816",
+     "hip": null,
+     "name": null,
+     "speedKmS": 673,
+     "rvKmS": 672.6,
+     "rvErrorKmS": 12.8,
+     "gMag": 16.71
+    },
+    {
+     "i": 203636,
+     "gaiaDr4": "5717523312699862528",
+     "hip": null,
+     "name": null,
+     "speedKmS": 672.9,
+     "rvKmS": 672.9,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.84
+    },
+    {
+     "i": 168072,
+     "gaiaDr4": "2603694391282046592",
+     "hip": null,
+     "name": null,
+     "speedKmS": 672.7,
+     "rvKmS": 671.9,
+     "rvErrorKmS": 13.5,
+     "gMag": 16.85
+    },
+    {
+     "i": 176068,
+     "gaiaDr4": "4529900877527990400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 672.7,
+     "rvKmS": 672.6,
+     "rvErrorKmS": 15.8,
+     "gMag": 16.71
+    },
+    {
+     "i": 198215,
+     "gaiaDr4": "4836489627518430208",
+     "hip": null,
+     "name": null,
+     "speedKmS": 671.8,
+     "rvKmS": 671.3,
+     "rvErrorKmS": 19.9,
+     "gMag": 17.31
+    },
+    {
+     "i": 118703,
+     "gaiaDr4": "2729601215831256448",
+     "hip": null,
+     "name": null,
+     "speedKmS": 671.4,
+     "rvKmS": -669.6,
+     "rvErrorKmS": 11.2,
+     "gMag": 16.97
+    },
+    {
+     "i": 131364,
+     "gaiaDr4": "6262184951774981248",
+     "hip": null,
+     "name": null,
+     "speedKmS": 671.2,
+     "rvKmS": -670,
+     "rvErrorKmS": 13.8,
+     "gMag": 16.73
+    },
+    {
+     "i": 83138,
+     "gaiaDr4": "6752863868462111232",
+     "hip": null,
+     "name": null,
+     "speedKmS": 670.6,
+     "rvKmS": 668.6,
+     "rvErrorKmS": 10.7,
+     "gMag": 15.96
+    },
+    {
+     "i": 150526,
+     "gaiaDr4": "594336032528017792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 670.2,
+     "rvKmS": 669.7,
+     "rvErrorKmS": 17.4,
+     "gMag": 16.27
+    },
+    {
+     "i": 178634,
+     "gaiaDr4": "2723184294171803648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 670.2,
+     "rvKmS": 669.4,
+     "rvErrorKmS": 11.1,
+     "gMag": 16.35
+    },
+    {
+     "i": 227136,
+     "gaiaDr4": "4193866415853785856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 670.1,
+     "rvKmS": -670,
+     "rvErrorKmS": 8.2,
+     "gMag": 16.99
+    },
+    {
+     "i": 147268,
+     "gaiaDr4": "6109178253683416192",
+     "hip": null,
+     "name": null,
+     "speedKmS": 669.9,
+     "rvKmS": -668.9,
+     "rvErrorKmS": 8.4,
+     "gMag": 16.48
+    },
+    {
+     "i": 194037,
+     "gaiaDr4": "6117841924278211456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 669.8,
+     "rvKmS": 669.6,
+     "rvErrorKmS": 12.7,
+     "gMag": 17.23
+    },
+    {
+     "i": 296001,
+     "gaiaDr4": "1032225261367638016",
+     "hip": null,
+     "name": null,
+     "speedKmS": 669.7,
+     "rvKmS": 668.4,
+     "rvErrorKmS": 12.7,
+     "gMag": 16.27
+    },
+    {
+     "i": 41218,
+     "gaiaDr4": "4048028121398609280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 669.6,
+     "rvKmS": 669.4,
+     "rvErrorKmS": 8.7,
+     "gMag": 15.27
+    },
+    {
+     "i": 113835,
+     "gaiaDr4": "5535737310070688512",
+     "hip": null,
+     "name": null,
+     "speedKmS": 668.8,
+     "rvKmS": -667.1,
+     "rvErrorKmS": 6.6,
+     "gMag": 15.99
+    },
+    {
+     "i": 163812,
+     "gaiaDr4": "5873235015600536832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 668.6,
+     "rvKmS": 668.6,
+     "rvErrorKmS": 11.8,
+     "gMag": 16.43
+    },
+    {
+     "i": 262620,
+     "gaiaDr4": "389177711227818368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 668.6,
+     "rvKmS": -667.5,
+     "rvErrorKmS": 13.7,
+     "gMag": 16.85
+    },
+    {
+     "i": 204788,
+     "gaiaDr4": "1840175233279224448",
+     "hip": null,
+     "name": null,
+     "speedKmS": 667.9,
+     "rvKmS": 667.8,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.55
+    },
+    {
+     "i": 40404,
+     "gaiaDr4": "2527588876467913728",
+     "hip": null,
+     "name": null,
+     "speedKmS": 667.6,
+     "rvKmS": -666.3,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.12
+    },
+    {
+     "i": 19838,
+     "gaiaDr4": "5283543874190075520",
+     "hip": null,
+     "name": null,
+     "speedKmS": 667.2,
+     "rvKmS": -666.8,
+     "rvErrorKmS": 8.7,
+     "gMag": 16.63
+    },
+    {
+     "i": 169903,
+     "gaiaDr4": "3264799740579961600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 666.6,
+     "rvKmS": 666,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.69
+    },
+    {
+     "i": 77518,
+     "gaiaDr4": "1843107635089698560",
+     "hip": null,
+     "name": null,
+     "speedKmS": 666.5,
+     "rvKmS": 665.2,
+     "rvErrorKmS": 7.9,
+     "gMag": 16.93
+    },
+    {
+     "i": 97322,
+     "gaiaDr4": "3430878704219299200",
+     "hip": null,
+     "name": null,
+     "speedKmS": 665.3,
+     "rvKmS": 665,
+     "rvErrorKmS": 15.8,
+     "gMag": 16.28
+    },
+    {
+     "i": 159653,
+     "gaiaDr4": "843019140092894976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 662.2,
+     "rvKmS": 661.9,
+     "rvErrorKmS": 16.1,
+     "gMag": 16.3
+    },
+    {
+     "i": 182933,
+     "gaiaDr4": "3983077323699744000",
+     "hip": null,
+     "name": null,
+     "speedKmS": 662.2,
+     "rvKmS": 659.3,
+     "rvErrorKmS": 11.7,
+     "gMag": 16.49
+    },
+    {
+     "i": 157026,
+     "gaiaDr4": "1972513831501426176",
+     "hip": null,
+     "name": null,
+     "speedKmS": 661.9,
+     "rvKmS": -661.7,
+     "rvErrorKmS": 10.7,
+     "gMag": 17.18
+    },
+    {
+     "i": 222635,
+     "gaiaDr4": "255895869487893120",
+     "hip": null,
+     "name": null,
+     "speedKmS": 661.9,
+     "rvKmS": 659.4,
+     "rvErrorKmS": 6.4,
+     "gMag": 17.23
+    },
+    {
+     "i": 83737,
+     "gaiaDr4": "731526015335736192",
+     "hip": null,
+     "name": null,
+     "speedKmS": 661.8,
+     "rvKmS": -656,
+     "rvErrorKmS": 13.2,
+     "gMag": 16.87
+    },
+    {
+     "i": 151836,
+     "gaiaDr4": "3859953423212177280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 661.8,
+     "rvKmS": 661.8,
+     "rvErrorKmS": 13.6,
+     "gMag": 16.21
+    },
+    {
+     "i": 153029,
+     "gaiaDr4": "1182473529599127808",
+     "hip": null,
+     "name": null,
+     "speedKmS": 661.1,
+     "rvKmS": 660.5,
+     "rvErrorKmS": 12.2,
+     "gMag": 16.15
+    },
+    {
+     "i": 184152,
+     "gaiaDr4": "5687787501756005888",
+     "hip": null,
+     "name": null,
+     "speedKmS": 660.8,
+     "rvKmS": 660.5,
+     "rvErrorKmS": 17.1,
+     "gMag": 16.57
+    },
+    {
+     "i": 194756,
+     "gaiaDr4": "2434115372900139904",
+     "hip": null,
+     "name": null,
+     "speedKmS": 660.5,
+     "rvKmS": -659.5,
+     "rvErrorKmS": 16.6,
+     "gMag": 16.3
+    },
+    {
+     "i": 232561,
+     "gaiaDr4": "4200933698654611712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 659.8,
+     "rvKmS": -659,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.2
+    },
+    {
+     "i": 165123,
+     "gaiaDr4": "2548805155916795648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 659.2,
+     "rvKmS": -656.1,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.28
+    },
+    {
+     "i": 228799,
+     "gaiaDr4": "377922216852268800",
+     "hip": null,
+     "name": null,
+     "speedKmS": 658.9,
+     "rvKmS": -656.8,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.53
+    },
+    {
+     "i": 23596,
+     "gaiaDr4": "1931194459391611648",
+     "hip": null,
+     "name": null,
+     "speedKmS": 658.8,
+     "rvKmS": 658,
+     "rvErrorKmS": 13,
+     "gMag": 16.32
+    },
+    {
+     "i": 188706,
+     "gaiaDr4": "5513525835157868288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 658.7,
+     "rvKmS": 658.6,
+     "rvErrorKmS": 14.3,
+     "gMag": 16.93
+    },
+    {
+     "i": 91260,
+     "gaiaDr4": "1702044691288290304",
+     "hip": null,
+     "name": null,
+     "speedKmS": 658.3,
+     "rvKmS": -658.3,
+     "rvErrorKmS": 18.2,
+     "gMag": 15.17
+    },
+    {
+     "i": 226503,
+     "gaiaDr4": "58034495753990016",
+     "hip": null,
+     "name": null,
+     "speedKmS": 657.5,
+     "rvKmS": 656.8,
+     "rvErrorKmS": 8.8,
+     "gMag": 15.91
+    },
+    {
+     "i": 224293,
+     "gaiaDr4": "2716535998330218624",
+     "hip": null,
+     "name": null,
+     "speedKmS": 657.4,
+     "rvKmS": -656.4,
+     "rvErrorKmS": 11.3,
+     "gMag": 17.04
+    },
+    {
+     "i": 117243,
+     "gaiaDr4": "3473764811657799680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 657.3,
+     "rvKmS": -655.6,
+     "rvErrorKmS": 7.4,
+     "gMag": 16.19
+    },
+    {
+     "i": 234769,
+     "gaiaDr4": "2459786564227130880",
+     "hip": null,
+     "name": null,
+     "speedKmS": 657.2,
+     "rvKmS": 653.4,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.24
+    },
+    {
+     "i": 98587,
+     "gaiaDr4": "179856364022252544",
+     "hip": null,
+     "name": null,
+     "speedKmS": 657.1,
+     "rvKmS": 649.7,
+     "rvErrorKmS": 28.9,
+     "gMag": 16.69
+    },
+    {
+     "i": 119704,
+     "gaiaDr4": "6546188216813724288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 656.4,
+     "rvKmS": 653.6,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.76
+    },
+    {
+     "i": 304168,
+     "gaiaDr4": "6851507000825646976",
+     "hip": null,
+     "name": null,
+     "speedKmS": 656.4,
+     "rvKmS": -655.8,
+     "rvErrorKmS": 15.3,
+     "gMag": 16.84
+    },
+    {
+     "i": 12654,
+     "gaiaDr4": "5536077746353130240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 656.1,
+     "rvKmS": 647,
+     "rvErrorKmS": 10.9,
+     "gMag": 14.2
+    },
+    {
+     "i": 149769,
+     "gaiaDr4": "2395458605651911680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 655.8,
+     "rvKmS": 653.3,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.32
+    },
+    {
+     "i": 25150,
+     "gaiaDr4": "1478363619145920640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 655,
+     "rvKmS": 653.1,
+     "rvErrorKmS": 15.5,
+     "gMag": 14.02
+    },
+    {
+     "i": 13762,
+     "gaiaDr4": "6812723274339616896",
+     "hip": null,
+     "name": null,
+     "speedKmS": 654.5,
+     "rvKmS": -648.4,
+     "rvErrorKmS": 13.4,
+     "gMag": 16.1
+    },
+    {
+     "i": 147118,
+     "gaiaDr4": "3865750362045431168",
+     "hip": null,
+     "name": null,
+     "speedKmS": 654,
+     "rvKmS": -651.9,
+     "rvErrorKmS": 5.6,
+     "gMag": 16.14
+    },
+    {
+     "i": 14733,
+     "gaiaDr4": "5753337533146097280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 653.6,
+     "rvKmS": -653.5,
+     "rvErrorKmS": 8.2,
+     "gMag": 13.97
+    },
+    {
+     "i": 133072,
+     "gaiaDr4": "3416159095376453632",
+     "hip": null,
+     "name": null,
+     "speedKmS": 652.6,
+     "rvKmS": 652.2,
+     "rvErrorKmS": 11.2,
+     "gMag": 15.91
+    },
+    {
+     "i": 113857,
+     "gaiaDr4": "793481262179060352",
+     "hip": null,
+     "name": null,
+     "speedKmS": 652.4,
+     "rvKmS": -651.6,
+     "rvErrorKmS": 13.3,
+     "gMag": 16.22
+    },
+    {
+     "i": 235514,
+     "gaiaDr4": "1296576413924294144",
+     "hip": null,
+     "name": null,
+     "speedKmS": 651.9,
+     "rvKmS": 651.5,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.66
+    },
+    {
+     "i": 96173,
+     "gaiaDr4": "591837220554872832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 650.9,
+     "rvKmS": 649.8,
+     "rvErrorKmS": 10.8,
+     "gMag": 16.58
+    },
+    {
+     "i": 133004,
+     "gaiaDr4": "1324148179819827456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 650.3,
+     "rvKmS": 649.9,
+     "rvErrorKmS": 6.4,
+     "gMag": 16.63
+    },
+    {
+     "i": 39561,
+     "gaiaDr4": "3928549243543619712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 650,
+     "rvKmS": 647.2,
+     "rvErrorKmS": 9.1,
+     "gMag": 16.1
+    },
+    {
+     "i": 194195,
+     "gaiaDr4": "2513686582725756928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 649.8,
+     "rvKmS": -649.1,
+     "rvErrorKmS": 24.3,
+     "gMag": 16.66
+    },
+    {
+     "i": 170673,
+     "gaiaDr4": "3097100165528160384",
+     "hip": null,
+     "name": null,
+     "speedKmS": 649.6,
+     "rvKmS": 646.8,
+     "rvErrorKmS": 10.5,
+     "gMag": 15.92
+    },
+    {
+     "i": 71817,
+     "gaiaDr4": "4309220991089890688",
+     "hip": null,
+     "name": null,
+     "speedKmS": 649,
+     "rvKmS": -648.4,
+     "rvErrorKmS": 12,
+     "gMag": 16.73
+    },
+    {
+     "i": 180197,
+     "gaiaDr4": "5568864873853123456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 647.5,
+     "rvKmS": -647.5,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.77
+    },
+    {
+     "i": 120869,
+     "gaiaDr4": "963851654054297088",
+     "hip": null,
+     "name": null,
+     "speedKmS": 646.3,
+     "rvKmS": -645.9,
+     "rvErrorKmS": 18.4,
+     "gMag": 16.12
+    },
+    {
+     "i": 97155,
+     "gaiaDr4": "3267997429630914560",
+     "hip": null,
+     "name": null,
+     "speedKmS": 645.6,
+     "rvKmS": 645.5,
+     "rvErrorKmS": 9.8,
+     "gMag": 16.77
+    },
+    {
+     "i": 134545,
+     "gaiaDr4": "2138466420001273216",
+     "hip": null,
+     "name": null,
+     "speedKmS": 645.6,
+     "rvKmS": 645,
+     "rvErrorKmS": 11,
+     "gMag": 16.39
+    },
+    {
+     "i": 278972,
+     "gaiaDr4": "943496704528000896",
+     "hip": null,
+     "name": null,
+     "speedKmS": 643.7,
+     "rvKmS": -643.5,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.06
+    },
+    {
+     "i": 30534,
+     "gaiaDr4": "3313606340183243136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 642.6,
+     "rvKmS": 642.1,
+     "rvErrorKmS": 9.6,
+     "gMag": 14.35
+    },
+    {
+     "i": 196863,
+     "gaiaDr4": "5476131096796149248",
+     "hip": null,
+     "name": null,
+     "speedKmS": 641.9,
+     "rvKmS": -641.3,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.32
+    },
+    {
+     "i": 263410,
+     "gaiaDr4": "4693872386596137088",
+     "hip": null,
+     "name": null,
+     "speedKmS": 641.5,
+     "rvKmS": -641.2,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.26
+    },
+    {
+     "i": 47840,
+     "gaiaDr4": "5352154568018973184",
+     "hip": null,
+     "name": null,
+     "speedKmS": 641.4,
+     "rvKmS": 636.8,
+     "rvErrorKmS": 16.3,
+     "gMag": 16.4
+    },
+    {
+     "i": 165843,
+     "gaiaDr4": "3060470588487629440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 641.2,
+     "rvKmS": 639.8,
+     "rvErrorKmS": 8,
+     "gMag": 16.73
+    },
+    {
+     "i": 284312,
+     "gaiaDr4": "1456613595521781376",
+     "hip": null,
+     "name": null,
+     "speedKmS": 641.1,
+     "rvKmS": 640.8,
+     "rvErrorKmS": 6.1,
+     "gMag": 16.33
+    },
+    {
+     "i": 104402,
+     "gaiaDr4": "3399240085327225472",
+     "hip": null,
+     "name": null,
+     "speedKmS": 641,
+     "rvKmS": 641,
+     "rvErrorKmS": 31.1,
+     "gMag": 17.8
+    },
+    {
+     "i": 165257,
+     "gaiaDr4": "3369670094488545664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 640.4,
+     "rvKmS": -639.9,
+     "rvErrorKmS": 11.1,
+     "gMag": 16.43
+    },
+    {
+     "i": 66114,
+     "gaiaDr4": "2482274463233174272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 640.2,
+     "rvKmS": -638.8,
+     "rvErrorKmS": 9.5,
+     "gMag": 16.24
+    },
+    {
+     "i": 268153,
+     "gaiaDr4": "6316147642432190592",
+     "hip": null,
+     "name": null,
+     "speedKmS": 640,
+     "rvKmS": 637.4,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.57
+    },
+    {
+     "i": 131717,
+     "gaiaDr4": "2760487188945437696",
+     "hip": null,
+     "name": null,
+     "speedKmS": 639.8,
+     "rvKmS": -635.1,
+     "rvErrorKmS": 18.7,
+     "gMag": 16.33
+    },
+    {
+     "i": 12263,
+     "gaiaDr4": "2364319061964016512",
+     "hip": null,
+     "name": null,
+     "speedKmS": 639.6,
+     "rvKmS": 632.1,
+     "rvErrorKmS": 13.1,
+     "gMag": 14.94
+    },
+    {
+     "i": 55889,
+     "gaiaDr4": "520957237832922496",
+     "hip": null,
+     "name": null,
+     "speedKmS": 639.4,
+     "rvKmS": -639.3,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.15
+    },
+    {
+     "i": 236537,
+     "gaiaDr4": "1820745939400721536",
+     "hip": null,
+     "name": null,
+     "speedKmS": 639.4,
+     "rvKmS": -638,
+     "rvErrorKmS": 31.6,
+     "gMag": 16.76
+    },
+    {
+     "i": 284523,
+     "gaiaDr4": "6748885594873785728",
+     "hip": null,
+     "name": null,
+     "speedKmS": 638.9,
+     "rvKmS": -637.8,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.59
+    },
+    {
+     "i": 100859,
+     "gaiaDr4": "5240175218607249024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 638.8,
+     "rvKmS": -635.1,
+     "rvErrorKmS": 8.8,
+     "gMag": 15.95
+    },
+    {
+     "i": 109251,
+     "gaiaDr4": "3603044598576620416",
+     "hip": null,
+     "name": null,
+     "speedKmS": 638.3,
+     "rvKmS": -636.5,
+     "rvErrorKmS": 9.5,
+     "gMag": 16.61
+    },
+    {
+     "i": 167959,
+     "gaiaDr4": "29060612013977088",
+     "hip": null,
+     "name": null,
+     "speedKmS": 638.3,
+     "rvKmS": -637.7,
+     "rvErrorKmS": 11.2,
+     "gMag": 17
+    },
+    {
+     "i": 222586,
+     "gaiaDr4": "3473605004514288640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 638.2,
+     "rvKmS": 637.8,
+     "rvErrorKmS": 11.9,
+     "gMag": 15.88
+    },
+    {
+     "i": 80003,
+     "gaiaDr4": "3646675590788840064",
+     "hip": null,
+     "name": null,
+     "speedKmS": 637.9,
+     "rvKmS": 637,
+     "rvErrorKmS": 11.2,
+     "gMag": 16.38
+    },
+    {
+     "i": 241532,
+     "gaiaDr4": "1198544197711421440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 637.8,
+     "rvKmS": -637.2,
+     "rvErrorKmS": 16.3,
+     "gMag": 16.67
+    },
+    {
+     "i": 266773,
+     "gaiaDr4": "918665918040193920",
+     "hip": null,
+     "name": null,
+     "speedKmS": 637.3,
+     "rvKmS": -631.3,
+     "rvErrorKmS": 10,
+     "gMag": 15.96
+    },
+    {
+     "i": 21678,
+     "gaiaDr4": "3530399693530713344",
+     "hip": null,
+     "name": null,
+     "speedKmS": 636.4,
+     "rvKmS": 632.9,
+     "rvErrorKmS": 10.1,
+     "gMag": 14.66
+    },
+    {
+     "i": 285346,
+     "gaiaDr4": "1337596302242117120",
+     "hip": null,
+     "name": null,
+     "speedKmS": 636.3,
+     "rvKmS": 636,
+     "rvErrorKmS": 11.7,
+     "gMag": 16.49
+    },
+    {
+     "i": 75040,
+     "gaiaDr4": "4145050264327351168",
+     "hip": null,
+     "name": null,
+     "speedKmS": 635.5,
+     "rvKmS": 635.2,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.12
+    },
+    {
+     "i": 139580,
+     "gaiaDr4": "4795220214483824000",
+     "hip": null,
+     "name": null,
+     "speedKmS": 635.1,
+     "rvKmS": -634,
+     "rvErrorKmS": 10.4,
+     "gMag": 17.61
+    },
+    {
+     "i": 185645,
+     "gaiaDr4": "5443930047649478784",
+     "hip": null,
+     "name": null,
+     "speedKmS": 634.1,
+     "rvKmS": 633.7,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.53
+    },
+    {
+     "i": 88608,
+     "gaiaDr4": "2295009388002945280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 633.7,
+     "rvKmS": 631.8,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.14
+    },
+    {
+     "i": 109900,
+     "gaiaDr4": "3406945222295125632",
+     "hip": null,
+     "name": null,
+     "speedKmS": 633.7,
+     "rvKmS": -624.3,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.07
+    },
+    {
+     "i": 255244,
+     "gaiaDr4": "6435494819267497856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 633.1,
+     "rvKmS": -631,
+     "rvErrorKmS": 6,
+     "gMag": 16.67
+    },
+    {
+     "i": 101417,
+     "gaiaDr4": "1581962353494211712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 632.1,
+     "rvKmS": -630.3,
+     "rvErrorKmS": 6.8,
+     "gMag": 17
+    },
+    {
+     "i": 142002,
+     "gaiaDr4": "2505407535046480000",
+     "hip": null,
+     "name": null,
+     "speedKmS": 631.2,
+     "rvKmS": -626.1,
+     "rvErrorKmS": 10.5,
+     "gMag": 16.88
+    },
+    {
+     "i": 292931,
+     "gaiaDr4": "5817032654072745728",
+     "hip": null,
+     "name": null,
+     "speedKmS": 631.1,
+     "rvKmS": -627.1,
+     "rvErrorKmS": 13.2,
+     "gMag": 16.84
+    },
+    {
+     "i": 289983,
+     "gaiaDr4": "1409631566744881664",
+     "hip": null,
+     "name": null,
+     "speedKmS": 630,
+     "rvKmS": 629.9,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.25
+    },
+    {
+     "i": 218378,
+     "gaiaDr4": "6606484094452158464",
+     "hip": null,
+     "name": null,
+     "speedKmS": 629.9,
+     "rvKmS": 629.3,
+     "rvErrorKmS": 9.5,
+     "gMag": 16.9
+    },
+    {
+     "i": 238712,
+     "gaiaDr4": "3231856860384625408",
+     "hip": null,
+     "name": null,
+     "speedKmS": 629.6,
+     "rvKmS": -626.5,
+     "rvErrorKmS": 9,
+     "gMag": 16.76
+    },
+    {
+     "i": 254436,
+     "gaiaDr4": "3979883311140282880",
+     "hip": null,
+     "name": null,
+     "speedKmS": 629.6,
+     "rvKmS": 626.6,
+     "rvErrorKmS": 9.3,
+     "gMag": 16.05
+    },
+    {
+     "i": 129936,
+     "gaiaDr4": "1688258499102858368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 629,
+     "rvKmS": -627.6,
+     "rvErrorKmS": 9.4,
+     "gMag": 16.77
+    },
+    {
+     "i": 130183,
+     "gaiaDr4": "4273579187804944768",
+     "hip": null,
+     "name": null,
+     "speedKmS": 628.7,
+     "rvKmS": 628.6,
+     "rvErrorKmS": 6.8,
+     "gMag": 15.98
+    },
+    {
+     "i": 289974,
+     "gaiaDr4": "3881343429791649792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 628.7,
+     "rvKmS": 628.6,
+     "rvErrorKmS": 7.1,
+     "gMag": 15.87
+    },
+    {
+     "i": 75724,
+     "gaiaDr4": "5141798030589366272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 628.1,
+     "rvKmS": -627.2,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.13
+    },
+    {
+     "i": 237069,
+     "gaiaDr4": "357306992305729024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 627.9,
+     "rvKmS": 627,
+     "rvErrorKmS": 13.6,
+     "gMag": 17.08
+    },
+    {
+     "i": 251415,
+     "gaiaDr4": "6553123661283577856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 627.2,
+     "rvKmS": -627.1,
+     "rvErrorKmS": 8.3,
+     "gMag": 17.21
+    },
+    {
+     "i": 158055,
+     "gaiaDr4": "1246819011640645888",
+     "hip": null,
+     "name": null,
+     "speedKmS": 626.6,
+     "rvKmS": 625.6,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.28
+    },
+    {
+     "i": 180180,
+     "gaiaDr4": "3764406279368904832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 626.4,
+     "rvKmS": -626,
+     "rvErrorKmS": 15.2,
+     "gMag": 17.13
+    },
+    {
+     "i": 26223,
+     "gaiaDr4": "2687733913283870336",
+     "hip": null,
+     "name": null,
+     "speedKmS": 626.2,
+     "rvKmS": 620.5,
+     "rvErrorKmS": 22.7,
+     "gMag": 14.66
+    },
+    {
+     "i": 193287,
+     "gaiaDr4": "6156267175600839168",
+     "hip": null,
+     "name": null,
+     "speedKmS": 625.3,
+     "rvKmS": 623.3,
+     "rvErrorKmS": 8,
+     "gMag": 16.21
+    },
+    {
+     "i": 270106,
+     "gaiaDr4": "296296466468153728",
+     "hip": null,
+     "name": null,
+     "speedKmS": 624.9,
+     "rvKmS": 624.1,
+     "rvErrorKmS": 11.6,
+     "gMag": 16.38
+    },
+    {
+     "i": 31655,
+     "gaiaDr4": "1555038921504049920",
+     "hip": null,
+     "name": null,
+     "speedKmS": 623.2,
+     "rvKmS": 622.4,
+     "rvErrorKmS": 11.9,
+     "gMag": 16.89
+    },
+    {
+     "i": 268494,
+     "gaiaDr4": "3399483867670133760",
+     "hip": null,
+     "name": null,
+     "speedKmS": 622.8,
+     "rvKmS": 622.7,
+     "rvErrorKmS": 9.3,
+     "gMag": 16.43
+    },
+    {
+     "i": 84672,
+     "gaiaDr4": "1364704044166608896",
+     "hip": null,
+     "name": null,
+     "speedKmS": 622.4,
+     "rvKmS": 622.4,
+     "rvErrorKmS": 9.7,
+     "gMag": 15.95
+    },
+    {
+     "i": 222619,
+     "gaiaDr4": "1779565616870324352",
+     "hip": null,
+     "name": null,
+     "speedKmS": 622.4,
+     "rvKmS": 620.1,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.31
+    },
+    {
+     "i": 188041,
+     "gaiaDr4": "6148961951627288192",
+     "hip": null,
+     "name": null,
+     "speedKmS": 622,
+     "rvKmS": -621,
+     "rvErrorKmS": 15.4,
+     "gMag": 16.63
+    },
+    {
+     "i": 83590,
+     "gaiaDr4": "5787222832248879488",
+     "hip": null,
+     "name": null,
+     "speedKmS": 621.9,
+     "rvKmS": -621.3,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.39
+    },
+    {
+     "i": 274598,
+     "gaiaDr4": "5224211134379625344",
+     "hip": null,
+     "name": null,
+     "speedKmS": 620.7,
+     "rvKmS": -620.5,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.18
+    },
+    {
+     "i": 173383,
+     "gaiaDr4": "6740859263070328320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 620.6,
+     "rvKmS": -620.1,
+     "rvErrorKmS": 18.7,
+     "gMag": 16.34
+    },
+    {
+     "i": 167314,
+     "gaiaDr4": "6097105611712283520",
+     "hip": null,
+     "name": null,
+     "speedKmS": 620.2,
+     "rvKmS": -617.1,
+     "rvErrorKmS": 10.2,
+     "gMag": 16.21
+    },
+    {
+     "i": 35263,
+     "gaiaDr4": "1525012358461763584",
+     "hip": null,
+     "name": null,
+     "speedKmS": 619.8,
+     "rvKmS": 619.1,
+     "rvErrorKmS": 11.6,
+     "gMag": 16.05
+    },
+    {
+     "i": 133954,
+     "gaiaDr4": "4853696262938625920",
+     "hip": null,
+     "name": null,
+     "speedKmS": 619.7,
+     "rvKmS": -619.6,
+     "rvErrorKmS": 8.3,
+     "gMag": 16.32
+    },
+    {
+     "i": 123972,
+     "gaiaDr4": "4335177917994122752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 618.9,
+     "rvKmS": 616.2,
+     "rvErrorKmS": 6.2,
+     "gMag": 16.74
+    },
+    {
+     "i": 114513,
+     "gaiaDr4": "5817167962720768768",
+     "hip": null,
+     "name": null,
+     "speedKmS": 615.8,
+     "rvKmS": 615.5,
+     "rvErrorKmS": 6.4,
+     "gMag": 16.17
+    },
+    {
+     "i": 114455,
+     "gaiaDr4": "367609175738668928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 615.4,
+     "rvKmS": -614.8,
+     "rvErrorKmS": 7.1,
+     "gMag": 15.92
+    },
+    {
+     "i": 74210,
+     "gaiaDr4": "3361738213307394432",
+     "hip": null,
+     "name": null,
+     "speedKmS": 614.9,
+     "rvKmS": -613.9,
+     "rvErrorKmS": 11.4,
+     "gMag": 15.72
+    },
+    {
+     "i": 80261,
+     "gaiaDr4": "3176711507527947776",
+     "hip": null,
+     "name": null,
+     "speedKmS": 614.6,
+     "rvKmS": -614.4,
+     "rvErrorKmS": 11.5,
+     "gMag": 16.22
+    },
+    {
+     "i": 45050,
+     "gaiaDr4": "5067739772064797056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 614.2,
+     "rvKmS": -614.2,
+     "rvErrorKmS": 8.7,
+     "gMag": 16.29
+    },
+    {
+     "i": 191326,
+     "gaiaDr4": "3271717146187860736",
+     "hip": null,
+     "name": null,
+     "speedKmS": 614.2,
+     "rvKmS": 613.8,
+     "rvErrorKmS": 14.1,
+     "gMag": 16.01
+    },
+    {
+     "i": 100618,
+     "gaiaDr4": "3089311912353805824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 614,
+     "rvKmS": 613.3,
+     "rvErrorKmS": 6.7,
+     "gMag": 16.35
+    },
+    {
+     "i": 423,
+     "gaiaDr4": "5272690766709543680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 613.9,
+     "rvKmS": -612.7,
+     "rvErrorKmS": 10.3,
+     "gMag": 15.1
+    },
+    {
+     "i": 246266,
+     "gaiaDr4": "5729466311073109248",
+     "hip": null,
+     "name": null,
+     "speedKmS": 612.5,
+     "rvKmS": 610.7,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.77
+    },
+    {
+     "i": 182807,
+     "gaiaDr4": "3137623731725420288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 612.3,
+     "rvKmS": 611.9,
+     "rvErrorKmS": 13.6,
+     "gMag": 17.36
+    },
+    {
+     "i": 8674,
+     "gaiaDr4": "3989777266522932224",
+     "hip": null,
+     "name": null,
+     "speedKmS": 611.8,
+     "rvKmS": -604.6,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.18
+    },
+    {
+     "i": 95930,
+     "gaiaDr4": "6859487874693979392",
+     "hip": null,
+     "name": null,
+     "speedKmS": 611.8,
+     "rvKmS": -606.9,
+     "rvErrorKmS": 8.4,
+     "gMag": 16.91
+    },
+    {
+     "i": 14594,
+     "gaiaDr4": "1883496889062471808",
+     "hip": null,
+     "name": null,
+     "speedKmS": 611.3,
+     "rvKmS": -607.3,
+     "rvErrorKmS": 8,
+     "gMag": 16.4
+    },
+    {
+     "i": 224558,
+     "gaiaDr4": "3176291528445863040",
+     "hip": null,
+     "name": null,
+     "speedKmS": 610.6,
+     "rvKmS": -608.6,
+     "rvErrorKmS": 8.9,
+     "gMag": 16.45
+    },
+    {
+     "i": 191892,
+     "gaiaDr4": "1710844357723318272",
+     "hip": null,
+     "name": null,
+     "speedKmS": 610.5,
+     "rvKmS": -609.8,
+     "rvErrorKmS": 14,
+     "gMag": 16.43
+    },
+    {
+     "i": 163317,
+     "gaiaDr4": "6799775356694745600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 609.9,
+     "rvKmS": -609.6,
+     "rvErrorKmS": 6,
+     "gMag": 16.1
+    },
+    {
+     "i": 205978,
+     "gaiaDr4": "6281293295630446464",
+     "hip": null,
+     "name": null,
+     "speedKmS": 609.9,
+     "rvKmS": -609.8,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.1
+    },
+    {
+     "i": 240157,
+     "gaiaDr4": "2415477138981007744",
+     "hip": null,
+     "name": null,
+     "speedKmS": 609.6,
+     "rvKmS": -608.3,
+     "rvErrorKmS": 6.3,
+     "gMag": 16.47
+    },
+    {
+     "i": 252458,
+     "gaiaDr4": "5781557323712068096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 609.1,
+     "rvKmS": -606.7,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.64
+    },
+    {
+     "i": 221740,
+     "gaiaDr4": "6805148326420729216",
+     "hip": null,
+     "name": null,
+     "speedKmS": 608.6,
+     "rvKmS": 607.9,
+     "rvErrorKmS": 10.7,
+     "gMag": 16.78
+    },
+    {
+     "i": 142798,
+     "gaiaDr4": "1345447094439444096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 608.3,
+     "rvKmS": -606.4,
+     "rvErrorKmS": 14,
+     "gMag": 16.77
+    },
+    {
+     "i": 40017,
+     "gaiaDr4": "6581954372289447296",
+     "hip": null,
+     "name": null,
+     "speedKmS": 607.9,
+     "rvKmS": -607.8,
+     "rvErrorKmS": 6.7,
+     "gMag": 16
+    },
+    {
+     "i": 251574,
+     "gaiaDr4": "636519929999310464",
+     "hip": null,
+     "name": null,
+     "speedKmS": 607.6,
+     "rvKmS": -606.2,
+     "rvErrorKmS": 12.9,
+     "gMag": 17.15
+    },
+    {
+     "i": 277286,
+     "gaiaDr4": "4054063237562424704",
+     "hip": null,
+     "name": null,
+     "speedKmS": 607.6,
+     "rvKmS": 607.4,
+     "rvErrorKmS": 3.9,
+     "gMag": 15.83
+    },
+    {
+     "i": 145540,
+     "gaiaDr4": "3088692681151962496",
+     "hip": null,
+     "name": null,
+     "speedKmS": 606.3,
+     "rvKmS": -605.9,
+     "rvErrorKmS": 19.9,
+     "gMag": 16.3
+    },
+    {
+     "i": 173015,
+     "gaiaDr4": "4283732490521732224",
+     "hip": null,
+     "name": null,
+     "speedKmS": 605.4,
+     "rvKmS": 604.8,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.38
+    },
+    {
+     "i": 105863,
+     "gaiaDr4": "3937908904994673024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 604.4,
+     "rvKmS": 600.9,
+     "rvErrorKmS": 11.7,
+     "gMag": 15.9
+    },
+    {
+     "i": 206800,
+     "gaiaDr4": "5322883128930577536",
+     "hip": null,
+     "name": null,
+     "speedKmS": 604.2,
+     "rvKmS": -603.9,
+     "rvErrorKmS": 13.8,
+     "gMag": 17.25
+    },
+    {
+     "i": 235792,
+     "gaiaDr4": "95059862622929280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 604.2,
+     "rvKmS": 603.9,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.88
+    },
+    {
+     "i": 241891,
+     "gaiaDr4": "5039237338296570112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 603.7,
+     "rvKmS": 602.8,
+     "rvErrorKmS": 12.4,
+     "gMag": 16.68
+    },
+    {
+     "i": 180879,
+     "gaiaDr4": "446628808688070656",
+     "hip": null,
+     "name": null,
+     "speedKmS": 603.6,
+     "rvKmS": 601.6,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.14
+    },
+    {
+     "i": 105952,
+     "gaiaDr4": "4810550979988765184",
+     "hip": null,
+     "name": null,
+     "speedKmS": 603.5,
+     "rvKmS": 600.3,
+     "rvErrorKmS": 6.8,
+     "gMag": 17.24
+    },
+    {
+     "i": 253808,
+     "gaiaDr4": "6794909193109306752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 603.5,
+     "rvKmS": -603.5,
+     "rvErrorKmS": 10.6,
+     "gMag": 16.97
+    },
+    {
+     "i": 155964,
+     "gaiaDr4": "765519925569287168",
+     "hip": null,
+     "name": null,
+     "speedKmS": 603.2,
+     "rvKmS": -602.5,
+     "rvErrorKmS": 8,
+     "gMag": 16.73
+    },
+    {
+     "i": 286146,
+     "gaiaDr4": "4966655998767709184",
+     "hip": null,
+     "name": null,
+     "speedKmS": 603.2,
+     "rvKmS": -603,
+     "rvErrorKmS": 10.8,
+     "gMag": 16.32
+    },
+    {
+     "i": 49642,
+     "gaiaDr4": "4287654959563143168",
+     "hip": null,
+     "name": null,
+     "speedKmS": 602.9,
+     "rvKmS": 602.7,
+     "rvErrorKmS": 12.6,
+     "gMag": 14.3
+    },
+    {
+     "i": 66159,
+     "gaiaDr4": "966222441642917120",
+     "hip": null,
+     "name": null,
+     "speedKmS": 601.4,
+     "rvKmS": -600.9,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.46
+    },
+    {
+     "i": 108093,
+     "gaiaDr4": "3668734920778014336",
+     "hip": null,
+     "name": null,
+     "speedKmS": 601.4,
+     "rvKmS": 601,
+     "rvErrorKmS": 15.5,
+     "gMag": 16.4
+    },
+    {
+     "i": 129389,
+     "gaiaDr4": "6525483248927601792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 601.4,
+     "rvKmS": 601.1,
+     "rvErrorKmS": 6.9,
+     "gMag": 16.27
+    },
+    {
+     "i": 104347,
+     "gaiaDr4": "2294852948114902400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 601.2,
+     "rvKmS": -600,
+     "rvErrorKmS": 9,
+     "gMag": 16.87
+    },
+    {
+     "i": 164408,
+     "gaiaDr4": "4435248834924772992",
+     "hip": null,
+     "name": null,
+     "speedKmS": 600.8,
+     "rvKmS": -600.6,
+     "rvErrorKmS": 9.6,
+     "gMag": 17.3
+    },
+    {
+     "i": 215646,
+     "gaiaDr4": "5568761932076509824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 600.6,
+     "rvKmS": -600.2,
+     "rvErrorKmS": 14.9,
+     "gMag": 16.34
+    },
+    {
+     "i": 8494,
+     "gaiaDr4": "6307365499463905536",
+     "hip": null,
+     "name": null,
+     "speedKmS": 600.3,
+     "rvKmS": 311,
+     "rvErrorKmS": 0.1,
+     "gMag": 9.17
+    },
+    {
+     "i": 8493,
+     "gaiaDr4": "6307374845312759552",
+     "hip": null,
+     "name": null,
+     "speedKmS": 600.1,
+     "rvKmS": 310.3,
+     "rvErrorKmS": 0.1,
+     "gMag": 8.84
+    },
+    {
+     "i": 44404,
+     "gaiaDr4": "5958429260980212096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 600.1,
+     "rvKmS": -598.8,
+     "rvErrorKmS": 14,
+     "gMag": 16.3
+    },
+    {
+     "i": 201817,
+     "gaiaDr4": "4078687762504779264",
+     "hip": null,
+     "name": null,
+     "speedKmS": 599.4,
+     "rvKmS": -599,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.03
+    },
+    {
+     "i": 230650,
+     "gaiaDr4": "5776771905507171712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 599.3,
+     "rvKmS": -598.8,
+     "rvErrorKmS": 7.5,
+     "gMag": 16.57
+    },
+    {
+     "i": 241232,
+     "gaiaDr4": "3029147873038335872",
+     "hip": null,
+     "name": null,
+     "speedKmS": 598.4,
+     "rvKmS": 597.9,
+     "rvErrorKmS": 14.8,
+     "gMag": 17.7
+    },
+    {
+     "i": 247179,
+     "gaiaDr4": "968204891170873856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 598.2,
+     "rvKmS": 594,
+     "rvErrorKmS": 7.2,
+     "gMag": 16.69
+    },
+    {
+     "i": 155566,
+     "gaiaDr4": "228337027149239424",
+     "hip": null,
+     "name": null,
+     "speedKmS": 597.7,
+     "rvKmS": 597.4,
+     "rvErrorKmS": 12.4,
+     "gMag": 17.32
+    },
+    {
+     "i": 199937,
+     "gaiaDr4": "6132984535849574912",
+     "hip": null,
+     "name": null,
+     "speedKmS": 597.3,
+     "rvKmS": -597.3,
+     "rvErrorKmS": 11.6,
+     "gMag": 16
+    },
+    {
+     "i": 199534,
+     "gaiaDr4": "3035526174347317632",
+     "hip": null,
+     "name": null,
+     "speedKmS": 596.3,
+     "rvKmS": 589.5,
+     "rvErrorKmS": 7.3,
+     "gMag": 15.98
+    },
+    {
+     "i": 101424,
+     "gaiaDr4": "6482978637659399680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 596,
+     "rvKmS": -594,
+     "rvErrorKmS": 13.7,
+     "gMag": 17.81
+    },
+    {
+     "i": 190757,
+     "gaiaDr4": "4141349067584876544",
+     "hip": null,
+     "name": null,
+     "speedKmS": 594.8,
+     "rvKmS": 594.6,
+     "rvErrorKmS": 13.9,
+     "gMag": 16.57
+    },
+    {
+     "i": 123467,
+     "gaiaDr4": "5263029151877052032",
+     "hip": null,
+     "name": null,
+     "speedKmS": 594.2,
+     "rvKmS": -592.6,
+     "rvErrorKmS": 9.5,
+     "gMag": 16.57
+    },
+    {
+     "i": 195306,
+     "gaiaDr4": "1825338840033421440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 593.7,
+     "rvKmS": 592.2,
+     "rvErrorKmS": 20.4,
+     "gMag": 16.96
+    },
+    {
+     "i": 46243,
+     "gaiaDr4": "6758919531835832704",
+     "hip": null,
+     "name": null,
+     "speedKmS": 593.6,
+     "rvKmS": 593.5,
+     "rvErrorKmS": 16.6,
+     "gMag": 14.58
+    },
+    {
+     "i": 141009,
+     "gaiaDr4": "2803731015624635520",
+     "hip": null,
+     "name": null,
+     "speedKmS": 593.6,
+     "rvKmS": 593,
+     "rvErrorKmS": 14.7,
+     "gMag": 16.08
+    },
+    {
+     "i": 44455,
+     "gaiaDr4": "319993175429848320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 593.1,
+     "rvKmS": 593,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.29
+    },
+    {
+     "i": 115216,
+     "gaiaDr4": "6500899371522608256",
+     "hip": null,
+     "name": null,
+     "speedKmS": 591.8,
+     "rvKmS": -589.4,
+     "rvErrorKmS": 6,
+     "gMag": 16.17
+    },
+    {
+     "i": 138039,
+     "gaiaDr4": "5007897546053500288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 591.7,
+     "rvKmS": -590.6,
+     "rvErrorKmS": 10.4,
+     "gMag": 16.14
+    },
+    {
+     "i": 70133,
+     "gaiaDr4": "3225437911501219072",
+     "hip": null,
+     "name": null,
+     "speedKmS": 591.5,
+     "rvKmS": -586.2,
+     "rvErrorKmS": 11,
+     "gMag": 16.33
+    },
+    {
+     "i": 283122,
+     "gaiaDr4": "2475137498898313856",
+     "hip": null,
+     "name": null,
+     "speedKmS": 591.5,
+     "rvKmS": 586.8,
+     "rvErrorKmS": 12.6,
+     "gMag": 16.07
+    },
+    {
+     "i": 171689,
+     "gaiaDr4": "621139926990028288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 591.2,
+     "rvKmS": -583.4,
+     "rvErrorKmS": 9,
+     "gMag": 16.36
+    },
+    {
+     "i": 241857,
+     "gaiaDr4": "2642044738384584576",
+     "hip": null,
+     "name": null,
+     "speedKmS": 591.2,
+     "rvKmS": -588.7,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.05
+    },
+    {
+     "i": 251688,
+     "gaiaDr4": "4326516205908668288",
+     "hip": null,
+     "name": null,
+     "speedKmS": 590.5,
+     "rvKmS": -590.4,
+     "rvErrorKmS": 9.4,
+     "gMag": 17.07
+    },
+    {
+     "i": 280696,
+     "gaiaDr4": "5773223609687295488",
+     "hip": null,
+     "name": null,
+     "speedKmS": 590.1,
+     "rvKmS": -589.4,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.53
+    },
+    {
+     "i": 224913,
+     "gaiaDr4": "2987574341952153600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 589.2,
+     "rvKmS": -584.8,
+     "rvErrorKmS": 5,
+     "gMag": 16.63
+    },
+    {
+     "i": 284357,
+     "gaiaDr4": "2708598245932223488",
+     "hip": null,
+     "name": null,
+     "speedKmS": 589.2,
+     "rvKmS": 584.1,
+     "rvErrorKmS": 7.5,
+     "gMag": 17.13
+    },
+    {
+     "i": 88860,
+     "gaiaDr4": "4486419178372058752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 586.1,
+     "rvKmS": -585.5,
+     "rvErrorKmS": 10.1,
+     "gMag": 16.2
+    },
+    {
+     "i": 255363,
+     "gaiaDr4": "6155889905673704320",
+     "hip": null,
+     "name": null,
+     "speedKmS": 586,
+     "rvKmS": -582.3,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.49
+    },
+    {
+     "i": 135098,
+     "gaiaDr4": "1062129989074301184",
+     "hip": null,
+     "name": null,
+     "speedKmS": 585.7,
+     "rvKmS": 583.8,
+     "rvErrorKmS": 7.2,
+     "gMag": 16.1
+    },
+    {
+     "i": 155983,
+     "gaiaDr4": "2168371658815693440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 584.9,
+     "rvKmS": 584,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.71
+    },
+    {
+     "i": 276403,
+     "gaiaDr4": "2136592474230398336",
+     "hip": null,
+     "name": null,
+     "speedKmS": 584,
+     "rvKmS": 583.7,
+     "rvErrorKmS": 12.8,
+     "gMag": 16.18
+    },
+    {
+     "i": 217116,
+     "gaiaDr4": "992248019311095040",
+     "hip": null,
+     "name": null,
+     "speedKmS": 583.6,
+     "rvKmS": -582.3,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.04
+    },
+    {
+     "i": 59434,
+     "gaiaDr4": "2842974269248112000",
+     "hip": null,
+     "name": null,
+     "speedKmS": 583.2,
+     "rvKmS": 581.4,
+     "rvErrorKmS": 9.1,
+     "gMag": 16.25
+    },
+    {
+     "i": 173861,
+     "gaiaDr4": "4262059329663861888",
+     "hip": null,
+     "name": null,
+     "speedKmS": 582.2,
+     "rvKmS": 580.9,
+     "rvErrorKmS": 9.5,
+     "gMag": 17.35
+    },
+    {
+     "i": 284185,
+     "gaiaDr4": "2599941036542094720",
+     "hip": null,
+     "name": null,
+     "speedKmS": 582.2,
+     "rvKmS": 578.5,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.32
+    },
+    {
+     "i": 244960,
+     "gaiaDr4": "3323275170562579968",
+     "hip": null,
+     "name": null,
+     "speedKmS": 582.1,
+     "rvKmS": 581.7,
+     "rvErrorKmS": 8.4,
+     "gMag": 16.35
+    },
+    {
+     "i": 286453,
+     "gaiaDr4": "5670948962212735744",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.8,
+     "rvKmS": -581.5,
+     "rvErrorKmS": 11.4,
+     "gMag": 17.01
+    },
+    {
+     "i": 163896,
+     "gaiaDr4": "376240342016969088",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.6,
+     "rvKmS": 581.1,
+     "rvErrorKmS": 11.9,
+     "gMag": 17.17
+    },
+    {
+     "i": 36010,
+     "gaiaDr4": "6744065713857730944",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.5,
+     "rvKmS": -581.1,
+     "rvErrorKmS": 13.4,
+     "gMag": 17.05
+    },
+    {
+     "i": 115199,
+     "gaiaDr4": "1716031509985644032",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.5,
+     "rvKmS": -581.5,
+     "rvErrorKmS": 8.8,
+     "gMag": 16.51
+    },
+    {
+     "i": 140529,
+     "gaiaDr4": "5178234780781264512",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.4,
+     "rvKmS": 578,
+     "rvErrorKmS": 12.2,
+     "gMag": 14.78
+    },
+    {
+     "i": 221490,
+     "gaiaDr4": "6166937386194854400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.3,
+     "rvKmS": -580.7,
+     "rvErrorKmS": 7.6,
+     "gMag": 17.96
+    },
+    {
+     "i": 256171,
+     "gaiaDr4": "504748134342151936",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581.1,
+     "rvKmS": 580.9,
+     "rvErrorKmS": 5.8,
+     "gMag": 16.64
+    },
+    {
+     "i": 153707,
+     "gaiaDr4": "2482950589869478144",
+     "hip": null,
+     "name": null,
+     "speedKmS": 581,
+     "rvKmS": -580.7,
+     "rvErrorKmS": 26.7,
+     "gMag": 16.32
+    },
+    {
+     "i": 253189,
+     "gaiaDr4": "664815621222982912",
+     "hip": null,
+     "name": null,
+     "speedKmS": 580.4,
+     "rvKmS": -580,
+     "rvErrorKmS": 13.7,
+     "gMag": 16.63
+    },
+    {
+     "i": 139933,
+     "gaiaDr4": "6727398281510548864",
+     "hip": null,
+     "name": null,
+     "speedKmS": 580.1,
+     "rvKmS": -579.4,
+     "rvErrorKmS": 18,
+     "gMag": 15.89
+    },
+    {
+     "i": 101612,
+     "gaiaDr4": "16069744692569984",
+     "hip": null,
+     "name": null,
+     "speedKmS": 579.5,
+     "rvKmS": -574.6,
+     "rvErrorKmS": 11.4,
+     "gMag": 16.04
+    },
+    {
+     "i": 62699,
+     "gaiaDr4": "567043714386381440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 577.8,
+     "rvKmS": 577.8,
+     "rvErrorKmS": 8.1,
+     "gMag": 16.28
+    },
+    {
+     "i": 80294,
+     "gaiaDr4": "5480423594488453248",
+     "hip": null,
+     "name": null,
+     "speedKmS": 577.8,
+     "rvKmS": -577.4,
+     "rvErrorKmS": 15.7,
+     "gMag": 16.87
+    },
+    {
+     "i": 16450,
+     "gaiaDr4": "4528327098432938112",
+     "hip": null,
+     "name": null,
+     "speedKmS": 577.6,
+     "rvKmS": 576.6,
+     "rvErrorKmS": 11.1,
+     "gMag": 16.44
+    },
+    {
+     "i": 158228,
+     "gaiaDr4": "6115177670158026240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 577.3,
+     "rvKmS": -577.2,
+     "rvErrorKmS": 14.3,
+     "gMag": 16.34
+    },
+    {
+     "i": 109971,
+     "gaiaDr4": "2840179619928001280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 576.4,
+     "rvKmS": -574.3,
+     "rvErrorKmS": 9.9,
+     "gMag": 16.36
+    },
+    {
+     "i": 188713,
+     "gaiaDr4": "1252403912234756352",
+     "hip": null,
+     "name": null,
+     "speedKmS": 576.3,
+     "rvKmS": 574.2,
+     "rvErrorKmS": 13.5,
+     "gMag": 16.22
+    },
+    {
+     "i": 182843,
+     "gaiaDr4": "972475261190317056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 575.6,
+     "rvKmS": -569.4,
+     "rvErrorKmS": 10.5,
+     "gMag": 16.71
+    },
+    {
+     "i": 279386,
+     "gaiaDr4": "2217234814540868096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 575,
+     "rvKmS": -574.4,
+     "rvErrorKmS": 13.2,
+     "gMag": 17.48
+    },
+    {
+     "i": 293588,
+     "gaiaDr4": "5272271165586120064",
+     "hip": null,
+     "name": null,
+     "speedKmS": 575,
+     "rvKmS": 572.3,
+     "rvErrorKmS": 14.3,
+     "gMag": 16.18
+    },
+    {
+     "i": 203650,
+     "gaiaDr4": "5968688219863345792",
+     "hip": null,
+     "name": null,
+     "speedKmS": 574.8,
+     "rvKmS": -572.8,
+     "rvErrorKmS": 20.3,
+     "gMag": 16.44
+    },
+    {
+     "i": 115677,
+     "gaiaDr4": "5363471394504943872",
+     "hip": null,
+     "name": null,
+     "speedKmS": 574.7,
+     "rvKmS": -574.1,
+     "rvErrorKmS": 8.6,
+     "gMag": 16.66
+    },
+    {
+     "i": 297037,
+     "gaiaDr4": "6048815065317314432",
+     "hip": null,
+     "name": null,
+     "speedKmS": 574.4,
+     "rvKmS": 573.7,
+     "rvErrorKmS": 6.9,
+     "gMag": 16.49
+    },
+    {
+     "i": 57331,
+     "gaiaDr4": "648971693027404800",
+     "hip": null,
+     "name": null,
+     "speedKmS": 574.2,
+     "rvKmS": 573.8,
+     "rvErrorKmS": 14.7,
+     "gMag": 16.62
+    },
+    {
+     "i": 101303,
+     "gaiaDr4": "504608977402739712",
+     "hip": null,
+     "name": null,
+     "speedKmS": 573.9,
+     "rvKmS": -573.8,
+     "rvErrorKmS": 8.5,
+     "gMag": 16.26
+    },
+    {
+     "i": 205032,
+     "gaiaDr4": "4305326864518143232",
+     "hip": null,
+     "name": null,
+     "speedKmS": 573.4,
+     "rvKmS": -573.3,
+     "rvErrorKmS": 10.3,
+     "gMag": 17.04
+    },
+    {
+     "i": 107776,
+     "gaiaDr4": "2305281987701804160",
+     "hip": null,
+     "name": null,
+     "speedKmS": 572.9,
+     "rvKmS": -567.1,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.89
+    },
+    {
+     "i": 277844,
+     "gaiaDr4": "1564904770619222016",
+     "hip": null,
+     "name": null,
+     "speedKmS": 572,
+     "rvKmS": -571.2,
+     "rvErrorKmS": 11.9,
+     "gMag": 17.27
+    },
+    {
+     "i": 39013,
+     "gaiaDr4": "2906139219399672832",
+     "hip": null,
+     "name": null,
+     "speedKmS": 571.4,
+     "rvKmS": -571.4,
+     "rvErrorKmS": 6.2,
+     "gMag": 16.22
+    },
+    {
+     "i": 276671,
+     "gaiaDr4": "1731154467792095232",
+     "hip": null,
+     "name": null,
+     "speedKmS": 569.9,
+     "rvKmS": 568.9,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.88
+    },
+    {
+     "i": 156064,
+     "gaiaDr4": "4502395254122174336",
+     "hip": null,
+     "name": null,
+     "speedKmS": 569.2,
+     "rvKmS": 568.8,
+     "rvErrorKmS": 7,
+     "gMag": 16.42
+    },
+    {
+     "i": 92070,
+     "gaiaDr4": "4221420039808162304",
+     "hip": null,
+     "name": null,
+     "speedKmS": 568.9,
+     "rvKmS": 568.3,
+     "rvErrorKmS": 9,
+     "gMag": 16.17
+    },
+    {
+     "i": 275950,
+     "gaiaDr4": "6858161348273216640",
+     "hip": null,
+     "name": null,
+     "speedKmS": 568.2,
+     "rvKmS": -567.3,
+     "rvErrorKmS": 7.7,
+     "gMag": 16.6
+    },
+    {
+     "i": 112872,
+     "gaiaDr4": "2104555419816525824",
+     "hip": null,
+     "name": null,
+     "speedKmS": 568.1,
+     "rvKmS": -568.1,
+     "rvErrorKmS": 12.2,
+     "gMag": 17.15
+    },
+    {
+     "i": 292537,
+     "gaiaDr4": "5266646338974000384",
+     "hip": null,
+     "name": null,
+     "speedKmS": 568.1,
+     "rvKmS": -556.3,
+     "rvErrorKmS": 28.3,
+     "gMag": 16.84
+    },
+    {
+     "i": 39316,
+     "gaiaDr4": "3939548723508478720",
+     "hip": null,
+     "name": null,
+     "speedKmS": 567.8,
+     "rvKmS": -565.7,
+     "rvErrorKmS": 13.9,
+     "gMag": 16.9
+    },
+    {
+     "i": 144974,
+     "gaiaDr4": "6776764674267570176",
+     "hip": null,
+     "name": null,
+     "speedKmS": 567,
+     "rvKmS": 566.8,
+     "rvErrorKmS": 9.2,
+     "gMag": 16.12
+    },
+    {
+     "i": 259315,
+     "gaiaDr4": "2584182286136744960",
+     "hip": null,
+     "name": null,
+     "speedKmS": 566.6,
+     "rvKmS": -565.3,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.89
+    },
+    {
+     "i": 101775,
+     "gaiaDr4": "6460721120698260736",
+     "hip": null,
+     "name": null,
+     "speedKmS": 566.3,
+     "rvKmS": -564.4,
+     "rvErrorKmS": 12.4,
+     "gMag": 16.08
+    },
+    {
+     "i": 291936,
+     "gaiaDr4": "6810541774550427136",
+     "hip": null,
+     "name": null,
+     "speedKmS": 565,
+     "rvKmS": -562.5,
+     "rvErrorKmS": 12.7,
+     "gMag": 16.31
+    },
+    {
+     "i": 269651,
+     "gaiaDr4": "5073618585860237440",
+     "hip": null,
+     "name": null,
+     "speedKmS": 564,
+     "rvKmS": 563.9,
+     "rvErrorKmS": 14.2,
+     "gMag": 17.33
+    },
+    {
+     "i": 153762,
+     "gaiaDr4": "4326466212489172352",
+     "hip": null,
+     "name": null,
+     "speedKmS": 563.5,
+     "rvKmS": -562.6,
+     "rvErrorKmS": 10.4,
+     "gMag": 17.52
+    },
+    {
+     "i": 256891,
+     "gaiaDr4": "5996927290558534656",
+     "hip": null,
+     "name": null,
+     "speedKmS": 563.4,
+     "rvKmS": 561.2,
+     "rvErrorKmS": 17.5,
+     "gMag": 15.89
+    },
+    {
+     "i": 284667,
+     "gaiaDr4": "999777818535684992",
+     "hip": null,
+     "name": null,
+     "speedKmS": 562.8,
+     "rvKmS": -562.1,
+     "rvErrorKmS": 17.7,
+     "gMag": 17.04
+    },
+    {
+     "i": 133631,
+     "gaiaDr4": "5115870068937529600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 562.3,
+     "rvKmS": -559.9,
+     "rvErrorKmS": 7.5,
+     "gMag": 16.38
+    },
+    {
+     "i": 230335,
+     "gaiaDr4": "6021822428517496576",
+     "hip": null,
+     "name": null,
+     "speedKmS": 562.2,
+     "rvKmS": -561.9,
+     "rvErrorKmS": 7.8,
+     "gMag": 16.52
+    },
+    {
+     "i": 276447,
+     "gaiaDr4": "3359736694123234048",
+     "hip": null,
+     "name": null,
+     "speedKmS": 562.2,
+     "rvKmS": -562.2,
+     "rvErrorKmS": 10.8,
+     "gMag": 16.7
+    },
+    {
+     "i": 184624,
+     "gaiaDr4": "5657231180266979456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 562,
+     "rvKmS": 562,
+     "rvErrorKmS": 13.4,
+     "gMag": 16.26
+    },
+    {
+     "i": 256651,
+     "gaiaDr4": "1396989072812911232",
+     "hip": null,
+     "name": null,
+     "speedKmS": 561.9,
+     "rvKmS": -560.4,
+     "rvErrorKmS": 10.8,
+     "gMag": 16.2
+    },
+    {
+     "i": 291187,
+     "gaiaDr4": "298510917246485888",
+     "hip": null,
+     "name": null,
+     "speedKmS": 559.8,
+     "rvKmS": -556.3,
+     "rvErrorKmS": 7.9,
+     "gMag": 17
+    },
+    {
+     "i": 87717,
+     "gaiaDr4": "4079844650572890368",
+     "hip": null,
+     "name": null,
+     "speedKmS": 559.7,
+     "rvKmS": 559.2,
+     "rvErrorKmS": 8.7,
+     "gMag": 15.94
+    },
+    {
+     "i": 149143,
+     "gaiaDr4": "1508316240032924928",
+     "hip": null,
+     "name": null,
+     "speedKmS": 559.7,
+     "rvKmS": 559.6,
+     "rvErrorKmS": 9.6,
+     "gMag": 16.85
+    },
+    {
+     "i": 127416,
+     "gaiaDr4": "39653032159434240",
+     "hip": null,
+     "name": null,
+     "speedKmS": 559.4,
+     "rvKmS": -559.1,
+     "rvErrorKmS": 10.9,
+     "gMag": 16.24
+    },
+    {
+     "i": 230738,
+     "gaiaDr4": "4264128713606861696",
+     "hip": null,
+     "name": null,
+     "speedKmS": 559.3,
+     "rvKmS": -556.5,
+     "rvErrorKmS": 13.2,
+     "gMag": 16.86
+    },
+    {
+     "i": 86746,
+     "gaiaDr4": "4375601527413191680",
+     "hip": null,
+     "name": null,
+     "speedKmS": 559.1,
+     "rvKmS": -559.1,
+     "rvErrorKmS": 10.5,
+     "gMag": 16.42
+    },
+    {
+     "i": 263126,
+     "gaiaDr4": "3986415883383069056",
+     "hip": null,
+     "name": null,
+     "speedKmS": 558.8,
+     "rvKmS": 558.3,
+     "rvErrorKmS": 10.1,
+     "gMag": 17.15
+    },
+    {
+     "i": 220846,
+     "gaiaDr4": "2717881938001683072",
+     "hip": null,
+     "name": null,
+     "speedKmS": 558.4,
+     "rvKmS": -557.6,
+     "rvErrorKmS": 9.4,
+     "gMag": 16.29
+    },
+    {
+     "i": 172552,
+     "gaiaDr4": "5587168787523653376",
+     "hip": null,
+     "name": null,
+     "speedKmS": 558.3,
+     "rvKmS": -557.1,
+     "rvErrorKmS": 21.5,
+     "gMag": 17.04
+    },
+    {
+     "i": 232549,
+     "gaiaDr4": "6541856145295281280",
+     "hip": null,
+     "name": null,
+     "speedKmS": 558,
+     "rvKmS": -556.7,
+     "rvErrorKmS": 14,
+     "gMag": 17.41
+    },
+    {
+     "i": 165198,
+     "gaiaDr4": "577693755810595968",
+     "hip": null,
+     "name": null,
+     "speedKmS": 557.2,
+     "rvKmS": -554.4,
+     "rvErrorKmS": 5.9,
+     "gMag": 16.03
+    },
+    {
+     "i": 210733,
+     "gaiaDr4": "1445838965684074752",
+     "hip": null,
+     "name": null,
+     "speedKmS": 557.2,
+     "rvKmS": 546.4,
+     "rvErrorKmS": 11.6,
+     "gMag": 16.95
+    },
+    {
+     "i": 110831,
+     "gaiaDr4": "124424931983878016",
+     "hip": null,
+     "name": null,
+     "speedKmS": 556.6,
+     "rvKmS": -555.3,
+     "rvErrorKmS": 14.6,
+     "gMag": 16.53
+    },
+    {
+     "i": 119335,
+     "gaiaDr4": "4885787193422611456",
+     "hip": null,
+     "name": null,
+     "speedKmS": 556.5,
+     "rvKmS": -556.5,
+     "rvErrorKmS": 13.2,
+     "gMag": 17.12
+    },
+    {
+     "i": 190297,
+     "gaiaDr4": "4005210664565600128",
+     "hip": null,
+     "name": null,
+     "speedKmS": 556.4,
+     "rvKmS": -555.4,
+     "rvErrorKmS": 11.6,
+     "gMag": 16.3
+    },
+    {
+     "i": 152248,
+     "gaiaDr4": "3402503848153929600",
+     "hip": null,
+     "name": null,
+     "speedKmS": 556.1,
+     "rvKmS": -556,
+     "rvErrorKmS": 17.3,
+     "gMag": 16.05
+    },
+    {
+     "i": 189359,
+     "gaiaDr4": "3992861740235753216",
+     "hip": null,
+     "name": null,
+     "speedKmS": 555.3,
+     "rvKmS": 552.8,
+     "rvErrorKmS": 11,
+     "gMag": 16.54
+    },
+    {
+     "i": 163040,
+     "gaiaDr4": "6651244083245780352",
+     "hip": null,
+     "name": null,
+     "speedKmS": 555.2,
+     "rvKmS": -546.3,
+     "rvErrorKmS": 6.6,
+     "gMag": 16.54
+    },
+    {
+     "i": 279477,
+     "gaiaDr4": "1709374826073041024",
+     "hip": null,
+     "name": null,
+     "speedKmS": 555.2,
+     "rvKmS": 542.9,
+     "rvErrorKmS": 6.4,
+     "gMag": 16.59
+    },
+    {
+     "i": 179877,
+     "gaiaDr4": "4511338235036697984",
+     "hip": null,
+     "name": null,
+     "speedKmS": 555,
+     "rvKmS": 554.1,
+     "rvErrorKmS": 12.7,
+     "gMag": 16.66
+    },
+    {
+     "i": 194962,
+     "gaiaDr4": "3107894586579005184",
+     "hip": null,
+     "name": null,
+     "speedKmS": 554.8,
+     "rvKmS": -554.7,
+     "rvErrorKmS": 11.3,
+     "gMag": 16.2
+    },
+    {
+     "i": 265735,
+     "gaiaDr4": "3695329255196060032",
+     "hip": null,
+     "name": null,
+     "speedKmS": 554.2,
+     "rvKmS": -549.5,
+     "rvErrorKmS": 14.1,
+     "gMag": 16.14
+    },
+    {
+     "i": 148289,
+     "gaiaDr4": "5991474434451084416",
+     "hip": null,
+     "name": null,
+     "speedKmS": 553.4,
+     "rvKmS": -553.3,
+     "rvErrorKmS": 10.8,
+     "gMag": 17.22
+    },
+    {
+     "i": 190486,
+     "gaiaDr4": "6243112719999011840",
+     "hip": null,
+     "name": null,
+     "speedKmS": 553.4,
+     "rvKmS": 551,
+     "rvErrorKmS": 25.7,
+     "gMag": 16.26
+    },
+    {
+     "i": 168822,
+     "gaiaDr4": "1693512682919843200",
+     "hip": null,
+     "name": null,
+     "speedKmS": 553.2,
+     "rvKmS": 552.7,
+     "rvErrorKmS": 25.3,
+     "gMag": 17.41
+    },
+    {
+     "i": 179967,
+     "gaiaDr4": "6385006271812598400",
+     "hip": null,
+     "name": null,
+     "speedKmS": 552.3,
+     "rvKmS": -549.5,
+     "rvErrorKmS": 10.5,
+     "gMag": 17.55
+    },
+    {
+     "i": 108694,
+     "gaiaDr4": "3039042240732288384",
+     "hip": null,
+     "name": null,
+     "speedKmS": 551.6,
+     "rvKmS": -550.1,
+     "rvErrorKmS": 11,
+     "gMag": 16.41
+    },
+    {
+     "i": 110420,
+     "gaiaDr4": "6367200436916196096",
+     "hip": null,
+     "name": null,
+     "speedKmS": 551.3,
+     "rvKmS": -550.6,
+     "rvErrorKmS": 7.7,
+     "gMag": 17.16
+    },
+    {
+     "i": 164738,
+     "gaiaDr4": "5555806489645822592",
+     "hip": null,
+     "name": null,
+     "speedKmS": 550.6,
+     "rvKmS": -550.6,
+     "rvErrorKmS": 14.9,
+     "gMag": 16.57
+    },
+    {
+     "i": 194964,
+     "gaiaDr4": "1656787761897143808",
+     "hip": null,
+     "name": null,
+     "speedKmS": 550.3,
+     "rvKmS": -549.3,
+     "rvErrorKmS": 19.1,
+     "gMag": 16.84
+    },
+    {
+     "i": 274035,
+     "gaiaDr4": "5176127528091431552",
+     "hip": null,
+     "name": null,
+     "speedKmS": 550.2,
+     "rvKmS": -549.6,
+     "rvErrorKmS": 10.4,
+     "gMag": 16.21
+    }
+   ]
+  },
   "xhipQuality": {
    "A": 59,
    "B": 12,
@@ -159,6 +6329,23 @@
    "key": "gliese710",
    "label": "Gliese 710",
    "i": 2349,
+   "published": {
+    "author": "Bailer-Jones",
+    "year": 2022,
+    "data": "Gaia DR3",
+    "model": "orbits integrated through the Galactic potential (the galaxy's pull included)",
+    "pc": 0.0636,
+    "pcInterval90": [
+     0.0595,
+     0.0678
+    ],
+    "years": 1300000,
+    "quote": "The K7 dwarf Gl 710 remains the closest known encounter, with an estimated (median) encounter distance of 0.0636 pc (90% confidence interval 0.0595-0.0678 pc) to take place in 1.3 Myr.",
+    "citation": "Bailer-Jones, C. A. L. 2022, ApJ Letters (accepted 2022; arXiv:2207.06258v2, abstract)",
+    "doi": "10.3847/2041-8213/ac816a",
+    "url": "https://arxiv.org/abs/2207.06258",
+    "date": "2026-12-23"
+   },
    "identification": "Gl 710 -> HD 168442 (CNS3, VizieR V/70A) -> HIP 89825 (Hipparcos, VizieR I/239) -> Gaia DR3 -> DR4 4270814637616488064 (gaiadr3.hipparcos2_best_neighbour, gaiadr4.dr3_neighbourhood)",
    "years": 1279402.632026991,
    "pc": 0.05228779330956114,

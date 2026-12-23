@@ -16,6 +16,10 @@ export const TIME = Object.freeze({
 });
 export const GALAXY_WARNING = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
 export const NO_RV_TEXT = 'no radial velocity measured';
+// COS-06d: the stars faster than the threshold of the data (cosmos-motion.json, counts.implausible): shown and moved as measured.
+export const FAST_TEXT = 'Unusually high velocity — possibly a catalogue error';
+/** COS-06d: a published closest approach beside ours (encounter.published, from the data): "With the galaxy's pull included, ...". */
+export const publishedText = (p) => (p ? `With the galaxy's pull included, ${p.author} (${p.year}, ${p.data}) finds ${p.pc.toFixed(3)} pc.` : null);
 const K = TIME.curve; const E = Math.exp(K) - 1;
 
 /** The years of a place on the bar (u = -1 .. 1). */
@@ -47,6 +51,7 @@ export function createCosmosMotion(meta, buffer, count) {
   const col = (k) => readColumn(bytes, { offset: meta.offsets[k], type: f[k].type }, total);
   const [vx, vy, vz] = ['vx', 'vy', 'vz'].map(col); const kind = col('kind'); const error = col('speedError');
   const n = Math.min(count, total);
+  const fast = new Map((meta.counts?.implausible?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s.speedKmS]));
   const velocity = new Float32Array(n * 3); const moving = new Uint8Array(n); let moved = 0;
   for (let i = 0; i < n; i += 1) {
     if (kind[i] < 2) continue; // not measured: not moved
@@ -62,5 +67,7 @@ export function createCosmosMotion(meta, buffer, count) {
     kindAt: (i) => f.kind.values[kind[i]] ?? null,
     speedErrorAt: (i) => (error[i] === f.speedError.missing ? null : f.speedError.min * Math.exp(error[i] * f.speedError.logStep)),
     placeAt, placesAt, encounters: meta.encounters,
+    /** COS-06d: the speed (km/s, relative to the Sun) of a star above the threshold of the data, or null. */
+    fastAt: (i) => fast.get(i) ?? null, fastAbove: meta.counts?.implausible?.aboveKmS ?? null,
   };
 }

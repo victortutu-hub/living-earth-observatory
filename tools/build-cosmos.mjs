@@ -694,6 +694,14 @@ const MOTION_FIELDS = {
 const GALAXY_TEXT = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
 const G_BANDS = [[-Infinity, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, Infinity]];
 const MOTION_CONTROL = ['Proxima Centauri', 'Rigil Kentaurus', "Barnard's Star", 'Sirius', 'Gliese 710'];
+// COS-06d: a published value beside ours, read from the abstract of the article (not adjusted to, only shown): their model
+// integrates the orbits through the Galactic potential, ours is a straight line.
+const GL710_PUBLISHED = Object.freeze({ author: 'Bailer-Jones', year: 2022, data: 'Gaia DR3', model: "orbits integrated through the Galactic potential (the galaxy's pull included)", pc: 0.0636, pcInterval90: [0.0595, 0.0678], years: 1.3e6,
+  quote: 'The K7 dwarf Gl 710 remains the closest known encounter, with an estimated (median) encounter distance of 0.0636 pc (90% confidence interval 0.0595-0.0678 pc) to take place in 1.3 Myr.',
+  citation: 'Bailer-Jones, C. A. L. 2022, ApJ Letters (accepted 2022; arXiv:2207.06258v2, abstract)', doi: '10.3847/2041-8213/ac816a', url: 'https://arxiv.org/abs/2207.06258', date: '2026-12-23' });
+// COS-06d: a speed above this, relative to the Sun, is flagged on the page as unusually high, possibly a catalogue error
+// (INTERPRETIVE: a threshold set for this page). Such a star is neither hidden nor corrected.
+const IMPLAUSIBLE_KM_S = 550;
 
 /** The motion of every star of the set, its file, and the closest approaches. stars: as built; names: star -> entry of collectNames. */
 export function buildMotion(stars, names, src, starsSha) {
@@ -739,7 +747,7 @@ export function buildMotion(stars, names, src, starsSha) {
   const gl710 = gl710Rows.map((r) => byId.get(r.source_id)).find(Boolean); if (!gl710) throw new Error('motion: Gliese 710 has no star in the set');
   const encounterStars = [
     { key: 'alphaCentauri', label: 'Alpha Centauri', star: named('Rigil Kentaurus'), note: 'Rigil Kentaurus (alpha Cen A); Toliman (B) has the same barycentric motion and a place 1 arcsec away' },
-    { key: 'gliese710', label: 'Gliese 710', star: gl710, identification: `Gl 710 -> HD ${gl710Hd(src.text('cns3-gl710.tsv'))} (CNS3, VizieR V/70A) -> HIP ${gl710Hip} (Hipparcos, VizieR I/239) -> Gaia DR3 -> DR4 ${gl710.id} (gaiadr3.hipparcos2_best_neighbour, gaiadr4.dr3_neighbourhood)` },
+    { key: 'gliese710', label: 'Gliese 710', star: gl710, published: GL710_PUBLISHED, identification: `Gl 710 -> HD ${gl710Hd(src.text('cns3-gl710.tsv'))} (CNS3, VizieR V/70A) -> HIP ${gl710Hip} (Hipparcos, VizieR I/239) -> Gaia DR3 -> DR4 ${gl710.id} (gaiadr3.hipparcos2_best_neighbour, gaiadr4.dr3_neighbourhood)` },
   ];
   const input = (s) => { const x = measured[s.i].m; return { ra: s.ra, dec: s.dec, parallax: s.parallax, error: s.error, ...x }; };
   const encounters = encounterStars.map(({ key, label, star, ...rest }, k) => ({ key, label, i: star.i, ...rest, ...encounterOf(input(star), 710 + k) }));
@@ -748,6 +756,9 @@ export function buildMotion(stars, names, src, starsSha) {
   const band = (s) => (s.gMag === null ? 'no G' : (() => { const [a, b] = G_BANDS.find(([lo, hi]) => s.gMag >= lo && s.gMag < hi); return a === -Infinity ? `G < ${b}` : b === Infinity ? `G >= ${a}` : `${a} <= G < ${b}`; })());
   const byBand = {}; stars.forEach((s, i) => { const b = (byBand[band(s)] ??= { withRadialVelocity: 0, without: 0 }); if (measured[i].velocity) b.withRadialVelocity += 1; else b.without += 1; });
   const speeds = measured.filter((x) => x.velocity).map((x) => Math.hypot(...x.velocity)).sort((a, b) => a - b);
+  const fast = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.velocity && Math.hypot(...x.velocity) > IMPLAUSIBLE_KM_S)
+    .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, kind: x.kind, speedKmS: Number(Math.hypot(...x.velocity).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), rvErrorKmS: x.m.rvError === null ? null : Number(x.m.rvError.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
+    .sort((a, b) => b.speedKmS - a.speedKmS);
   const json = {
     format: 'luminomorphism.cosmos-motion/1',
     note: 'Living Cosmos (COS-06b): the motion of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs. A star is moved only when its proper motion and its radial velocity are both measured.',
@@ -758,6 +769,7 @@ export function buildMotion(stars, names, src, starsSha) {
     file: 'cosmos-motion.bin', byteOrder: 'little-endian; every column split into byte planes, as stars-100pc.bin', count: n, bytes: bytes.length, sha256: sha256(bytes), offsets, fields: f, stars: { file: 'stars-100pc.bin', sha256: starsSha },
     counts: { byKind: Object.fromEntries(MOTION_KINDS.map((k, i) => [k, measured.filter((x) => x.kind === i).length])), moving: speeds.length, notMoving: n - speeds.length, byGBand: byBand,
       speedKmS: { p50: Number(speeds[speeds.length >> 1].toFixed(2)), p99: Number(speeds[Math.floor(0.99 * (speeds.length - 1))].toFixed(1)), max: Number(speeds.at(-1).toFixed(1)) },
+      implausible: { aboveKmS: IMPLAUSIBLE_KM_S, rule: 'INTERPRETIVE: a speed relative to the Sun above this is flagged on the page as unusually high, possibly a catalogue error; the star is neither hidden nor corrected', count: fast.length, byKind: Object.fromEntries(MOTION_KINDS.map((k, n) => [k, fast.filter((x) => x.kind === n).length]).filter(([, c]) => c)), stars: fast.map(({ kind, ...x }) => x) },
       xhipQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, measured.filter((x) => x.kind === 3 && x.velocity && x.m.rvQuality === q).length])) },
     encounters, control,
     sources: [...Object.entries(MOTION_RECORDED).map(([name, r]) => { const query = MOTION_QUERIES.find((x) => x.name === name)?.queries ?? (name === 'dr4-encounter-hip.csv' ? [`SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${readVizier(src.text('hip-gl710.tsv'))[0].HIP})`] : null); return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(query ? { query: queryText(query[0]) } : {}) }; }), { name: 'Kervella et al. 2016', ...kervella }],
