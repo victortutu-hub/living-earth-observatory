@@ -174,8 +174,8 @@ describe('LOT 85: registry, page and Atlas', () => {
   it('the page: one module host, one module URL, no claim before an image or the geometry is shown (LOT 90), versioned stylesheet', () => {
     const html = text('living-sun.html');
     expect(html).toContain("window.LUMINOMORPHISM_SUN = Object.freeze({ moduleHost });");
-    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=sunLot96';");
-    expect(html).toContain('href="./styles/sun.css?v=sunLot96"');
+    expect(html).toContain("import { livingSunModule } from './src/sun/living-sun-module.js?v=ins07';"); // INS-07
+    expect(html).toContain('href="./styles/sun.css?v=ins07"');
     expect(html).toMatch(/id="sunClaim" class="sun-claim">Loading — no image shown yet\./);
     expect(text('src/sun/sun-app.js')).toContain("claim = 'GEOMETRY ONLY — IMAGERY PENDING'");
   });

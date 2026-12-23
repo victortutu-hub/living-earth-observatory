@@ -7,7 +7,7 @@
 //
 // Observed shells (5-9) add their image: instrument, wavelength (from the image's own header), observation time and age
 // (the INS-03 line), and how the picture is laid on (the INS-03 labels).
-import { OBSERVED_MODE_LABEL, OBSERVED_SHELLS, FAR_SIDE_NOTE } from './sun-interior-projection.js';
+import { OBSERVED_MODE_LABEL, OBSERVED_SHELLS, FAR_SIDE_NOTE } from './sun-interior-projection.js?v=ins07';
 
 const SPACE = ' ';
 const group = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -111,8 +111,8 @@ export function createInteriorFacts(data, model) {
       let z = 0.05;
       while (z < 1 && (T(1 - z) - T(1)) / drop < 0.5) z = Math.round((z + 0.05) * 100) / 100;
       const share = (T(1 - z) - T(1)) / drop;
-      say(`Temperature falls from ${formatKelvin(T(s.rInner))} at r = ${rr(s.rInner)} to ${formatKelvin(T(1))} at r = 1; ${pct(share, 0)} of the fall happens in the outer ${pct(z, 0)} of the radius.`,
-        `Model S: (T(${rr(1 - z)}) − T(1)) / (T(${rr(s.rInner)}) − T(1)) = (${formatKelvin(T(1 - z))} − ${formatKelvin(T(1))}) / (${formatKelvin(T(s.rInner))} − ${formatKelvin(T(1))}) = ${pct(share, 0)}; the outer share is the smallest multiple of 5 % of R☉ holding half the fall`, MODEL_S);
+      say(`Temperature drops from ${formatKelvin(T(s.rInner))} at r = ${rr(s.rInner)} to ${formatKelvin(T(1))} at r = 1; ${pct(share, 0)} of that drop occurs in the outermost ${rr(z)} R☉ (r = ${rr(1 - z)} to 1).`,
+        `Model S: (T(${rr(1 - z)}) − T(1)) / (T(${rr(s.rInner)}) − T(1)) = (${formatKelvin(T(1 - z))} − ${formatKelvin(T(1))}) / (${formatKelvin(T(s.rInner))} − ${formatKelvin(T(1))}) = ${pct(share, 0)}; the outer layer is the thinnest multiple of 0.05 R☉ holding at least half the drop`, MODEL_S);
       say(`It holds ${pct(1 - m(s.rInner) / m(1))} of the mass in ${pct(1 - s.rInner ** 3)} of the volume.`,
         `Model S, column m(r): 1 − m(${rr(s.rInner)}) / M☉ = 1 − ${m(s.rInner).toFixed(4)}; volume share 1 − (${rr(s.rInner)})³`, MODEL_S);
     } else if (s.id === 5) {
@@ -151,9 +151,9 @@ export function createInteriorFacts(data, model) {
     const where = r0 > s.rInner ? `r = ${rr(r)}, middle of the resolved part` : `r = ${rr(r)}, mid-layer`;
     const at = (lat) => {
       const o = model.rotationAt(r, lat);
-      return o.valid ? `${o.omegaNhz.toFixed(1)} nHz · period ${periodDays(o.omegaNhz).toFixed(1)} days` : 'not resolved';
+      return o.valid ? `${o.omegaNhz.toFixed(1)} nHz · sidereal period ${periodDays(o.omegaNhz).toFixed(1)} days` : 'not resolved';
     };
-    return { r, rows: [['Ω at the equator', `${at(0)} (${where})`], ['Ω at 60°', `${at(60)} (${where})`], ['Period', '1 / (Ω × 86 400 s)'], ['Rotation source', HMI]] };
+    return { r, rows: [['Ω at the equator', `${at(0)} (${where})`], ['Ω at 60°', `${at(60)} (${where})`], ['Period', 'sidereal (relative to the stars): 1 / (Ω × 86 400 s)'], ['Rotation source', HMI]] };
   }
 
   function shell(id, { observed = null, observedText = '', instrument = null, rotation = false } = {}) {

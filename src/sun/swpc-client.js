@@ -7,8 +7,8 @@
 import { persistentCache, classifyCacheRecord } from '../core/runtime/persistent-cache.js';
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
-import { compactFlareRegions, compactRegions } from './active-regions.js';
-import { compactFlares, compactKp, compactScales, compactSpacecraft, compactWind, compactXray } from './space-weather.js';
+import { compactFlareRegions, compactRegions } from './active-regions.js?v=ins07';
+import { compactFlares, compactKp, compactScales, compactSpacecraft, compactWind, compactXray } from './space-weather.js?v=ins07';
 
 export const SWPC_ORIGIN = 'https://services.swpc.noaa.gov';
 export const SWPC_PROXY_ENABLED = true;

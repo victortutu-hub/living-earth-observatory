@@ -1,5 +1,5 @@
 // INS-02: the interior of the Sun, the three.js scene. Loaded only by sun-interior-controller.js, itself imported
-// dynamically by sun-app.js when "Inside the Sun" is pressed (?interior=1 only): nothing of it is asked for when the page
+// dynamically by sun-app.js when "Inside the Sun" is pressed (INS-07: on by default): nothing of it is asked for when the page
 // loads.
 //
 // What is drawn, and what it is:
@@ -35,17 +35,17 @@
 //     sentence (sun-interior-textures.js; drawn by sun-interior-overlays.js): the core's brightness (dL/dV), lines of equal
 //     density (1-2), shear streaks (3), convection cells α H_p (4). The first entry is directed (sun-interior-direction.js).
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
-import { OBSERVED_SHELLS, discUv } from './sun-interior-projection.js';
-import { NOT_RESOLVED, meridianLongitude, rotationColourAt } from './sun-interior-rotation.js';
-import { clamp01, directedAppear, directedPose, directedProgress, dofVerdict, ease, entryBlur } from './sun-interior-direction.js';
-import { MIN_CELL_PX, coreBrightness } from './sun-interior-textures.js';
-import { createTextureOverlays } from './sun-interior-overlays.js';
+import { OBSERVED_SHELLS, discUv } from './sun-interior-projection.js?v=ins07';
+import { NOT_RESOLVED, meridianLongitude, rotationColourAt } from './sun-interior-rotation.js?v=ins07';
+import { clamp01, directedAppear, directedPose, directedProgress, dofVerdict, ease, entryBlur } from './sun-interior-direction.js?v=ins07';
+import { MIN_CELL_PX, coreBrightness } from './sun-interior-textures.js?v=ins07';
+import { createTextureOverlays } from './sun-interior-overlays.js?v=ins07';
 
 // ---- The colour scale (STYLISATION) ----------------------------------------------------------------------------------
 // INS-02b: a thermal scale on log10 T, interpolated in OKLab. INS-04: moved unchanged to sun-interior-colour.js (pure, no
 // three.js: the 2D diagram uses it too) and re-exported here as before.
-import { INTERIOR_COLOUR, thermalColour } from './sun-interior-colour.js';
-export { INTERIOR_COLOUR, LEGEND_TEXT, LEGEND_TICKS, legendColours, scalePosition, thermalColour } from './sun-interior-colour.js';
+import { INTERIOR_COLOUR, thermalColour } from './sun-interior-colour.js?v=ins07';
+export { INTERIOR_COLOUR, LEGEND_TEXT, LEGEND_TICKS, legendColours, scalePosition, thermalColour } from './sun-interior-colour.js?v=ins07';
 
 // ---- Geometry of the shells (from the model) -------------------------------------------------------------------------
 /** Display radius (R): true inside, log-compressed outside 1 R (spacing not to scale). */

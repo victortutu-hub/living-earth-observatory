@@ -1,7 +1,7 @@
 // LOT 95 (SUN-06): the active regions of Living Sun on screen: markers and labels on the stage, the list and the details in
 // the panel. What is shown comes from active-regions.js through sun-app.js; nothing is requested here.
-import { flaresOfRegion, locationText, magneticText, placeLabels, regionName } from './active-regions.js';
-import { formatDuration } from './sun-format.js';
+import { flaresOfRegion, locationText, magneticText, placeLabels, regionName } from './active-regions.js?v=ins07';
+import { formatDuration } from './sun-format.js?v=ins07';
 
 const utc = (ms) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const MARKER_PX = 4.5;

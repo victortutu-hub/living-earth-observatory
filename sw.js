@@ -4,7 +4,7 @@
  * semantics change so an old deployment cannot silently serve incompatible
  * imagery or application code.
  */
-const SHELL_CACHE = 'lea-shell-v1';
+const SHELL_CACHE = 'lea-shell-v2'; // INS-07: the Living Sun launch (interior on by default, new ?v=)
 const GIBS_CACHE = 'lea-tiles-v2';
 const LIVE_CACHE = 'lea-live-v1';
 // Living Himalaya: Terrarium elevation tiles (cache-first, LRU-trimmed to

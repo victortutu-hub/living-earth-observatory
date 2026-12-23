@@ -7,12 +7,12 @@
 // further than those of this panel; the flare list shows the region where NOAA's edited event list names one.
 // DESTROYED_IS_TERMINAL: dispose() aborts the requests and nothing is drawn after it.
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
-import { formatDuration } from './sun-format.js';
-import { SWPC_SERIES } from './swpc-client.js';
-import { flareRegion, regionName } from './active-regions.js';
+import { formatDuration } from './sun-format.js?v=ins07';
+import { SWPC_SERIES } from './swpc-client.js?v=ins07';
+import { flareRegion, regionName } from './active-regions.js?v=ins07';
 import {
   DAY_MS, HOUR_MS, KP_INTERVAL_MS, L1_DISTANCE_KM, gScale, kpAt, mergeRows, rowAt, sceneCoverage, spacecraftAt, windAt, xrayAt, xrayClass,
-} from './space-weather.js';
+} from './space-weather.js?v=ins07';
 
 export const SWPC_TICK_MS = 15_000;
 export const SWPC_RETRY_MS = Object.freeze([10_000, 30_000, 60_000, 300_000]); // the last one repeats

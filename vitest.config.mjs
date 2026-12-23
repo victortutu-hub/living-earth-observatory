@@ -16,7 +16,20 @@ const HEAVY = [
   'tests/usgs-single-path.test.js', // every src file scanned
 ];
 
+// INS-07: in the page every importer of a src/sun module names it by one URL, with its ?v= token (one instance; checked by
+// tools/check-import-urls.mjs). The tests import the same files without the token, so the token is dropped when a
+// relative import is resolved here: the tests see one instance of each module too, as the page does.
+const dropVersionQuery = {
+  name: 'drop-version-query',
+  enforce: 'pre',
+  resolveId(source, importer, options) {
+    if (!importer || !/^\.{1,2}\/[^?]+\.js\?v=[\w.-]+$/.test(source)) return null;
+    return this.resolve(source.replace(/\?v=[\w.-]+$/, ''), importer, { ...options, skipSelf: true });
+  },
+};
+
 export default defineConfig({
+  plugins: [dropVersionQuery],
   test: {
     testTimeout: 15_000, // TEST-01: tests time out at random past the default 5 s under the parallel gate
     env: {

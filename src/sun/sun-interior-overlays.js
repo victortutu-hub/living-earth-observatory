@@ -3,7 +3,7 @@
 // light of the thermal colour under it (TEXTURE_LIGHT); where, how strong and how large comes from the registry (sun-interior-textures.js), and a texture that is not registered cannot be made.
 // The core's emissivity is not an overlay: it is the brightness of the face's own vertex colours (the scene).
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
-import { LIGHT_FACTORS, MAX_CELL_LAYERS, convectionLayers, streakSlide } from './sun-interior-textures.js';
+import { LIGHT_FACTORS, MAX_CELL_LAYERS, convectionLayers, streakSlide } from './sun-interior-textures.js?v=ins07';
 
 const MAX_RINGS = 12;
 const LATS = 19; // the latitudes of the HMI grid: 0..90, every 5 degrees

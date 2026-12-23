@@ -10,8 +10,8 @@
 // button (never changed) only when it is not given.
 import { SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_INSTRUMENTS, SUN_TILE_PX, closestImageDate } from './helioviewer-client.js';
 import { coronaFrameFromHeader, imageFrameFromHeader } from './sun-imagery-geometry.js';
-import { observationAge } from './sun-format.js';
-import { OBSERVED_SHELLS, coronaTooFar, observedResolution, tilePictureGeometry } from './sun-interior-projection.js';
+import { observationAge } from './sun-format.js?v=ins07';
+import { OBSERVED_SHELLS, coronaTooFar, observedResolution, tilePictureGeometry } from './sun-interior-projection.js?v=ins07';
 
 /** INS-04: what the detail panel reads from the image's own header: its wavelength (Å) and filter, when given. */
 export function headerFacts(header) {

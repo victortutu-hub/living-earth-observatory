@@ -10,8 +10,8 @@
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { SUN_CORONA, SUN_FRAME_MAX_OFFSET_MS, SUN_RETRY_TIMEOUT_MS } from './helioviewer-client.js';
 import { coronaFrameFromHeader, imageFrameFromHeader, imageRecordFromHeader } from './sun-imagery-geometry.js';
-import { featheredCoronaPicture } from './sun-corona-edge.js';
-import { SUN_LAPSE_PLANS, SUN_LAPSE_START_READY, createLapseLoader, createLapsePlayer, cursorStep, lapseSlots, readyStep } from './sun-timelapse.js';
+import { featheredCoronaPicture } from './sun-corona-edge.js?v=ins07';
+import { SUN_LAPSE_PLANS, SUN_LAPSE_START_READY, createLapseLoader, createLapsePlayer, cursorStep, lapseSlots, readyStep } from './sun-timelapse.js?v=ins07';
 
 export const SUN_LAPSE_NARROW = '(max-width: 760px), (pointer: coarse) and (max-height: 500px)';
 export const SUN_LAPSE_HEADER_DELAY_MS = 350; // moving the cursor over many frames asks for one header

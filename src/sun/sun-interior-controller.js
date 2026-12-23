@@ -1,6 +1,6 @@
 // INS-02: "Inside the Sun", the controller: entering (the explosion), the exploded view, leaving (back onto the disc),
 // Skip, Esc, the session (full explosion once per session, then the short one) and the watchdog.
-// Imported dynamically by sun-app.js at the click on "Inside the Sun" (?interior=1 only); it loads the scene
+// Imported dynamically by sun-app.js at the click on "Inside the Sun" (INS-07: on by default); it loads the scene
 // (three.js) and the interior data then, never when the page loads.
 //
 // The page underneath is never redrawn or changed by the interior: the scene is an overlay, transparent at t = 0, so
@@ -40,16 +40,16 @@
 // asset of this repository); three.js and the scene module by dynamic import (module assets).
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { NON_PERSISTENT_CACHE } from '../core/sky/sky-assets.js';
-import { createSunInteriorModel } from './sun-interior-model.js';
+import { createSunInteriorModel } from './sun-interior-model.js?v=ins07';
 import { createHelioviewerClient, sunProxyBase } from './helioviewer-client.js';
-import { createObservedLoader, observedLine, pageScene, shellInstrument } from './sun-interior-observed.js';
-import { FAR_SIDE_NOTE, OBSERVED_MODE_LABEL } from './sun-interior-projection.js';
-import { createInteriorFacts, pickShell } from './sun-interior-facts.js';
-import { createInteriorPanel } from './sun-interior-panel.js';
-import { createTextureRegistry } from './sun-interior-textures.js';
+import { createObservedLoader, observedLine, pageScene, shellInstrument } from './sun-interior-observed.js?v=ins07';
+import { FAR_SIDE_NOTE, OBSERVED_MODE_LABEL } from './sun-interior-projection.js?v=ins07';
+import { createInteriorFacts, pickShell } from './sun-interior-facts.js?v=ins07';
+import { createInteriorPanel } from './sun-interior-panel.js?v=ins07';
+import { createTextureRegistry } from './sun-interior-textures.js?v=ins07';
 import {
   NOT_RESOLVED_HEX, NOT_RESOLVED_TEXT, hmiTag, meridianPlan, meridianSpeedup, rotationLegendColours, rotationLegendText, rotationPosition, rotationScale,
-} from './sun-interior-rotation.js';
+} from './sun-interior-rotation.js?v=ins07';
 
 /** ms: the explosion the first time in the session, then the short one; the way back (Skip ends it at once). */
 export const INTERIOR_TIMING = Object.freeze({ fullMs: 4000, shortMs: 1500, exitMs: 2000 });
@@ -83,7 +83,7 @@ export function defaultObserve({ doc, win, compact, signal, sceneTime = null }) 
   return { scene, loader, done: () => client.storeInBackground(), dispose: () => client.dispose() };
 }
 
-export const INTERIOR_DATA_URL = new URL('./data/sun-interior.json', import.meta.url).href;
+export const INTERIOR_DATA_URL = new URL('./data/sun-interior.json?v=ins07', import.meta.url).href;
 
 /**
  * Which explosion plays: 'full' the first time in the session (and marks it), 'short' after. ?interiorMode=full|short
@@ -290,9 +290,9 @@ export function scaleLabelPlan(boxes, plan, sizes, { width: W, height: H, compac
  */
 export async function openSunInterior({
   disc, note = null, search = '', onClosed = () => {}, doc = globalThis.document, win = globalThis.window,
-  loadScene = () => import('./sun-interior-scene.js'), loadData = loadInteriorData,
+  loadScene = () => import('./sun-interior-scene.js?v=ins07'), loadData = loadInteriorData,
   storage = globalThis.sessionStorage, now = () => win.performance.now(), bloom = null, observe = defaultObserve,
-  webgl = true, sceneTime = null, loadDiagram = () => import('./sun-interior-diagram.js'), loadFlight = () => import('../gateway/sun-flight-path.js'),
+  webgl = true, sceneTime = null, loadDiagram = () => import('./sun-interior-diagram.js?v=ins07'), loadFlight = () => import('../gateway/sun-flight-path.js'),
 } = {}) {
   const say = (text) => { if (note) note.textContent = text; };
   const why2d = wantsDiagram({ webgl, win });

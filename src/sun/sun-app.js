@@ -32,22 +32,22 @@ import { SOURCE_DEFINITIONS } from '../config/source-registry.js';
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
 import { heliographicGrid, projectHeliographic, solarDiscGeometry } from './solar-disc-geometry.js';
-import { createSpaceWeatherPanel } from './space-weather-panel.js';
-import { DAY_MS, sceneCoverage } from './space-weather.js';
-import { regionsOnDisc, reportAt } from './active-regions.js';
-import { createRegionsPanel, drawRegions, regionUnder } from './active-regions-panel.js';
-import { createSunCacheKeeper } from './sun-cache.js';
-import { SUN_LAPSE_NARROW, createLapsePanel } from './sun-timelapse-panel.js';
-import { formatDuration, observationAge } from './sun-format.js';
-import { createSunRuntimePublisher } from './sun-runtime-state.js';
+import { createSpaceWeatherPanel } from './space-weather-panel.js?v=ins07';
+import { DAY_MS, sceneCoverage } from './space-weather.js?v=ins07';
+import { regionsOnDisc, reportAt } from './active-regions.js?v=ins07';
+import { createRegionsPanel, drawRegions, regionUnder } from './active-regions-panel.js?v=ins07';
+import { createSunCacheKeeper } from './sun-cache.js?v=ins07';
+import { SUN_LAPSE_NARROW, createLapsePanel } from './sun-timelapse-panel.js?v=ins07';
+import { formatDuration, observationAge } from './sun-format.js?v=ins07';
+import { createSunRuntimePublisher } from './sun-runtime-state.js?v=ins07';
 import {
   SUN_CORONA, SUN_CORONA_MAX_OFFSET_MS, SUN_CORONA_TILES, SUN_FIRST_TIMEOUT_MS, SUN_INSTRUMENTS, SUN_RETRY_TIMEOUT_MS, SUN_TILE_PX, chooseTileScale, closestImageDate,
   coronaProvenance, createHelioviewerClient, instrumentProvenance, sunProxyBase, tilesForRect,
 } from './helioviewer-client.js';
 import { HV_NOMINAL_RADIUS_ARCSEC, coronaFitZoom, coronaFrameFromHeader, coronaModerateZoom, discLayout, imageFrameFromHeader, viewTransform } from './sun-imagery-geometry.js';
-import { featheredCoronaPicture } from './sun-corona-edge.js';
+import { featheredCoronaPicture } from './sun-corona-edge.js?v=ins07';
 import { drawImagery, imageryTransform, prepareCanvas } from './sun-imagery-draw.js'; // LOT 99: shared with the flight (src/gateway/sun-flight.js)
-import { createSwpcClient } from './swpc-client.js';
+import { createSwpcClient } from './swpc-client.js?v=ins07';
 
 export { formatDuration, observationAge };
 export const SUN_CLOCK_INTERVAL_MS = 60_000;
@@ -1322,10 +1322,10 @@ export async function startSunApp({
     onChange: () => { render(); publishImagery(); },
   });
 
-  // INS-02: "Inside the Sun", only with ?interior=1; the scene (three.js) and its data load at the click. The interior is
+  // INS-02: "Inside the Sun" (INS-07: on by default, no flag); the scene (three.js) and its data load at the click. The interior is
   // an overlay: the page's view (scale, centre, P) and panel are not changed, so the way back ends on them exactly.
   let interior = null;
-  if (params.get('interior') === '1') {
+  {
     const enter = document.createElement('button');
     Object.assign(enter, { type: 'button', id: 'sunInteriorEnter', className: 'sun-button', textContent: 'Inside the Sun' });
     const interiorNote = document.createElement('p');
@@ -1345,7 +1345,7 @@ export async function startSunApp({
       enter.disabled = true;
       interiorNote.textContent = 'Loading the interior…';
       try {
-        const { openSunInterior } = await import('./sun-interior-controller.js');
+        const { openSunInterior } = await import('./sun-interior-controller.js?v=ins07');
         if (disposed) return;
         interior = await openSunInterior({ disc: interiorDisc, note: interiorNote, search, webgl: Boolean(probe), sceneTime: getSceneTime, onClosed: () => { interior = null; enter.disabled = false; enter.focus(); } });
       } catch (error) {

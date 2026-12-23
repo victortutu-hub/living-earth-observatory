@@ -3,7 +3,7 @@
 //
 // The rule: every texture is driven by a quantity of src/sun/data/sun-interior.json and has a tag and a sentence that says
 // what drives it. What carries no data (where a streak or a cell lies, how the cells move) is said in the sentence too.
-import { formatNumber, profileColumn } from './sun-interior-facts.js';
+import { formatNumber, profileColumn } from './sun-interior-facts.js?v=ins07';
 
 /**
  * Constants of the Model S file itself (records 6-8 of fgong.l5bi.d.15, whose sha256 is in the JSON):

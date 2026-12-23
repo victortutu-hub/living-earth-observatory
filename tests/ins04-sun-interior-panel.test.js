@@ -99,14 +99,15 @@ describe('INS-04 panel: every sentence is computed from the JSON and shows its c
     expect(mass.text).toContain(`${((profileColumn(points, 5, core.rOuter) / profileColumn(points, 5, 1)) * 100).toFixed(1)} %`);
     expect(mass.text).toContain(`${(core.rOuter ** 3 * 100).toFixed(2)} %`);
   });
-  it('convection zone: T from X to T(1), Y % of the fall in the outer Z % of the radius (recomputed here)', () => {
+  it('convection zone: T from X to T(1), Y % of the drop in the outermost Z R☉ (recomputed here)', () => {
     const cz = layers[3];
     const T = (r) => model.profileAt(r).T;
     const drop = T(cz.rInner) - T(1);
     let z = 0.05; while ((T(1 - z) - T(1)) / drop < 0.5) z = Math.round((z + 0.05) * 100) / 100;
     const y = (T(1 - z) - T(1)) / drop;
     const [fall, mass] = facts.shell(4).sentences;
-    expect(fall.text).toBe(`Temperature falls from ${formatKelvin(T(cz.rInner))} at r = ${cz.rInner} to ${formatKelvin(T(1))} at r = 1; ${(y * 100).toFixed(0)} % of the fall happens in the outer ${(z * 100).toFixed(0)} % of the radius.`);
+    expect(fall.text).toBe(`Temperature drops from ${formatKelvin(T(cz.rInner))} at r = ${cz.rInner} to ${formatKelvin(T(1))} at r = 1; ${(y * 100).toFixed(0)} % of that drop occurs in the outermost ${z} R☉ (r = ${Number((1 - z).toFixed(3))} to 1).`);
+    expect(fall.text).toBe('Temperature drops from 2.19 MK at r = 0.713 to 5 777 K at r = 1; 62 % of that drop occurs in the outermost 0.2 R☉ (r = 0.8 to 1).'); // INS-07: the text checked
     expect(fall.computation).toContain(`T(${Number((1 - z).toFixed(3))})`);
     expect(mass.text).toContain(`${((1 - cz.rInner ** 3) * 100).toFixed(1)} %`);
   });
@@ -300,7 +301,7 @@ describe('INS-04 2D diagram (no WebGL, reduced motion): no three.js', () => {
       if (seen.has(file)) return;
       seen.add(file);
       const src = text(path.relative(ROOT, file));
-      for (const m of src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s*'([^']+)'/gm)) walk(path.resolve(path.dirname(file), m[1]));
+      for (const m of src.matchAll(/^\s*(?:import|export)\s[^;]*?from\s*'([^']+)'/gm)) walk(path.resolve(path.dirname(file), m[1].split('?')[0]));
     };
     walk(path.join(ROOT, 'src/sun/sun-interior-controller.js')); // the 2D path goes through the controller
     walk(path.join(ROOT, 'src/sun/sun-interior-diagram.js'));

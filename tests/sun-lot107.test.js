@@ -276,7 +276,7 @@ describe('LOT 107 (2)(3): direction labels inside the free area; Fit clear of ca
 
   it('the C2 marks keep their places, inside the free area at the moderate C2 Fit; the AR labels are not touched', async () => {
     const draw2 = text('src/sun/sun-imagery-draw.js');
-    expect(draw2).toContain("label('gap · no data', along(0, -1, (fieldRadii + occ) / 2), 'rgba(207, 233, 245, 0.9)');");
+    expect(draw2).toContain("label('middle corona · not covered by SDO or C2', along(0, -1, (fieldRadii + occ) / 2), 'rgba(207, 233, 245, 0.9)');");
     expect(draw2).toContain("if (sky) direction('Celestial N', along(sky.north.x, sky.north.y, out(1.3, 34)), 'rgba(207, 233, 245, 0.9)');");
     expect(draw2).not.toMatch(/drawRegions|regionHits/);
     expect(app).toContain('obstacles: [...rects, ...labelBoxes]'); // the AR labels still avoid the other labels
@@ -288,7 +288,7 @@ describe('LOT 107 (2)(3): direction labels inside the free area; Fit clear of ca
       const labelBoxes = [];
       drawImagery(canvas, { view: { zoom: coronaModerateZoom(layoutOf(v)), centre: { x: 0, y: 0 } }, layoutOptions: optionsOf(v), frame: FRAME, tiles: new Map(), image: IMAGE, showGrid: false, pAngleDeg: -14.2, rotateP: true, labelBoxes, corona: { frame: c2, tiles: [] } });
       const said = canvas.ctx.calls.filter((c) => c[0] === 'text').map((c) => c[1]);
-      expect(said, name).toEqual(expect.arrayContaining(['Solar N', 'Celestial N', 'E', 'W', 'gap · no data', 'C2 occulter · 2.3 R☉']));
+      expect(said, name).toEqual(expect.arrayContaining(['Solar N', 'Celestial N', 'E', 'W', 'middle corona · not covered by SDO or C2', 'C2 occulter · 2.3 R☉']));
       const free = freeArea(layoutOf(v), v.width, v.height);
       expect(labelBoxes.length, name).toBe(6);
       for (const box of labelBoxes) expect(inside(box, free), name).toBe(true);

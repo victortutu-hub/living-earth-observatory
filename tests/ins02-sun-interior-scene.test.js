@@ -1,5 +1,5 @@
-// INS-02: "Inside the Sun" behind ?interior=1. Without the flag the page is the one of HEAD (no button, no request more);
-// with it, a button under the instruments loads three.js, the scene and the data only at the click. The shells come
+// INS-02: "Inside the Sun". INS-07: on by default (no flag); before the click the page asks for nothing of it, and the
+// disc is that of production (browser check, disc only, delta <= 2). A button under the instruments loads three.js, the scene and the data only at the click. The shells come
 // from the model (order and radii), the explosion lasts ~4 s the first time in the session and ~1.5 s after, and every
 // way out (Back, Esc, Skip) ends on the page's own view (0 px).
 // INS-02b: the colours from a thermal scale on log10 T (STYLISATION) with a legend drawn from the same function, and the
@@ -106,13 +106,13 @@ async function open(world, extra = {}) {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('INS-02 without ?interior=1 the page is the one of HEAD', () => {
+describe('INS-07 the interior on by default; nothing of it is loaded before the click', () => {
   it('living-sun.html and styles/sun.css carry nothing of the interior', () => {
     expect(text('living-sun.html')).not.toMatch(/interior/i);
     expect(text('styles/sun.css')).not.toMatch(/interior/i);
   });
 
-  it('the sun-app block creates the button only with the flag, under the instrument list', () => {
+  it('the sun-app block always creates the button under the instrument list (no flag)', () => {
     const run = (search) => {
       const doc = { createElement: (tag) => el(tag) };
       const fieldset = el('fieldset');
@@ -122,9 +122,9 @@ describe('INS-02 without ?interior=1 the page is the one of HEAD', () => {
       make(new URLSearchParams(search), doc, instrumentList, null, () => null, null, () => ({}), {}, {}, () => ({}), () => 0, true, 959.63, undefined, false, search, console);
       return fieldset.afterNodes || [];
     };
-    expect(run('')).toEqual([]);
-    expect(run('?interior=0')).toEqual([]);
-    const nodes = run('?interior=1');
+    expect(block).not.toMatch(/params\.get\('interior'\)/);
+    for (const search of ['', '?interior=0', '?interior=1']) expect(run(search).map((n) => n.id)).toEqual(['sunInteriorEnter', 'sunInteriorNote']);
+    const nodes = run('');
     expect(nodes.map((n) => n.id)).toEqual(['sunInteriorEnter', 'sunInteriorNote']);
     expect(nodes[0].textContent).toBe('Inside the Sun');
     // INS-04: without WebGL (the fake canvas has none) the button stays enabled: it opens the 2D diagram
@@ -152,7 +152,7 @@ describe('INS-02 without ?interior=1 the page is the one of HEAD', () => {
     const names = [...seen].map((f) => path.relative(ROOT, f).replace(/\\/g, '/'));
     expect(names).toContain('src/sun/sun-app.js');
     expect(names.filter((n) => /three|sun-interior|sun-flight/.test(n))).toEqual([]);
-    expect(app).toMatch(/await import\('\.\/sun-interior-controller\.js'\)/);
+    expect(app).toMatch(/await import\('\.\/sun-interior-controller\.js\?v=ins07'\)/);
     expect(app.match(/import\(/g)).toHaveLength(1);
   });
 });

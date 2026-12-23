@@ -12,7 +12,7 @@
 //   on average, 1.02 in early January), so the distance from the central meridian grows by omega less that motion.
 //   It is projected with L0 and B0 of the image's own header, as the grid is (projectHeliographic).
 //   NOAA gives whole degrees for the middle of the group: the label is as good as that, not better.
-import { DAY_MS, swpcTime } from './space-weather.js';
+import { DAY_MS, swpcTime } from './space-weather.js?v=ins07';
 import { projectHeliographic } from './solar-disc-geometry.js';
 
 export const CARRINGTON_DEG_PER_DAY = 14.1844;

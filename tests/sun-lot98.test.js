@@ -94,7 +94,7 @@ describe('LOT 98: drawing (C2 under SDO, the occulter and the gap marked)', () =
     expect(occulter[3]).toBeCloseTo(2.3 * HV_NOMINAL_RADIUS_ARCSEC * t.pxPerArcsec, 6);
     expect(Number(canvas.dataset.coronaOcculterR)).toBeCloseTo(occulter[3], 2);
     const labels = canvas.ctx.calls.filter((c) => c[0] === 'text').map((c) => c[1]);
-    expect(labels).toEqual(expect.arrayContaining(['gap · no data', 'C2 occulter · 2.3 R☉']));
+    expect(labels).toEqual(expect.arrayContaining(['middle corona · not covered by SDO or C2', 'C2 occulter · 2.3 R☉'])); // INS-07 wording
   });
 
   it('without the corona the drawing is that of LOT 99 (same calls, no mark)', async () => {
@@ -107,7 +107,7 @@ describe('LOT 98: drawing (C2 under SDO, the occulter and the gap marked)', () =
       return { calls: canvas.ctx.calls, dataset: canvas.dataset };
     };
     const plain = run(null);
-    expect(plain.calls.some((c) => c[0] === 'text' && /occulter|no data/.test(c[1]))).toBe(false);
+    expect(plain.calls.some((c) => c[0] === 'text' && /occulter|middle corona/.test(c[1]))).toBe(false);
     expect(plain.dataset.coronaOcculterR).toBeUndefined();
     expect(run(undefined).calls).toEqual(plain.calls);
   });

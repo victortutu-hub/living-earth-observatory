@@ -239,7 +239,7 @@ export function drawImagery(canvas, { view, layoutOptions, frame, tiles, picture
     canvas.dataset.coronaOcculterR = (occ * corona.frame.radius * k).toFixed(2);
     const edge = fieldEdge(image, frame);
     const fieldRadii = Math.min(edge.maxX - c.x, c.x - edge.minX, edge.maxY - c.y, c.y - edge.minY) / R; // SDO field, along its axes
-    label('gap · no data', along(0, -1, (fieldRadii + occ) / 2), 'rgba(207, 233, 245, 0.9)');
+    label('middle corona · not covered by SDO or C2', along(0, -1, (fieldRadii + occ) / 2), 'rgba(207, 233, 245, 0.9)');
     label(`C2 occulter · ${occ.toFixed(1)} R☉`, along(0, -1, occ + 0.24), 'rgba(253, 230, 138, 0.95)');
   }
   return t;

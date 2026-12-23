@@ -129,8 +129,8 @@ describe('INS-05 periods and the panel', () => {
     const s = plan.find((x) => x.id === 4);
     const r = (s.rInner + s.rOuter) / 2;
     const eq = model.rotationAt(r, 0).omegaNhz; const p60 = model.rotationAt(r, 60).omegaNhz;
-    expect(cz['Ω at the equator']).toContain(`${eq.toFixed(1)} nHz · period ${(1 / (eq * 1e-9 * 86400)).toFixed(1)} days`);
-    expect(cz['Ω at 60°']).toContain(`${p60.toFixed(1)} nHz · period ${(1 / (p60 * 1e-9 * 86400)).toFixed(1)} days`);
+    expect(cz['Ω at the equator']).toContain(`${eq.toFixed(1)} nHz · sidereal period ${(1 / (eq * 1e-9 * 86400)).toFixed(1)} days`);
+    expect(cz['Ω at 60°']).toContain(`${p60.toFixed(1)} nHz · sidereal period ${(1 / (p60 * 1e-9 * 86400)).toFixed(1)} days`);
     expect(cz['Rotation source'].url).toBe(data.rotation.source.doc);
     expect(Object.fromEntries(facts.shell(1, { rotation: true }).rows).Rotation).toMatch(/^not resolved/);
     const rz = Object.fromEntries(facts.shell(2, { rotation: true }).rows);
@@ -138,7 +138,8 @@ describe('INS-05 periods and the panel', () => {
     expect(facts.shell(4).rows.some(([k]) => /^Ω/.test(k))).toBe(false); // only in "Rotation"
   });
   it('the tag is the JSON\'s record of the series', () => {
-    expect(hmiTag(data)).toBe('HMI 2D RLS inversions, 2010–2026 (83 sets)');
+    const sets = data.rotation.source.setList; // INS-07: from the JSON's own list of sets
+    expect(hmiTag(data)).toBe(`HMI 2D RLS inversions, ${sets[0].tStart.slice(0, 4)}–${sets.at(-1).tStart.slice(0, 4)} (${sets.length} sets)`);
   });
 });
 
@@ -201,7 +202,7 @@ describe('INS-05 the switch changes colours only', () => {
     expect(root.dataset.colour).toBe('rotation');
     const hud = find('sun-interior-hud', root).children[0].children.map((c) => c.textContent).join(' ');
     expect(hud).toContain('COMPUTED');
-    expect(hud).toContain('HMI 2D RLS inversions, 2010–2026 (83 sets)');
+    expect(hud).toContain(hmiTag(data));
     expect(hud).toContain(`1 s = ${options.rotation.speedup.daysPerSecond.toFixed(1)} days`);
     expect(find('sun-interior-legend-rotation', root).style.display).toBe('');
     expect(find('sun-interior-legend', root).style.display).toBe('none');

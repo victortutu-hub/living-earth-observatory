@@ -5,7 +5,7 @@
 //
 // Two views, each to scale (one uniform px per R☉ each): the Sun out to 1.35 R☉ (the interior and the low corona), and
 // the whole out to 6 R☉ (the extended corona) beside it.
-import { INTERIOR_COLOUR, LEGEND_TEXT, LEGEND_TICKS, cssColour, legendColours, scalePosition, thermalColour } from './sun-interior-colour.js';
+import { INTERIOR_COLOUR, LEGEND_TEXT, LEGEND_TICKS, cssColour, legendColours, scalePosition, thermalColour } from './sun-interior-colour.js?v=ins07';
 
 const SVG = 'http://www.w3.org/2000/svg';
 /** The outer radius (R☉) of the main view: the interior and the low corona. */

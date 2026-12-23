@@ -32,15 +32,10 @@ export const MODEL_S = Object.freeze({
   license: 'not stated',
 });
 
-export const HMI = Object.freeze({
-  series: 'hmi.V_sht_2drls',
-  seriesNote: '2d rls inversions for rotation',
-  docUrl: 'http://jsoc.stanford.edu/HMI/Global_products.html',
-  listUrl: 'http://jsoc.stanford.edu/cgi-bin/ajax/jsoc_info?ds=hmi.V_sht_2drls[][][][138240][36]&op=rs_list&key=T_START,LMIN,LMAX,NDT,NACOEFF,RADEXP,LATEXP,TAG,VERSION,QUALITY&seg=rot,err,mesh',
-  fileBase: 'http://jsoc.stanford.edu',
-  selection: { NDT: 138240, NACOEFF: 36, note: 'NDT = 138240 cadences of 45 s = 72 days; 36 a-coefficients (the finest latitudinal resolution of the three published, 6/18/36)' },
-  citation: 'Larson, T. P. & Schou, J. 2018, Global-Mode Analysis of Full-Disk Data from the Michelson Doppler Imager and the Helioseismic and Magnetic Imager, Solar Physics 293, 29; Schou, J. et al. 2012, Solar Physics 275, 229 (HMI)',
-});
+// INS-07: the HMI source (series, documentation, list query, file base, selection, citation) and its sets are recorded in
+// the data JSON itself (rotation.source); the tool reads them from there and writes them back with the sets it used.
+const DATA_JSON = path.join(ROOT, 'src', 'sun', 'data', 'sun-interior.json');
+const hmiSource = () => JSON.parse(fs.readFileSync(DATA_JSON, 'utf8')).rotation.source;
 
 // The fixed values of the plan (INS-01), each with its method and source.
 const MEASURED = Object.freeze({
@@ -173,10 +168,11 @@ async function download(url, file) {
 }
 
 async function fetchSources() {
+  const HMI = hmiSource();
   const modelFile = path.join(TMP, 'source', MODEL_S.file);
   if (!fs.existsSync(modelFile)) await download(MODEL_S.url, modelFile);
   console.log(`Model S: ${modelFile} ${fs.statSync(modelFile).size} B sha256 ${sha256(fs.readFileSync(modelFile))}`);
-  const list = await (await fetch(HMI.listUrl.replace(/\[/g, '%5B').replace(/\]/g, '%5D'))).json();
+  const list = await (await fetch(HMI.list.replace(/\[/g, '%5B').replace(/\]/g, '%5D'))).json();
   if (list.status !== 0) throw new Error(`JSOC list: status ${list.status}`);
   const key = (name) => list.keywords.find((k) => k.name === name).values;
   const seg = (name) => list.segments.find((s) => s.name === name).values;
@@ -196,7 +192,8 @@ async function fetchSources() {
 }
 
 // ---- Build.
-export function build({ modelPath = path.join(TMP, 'source', MODEL_S.file), outPath = path.join(ROOT, 'src', 'sun', 'data', 'sun-interior.json') } = {}) {
+export function build({ modelPath = path.join(TMP, 'source', MODEL_S.file), outPath = DATA_JSON } = {}) {
+  const HMI = hmiSource();
   const raw = fs.readFileSync(modelPath);
   const got = sha256(raw);
   if (got !== MODEL_S.sha256) throw new Error(`refused: ${modelPath} has sha256 ${got}, recorded ${MODEL_S.sha256}; nothing written`);
@@ -243,9 +240,10 @@ export function build({ modelPath = path.join(TMP, 'source', MODEL_S.file), outP
       photosphere: { r: 1, Teff: MEASURED.photosphereTeff.T, method: MEASURED.photosphereTeff.method, source: MEASURED.photosphereTeff.source },
     },
     rotation: {
-      source: { series: HMI.series, note: HMI.seriesNote, doc: HMI.docUrl, selection: HMI.selection, sets: tStarts.length, version: [...new Set(manifest.sets.map((x) => x.version))], quality: [...new Set(manifest.sets.map((x) => x.quality))],
+      source: { series: HMI.series, note: HMI.note, doc: HMI.doc, list: HMI.list, fileBase: HMI.fileBase, selection: HMI.selection, sets: tStarts.length, version: [...new Set(manifest.sets.map((x) => x.version))], quality: [...new Set(manifest.sets.map((x) => x.quality))],
         firstStart: tStarts[0], lastStart: tStarts.at(-1), lastEnd, downloadedBytes: manifest.bytes,
-        rotFilesSha256: sha256(Buffer.from(manifest.sets.map((x) => x.files['rot.2d'].sha256).join('\n'))), citation: HMI.citation },
+        rotFilesSha256: sha256(Buffer.from(manifest.sets.map((x) => x.files['rot.2d'].sha256).join('\n'))), citation: HMI.citation,
+        setList: manifest.sets.map((x) => ({ tStart: x.tStart, version: x.version, quality: x.quality, paths: x.paths, files: x.files })) },
       method: 'mean of the rotation rate of all sets on their native grid (rmesh.orig every 4th point x latitude 90 - i*15/8 deg), then bilinear on this grid. The inversion of the odd a-coefficients is symmetric about the equator: one hemisphere stands for both (the hemispheres are averaged by construction).',
       units: 'nHz',
       grid: { r: rotation.radii, latDeg: rotation.lats },

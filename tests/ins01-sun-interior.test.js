@@ -49,7 +49,7 @@ describe('INS-01 source and provenance', () => {
 
   it('no page imports the interior model or its data (INS-02: only the interior modules, loaded at the click)', () => {
     // The Sun modules and the pages (the only places that could load it). INS-02: the interior controller and scene use
-    // it, and sun-app.js reaches them only by a dynamic import behind ?interior=1 (tests/ins02-sun-interior-scene.test.js).
+    // it, and sun-app.js reaches them only by a dynamic import at the click (tests/ins02-sun-interior-scene.test.js).
     const hits = [];
     const sunDir = path.join(ROOT, 'src', 'sun');
     const interior = new Set(['sun-interior-model.js', 'sun-interior-controller.js', 'sun-interior-scene.js', 'sun-interior-observed.js', 'sun-interior-projection.js',

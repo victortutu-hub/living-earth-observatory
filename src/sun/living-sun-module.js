@@ -1,4 +1,4 @@
-import { startSunApp } from './sun-app.js';
+import { startSunApp } from './sun-app.js?v=ins07';
 
 // LOT 85 (SUN-01): the page module of Living Sun, the contract of Living Protein / Living Himalaya: the module host
 // starts it with a module context; the page's runtime state goes through context.setRuntime (sun-runtime-state.js).

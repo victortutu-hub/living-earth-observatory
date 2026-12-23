@@ -8,7 +8,7 @@ import { classifyCacheRecord, persistentCache } from '../core/runtime/persistent
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { runtimeControl } from '../core/runtime/runtime-control.js';
 import { RUNTIME_STATE } from '../core/runtime/runtime-states.js';
-import { createBackgroundCache } from './sun-cache.js';
+import { createBackgroundCache } from './sun-cache.js?v=ins07';
 
 const CACHE_MS = 30 * 86_400_000; // headers and tiles are immutable per image id
 

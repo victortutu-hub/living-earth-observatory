@@ -9,7 +9,7 @@
 // points interpolated in OKLab, centred on the mean rotation of the resolved radiative interior and symmetric in nHz
 // (the same step of Ω is the same step of colour on both sides). Neither of its hues is in the thermal scale. Where
 // the rotation is not resolved: a darker neutral grey, labelled "not resolved".
-import { along, cssColour, hexToOklab, hexToRgb } from './sun-interior-colour.js';
+import { along, cssColour, hexToOklab, hexToRgb } from './sun-interior-colour.js?v=ins07';
 
 export const ROTATION_STOPS = Object.freeze([
   [-1, '#1b7837'], [-0.5, '#7fbf7b'], [0, '#e7e7e7'], [0.5, '#af8dc3'], [1, '#762a83'],
