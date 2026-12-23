@@ -167,8 +167,8 @@ describe('COS-06b: the page', () => {
 
   it('says what it is: PREDICTED from OBSERVED data, the warning, the stars not moved', () => {
     expect(html).toContain('<p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos) · straight-line motion</span></p>');
-    expect(html).toContain('Dimmed: no radial velocity measured, so not moved; shown where it is today');
-    expect(html).toContain('<span id="cosmosTimeStill">–</span> stars with no radial velocity measured');
+    expect(html).toContain('Dimmed: no radial velocity measured, or one probably wrong, so not moved; shown where it is today'); // COS-06e
+    expect(html).toContain('<span id="cosmosTimeStill">–</span> stars not moved'); // COS-06e
     expect(GALAXY_WARNING).toBe("Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.");
   });
 });

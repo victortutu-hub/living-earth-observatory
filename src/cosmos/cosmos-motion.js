@@ -19,6 +19,8 @@ export const NO_RV_TEXT = 'no radial velocity measured';
 // COS-06d: the stars faster than the threshold of the data (cosmos-motion.json, counts.implausible): shown and moved as measured.
 export const FAST_TEXT = 'Unusually high velocity — possibly a catalogue error';
 /** COS-06d: a published closest approach beside ours (encounter.published, from the data): "With the galaxy's pull included, ...". */
+/** COS-06e: the escape-speed cut (counts.escape of the data): "Faster than the galaxy's escape speed (587 km/s, Piffl et al. 2014): ..." */
+export const escapeText = (e) => (e ? `Faster than the galaxy's escape speed (${e.kmS} km/s, ${e.short}): almost certainly a catalogue error, so not moved.` : null);
 export const publishedText = (p) => (p ? `With the galaxy's pull included, ${p.author} (${p.year}, ${p.data}) finds ${p.pc.toFixed(3)} pc.` : null);
 const K = TIME.curve; const E = Math.exp(K) - 1;
 
@@ -51,10 +53,12 @@ export function createCosmosMotion(meta, buffer, count) {
   const col = (k) => readColumn(bytes, { offset: meta.offsets[k], type: f[k].type }, total);
   const [vx, vy, vz] = ['vx', 'vy', 'vz'].map(col); const kind = col('kind'); const error = col('speedError');
   const n = Math.min(count, total);
+  const moves = new Set(f.kind.moved ?? [2, 3, 4]); // COS-06e: kind 5 (faster than the escape speed) is not moved
+  const escape = new Map((meta.counts?.escape?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s]));
   const fast = new Map((meta.counts?.implausible?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s.speedKmS]));
   const velocity = new Float32Array(n * 3); const moving = new Uint8Array(n); let moved = 0;
   for (let i = 0; i < n; i += 1) {
-    if (kind[i] < 2) continue; // not measured: not moved
+    if (!moves.has(kind[i])) continue; // not measured, or a radial velocity probably wrong: not moved
     moving[i] = 1; moved += 1;
     velocity[i * 3] = vx[i] * unit; velocity[i * 3 + 1] = vy[i] * unit; velocity[i * 3 + 2] = vz[i] * unit; // km/s -> pc per million years
   }
@@ -68,6 +72,8 @@ export function createCosmosMotion(meta, buffer, count) {
     speedErrorAt: (i) => (error[i] === f.speedError.missing ? null : f.speedError.min * Math.exp(error[i] * f.speedError.logStep)),
     placeAt, placesAt, encounters: meta.encounters,
     /** COS-06d: the speed (km/s, relative to the Sun) of a star above the threshold of the data, or null. */
-    fastAt: (i) => fast.get(i) ?? null, fastAbove: meta.counts?.implausible?.aboveKmS ?? null,
+    fastAt: (i) => fast.get(i) ?? null,
+    /** COS-06e: { speedKmS, galactocentricKmS } of a star faster than the escape speed (not moved), or null; the cut itself. */
+    escapeAt: (i) => escape.get(i) ?? null, escapeCut: meta.counts?.escape ?? null, fastAbove: meta.counts?.implausible?.aboveKmS ?? null,
   };
 }

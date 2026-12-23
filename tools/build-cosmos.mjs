@@ -683,13 +683,14 @@ export function encounterOf(m, seed) {
   return { years: nominal.tMyr * 1e6, pc: nominal.dPc, au: nominal.dPc * PC_AU, sampled: { draws: ENCOUNTER_SAMPLES, years: [q(t, 0.05), q(t, 0.5), q(t, 0.95)], pc: [q(d, 0.05), q(d, 0.5), q(d, 0.95)] } };
 }
 
-const MOTION_KINDS = ['no radial velocity measured', 'no proper motion measured', 'Gaia DR4', 'Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity', 'Kervella et al. 2016: barycentre of alpha Cen A and B'];
+const MOTION_KINDS = ['no radial velocity measured', 'no proper motion measured', 'Gaia DR4', 'Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity', 'Kervella et al. 2016: barycentre of alpha Cen A and B', 'radial velocity probably wrong: faster than the escape speed of the Galaxy'];
+const MOVED_KINDS = [2, 3, 4]; // COS-06e: kinds 0, 1 and 5 are not moved
 const MOTION_FIELDS = {
   vx: { type: 'Float32', unit: 'km/s', note: 'heliocentric velocity, galactic x (to the galactic centre); 0 for a star that does not move here. Float32: over 1.3 million years a step of 0.05 km/s would already move Gliese 710 by 0.03 pc' },
   vy: { type: 'Float32', unit: 'km/s', note: 'galactic y (along the rotation)' },
   vz: { type: 'Float32', unit: 'km/s', note: 'galactic z (to the north galactic pole)' },
   speedError: { type: 'Uint8', unit: 'km/s', min: 0.001, logStep: Math.log(1000 / 0.001) / 254, missing: 255, note: 'standard error of the speed = min x exp(value x logStep); 255: not known' },
-  kind: { type: 'Uint8', values: MOTION_KINDS, note: 'where the motion comes from; the first two: the star is not moved' },
+  kind: { type: 'Uint8', values: MOTION_KINDS, moved: MOVED_KINDS, note: 'where the motion comes from; 0, 1 and 5: the star is not moved (5: COS-06e, its catalogue speed is in counts.escape)' },
 };
 const GALAXY_TEXT = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
 const G_BANDS = [[-Infinity, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, Infinity]];
@@ -702,6 +703,18 @@ const GL710_PUBLISHED = Object.freeze({ author: 'Bailer-Jones', year: 2022, data
 // COS-06d: a speed above this, relative to the Sun, is flagged on the page as unusually high, possibly a catalogue error
 // (INTERPRETIVE: a threshold set for this page). Such a star is neither hidden nor corrected.
 const IMPLAUSIBLE_KM_S = 550;
+// COS-06e: no stricter radial-velocity cut is recommended by Gaia DR4 (2612.05093, Sect. 10 and Appendix E: the recommended
+// sample is the valid one of gaia_source, which is what is read here). A star whose speed relative to the centre of the Galaxy
+// is above the upper bound of the published local escape speed is not moved: its radial velocity is probably wrong
+// (INTERPRETIVE). The heliocentric velocity goes to the Galactocentric rest frame with the solar motion of the same article.
+const ESCAPE = Object.freeze({ kmS: 533 + 54, median: 533, plus: 54, minus: 41, confidence: '90%', author: 'Piffl et al.', year: 2014, short: 'Piffl et al. 2014',
+  quote: 'Our best estimate of the local Galactic escape speed ... is 533 (+54, -41) km/s (90% confidence) with an additional 5% systematic uncertainty (arXiv abstract; 4% in the body of v3, Sect. 3.1.2 and 6.1)',
+  citation: 'Piffl, T. et al. 2014, The RAVE survey: the Galactic escape speed and the mass of the Milky Way, A&A (arXiv:1309.4293v3, abstract; Sect. 4.2 for the solar motion)', doi: '10.1051/0004-6361/201322531', url: 'https://arxiv.org/abs/1309.4293', date: '2026-12-23',
+  frame: 'Galactocentric rest frame: v = heliocentric velocity + (U, VLSR + V, W) of the Sun',
+  sun: { uKmS: 11.1, vKmS: 12.24, wKmS: 7.25, vLsrKmS: 220, citation: 'as adopted by Piffl et al. 2014, Sect. 4.2: VLSR = 220 km/s; peculiar motion of the Sun from Schoenrich et al. (2010)' },
+  rule: 'INTERPRETIVE: a Galactocentric speed above the upper bound of the 90% interval of the local escape speed; the radial velocity is probably wrong, the star is not moved and its catalogue speed is kept here' });
+const SUN_GC = [ESCAPE.sun.uKmS, ESCAPE.sun.vLsrKmS + ESCAPE.sun.vKmS, ESCAPE.sun.wKmS]; // galactic x, y, z as vx, vy, vz
+const galactocentric = (v) => Math.hypot(v[0] + SUN_GC[0], v[1] + SUN_GC[1], v[2] + SUN_GC[2]);
 
 /** The motion of every star of the set, its file, and the closest approaches. stars: as built; names: star -> entry of collectNames. */
 export function buildMotion(stars, names, src, starsSha) {
@@ -724,6 +737,7 @@ export function buildMotion(stars, names, src, starsSha) {
     if (m.rv === null) return { kind: 0, m };
     const velocity = spaceVelocity({ ra: s.ra, dec: s.dec, parallax: s.parallax, ...m });
     const sigma = m.rvError === null || m.pmraError === null || s.error === null || s.error === undefined ? null : speedError({ parallax: s.parallax, error: s.error, ...m });
+    if (galactocentric(velocity) > ESCAPE.kmS) return { kind: 5, m, catalogue: velocity, sigma, from: kind }; // COS-06e: not moved
     return { kind, m, velocity, sigma };
   });
   // The file: columns in byte planes, as the stars.
@@ -754,8 +768,12 @@ export function buildMotion(stars, names, src, starsSha) {
   const controlStar = (name) => (name === 'Gliese 710' ? gl710 : named(name));
   const control = MOTION_CONTROL.map((name) => { const s = controlStar(name); const x = measured[s.i]; return { name, i: s.i, kind: MOTION_KINDS[x.kind], raDeg: s.ra, decDeg: s.dec, parallaxMas: s.parallax, parallaxErrorMas: s.error ?? null, pmraMasYr: x.m?.pmra ?? null, pmdecMasYr: x.m?.pmdec ?? null, rvKmS: x.m?.rv ?? null, rvErrorKmS: x.m?.rvError ?? null }; });
   const band = (s) => (s.gMag === null ? 'no G' : (() => { const [a, b] = G_BANDS.find(([lo, hi]) => s.gMag >= lo && s.gMag < hi); return a === -Infinity ? `G < ${b}` : b === Infinity ? `G >= ${a}` : `${a} <= G < ${b}`; })());
-  const byBand = {}; stars.forEach((s, i) => { const b = (byBand[band(s)] ??= { withRadialVelocity: 0, without: 0 }); if (measured[i].velocity) b.withRadialVelocity += 1; else b.without += 1; });
-  const speeds = measured.filter((x) => x.velocity).map((x) => Math.hypot(...x.velocity)).sort((a, b) => a - b);
+  const byBand = {}; stars.forEach((s, i) => { const b = (byBand[band(s)] ??= { withRadialVelocity: 0, without: 0, ofWhichAboveEscapeSpeed: 0 }); if (measured[i].velocity) b.withRadialVelocity += 1; else b.without += 1; if (measured[i].kind === 5) b.ofWhichAboveEscapeSpeed += 1; });
+  const escape = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.kind === 5)
+    .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, from: MOTION_KINDS[x.from], speedKmS: Number(Math.hypot(...x.catalogue).toFixed(1)), galactocentricKmS: Number(galactocentric(x.catalogue).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
+    .sort((a, b) => b.galactocentricKmS - a.galactocentricKmS);
+  const speeds = measured.filter((x) => x.velocity).map((x) => Math.hypot(...x.velocity)).sort((a, b) => a - b); // the stars moved
+  const catalogueSpeeds = measured.filter((x) => x.velocity || x.catalogue).map((x) => Math.hypot(...(x.velocity ?? x.catalogue))).sort((a, b) => a - b);
   const fast = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.velocity && Math.hypot(...x.velocity) > IMPLAUSIBLE_KM_S)
     .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, kind: x.kind, speedKmS: Number(Math.hypot(...x.velocity).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), rvErrorKmS: x.m.rvError === null ? null : Number(x.m.rvError.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
     .sort((a, b) => b.speedKmS - a.speedKmS);
@@ -768,8 +786,10 @@ export function buildMotion(stars, names, src, starsSha) {
       units: { kmPerSecondInPcPerMyr: KM_S_PC_MYR, kmPerSecondPerAuPerYear: KM_S_AU_YR, citation: 'IAU 2012 Resolution B2 (au), parsec = 648000/pi au, Julian year' } },
     file: 'cosmos-motion.bin', byteOrder: 'little-endian; every column split into byte planes, as stars-100pc.bin', count: n, bytes: bytes.length, sha256: sha256(bytes), offsets, fields: f, stars: { file: 'stars-100pc.bin', sha256: starsSha },
     counts: { byKind: Object.fromEntries(MOTION_KINDS.map((k, i) => [k, measured.filter((x) => x.kind === i).length])), moving: speeds.length, notMoving: n - speeds.length, byGBand: byBand,
+      speedKmSCatalogue: { stars: catalogueSpeeds.length, p50: Number(catalogueSpeeds[catalogueSpeeds.length >> 1].toFixed(2)), max: Number(catalogueSpeeds.at(-1).toFixed(1)), note: 'every measured velocity, before the escape-speed cut' },
+      escape: { ...ESCAPE, count: escape.length, byGBand: Object.fromEntries(Object.entries(byBand).map(([k, b]) => [k, b.ofWhichAboveEscapeSpeed])), stars: escape },
       speedKmS: { p50: Number(speeds[speeds.length >> 1].toFixed(2)), p99: Number(speeds[Math.floor(0.99 * (speeds.length - 1))].toFixed(1)), max: Number(speeds.at(-1).toFixed(1)) },
-      implausible: { aboveKmS: IMPLAUSIBLE_KM_S, rule: 'INTERPRETIVE: a speed relative to the Sun above this is flagged on the page as unusually high, possibly a catalogue error; the star is neither hidden nor corrected', count: fast.length, byKind: Object.fromEntries(MOTION_KINDS.map((k, n) => [k, fast.filter((x) => x.kind === n).length]).filter(([, c]) => c)), stars: fast.map(({ kind, ...x }) => x) },
+      implausible: { aboveKmS: IMPLAUSIBLE_KM_S, rule: 'INTERPRETIVE: a speed relative to the Sun above this is flagged on the page as unusually high, possibly a catalogue error; the star is neither hidden nor corrected (COS-06e: only the stars moved, below the escape speed)', count: fast.length, byKind: Object.fromEntries(MOTION_KINDS.map((k, n) => [k, fast.filter((x) => x.kind === n).length]).filter(([, c]) => c)), stars: fast.map(({ kind, ...x }) => x) },
       xhipQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, measured.filter((x) => x.kind === 3 && x.velocity && x.m.rvQuality === q).length])) },
     encounters, control,
     sources: [...Object.entries(MOTION_RECORDED).map(([name, r]) => { const query = MOTION_QUERIES.find((x) => x.name === name)?.queries ?? (name === 'dr4-encounter-hip.csv' ? [`SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${readVizier(src.text('hip-gl710.tsv'))[0].HIP})`] : null); return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(query ? { query: queryText(query[0]) } : {}) }; }), { name: 'Kervella et al. 2016', ...kervella }],

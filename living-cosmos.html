@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06d">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06e">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
@@ -83,11 +83,12 @@
     <p id="cosmosTimeWarning" class="cosmos-time-warning" role="note" hidden></p>
     <div id="cosmosTimeMore" class="cosmos-time-more" hidden>
     <ul id="cosmosTimeList" class="cosmos-time-list" aria-label="Moments computed from the data"></ul>
-    <label class="cosmos-time-hide"><input id="cosmosTimeHide" type="checkbox" autocomplete="off"><span>Hide the <span id="cosmosTimeStill">–</span> stars with no radial velocity measured</span></label>
+    <label class="cosmos-time-hide"><input id="cosmosTimeHide" type="checkbox" autocomplete="off"><span>Hide the <span id="cosmosTimeStill">–</span> stars not moved</span></label>
     <div class="cosmos-time-tags">
       <p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos) · straight-line motion</span></p>
     </div>
-    <p class="cosmos-time-legend"><span class="cosmos-time-dot" aria-hidden="true"></span>Dimmed: no radial velocity measured, so not moved; shown where it is today</p>
+    <p class="cosmos-time-legend"><span class="cosmos-time-dot" aria-hidden="true"></span>Dimmed: no radial velocity measured, or one probably wrong, so not moved; shown where it is today</p>
+    <p id="cosmosTimeEscape" class="cosmos-time-escape" hidden><b data-kind="interpretive">INTERPRETIVE</b><span id="cosmosTimeEscapeText"></span></p>
     </div>
   </section>
 

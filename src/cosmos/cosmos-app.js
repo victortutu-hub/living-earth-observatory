@@ -29,7 +29,7 @@ import { createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagr
 import { SHORT_PC, formatDistance, formatLightYears, hostsWithin, shortDistanceParts, starFacts } from './cosmos-star.js';
 import { arrivalDistance, arrivalView, travelMs, travelPose } from './cosmos-travel.js';
 import { PARALLAX_TEXT, createOpening, openingMode, openingState } from './cosmos-opening.js';
-import { FAST_TEXT, GALAXY_WARNING, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
+import { FAST_TEXT, GALAXY_WARNING, escapeText, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
 
 const BASE = new URL('../../assets/cosmos/', import.meta.url);
 const NO_CACHE = Object.freeze({ // local files: the browser's own cache is enough (as src/core/sky/sky-assets.js)
@@ -413,6 +413,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   }
   /** COS-06d: a star faster than the threshold of the data, once the motions are loaded: flagged, neither hidden nor corrected. */
   function fastNote(i) {
+    const e = time.motion?.escapeAt(i);
+    if (e) return `${escapeText(time.motion.escapeCut)} Catalogue speed: ${e.speedKmS.toFixed(1)} km/s relative to the Sun, ${e.galactocentricKmS.toFixed(1)} km/s relative to the centre of the Galaxy.`; // COS-06e
     const v = time.motion?.fastAt(i); if (v === null || v === undefined) return null;
     return `${FAST_TEXT}: ${v.toFixed(1)} km/s relative to the Sun from its catalogue values (above ${time.motion.fastAbove} km/s); shown and moved as measured`;
   }
@@ -540,7 +542,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   /** The chosen star in the 3D view: its distance today, or, in the Time mode, where it is then (PREDICTED). */
   function chosenLines({ i, facts }) {
     if (!time.motion || !time.years) return [facts.title, `${facts.distance.value} · ${facts.lightYears} light-years`];
-    if (!time.motion.moving[i]) return [facts.title, `${NO_RV_TEXT}: shown where it is today`];
+    if (!time.motion.moving[i]) return [facts.title, `${time.motion.escapeAt(i) ? 'radial velocity probably wrong' : NO_RV_TEXT}: shown where it is today`];
     return [facts.title, `${formatSkyDistance(Math.hypot(...placeOf(i)))} from the Sun at ${formatYears(time.years)} · predicted`];
   }
   /** One request for the two files, kept; a failed one is made again at the next opening. */
@@ -561,6 +563,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     const still = new Uint8Array(time.motion.count); for (let i = 0; i < still.length; i += 1) still[i] = time.motion.moving[i] ? 0 : 255;
     scene.setMotion({ velocity: time.motion.velocity, still }); setHosts();
     $('cosmosTimeStill').textContent = formatCount(time.motion.still);
+    $('cosmosTimeEscapeText').textContent = escapeText(time.motion.escapeCut) ?? ''; $('cosmosTimeEscape').hidden = !time.motion.escapeCut; // COS-06e
     for (const id of ['cosmosTimeBack', 'cosmosTimePause', 'cosmosTimeForward', 'cosmosTimeRange', 'cosmosTimeReset', 'cosmosTimeSpeed']) $(id).disabled = false;
     markMoments(); if (chosen && !sky) choose(chosen.i); timeChanged(true); change();
   }
