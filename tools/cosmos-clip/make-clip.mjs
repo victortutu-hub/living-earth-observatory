@@ -128,7 +128,7 @@ const LAYER = (css, card) => `(() => {
 })()`;
 
 // ---- The browser and the files.
-function serve() {
+export function serve() {
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.woff2': 'font/woff2', '.bin': 'application/octet-stream' };
   const served = [];
   const server = http.createServer((req, res) => {
@@ -140,11 +140,11 @@ function serve() {
   return new Promise((resolve, reject) => { server.once('error', reject); server.listen(PORT, '127.0.0.1', () => resolve({ server, served })); });
 }
 
-async function openEdge(profile) {
+export async function openEdge(profile, size = { width: W, height: H }) {
   const edge = spawn(EDGE, [`--remote-debugging-port=${EDGE_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--disable-sync', '--disable-background-networking', '--disable-component-update', '--disable-extensions',
     '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--force-color-profile=srgb', '--hide-scrollbars', '--mute-audio',
-    `--window-size=${W},${H}`, '--window-position=0,0', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
+    `--window-size=${size.width},${size.height}`, '--window-position=0,0', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
   let up = false;
   for (let i = 0; i < 150 && !up; i += 1) { try { up = (await fetch(`http://127.0.0.1:${EDGE_PORT}/json/version`)).ok; } catch { await sleep(200); } }
   if (!up) { spawnSync('taskkill', ['/PID', String(edge.pid), '/T', '/F'], { stdio: 'ignore' }); throw new Error(`Edge did not open its debugging port ${EDGE_PORT}`); }
