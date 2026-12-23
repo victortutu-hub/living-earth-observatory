@@ -9,6 +9,8 @@
 //   node tools/build-cosmos.mjs --fetch            download the missing sources into tmp/cos01/source (network; tools/ only)
 //   node tools/build-cosmos.mjs [--out <dir>]      build from the local sources (never overwrites an existing file)
 //   node tools/build-cosmos.mjs --force            the same, replacing the files of the output directory
+//   node tools/build-cosmos.mjs --fetch-motion     COS-06b: download the sources of the motions (network; tools/ only)
+//   node tools/build-cosmos.mjs --motion [--force] COS-06b: only cosmos-motion.bin and .json; the other files must equal what is built
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -97,14 +99,16 @@ async function tap({ name, base, format, sync, maxrec }, query) {
   return Buffer.from(await (await ok(`${job}/results/result`)).arrayBuffer());
 }
 
+/** The HIP numbers of the bright stars of the GCNS missing list (index of Kostjuk), as they are asked for. */
+const brightHips = () => { const index = readVizier(read('bayer-flamsteed-hip.tsv')); return [...new Set(parseCsv(read('gcns-missing.csv')).flatMap((r) => hipCandidates(index, r.main_id)))].sort((a, b) => a - b).join(','); };
+
 /** The queries that need identifiers read from files already downloaded. */
 function dependentQueries() {
   const ids = (list) => [...new Set(list)].sort().join(', ');
   const planets = JSON.parse(read('nasa-pscomppars.json'));
   const pick = (key) => planets.map((p) => (p[key] || '').match(/(\d+)$/)?.[1]).filter(Boolean);
   const hot = parseCsv(read('dr4-selection.csv')).filter((r) => r.ap_origin === 'ap_hot').map((r) => r.source_id);
-  const index = readVizier(read('bayer-flamsteed-hip.tsv'));
-  const bright = [...new Set(parseCsv(read('gcns-missing.csv')).flatMap((r) => hipCandidates(index, r.main_id)))].sort((a, b) => a - b).join(',');
+  const bright = brightHips();
   const hips = readStarNames(read('iau-csn.txt')).map((s) => s.hip).filter(Boolean);
   const dr2only = planets.filter((p) => p.gaia_dr2_id && !p.gaia_dr3_id && !p.gaia_dr4_id).map((p) => p.gaia_dr2_id.match(/(\d+)$/)[1]);
   return [
@@ -121,7 +125,7 @@ function dependentQueries() {
 
 const queryText = (q) => (q.range ? q('<a>', '<b>') : q);
 
-async function fetchSources() {
+async function fetchSources(first = [...FILES, ...QUERIES], dependent = dependentQueries) {
   fs.mkdirSync(SOURCE_DIR, { recursive: true });
   const manifestFile = path.join(SOURCE_DIR, 'manifest.json');
   const manifest = fs.existsSync(manifestFile) ? JSON.parse(fs.readFileSync(manifestFile, 'utf8')) : {};
@@ -130,7 +134,11 @@ async function fetchSources() {
     if (fs.existsSync(file) && manifest[spec.name]) return;
     const t0 = Date.now();
     let buf; let rows;
-    if (spec.url) buf = Buffer.from(await (await ok(spec.url)).arrayBuffer());
+    if (spec.url) {
+      buf = Buffer.from(await (await ok(spec.url)).arrayBuffer());
+      // COS-06b: VizieR answers 200 with an error page when its database is down; such an answer is never kept.
+      if (/\.tsv$/.test(spec.name) && (/QUERY_STATUS=ERROR/.test(buf.toString('utf8')) || !/^-+(\t-+)*\r?$/m.test(buf.toString('utf8')))) throw new Error(`${spec.name}: VizieR gave no table (${(buf.toString('utf8').match(/#INFO\tError=(.*)/) || [])[1] ?? 'no data'})`);
+    }
     else if (spec.sync) buf = await tap(spec, spec.queries[0]);
     else {
       const parts = [];
@@ -174,8 +182,8 @@ async function fetchSources() {
   };
   // Two jobs at a time: polite to the archives, and heavier loads hit the 60 s limit.
   const run = async (list) => { const queue = [...list]; const errors = []; await Promise.all([0, 1].map(async () => { while (queue.length) { const spec = queue.shift(); try { await get(spec); } catch (e) { errors.push(e.message); console.error(`FAILED ${e.message}`); } } })); if (errors.length) throw new Error(`${errors.length} downloads failed; run --fetch again (finished files are kept)`); };
-  await run([...FILES, ...QUERIES]);
-  await run(dependentQueries());
+  await run(first);
+  await run(dependent());
 }
 
 // ---- VizieR tables (tab separated; lines of # first, then the names, the units and a line of dashes).
@@ -599,6 +607,165 @@ const CREDITS = {
 };
 const creditOf = (name) => CREDITS[/^hip-new/.test(name) ? 'hipparcosNewReduction' : /^hip-main/.test(name) ? 'hipparcos' : /^bayer/.test(name) ? 'kostjuk' : /^dr[34]-/.test(name) ? 'gaia' : /^gcns/.test(name) ? 'gcns' : /^nasa/.test(name) ? 'nasaExoplanetArchive' : /^mamajek/.test(name) ? 'mamajek' : 'iau'];
 
+// ---- COS-06b: the stars in time. Their motions, in files of their own (cosmos-motion.bin and .json); the files above stay as they
+// are, byte for byte, and so do the sources recorded above (the meta lists them).
+const MOTION_COLS = 'g.source_id, g.pmra, g.pmdec, g.pmra_error, g.pmdec_error, g.radial_velocity, g.radial_velocity_error';
+const nssMotion = (table, types, origin) => `SELECT a.source_id, a.pmra, a.pmdec, a.pmra_error, a.pmdec_error, g.radial_velocity, g.radial_velocity_error FROM gaiadr4.${table} AS a JOIN gaiadr4.gaia_source AS g ON g.source_id = a.source_id WHERE a.parallax >= 10 AND a.solution_type IN (${types}) AND g.astrometry_origin = '${origin}' AND g.parallax IS NULL`;
+const MOTION_QUERIES = [ // the same selections as dr4-selection, dr4-nearest-rows and dr4-nss-*: every Gaia star of the set is in one of them
+  gaia('dr4-motion.csv', sliced('g.source_id', (r) => `SELECT ${MOTION_COLS} FROM gaiadr4.gaia_source AS g WHERE ${r} AND g.parallax >= 10 AND g.parallax_over_error >= 5 AND (g.unreliable_astrometry = 'false' OR g.unreliable_astrometry IS NULL)`), ['source_id']),
+  gaia('dr4-motion-nearest.csv', `SELECT DISTINCT ${MOTION_COLS} FROM gaiadr4.gaia_source AS g JOIN gaiadr4.nearest_stars_dynamics AS n ON n.source_id = g.source_id`, ['source_id']),
+  gaia('dr4-motion-nss.csv', [nssMotion('nss_acceleration_astro', "'JerkColour'", 'nss_acceleration_astro'), nssMotion('nss_two_body_orbit', "'OrbitalPoorlyConstrained', 'AstroSpectroSB2'", 'nss_two_body_orbit')], ['source_id']),
+  { name: 'cns3-gl710.tsv', url: `${VIZIER}?-source=V/70A/catalog&Name=Gl%20710&-out=Name,Comp,HD,DM,RV,plx&-out.max=unlimited` }, // Gliese 710 -> its HD number
+];
+const gl710Hd = (text) => readVizier(text).find((r) => r.Name.trim() === 'Gl 710')?.HD;
+const motionDependent = () => {
+  const hd = gl710Hd(read('cns3-gl710.tsv')); if (!hd) throw new Error('Gliese 710: no HD number in CNS3');
+  const bright = brightHips();
+  return [
+    { name: 'hip-motion.tsv', url: vizier('I/311/hip2', 'HIP,pmRA,pmDE,e_pmRA,e_pmDE', bright) },
+    { name: 'xhip-rv.tsv', url: vizier('V/137D/XHIP', 'HIP,RV,e_RV,q_RV,r_RV', bright) },
+    { name: 'hip-gl710.tsv', url: `${VIZIER}?-source=I/239/hip_main&HD=${hd}&-out=HIP,HD&-out.max=unlimited` }, // HD -> HIP in the Hipparcos catalogue itself
+  ];
+};
+const motionDependent2 = () => {
+  const hip = readVizier(read('hip-gl710.tsv'))[0]?.HIP; if (!hip) throw new Error('Gliese 710: its HD number has no entry in the Hipparcos catalogue');
+  return [
+    gaia('dr4-encounter-hip.csv', `SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${hip})`, ['hip', 'source_id']),
+  ];
+};
+export const MOTION_RECORDED = Object.freeze({
+  'dr4-motion.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-23', bytes: 30363495, rows: 322320, sha256: '5a52077167a783c022ce06f6664b8546f65a064ba4d5a3b87a699e683eb70dae' },
+  'dr4-motion-nearest.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-23', bytes: 33107, rows: 355, sha256: '1dd8d6294d95aeaf3cb76b1434bf77dfaa53626e045f32aa59e56e002bbc1b77' },
+  'dr4-motion-nss.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-23', bytes: 764021, rows: 7843, sha256: 'b07114ee08971ae30abaa0619ea40471c90bf619d0e3cc97d174da24f3e9c025' },
+  'cns3-gl710.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/70A/catalog&Name=Gl%20710&-out=Name,Comp,HD,DM,RV,plx&-out.max=unlimited', date: '2026-12-23', bytes: 1887, sha256: 'f5355610283c5c6cffb812cb37de036e7a4dd9373bec83cbdb98f9a74240b735' },
+  'hip-motion.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/311/hip2&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,pmRA,pmDE,e_pmRA,e_pmDE&-out.max=unlimited', date: '2026-12-23', bytes: 9077, sha256: 'e6adb99d009b883b84cfcf2573ebdf52f89cb31c41195bc67671e8c28f9248ce' },
+  'xhip-rv.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/137D/XHIP&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,RV,e_RV,q_RV,r_RV&-out.max=unlimited', date: '2026-12-23', bytes: 7430, sha256: 'b77a8ca1d80634fdaafaec7d66d305d0e192ea9170cd7970d6c1fb31ad02bbaf' },
+  'hip-gl710.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HD=168442&-out=HIP,HD&-out.max=unlimited', date: '2026-12-23', bytes: 1595, sha256: '18fa554fc2e5aa5560829449f82c62f0045382f06ce5013f5acea92445961253' },
+  'dr4-encounter-hip.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-23', bytes: 94, rows: 1, sha256: '5fcb77dc5a7cea1e3770cd0c1e870de36549d9ee91df44b3ec6de48e718b2959' },
+});
+export const MOTION_FILES = Object.freeze(['cosmos-motion.bin', 'cosmos-motion.json']);
+
+// Units: the IAU 2012 astronomical unit (Resolution B2), the parsec of 648000/pi au, the Julian year.
+const AU_KM = 149597870.7; const YEAR_S = 31557600; const PC_AU = 648000 / Math.PI;
+export const KM_S_AU_YR = AU_KM / YEAR_S; // 4.74047... km/s for 1 au per year (1 mas/yr at 1 kpc)
+export const KM_S_PC_MYR = (1e6 * YEAR_S) / (PC_AU * AU_KM); // 1 km/s in pc per million years
+/** Heliocentric space velocity (km/s, galactic axes) from an ICRS place (deg), a parallax (mas), proper motions (mas/yr) and a radial velocity (km/s). */
+export function spaceVelocity({ ra, dec, parallax, pmra, pmdec, rv }) {
+  const a = ra * RAD; const d = dec * RAD; const va = (KM_S_AU_YR * pmra) / parallax; const vd = (KM_S_AU_YR * pmdec) / parallax;
+  const v = [rv * Math.cos(d) * Math.cos(a) - va * Math.sin(a) - vd * Math.sin(d) * Math.cos(a), rv * Math.cos(d) * Math.sin(a) + va * Math.cos(a) - vd * Math.sin(d) * Math.sin(a), rv * Math.sin(d) + vd * Math.cos(d)];
+  return GALACTIC_MATRIX.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+}
+/** The standard error of the speed (km/s) from the errors of the proper motions, the parallax and the radial velocity, taken as independent. */
+export function speedError({ parallax, error, pmra, pmdec, pmraError, pmdecError, rvError }) {
+  const k = KM_S_AU_YR / parallax; const rel = error / parallax;
+  return Math.sqrt((k * pmraError) ** 2 + (k * pmra * rel) ** 2 + (k * pmdecError) ** 2 + (k * pmdec * rel) ** 2 + rvError ** 2);
+}
+/** Closest approach to the Sun on a straight line: r0 (pc), v (pc/Myr) -> { tMyr, dPc }. */
+export function closestApproach(r0, v) {
+  const vv = v[0] ** 2 + v[1] ** 2 + v[2] ** 2; const t = vv > 0 ? -(r0[0] * v[0] + r0[1] * v[1] + r0[2] * v[2]) / vv : 0;
+  return { tMyr: t, dPc: Math.hypot(r0[0] + v[0] * t, r0[1] + v[1] * t, r0[2] + v[2] * t) };
+}
+const ENCOUNTER_SAMPLES = 20000;
+function gaussians(seed) { // mulberry32 and Box-Muller: the same draws at every build
+  let a = seed >>> 0; const next = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return () => Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
+}
+/** The closest approach of a star, nominal and from 20 000 draws of its measured values within their errors (5, 50, 95 %). */
+export function encounterOf(m, seed) {
+  const dir = icrsToGalactic(m.ra, m.dec); const at = (p) => dir.map((c) => (c * 1000) / p);
+  const nominal = closestApproach(at(m.parallax), spaceVelocity(m).map((c) => c * KM_S_PC_MYR));
+  const g = gaussians(seed); const t = []; const d = [];
+  for (let k = 0; k < ENCOUNTER_SAMPLES; k += 1) {
+    const s = { ra: m.ra, dec: m.dec, parallax: m.parallax + g() * m.error, pmra: m.pmra + g() * m.pmraError, pmdec: m.pmdec + g() * m.pmdecError, rv: m.rv + g() * m.rvError };
+    const c = closestApproach(at(s.parallax), spaceVelocity(s).map((x) => x * KM_S_PC_MYR)); t.push(c.tMyr * 1e6); d.push(c.dPc);
+  }
+  const q = (list, f) => { const sorted = [...list].sort((x, y) => x - y); return sorted[Math.round(f * (sorted.length - 1))]; };
+  return { years: nominal.tMyr * 1e6, pc: nominal.dPc, au: nominal.dPc * PC_AU, sampled: { draws: ENCOUNTER_SAMPLES, years: [q(t, 0.05), q(t, 0.5), q(t, 0.95)], pc: [q(d, 0.05), q(d, 0.5), q(d, 0.95)] } };
+}
+
+const MOTION_KINDS = ['no radial velocity measured', 'no proper motion measured', 'Gaia DR4', 'Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity', 'Kervella et al. 2016: barycentre of alpha Cen A and B'];
+const MOTION_FIELDS = {
+  vx: { type: 'Float32', unit: 'km/s', note: 'heliocentric velocity, galactic x (to the galactic centre); 0 for a star that does not move here. Float32: over 1.3 million years a step of 0.05 km/s would already move Gliese 710 by 0.03 pc' },
+  vy: { type: 'Float32', unit: 'km/s', note: 'galactic y (along the rotation)' },
+  vz: { type: 'Float32', unit: 'km/s', note: 'galactic z (to the north galactic pole)' },
+  speedError: { type: 'Uint8', unit: 'km/s', min: 0.001, logStep: Math.log(1000 / 0.001) / 254, missing: 255, note: 'standard error of the speed = min x exp(value x logStep); 255: not known' },
+  kind: { type: 'Uint8', values: MOTION_KINDS, note: 'where the motion comes from; the first two: the star is not moved' },
+};
+const GALAXY_TEXT = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
+const G_BANDS = [[-Infinity, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, Infinity]];
+const MOTION_CONTROL = ['Proxima Centauri', 'Rigil Kentaurus', "Barnard's Star", 'Sirius', 'Gliese 710'];
+
+/** The motion of every star of the set, its file, and the closest approaches. stars: as built; names: star -> entry of collectNames. */
+export function buildMotion(stars, names, src, starsSha) {
+  const rows = new Map(); const take = (name) => { for (const r of src.csv(name)) if (!rows.has(r.source_id)) rows.set(r.source_id, r); };
+  ['dr4-motion.csv', 'dr4-motion-nss.csv', 'dr4-motion-nearest.csv'].forEach(take); // the nss rows before nearest: a parallax missing from gaia_source is in its nss table
+  const byHip = (name) => new Map(readVizier(src.text(name)).map((r) => [r.HIP, r]));
+  const hipPm = byHip('hip-motion.tsv'); const xhip = byHip('xhip-rv.tsv');
+  const kervella = { pmra: -3619.9, pmdec: 693.8, pmraError: 3.9, pmdecError: 3.9, rv: -22.393, rvError: 0.0043, citation: 'Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, A&A 594, A107, section 3.2 and Table 1: barycentric proper motion and radial velocity of alpha Cen A and B', doi: '10.1051/0004-6361/201629201', url: 'https://arxiv.org/pdf/1610.06079', sha256: '8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2' };
+  const measured = stars.map((s) => {
+    let m = null; let kind;
+    if (s.id) {
+      const r = rows.get(s.id); if (!r) throw new Error(`motion: Gaia DR4 ${s.id} is in none of the motion files`);
+      if (num(r.pmra) !== s.pmra || num(r.pmdec) !== s.pmdec) throw new Error(`motion: the proper motion of ${s.id} differs from the selection`);
+      m = num(r.pmra) === null ? null : { pmra: num(r.pmra), pmdec: num(r.pmdec), pmraError: num(r.pmra_error), pmdecError: num(r.pmdec_error), rv: num(r.radial_velocity), rvError: num(r.radial_velocity_error) }; kind = 2;
+    } else if (s.source === 3) { m = { ...kervella }; kind = 4; } else if (s.hip) {
+      const p = hipPm.get(s.hip); const v = xhip.get(s.hip); if (!p) throw new Error(`motion: HIP ${s.hip} is not in hip-motion.tsv`);
+      m = { pmra: num(p.pmRA), pmdec: num(p.pmDE), pmraError: num(p.e_pmRA), pmdecError: num(p.e_pmDE), rv: v ? num(v.RV) : null, rvError: v ? num(v.e_RV) : null, rvQuality: v?.q_RV || null, rvRef: v?.r_RV || null }; kind = 3;
+    }
+    if (!m || m.pmra === null || m.pmdec === null) return { kind: 1, m };
+    if (m.rv === null) return { kind: 0, m };
+    const velocity = spaceVelocity({ ra: s.ra, dec: s.dec, parallax: s.parallax, ...m });
+    const sigma = m.rvError === null || m.pmraError === null || s.error === null || s.error === undefined ? null : speedError({ parallax: s.parallax, error: s.error, ...m });
+    return { kind, m, velocity, sigma };
+  });
+  // The file: columns in byte planes, as the stars.
+  const n = stars.length; const f = MOTION_FIELDS; const parts = []; const offsets = {}; let offset = 0;
+  const value = {
+    vx: (x) => (x.velocity ? x.velocity[0] : 0), vy: (x) => (x.velocity ? x.velocity[1] : 0), vz: (x) => (x.velocity ? x.velocity[2] : 0),
+    speedError: (x) => { if (x.sigma === null || x.sigma === undefined) return 255; return Math.min(254, Math.max(0, Math.round(Math.log(Math.max(x.sigma, f.speedError.min) / f.speedError.min) / f.speedError.logStep))); },
+    kind: (x) => x.kind,
+  };
+  for (const [key, field] of Object.entries(f)) {
+    const column = Buffer.from(ARRAYS[field.type].from(measured, value[key]).buffer); const size = column.length / n; const planes = Buffer.alloc(column.length);
+    for (let b = 0; b < size; b += 1) for (let i = 0; i < n; i += 1) planes[b * n + i] = column[i * size + b];
+    offsets[key] = offset; offset += planes.length; parts.push(planes);
+  }
+  const bytes = Buffer.concat(parts);
+  // The closest approaches, from the measured values (never the quantised ones).
+  const named = (name) => { const s = [...names].find(([, e]) => e.name === name || e.aliases.includes(name))?.[0]; if (!s) throw new Error(`motion: ${name} is not in the set`); return s; };
+  const gl710Hip = readVizier(src.text('hip-gl710.tsv')).find((r) => r.HD === gl710Hd(src.text('cns3-gl710.tsv')))?.HIP;
+  const gl710Rows = counterparts(src.csv('dr4-encounter-hip.csv'), 'hip').groups.get(gl710Hip) || [];
+  const byId = new Map(stars.filter((s) => s.id).map((s) => [s.id, s]));
+  const gl710 = gl710Rows.map((r) => byId.get(r.source_id)).find(Boolean); if (!gl710) throw new Error('motion: Gliese 710 has no star in the set');
+  const encounterStars = [
+    { key: 'alphaCentauri', label: 'Alpha Centauri', star: named('Rigil Kentaurus'), note: 'Rigil Kentaurus (alpha Cen A); Toliman (B) has the same barycentric motion and a place 1 arcsec away' },
+    { key: 'gliese710', label: 'Gliese 710', star: gl710, identification: `Gl 710 -> HD ${gl710Hd(src.text('cns3-gl710.tsv'))} (CNS3, VizieR V/70A) -> HIP ${gl710Hip} (Hipparcos, VizieR I/239) -> Gaia DR3 -> DR4 ${gl710.id} (gaiadr3.hipparcos2_best_neighbour, gaiadr4.dr3_neighbourhood)` },
+  ];
+  const input = (s) => { const x = measured[s.i].m; return { ra: s.ra, dec: s.dec, parallax: s.parallax, error: s.error, ...x }; };
+  const encounters = encounterStars.map(({ key, label, star, ...rest }, k) => ({ key, label, i: star.i, ...rest, ...encounterOf(input(star), 710 + k) }));
+  const controlStar = (name) => (name === 'Gliese 710' ? gl710 : named(name));
+  const control = MOTION_CONTROL.map((name) => { const s = controlStar(name); const x = measured[s.i]; return { name, i: s.i, kind: MOTION_KINDS[x.kind], raDeg: s.ra, decDeg: s.dec, parallaxMas: s.parallax, parallaxErrorMas: s.error ?? null, pmraMasYr: x.m?.pmra ?? null, pmdecMasYr: x.m?.pmdec ?? null, rvKmS: x.m?.rv ?? null, rvErrorKmS: x.m?.rvError ?? null }; });
+  const band = (s) => (s.gMag === null ? 'no G' : (() => { const [a, b] = G_BANDS.find(([lo, hi]) => s.gMag >= lo && s.gMag < hi); return a === -Infinity ? `G < ${b}` : b === Infinity ? `G >= ${a}` : `${a} <= G < ${b}`; })());
+  const byBand = {}; stars.forEach((s, i) => { const b = (byBand[band(s)] ??= { withRadialVelocity: 0, without: 0 }); if (measured[i].velocity) b.withRadialVelocity += 1; else b.without += 1; });
+  const speeds = measured.filter((x) => x.velocity).map((x) => Math.hypot(...x.velocity)).sort((a, b) => a - b);
+  const json = {
+    format: 'luminomorphism.cosmos-motion/1',
+    note: 'Living Cosmos (COS-06b): the motion of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs. A star is moved only when its proper motion and its radial velocity are both measured.',
+    provenance: { velocities: 'COMPUTED from OBSERVED parallaxes, proper motions and radial velocities', positionsInTime: 'PREDICTED: straight-line motion from the OBSERVED place', encounters: 'PREDICTED from the same data' },
+    model: { rule: 'position(t) = place + velocity x t, heliocentric galactic axes, t from the epoch of the catalogue (J2017.5 for Gaia DR4, J2000 for the stars of the GCNS missing list; the 17.5 years between them are not applied)', range: { years: [-2e6, 2e6] }, warnBeyondYears: 1e5, warning: GALAXY_TEXT,
+      limits: ['no galactic potential, no encounters between the stars, no orbits of binaries: each star moves as its catalogue values say', 'the velocity of the Sun is not added: the frame moves with the Sun', 'a star without a measured radial velocity (or proper motion) is not moved: it stays at its place of today', 'errors of the proper motions, parallaxes and radial velocities taken as independent (the correlations are not in these sources)'],
+      units: { kmPerSecondInPcPerMyr: KM_S_PC_MYR, kmPerSecondPerAuPerYear: KM_S_AU_YR, citation: 'IAU 2012 Resolution B2 (au), parsec = 648000/pi au, Julian year' } },
+    file: 'cosmos-motion.bin', byteOrder: 'little-endian; every column split into byte planes, as stars-100pc.bin', count: n, bytes: bytes.length, sha256: sha256(bytes), offsets, fields: f, stars: { file: 'stars-100pc.bin', sha256: starsSha },
+    counts: { byKind: Object.fromEntries(MOTION_KINDS.map((k, i) => [k, measured.filter((x) => x.kind === i).length])), moving: speeds.length, notMoving: n - speeds.length, byGBand: byBand,
+      speedKmS: { p50: Number(speeds[speeds.length >> 1].toFixed(2)), p99: Number(speeds[Math.floor(0.99 * (speeds.length - 1))].toFixed(1)), max: Number(speeds.at(-1).toFixed(1)) },
+      xhipQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, measured.filter((x) => x.kind === 3 && x.velocity && x.m.rvQuality === q).length])) },
+    encounters, control,
+    sources: [...Object.entries(MOTION_RECORDED).map(([name, r]) => { const query = MOTION_QUERIES.find((x) => x.name === name)?.queries ?? (name === 'dr4-encounter-hip.csv' ? [`SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${readVizier(src.text('hip-gl710.tsv'))[0].HIP})`] : null); return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(query ? { query: queryText(query[0]) } : {}) }; }), { name: 'Kervella et al. 2016', ...kervella }],
+    credits: { gaia: CREDITS.gaia, hipparcosNewReduction: CREDITS.hipparcosNewReduction, xhip: { citation: 'Anderson, E. & Francis, C. 2012, XHIP: An extended Hipparcos compilation, Astronomy Letters 38, 331 (VizieR V/137D)', credit: 'E. Anderson, C. Francis; VizieR, CDS Strasbourg' }, cns3: { citation: 'Gliese, W. & Jahreiss, H. 1991, Preliminary Version of the Third Catalogue of Nearby Stars (VizieR V/70A)', use: 'only the HD number of Gliese 710' }, hipparcos: { ...CREDITS.hipparcos, use: 'only the HIP number of Gliese 710, from its HD number' } },
+  };
+  return { bytes, json };
+}
+
 // ---- Build.
 export const OUTPUT_FILES = Object.freeze(['stars-100pc.bin', 'stars-25pc.bin', 'cosmos-names.json', 'cosmos-meta.json']);
 /** COS-04c: the Gaia DR4 source_id of every star, in its own file, asked for only when it is needed; its hash is in a file of its own,
@@ -611,10 +778,10 @@ export function encodeIds(stars) {
   return out;
 }
 /** idsOnly: the files of OUTPUT_FILES must be there and equal, byte for byte, to what is built; only ID_FILES are written. */
-export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false, idsOnly = false, recorded = RECORDED } = {}) {
-  const existing = [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES].filter((f) => fs.existsSync(path.join(outDir, f)));
+export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false, idsOnly = false, motion = false, recorded = RECORDED, motionRecorded = MOTION_RECORDED } = {}) {
+  const existing = (motion ? MOTION_FILES : [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES]).filter((f) => fs.existsSync(path.join(outDir, f)));
   if (existing.length && !force) throw new Error(`refused: ${existing.join(', ')} already in ${outDir} (use --force to replace); nothing written`);
-  const src = openSources(sourceDir, recorded);
+  const src = openSources(sourceDir, motion ? { ...recorded, ...motionRecorded } : recorded);
   const table = readDwarfTable(src.text('mamajek-dwarfs.txt'));
   const link = counterparts(src.csv('dr4-gcns-match.csv'), 'dr3_source_id');
   const gcnsPc = new Map(src.csv('gcns-main.csv').map((r) => [r.source_id, Number(r.dist_50) * 1000])); const gcnsDistance = new Map();
@@ -701,6 +868,13 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
   outputs['cosmos-ids.bin'] = ids;
   outputs['cosmos-ids.json'] = Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-ids/1', note: 'Gaia DR4 source_id of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs', provenance: 'OBSERVED (identifiers of the catalogue)',
     file: 'cosmos-ids.bin', type: 'BigInt64', byteOrder: 'little-endian', count: stars.length, zero: 'the star is not from Gaia DR4', withoutId: stars.filter((s) => !s.id).length, bytes: ids.length, sha256: sha256(ids), stars: { file: 'stars-100pc.bin', sha256: sha256(full.bytes) }, credit: CREDITS.gaia.credit, citation: CREDITS.gaia.citation, license: CREDITS.gaia.license, licensePage: CREDITS.gaia.licensePage }, null, 1)}\n`);
+  if (motion) { // COS-06b: the files of the stars must be there and equal to what is built; only the motion is written
+    for (const name of [...OUTPUT_FILES, ...ID_FILES]) { const file = path.join(outDir, name); if (!fs.existsSync(file) || !fs.readFileSync(file).equals(outputs[name])) throw new Error(`refused: ${name} in ${outDir} is not what is built now, so the motions would not match it; nothing written`); }
+    const { bytes, json } = buildMotion(stars, names, src, sha256(full.bytes));
+    const files = { 'cosmos-motion.bin': bytes, 'cosmos-motion.json': Buffer.from(`${JSON.stringify(json, null, 1)}\n`) };
+    for (const name of MOTION_FILES) fs.writeFileSync(path.join(outDir, name), files[name], { flag: force ? 'w' : 'wx' });
+    return { meta: json, motion: true, sizes: Object.fromEntries(MOTION_FILES.map((n) => [n, { bytes: files[n].length, gzip: zlib.gzipSync(files[n], { level: 9 }).length }])) };
+  }
   if (idsOnly) for (const name of OUTPUT_FILES) { const file = path.join(outDir, name); if (!fs.existsSync(file) || !fs.readFileSync(file).equals(outputs[name])) throw new Error(`refused: ${name} in ${outDir} is not what is built now, so the identifiers would not match it; nothing written`); }
   const written = [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES];
   fs.mkdirSync(outDir, { recursive: true });
@@ -712,6 +886,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? path.resolve(process.argv[i + 1]) : undefined; };
   try {
     if (process.argv.includes('--fetch')) await fetchSources();
+    else if (process.argv.includes('--fetch-motion')) { await fetchSources(MOTION_QUERIES, motionDependent); await fetchSources([], motionDependent2); }
+    else if (process.argv.includes('--motion')) { const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), motion: true }); console.log(JSON.stringify({ counts: meta.counts, encounters: meta.encounters, sizes }, null, 1)); }
     else {
       const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), idsOnly: process.argv.includes('--ids-only') });
       console.log(JSON.stringify({ counts: meta.counts, added: meta.selection.added, notConfirmed: meta.selection.notConfirmed, duplicatesDropped: meta.selection.duplicatesDropped, gcns: meta.gcns, planets: { ...meta.planets, unmatched: meta.planets.unmatched.map((u) => `${u.host}: ${u.reason}`) }, sizes }, null, 1));

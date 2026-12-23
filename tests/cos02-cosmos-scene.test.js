@@ -49,7 +49,7 @@ describe('COS-02: a local page', () => {
     expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', '?', '?', '?']);
     expect(nav).not.toContain('coming soon');
     const switches = [...html.matchAll(/<input id="(\w+)" type="checkbox"( checked)?/g)].map(([, id, on]) => [id, Boolean(on)]);
-    expect(switches).toEqual([['cosmosShowRings', true], ['cosmosShowUncertainty', false], ['cosmosShowSky', true], ['cosmosSkyMap', true]]); // COS-06: the same map switch, in "This sky"
+    expect(switches).toEqual([['cosmosShowRings', true], ['cosmosShowUncertainty', false], ['cosmosShowSky', true], ['cosmosTimeHide', false], ['cosmosSkyMap', true]]); // COS-06: the same map switch, in "This sky"; COS-06b: hide the stars that are not moved
     expect(html).toMatch(/<label for="cosmosSearch"[^>]*>Find a star<\/label>/);
     for (const text of ['OBSERVED', 'COMPUTED', 'STYLISATION', 'star sizes not to scale', `flux<sup>${BRIGHTNESS.exponent}</sup>`]) expect(html).toContain(text);
   });

@@ -17,6 +17,9 @@
 //     same rule from there; the Sun is a star there, in its own colour, without the floor of its marker.
 //   * COS-06c, in every view: the disc of a star stops growing at magnitude 0; a brighter one grows by a glare (STYLISATION,
 //     "brightness above magnitude 0 shown as glare, not to scale"), whose area grows with the real flux, up to a limit.
+//   * COS-06b, the stars in time: each star moved on the GPU along its velocity (aVelocity, pc per million years) for uTime million
+//     years, PREDICTED (cosmos-motion.js); those without a measured radial velocity stay at their place, dimmed (aStill, uStill).
+//     Without the motions (before the Time mode is first opened) the attributes are 0 and uTime 0: every pixel as before.
 // The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { RAMP, RAMP_STOPS, starColour } from './cosmos-colour.js';
@@ -119,6 +122,7 @@ export function uncertaintySegments(positions, { dist16, dist84 }, count) {
 const f = (v) => (Number.isInteger(v) ? `${v}.0` : String(v));
 export const STAR_VERTEX = `
   attribute vec3 aColour; attribute float aAbsG; attribute float aLate; attribute float aBpRp;
+  attribute vec3 aVelocity; attribute float aStill; uniform float uTime; uniform float uStill; // COS-06b: the motion; 0 without it
   uniform float uDpr; uniform float uReveal; uniform float uFloor; uniform float uOpacity;
   uniform float uFlight; uniform vec4 uMap; uniform vec4 uFrame; uniform vec2 uPoint; // the diagram: t, (BP-RP, M_G) -> clip space, its edges, (peak, core px)
   uniform vec3 uRamp[${RAMP_STOPS.length}]; uniform float uRampOn; uniform float uDim; uniform vec2 uFocus; // uFocus: the distance in focus (pc), the blur far from it (CSS px)
@@ -127,7 +131,7 @@ export const STAR_VERTEX = `
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo; varying float vBase; varying float vGlare; varying float vGlarePeak;
   const float LOG10 = 0.30102999566; const float FLIGHT_SPREAD = ${f(FLIGHT.spread)}; const float FLIGHT_FADE = ${f(FLIGHT.fade)};
   void main() {
-    vec4 eye = modelViewMatrix * vec4(position, 1.0);
+    vec4 eye = modelViewMatrix * vec4(position + aVelocity * uTime, 1.0); // COS-06b: the place after uTime million years
     gl_Position = projectionMatrix * eye;
     float m = aAbsG + 5.0 * LOG10 * log2(max(length(eye.xyz), 1e-6) / 10.0);
     float light = exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / LOG10) * (m - ${f(BRIGHTNESS.zero)}));
@@ -143,6 +147,7 @@ export const STAR_VERTEX = `
     vHalo = 0.07 * smoothstep(${f(HALO.from)}, ${f(HALO.full)}, light);
     vGlare = min(uDpr * ${f(GLARE.px)} * sqrt(min(over, ${f(GLARE.maxMag)})), 0.5 * uMaxPoint);
     vGlarePeak = ${f(GLARE.peak)} * uOpacity * uDim * mix(1.0, uReveal, aLate);
+    float still = mix(1.0, uStill, aStill); vPeak *= still; vGlarePeak *= still; // COS-06b: a star that is not moved, dimmed or hidden
     vColour = aColour;
     if (uFocus.y > 0.0) { // out of focus: the same light on a wider point
       float blur = uDpr * uFocus.y * min(abs(1.0 - uFocus.x / max(length(eye.xyz), 1e-6)), 2.0) * smoothstep(0.02, 0.2, light);
@@ -190,9 +195,10 @@ export const STAR_FRAGMENT = `
 /** The stars with planets: the star itself, never fainter than a small point, and a ring that grows as the camera nears. STYLISATION. */
 const HOST_VERTEX = `
   attribute vec3 aColour; attribute float aAbsG; uniform float uDpr; uniform float uShown;
+  attribute vec3 aVelocity; uniform float uTime; // COS-06b
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vRing; varying float vRingLight;
   void main() {
-    vec4 eye = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * eye;
+    vec4 eye = modelViewMatrix * vec4(position + aVelocity * uTime, 1.0); gl_Position = projectionMatrix * eye;
     float d = max(length(eye.xyz), 1e-6); float m = aAbsG + 5.0 * 0.30102999566 * log2(d / 10.0);
     float light = max(exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / 0.30102999566) * (m - ${f(BRIGHTNESS.zero)})), 0.12);
     vCore = uDpr * min(0.6 + sqrt(light), 6.0); float near = exp(-d / 45.0);
@@ -267,8 +273,10 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 },
       uFlight: { value: 0 }, uMap: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4(-1, -1, 1, 1) }, uPoint: { value: new THREE.Vector2(1, 1) },
       uRamp: { value: RAMP_STOPS.map((c) => new THREE.Vector3(...c)) }, uRampOn: { value: 1 }, uDim: { value: 1 }, uFocus: { value: new THREE.Vector2(1, 0) },
-      uMaxLight: { value: NO_CAP }, uHostIndex: { value: -1 }, uHostFade: { value: 0 }, uMaxPoint: { value: maxPoint } },
+      uMaxLight: { value: NO_CAP }, uHostIndex: { value: -1 }, uHostFade: { value: 0 }, uMaxPoint: { value: maxPoint }, uTime: { value: 0 }, uStill: { value: 1 } },
   }));
+  const NO_MOTION = { aVelocity: [0, 0, 0], aStill: [0] }; // COS-06b: what a geometry without the motions gives to the shaders
+  const withDefaults = (material) => { material.defaultAttributeValues = { ...material.defaultAttributeValues, ...NO_MOTION }; return material; };
   const pointGeometry = (positions, colour, absG, bpRp, late) => {
     const g = own(new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(positions, 3));
@@ -278,16 +286,18 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     g.setAttribute('aLate', new THREE.BufferAttribute(late, 1, true));
     return g;
   };
-  const stars = add(new THREE.Points(pointGeometry(new Float32Array(0), new Float32Array(0), new Float32Array(0), new Float32Array(0), new Uint8Array(0)), starMaterial()), 3);
+  const stars = add(new THREE.Points(pointGeometry(new Float32Array(0), new Float32Array(0), new Float32Array(0), new Float32Array(0), new Uint8Array(0)), withDefaults(starMaterial())), 3);
   const gold = new THREE.Color('#fbbf24');
-  const sun = add(new THREE.Points(pointGeometry(new Float32Array(3), new Float32Array([gold.r, gold.g, gold.b]), new Float32Array([solar.absG]), new Float32Array([solar.bpRp]), new Uint8Array(1)), starMaterial()), 4);
+  const sun = add(new THREE.Points(pointGeometry(new Float32Array(3), new Float32Array([gold.r, gold.g, gold.b]), new Float32Array([solar.absG]), new Float32Array([solar.bpRp]), new Uint8Array(1)), withDefaults(starMaterial())), 4);
   sun.material.uniforms.uFloor.value = MARKER_LIGHT; sun.material.uniforms.uPoint.value.set(5, 3.5); sun.material.uniforms.uRampOn.value = 0; // golden and large on the diagram too
 
   // The stars with planets.
   const hosts = add(new THREE.Points(own(new THREE.BufferGeometry()), own(new THREE.ShaderMaterial({
     vertexShader: HOST_VERTEX, fragmentShader: HOST_FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
-    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uDpr: { value: dpr }, uShown: { value: 0 }, uGold: { value: gold } },
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uDpr: { value: dpr }, uShown: { value: 0 }, uGold: { value: gold }, uTime: { value: 0 } },
   }))), 4);
+  withDefaults(hosts.material);
+  let motion = null; // COS-06b: { velocity, still } of the set, once the Time mode has asked for them
   hosts.visible = false;
 
   // The rings, in the galactic plane.
@@ -332,6 +342,13 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     glow.forEach((pair, i) => pair.forEach((t) => t.setSize(Math.max(1, W >> (1 + 2 * i)), Math.max(1, H >> (1 + 2 * i)))));
   }
   resize(width, height);
+  /** The motions on the geometry of the stars, when they cover its stars (the sets share their first indices). */
+  function attachMotion() {
+    const g = stars.geometry; const n = g.getAttribute('position').count;
+    if (!motion || motion.still.length < n) { g.deleteAttribute('aVelocity'); g.deleteAttribute('aStill'); return; }
+    g.setAttribute('aVelocity', new THREE.BufferAttribute(motion.velocity.subarray(0, n * 3), 3));
+    g.setAttribute('aStill', new THREE.BufferAttribute(motion.still.subarray(0, n), 1, true));
+  }
 
   return {
     /** The stars of a set. Those from `lateFrom` on (not there before) come in with setReveal. */
@@ -339,12 +356,17 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
       const late = new Uint8Array(arrays.count).fill(255, lateFrom);
       const old = stars.geometry;
       stars.geometry = pointGeometry(positions, arrays.colour, arrays.absG, arrays.bpRp, late);
-      drop(old);
+      drop(old); attachMotion();
     },
+    /** COS-06b: the motions of the stars (velocity: pc per million years, 3 per star; still: 1 for a star not moved), or null. */
+    setMotion(next) { motion = next; attachMotion(); },
+    /** COS-06b: the time (million years from the epoch of the catalogue) and the light of the stars that are not moved (1: as the others). */
+    setTime(tMyr, stillLight = 1) { stars.material.uniforms.uTime.value = tMyr; hosts.material.uniforms.uTime.value = tMyr; stars.material.uniforms.uStill.value = stillLight; },
     /** The stars with planets (cosmos-app.js gives their places, colours and magnitudes). */
-    setHosts({ positions, colour, absG }) {
+    setHosts({ positions, colour, absG, velocity = null }) {
       const old = hosts.geometry; const g = own(new THREE.BufferGeometry());
       g.setAttribute('position', new THREE.BufferAttribute(positions, 3)); g.setAttribute('aColour', new THREE.BufferAttribute(colour, 3)); g.setAttribute('aAbsG', new THREE.BufferAttribute(absG, 1));
+      if (velocity) g.setAttribute('aVelocity', new THREE.BufferAttribute(velocity, 3));
       hosts.geometry = g; drop(old);
     },
     /** 0: all the stars .. 1: those with planets ringed, the others at an eighth of their light. */

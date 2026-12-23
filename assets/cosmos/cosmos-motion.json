@@ -1,0 +1,357 @@
+{
+ "format": "luminomorphism.cosmos-motion/1",
+ "note": "Living Cosmos (COS-06b): the motion of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs. A star is moved only when its proper motion and its radial velocity are both measured.",
+ "provenance": {
+  "velocities": "COMPUTED from OBSERVED parallaxes, proper motions and radial velocities",
+  "positionsInTime": "PREDICTED: straight-line motion from the OBSERVED place",
+  "encounters": "PREDICTED from the same data"
+ },
+ "model": {
+  "rule": "position(t) = place + velocity x t, heliocentric galactic axes, t from the epoch of the catalogue (J2017.5 for Gaia DR4, J2000 for the stars of the GCNS missing list; the 17.5 years between them are not applied)",
+  "range": {
+   "years": [
+    -2000000,
+    2000000
+   ]
+  },
+  "warnBeyondYears": 100000,
+  "warning": "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.",
+  "limits": [
+   "no galactic potential, no encounters between the stars, no orbits of binaries: each star moves as its catalogue values say",
+   "the velocity of the Sun is not added: the frame moves with the Sun",
+   "a star without a measured radial velocity (or proper motion) is not moved: it stays at its place of today",
+   "errors of the proper motions, parallaxes and radial velocities taken as independent (the correlations are not in these sources)"
+  ],
+  "units": {
+   "kmPerSecondInPcPerMyr": 1.022712165045695,
+   "kmPerSecondPerAuPerYear": 4.740470463533348,
+   "citation": "IAU 2012 Resolution B2 (au), parsec = 648000/pi au, Julian year"
+  }
+ },
+ "file": "cosmos-motion.bin",
+ "byteOrder": "little-endian; every column split into byte planes, as stars-100pc.bin",
+ "count": 304176,
+ "bytes": 4258464,
+ "sha256": "8aa6a692fddac51beb1d2b798e8124aacebdc0c99588d9e166f65a115291b2d0",
+ "offsets": {
+  "vx": 0,
+  "vy": 1216704,
+  "vz": 2433408,
+  "speedError": 3650112,
+  "kind": 3954288
+ },
+ "fields": {
+  "vx": {
+   "type": "Float32",
+   "unit": "km/s",
+   "note": "heliocentric velocity, galactic x (to the galactic centre); 0 for a star that does not move here. Float32: over 1.3 million years a step of 0.05 km/s would already move Gliese 710 by 0.03 pc"
+  },
+  "vy": {
+   "type": "Float32",
+   "unit": "km/s",
+   "note": "galactic y (along the rotation)"
+  },
+  "vz": {
+   "type": "Float32",
+   "unit": "km/s",
+   "note": "galactic z (to the north galactic pole)"
+  },
+  "speedError": {
+   "type": "Uint8",
+   "unit": "km/s",
+   "min": 0.001,
+   "logStep": 0.054391773850253046,
+   "missing": 255,
+   "note": "standard error of the speed = min x exp(value x logStep); 255: not known"
+  },
+  "kind": {
+   "type": "Uint8",
+   "values": [
+    "no radial velocity measured",
+    "no proper motion measured",
+    "Gaia DR4",
+    "Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity",
+    "Kervella et al. 2016: barycentre of alpha Cen A and B"
+   ],
+   "note": "where the motion comes from; the first two: the star is not moved"
+  }
+ },
+ "stars": {
+  "file": "stars-100pc.bin",
+  "sha256": "396160f5ea9e9d52790a929d2b02fb01cf3de7857e789bab81066272431633a2"
+ },
+ "counts": {
+  "byKind": {
+   "no radial velocity measured": 113407,
+   "no proper motion measured": 2,
+   "Gaia DR4": 190681,
+   "Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity": 84,
+   "Kervella et al. 2016: barycentre of alpha Cen A and B": 2
+  },
+  "moving": 190767,
+  "notMoving": 113409,
+  "byGBand": {
+   "9 <= G < 12": {
+    "withRadialVelocity": 40039,
+    "without": 1197
+   },
+   "G < 6": {
+    "withRadialVelocity": 1851,
+    "without": 475
+   },
+   "6 <= G < 9": {
+    "withRadialVelocity": 15702,
+    "without": 1248
+   },
+   "15 <= G < 18": {
+    "withRadialVelocity": 43677,
+    "without": 69454
+   },
+   "12 <= G < 15": {
+    "withRadialVelocity": 89494,
+    "without": 6517
+   },
+   "G >= 18": {
+    "withRadialVelocity": 3,
+    "without": 34516
+   },
+   "no G": {
+    "withRadialVelocity": 1,
+    "without": 2
+   }
+  },
+  "speedKmS": {
+   "p50": 41.74,
+   "p99": 210.4,
+   "max": 936.6
+  },
+  "xhipQuality": {
+   "A": 59,
+   "B": 12,
+   "C": 0,
+   "D": 13
+  }
+ },
+ "encounters": [
+  {
+   "key": "alphaCentauri",
+   "label": "Alpha Centauri",
+   "i": 1,
+   "note": "Rigil Kentaurus (alpha Cen A); Toliman (B) has the same barycentric motion and a place 1 arcsec away",
+   "years": 27954.846324599563,
+   "pc": 0.9666556717651724,
+   "au": 199387.04484430008,
+   "sampled": {
+    "draws": 20000,
+    "years": [
+     27904.486632632874,
+     27954.654274123437,
+     28005.684096580288
+    ],
+    "pc": [
+     0.9645839520496501,
+     0.966643171342607,
+     0.9687535618764926
+    ]
+   }
+  },
+  {
+   "key": "gliese710",
+   "label": "Gliese 710",
+   "i": 2349,
+   "identification": "Gl 710 -> HD 168442 (CNS3, VizieR V/70A) -> HIP 89825 (Hipparcos, VizieR I/239) -> Gaia DR3 -> DR4 4270814637616488064 (gaiadr3.hipparcos2_best_neighbour, gaiadr4.dr3_neighbourhood)",
+   "years": 1279402.632026991,
+   "pc": 0.05228779330956114,
+   "au": 10785.13155608485,
+   "sampled": {
+    "draws": 20000,
+    "years": [
+     1259421.5865995255,
+     1279400.2093709167,
+     1299668.1182863154
+    ],
+    "pc": [
+     0.05096701432935033,
+     0.05229030642470724,
+     0.053673550578713335
+    ]
+   }
+  }
+ ],
+ "control": [
+  {
+   "name": "Proxima Centauri",
+   "i": 0,
+   "kind": "Gaia DR4",
+   "raDeg": 217.38888872823364,
+   "decDeg": -62.67575450923386,
+   "parallaxMas": 768.0238494578335,
+   "parallaxErrorMas": 0.010181011,
+   "pmraMasYr": -3781.8649428218278,
+   "pmdecMasYr": 769.617705503196,
+   "rvKmS": -20.89489,
+   "rvErrorKmS": 0.17456084
+  },
+  {
+   "name": "Rigil Kentaurus",
+   "i": 1,
+   "kind": "Kervella et al. 2016: barycentre of alpha Cen A and B",
+   "raDeg": 219.902058,
+   "decDeg": -60.833993,
+   "parallaxMas": 747.17,
+   "parallaxErrorMas": 0.61,
+   "pmraMasYr": -3619.9,
+   "pmdecMasYr": 693.8,
+   "rvKmS": -22.393,
+   "rvErrorKmS": 0.0043
+  },
+  {
+   "name": "Barnard's Star",
+   "i": 3,
+   "kind": "Gaia DR4",
+   "raDeg": 269.448167362794,
+   "decDeg": 4.743738144628498,
+   "parallaxMas": 546.942835356706,
+   "parallaxErrorMas": 0.016268436,
+   "pmraMasYr": -801.6573345440308,
+   "pmdecMasYr": 10364.291640282148,
+   "rvKmS": -110.37075,
+   "rvErrorKmS": 0.12257248
+  },
+  {
+   "name": "Sirius",
+   "i": 9,
+   "kind": "Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity",
+   "raDeg": 101.287155,
+   "decDeg": -16.716116,
+   "parallaxMas": 379.21,
+   "parallaxErrorMas": 1.58,
+   "pmraMasYr": -546.01,
+   "pmdecMasYr": -1223.07,
+   "rvKmS": -5.5,
+   "rvErrorKmS": 0.4
+  },
+  {
+   "name": "Gliese 710",
+   "i": 2349,
+   "kind": "Gaia DR4",
+   "raDeg": 274.96183612397056,
+   "decDeg": -1.9386127546452496,
+   "parallaxMas": 52.3900854865856,
+   "parallaxErrorMas": 0.008984442,
+   "pmraMasYr": -0.43080554699406687,
+   "pmdecMasYr": -0.09721126632390278,
+   "rvKmS": -14.587705,
+   "rvErrorKmS": 0.13891734
+  }
+ ],
+ "sources": [
+  {
+   "name": "dr4-motion.csv",
+   "url": "https://gea.esac.esa.int/tap-server/tap",
+   "date": "2026-12-23",
+   "sha256": "5a52077167a783c022ce06f6664b8546f65a064ba4d5a3b87a699e683eb70dae",
+   "bytes": 30363495,
+   "rows": 322320,
+   "query": "SELECT g.source_id, g.pmra, g.pmdec, g.pmra_error, g.pmdec_error, g.radial_velocity, g.radial_velocity_error FROM gaiadr4.gaia_source AS g WHERE g.source_id >= <a> AND g.source_id < <b> AND g.parallax >= 10 AND g.parallax_over_error >= 5 AND (g.unreliable_astrometry = 'false' OR g.unreliable_astrometry IS NULL)"
+  },
+  {
+   "name": "dr4-motion-nearest.csv",
+   "url": "https://gea.esac.esa.int/tap-server/tap",
+   "date": "2026-12-23",
+   "sha256": "1dd8d6294d95aeaf3cb76b1434bf77dfaa53626e045f32aa59e56e002bbc1b77",
+   "bytes": 33107,
+   "rows": 355,
+   "query": "SELECT DISTINCT g.source_id, g.pmra, g.pmdec, g.pmra_error, g.pmdec_error, g.radial_velocity, g.radial_velocity_error FROM gaiadr4.gaia_source AS g JOIN gaiadr4.nearest_stars_dynamics AS n ON n.source_id = g.source_id"
+  },
+  {
+   "name": "dr4-motion-nss.csv",
+   "url": "https://gea.esac.esa.int/tap-server/tap",
+   "date": "2026-12-23",
+   "sha256": "b07114ee08971ae30abaa0619ea40471c90bf619d0e3cc97d174da24f3e9c025",
+   "bytes": 764021,
+   "rows": 7843,
+   "query": "SELECT a.source_id, a.pmra, a.pmdec, a.pmra_error, a.pmdec_error, g.radial_velocity, g.radial_velocity_error FROM gaiadr4.nss_acceleration_astro AS a JOIN gaiadr4.gaia_source AS g ON g.source_id = a.source_id WHERE a.parallax >= 10 AND a.solution_type IN ('JerkColour') AND g.astrometry_origin = 'nss_acceleration_astro' AND g.parallax IS NULL"
+  },
+  {
+   "name": "cns3-gl710.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/70A/catalog&Name=Gl%20710&-out=Name,Comp,HD,DM,RV,plx&-out.max=unlimited",
+   "date": "2026-12-23",
+   "sha256": "f5355610283c5c6cffb812cb37de036e7a4dd9373bec83cbdb98f9a74240b735",
+   "bytes": 1887
+  },
+  {
+   "name": "hip-motion.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/311/hip2&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,pmRA,pmDE,e_pmRA,e_pmDE&-out.max=unlimited",
+   "date": "2026-12-23",
+   "sha256": "e6adb99d009b883b84cfcf2573ebdf52f89cb31c41195bc67671e8c28f9248ce",
+   "bytes": 9077
+  },
+  {
+   "name": "xhip-rv.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/137D/XHIP&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,RV,e_RV,q_RV,r_RV&-out.max=unlimited",
+   "date": "2026-12-23",
+   "sha256": "b77a8ca1d80634fdaafaec7d66d305d0e192ea9170cd7970d6c1fb31ad02bbaf",
+   "bytes": 7430
+  },
+  {
+   "name": "hip-gl710.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HD=168442&-out=HIP,HD&-out.max=unlimited",
+   "date": "2026-12-23",
+   "sha256": "18fa554fc2e5aa5560829449f82c62f0045382f06ce5013f5acea92445961253",
+   "bytes": 1595
+  },
+  {
+   "name": "dr4-encounter-hip.csv",
+   "url": "https://gea.esac.esa.int/tap-server/tap",
+   "date": "2026-12-23",
+   "sha256": "5fcb77dc5a7cea1e3770cd0c1e870de36549d9ee91df44b3ec6de48e718b2959",
+   "bytes": 94,
+   "rows": 1,
+   "query": "SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (89825)"
+  },
+  {
+   "name": "Kervella et al. 2016",
+   "pmra": -3619.9,
+   "pmdec": 693.8,
+   "pmraError": 3.9,
+   "pmdecError": 3.9,
+   "rv": -22.393,
+   "rvError": 0.0043,
+   "citation": "Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, A&A 594, A107, section 3.2 and Table 1: barycentric proper motion and radial velocity of alpha Cen A and B",
+   "doi": "10.1051/0004-6361/201629201",
+   "url": "https://arxiv.org/pdf/1610.06079",
+   "sha256": "8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2"
+  }
+ ],
+ "credits": {
+  "gaia": {
+   "citation": "Gaia Collaboration, Prusti, T., et al. 2016, The Gaia mission, A&A 595, A1; Gaia Collaboration et al. 2026, Gaia Data Release 4: content and properties (2026b in the DR4 documentation)",
+   "credit": "ESA/Gaia/DPAC",
+   "acknowledgement": "This work has made use of data from the European Space Agency (ESA) mission Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and Analysis Consortium (DPAC, https://www.cosmos.esa.int/web/gaia/dpac/consortium). Funding for the DPAC has been provided by national institutions, in particular the institutions participating in the Gaia Multilateral Agreement.",
+   "acknowledgementPage": "https://gea.esac.esa.int/archive/documentation/GDR4/Miscellaneous/sec_credit_and_citation_instructions/",
+   "license": "CC BY-NC 3.0 IGO",
+   "licensePage": "https://cosmos.esa.int/web/gaia-users/license"
+  },
+  "hipparcosNewReduction": {
+   "citation": "van Leeuwen, F. 2007, Validation of the new Hipparcos reduction, A&A 474, 653 (VizieR I/311, table hip2)",
+   "credit": "F. van Leeuwen; ESA Hipparcos mission",
+   "doi": "10.1051/0004-6361:20078357"
+  },
+  "xhip": {
+   "citation": "Anderson, E. & Francis, C. 2012, XHIP: An extended Hipparcos compilation, Astronomy Letters 38, 331 (VizieR V/137D)",
+   "credit": "E. Anderson, C. Francis; VizieR, CDS Strasbourg"
+  },
+  "cns3": {
+   "citation": "Gliese, W. & Jahreiss, H. 1991, Preliminary Version of the Third Catalogue of Nearby Stars (VizieR V/70A)",
+   "use": "only the HD number of Gliese 710"
+  },
+  "hipparcos": {
+   "citation": "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200 (VizieR I/239, table hip_main)",
+   "credit": "Credit: ESA",
+   "license": "CC BY-NC 3.0 IGO",
+   "licensePage": "https://www.cosmos.esa.int/web/hipparcos/catalogues",
+   "use": "only the HIP number of Gliese 710, from its HD number"
+  }
+ }
+}

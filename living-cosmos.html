@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06c">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06b">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
@@ -56,7 +56,36 @@
     <label><input id="cosmosShowRings" type="checkbox" checked autocomplete="off">Distance rings</label>
     <label title="For each star, the line from its 16 % to its 84 % distance, towards the Sun"><input id="cosmosShowUncertainty" type="checkbox" autocomplete="off">Distance uncertainty</label>
     <label><input id="cosmosShowSky" type="checkbox" checked autocomplete="off">Milky Way (Gaia map)</label>
+    <button id="cosmosTimeOpen" class="cosmos-time-open" type="button" aria-expanded="false" aria-controls="cosmosTime"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg>Time: stars in motion</button>
   </div>
+
+  <section id="cosmosTime" class="cosmos-time cosmos-ui" aria-label="Stars in time" hidden>
+    <div class="cosmos-time-head">
+      <div class="cosmos-heading">Time</div>
+      <output id="cosmosTimeNow" class="cosmos-time-now" aria-live="polite">now</output>
+      <button id="cosmosTimeClose" class="cosmos-time-close" type="button" aria-label="Close time"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <div class="cosmos-time-controls">
+      <button id="cosmosTimeBack" type="button" aria-label="Play backwards" aria-pressed="false" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path d="M17 5v14L6 12z"/></svg></button>
+      <button id="cosmosTimePause" type="button" aria-label="Pause" aria-pressed="true" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z"/></svg></button>
+      <button id="cosmosTimeForward" type="button" aria-label="Play forwards" aria-pressed="false" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg></button>
+      <label class="cosmos-hidden" for="cosmosTimeSpeed">Speed</label><select id="cosmosTimeSpeed" disabled></select>
+      <button id="cosmosTimeReset" class="cosmos-time-reset" type="button" disabled>Now</button>
+    </div>
+    <div class="cosmos-time-bar">
+      <input id="cosmosTimeRange" type="range" min="-1000" max="1000" step="1" value="0" aria-label="Time, from 2 million years ago to 2 million years ahead" disabled>
+      <div id="cosmosTimeMoments" class="cosmos-time-moments"></div>
+      <div id="cosmosTimeTicks" class="cosmos-time-ticks" aria-hidden="true"></div>
+    </div>
+    <p id="cosmosTimeNote" class="cosmos-time-note" role="status" hidden></p>
+    <p id="cosmosTimeWarning" class="cosmos-time-warning" role="note" hidden></p>
+    <ul id="cosmosTimeList" class="cosmos-time-list" aria-label="Moments computed from the data"></ul>
+    <label class="cosmos-time-hide"><input id="cosmosTimeHide" type="checkbox" autocomplete="off"><span>Hide the <span id="cosmosTimeStill">–</span> stars with no radial velocity measured</span></label>
+    <div class="cosmos-time-tags">
+      <p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos) · straight-line motion</span></p>
+    </div>
+    <p class="cosmos-time-legend"><span class="cosmos-time-dot" aria-hidden="true"></span>Dimmed: no radial velocity measured, so not moved; shown where it is today</p>
+  </section>
 
   <div id="cosmosHrBox" class="cosmos-hr-box" aria-hidden="true">
     <div id="cosmosHrMarks"></div>
