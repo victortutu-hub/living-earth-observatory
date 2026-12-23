@@ -11,6 +11,7 @@ import { loadAstronomyEngine } from '../earth/astronomy-runtime.js';
 import { createBottomSheet } from './bottom-sheet.js';
 import { isPanelHotkey, readPanelState, toggleAll, viewOffsetY, writePanelState } from './ui-panels.js';
 import { validateObservatoryTime } from '../core/observatory/observatory-messages.js';
+import { createHimalayaFocusLink } from './himalaya-focus-link.js';
 import {
   ATTRIBUTIONS, TERRAIN_MODES, composeProvenanceBar, demElevationText, glo30FillNote,
 } from './himalaya-provenance.js';
@@ -411,7 +412,12 @@ export function startHimalayaApp({
     const historySection = element('section', 'himalaya-weather himalaya-history');
     historySection.setAttribute('aria-label', 'History');
     historySection.append(element('h3', null, 'History'), historyList);
-    const sections = [element('h2', null, peak.name), rows, weatherSection, historySection];
+    // HIM-FIX-01: Close leaves the summit for the overview (the Atlas address goes back to #living-himalaya).
+    const close = element('button', 'himalaya-panel-close', 'Close');
+    close.type = 'button';
+    close.setAttribute('aria-label', `Close ${peak.name}: back to the overview`);
+    close.addEventListener('click', () => { showOverview(); reportFocus(null); }, { signal: listeners.signal });
+    const sections = [close, element('h2', null, peak.name), rows, weatherSection, historySection];
     // Routes & camps (Lot 14): only while a switch is on.
     const routeRows = routeSectionRows({ peakId: peak.id, data: routes.data, status: routes.status, showRoutes: routes.showRoutes, showCamps: routes.showCamps, terrainMode });
     if (routeRows.length) {
@@ -602,7 +608,7 @@ export function startHimalayaApp({
       button.setAttribute('aria-pressed', 'false');
       button.setAttribute('aria-describedby', `himalayaGroup-${group}`);
       button.append(element('span', 'himalaya-peak-name', peak.name), element('span', 'himalaya-peak-elev', formatElevation(peak.elevationM)));
-      on(button, 'click', () => select(peak.id));
+      on(button, 'click', () => { select(peak.id); reportFocus(peak.id); });
       item.append(button);
       return item;
     }),
@@ -697,7 +703,7 @@ export function startHimalayaApp({
   try {
     scene = createScene({
       canvas, labelHost, peaks: HIMALAYA_ALL_PEAKS, center: HIMALAYA_REGION_CENTER,
-      onSelect: (id) => select(id), reducedMotion,
+      onSelect: (id) => { select(id); reportFocus(id); }, reducedMotion,
       fetchTile: async (url, key, requestSignal) => (await terrainRuntime.fetchResource({
         key, url, responseType: 'blob', ttl: 0, staleTtl: 0, retries: 1, timeout: 15_000, signal: requestSignal,
       })).data,
@@ -735,6 +741,13 @@ export function startHimalayaApp({
   function showOverview(options) {
     activeId = null; weather.clear(); weatherState = null; scene?.overview(options); renderPanel(); updateSun();
   }
+
+  // HIM-FIX-01: in the Atlas frame the address follows the summit (himalaya-focus-link.js); only a user's choice is reported.
+  const focusLink = createHimalayaFocusLink({
+    win: window, embedded, signal: listeners.signal, isPeak: (id) => Boolean(getHimalayaPeak(id)),
+    activeId: () => activeId, select: (id) => select(id), overview: () => showOverview(),
+  });
+  function reportFocus(focus) { focusLink.report(focus); }
 
   // --- LOT 21: runtime state from the page's own signals (himalaya-runtime-state.js), written
   // through the module context; republished only when it changes (one owned 1 s timer).

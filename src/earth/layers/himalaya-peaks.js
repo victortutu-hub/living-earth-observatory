@@ -58,9 +58,10 @@ export function enterHimalaya(peakId, { win = window, time = historicalSceneTime
         win.parent.postMessage(message, win.location.origin);
         return 'message';
     }
-    const target = new URL('./living-himalaya.html', win.location.href);
-    target.searchParams.set('focus', peakId);
-    if (time) target.searchParams.set('time', time);
+    // HIM-FIX-01: the canonical route (the Atlas opens the summit). The scene time never travels in the address
+    // (as in the Atlas: history.state only), so a standalone Earth opens the summit on "now".
+    const target = new URL('./', win.location.href); // the site root (the Atlas), not this page
+    target.hash = `living-himalaya/${encodeURIComponent(peakId)}`;
     win.location.assign(target.href);
     return 'navigate';
 }

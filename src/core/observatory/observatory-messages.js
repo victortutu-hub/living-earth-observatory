@@ -5,6 +5,26 @@ export const OBSERVATORY_ENTER_MESSAGE = 'lumi:switch-observatory';
 export const ENTER_MESSAGE_REQUIRED_KEYS = Object.freeze(['focus', 'id', 'type']);
 export const ENTER_MESSAGE_OPTIONAL_KEYS = Object.freeze(['time']);
 
+// HIM-FIX-01: the focus of a mounted observatory follows the address (#<id>/<focus>), in both directions.
+//   child -> Atlas  {type: OBSERVATORY_FOCUS_MESSAGE, id, focus}      the user selected a focus (string) or closed it (null)
+//   Atlas -> child  {type: OBSERVATORY_SET_FOCUS_MESSAGE, id, focus}  Back / Forward moved the address: show this focus
+// Exactly these three keys; same origin; the Atlas accepts only its active frame, the child only its parent window.
+export const OBSERVATORY_FOCUS_MESSAGE = 'lumi:observatory-focus';
+export const OBSERVATORY_SET_FOCUS_MESSAGE = 'lumi:observatory-set-focus';
+export const FOCUS_MESSAGE_KEYS = Object.freeze(['focus', 'id', 'type']);
+
+/** A focus message of `type` for observatory `id`, checked: returns { focus } (a string or null) or null if refused. */
+export function readFocusMessage(event, { type, id, origin, source, isValidFocus }) {
+  if (!event || event.origin !== origin || !source || event.source !== source) return null;
+  const data = event.data;
+  if (!data || typeof data !== 'object' || Array.isArray(data) || Object.getPrototypeOf(data) !== Object.prototype) return null;
+  const keys = Object.keys(data).sort();
+  if (keys.length !== FOCUS_MESSAGE_KEYS.length || keys.some((key, i) => key !== FOCUS_MESSAGE_KEYS[i])) return null;
+  if (data.type !== type || data.id !== id) return null;
+  if (data.focus === null) return { focus: null };
+  return typeof data.focus === 'string' && isValidFocus(data.focus) ? { focus: data.focus } : null;
+}
+
 // Living Earth's timeline reaches 365 days back; one day of slack.
 export const TIME_MAX_PAST_DAYS = 366;
 export const TIME_MAX_FUTURE_MS = 5 * 60_000;

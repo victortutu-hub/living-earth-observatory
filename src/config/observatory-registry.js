@@ -147,9 +147,10 @@ const ROADMAP = Object.freeze({
 // `parent` (optional): id of an existing top-level observatory this one belongs
 // to. Children are entered from their parent, never from the gateway hero; the
 // registry contract allows one level only (see validateObservatoryRegistry).
-function futureObservatory({ id, title, subtitle, family, scale, scaleAxis = 'physical', conceptualScale = null, status, accent, secondaryAccent, description, features, representations, provenanceTag, roadmap, parent = null, route = null, sources = [], portalTransition = null }) {
+function futureObservatory({ id, title, subtitle, family, scale, scaleAxis = 'physical', conceptualScale = null, status, accent, secondaryAccent, description, features, representations, provenanceTag, roadmap, parent = null, route = null, canonicalRoute = null, sources = [], portalTransition = null }) {
   return Object.freeze({
     ...(parent ? { parent } : {}),
+    ...(canonicalRoute ? { canonicalRoute } : {}), // HIM-FIX-01: the public address; `route` stays the page the Atlas frames
     ...(portalTransition ? { portalTransition: Object.freeze({ ...portalTransition }) } : {}), // LOT 89
     id,
     title,
@@ -226,6 +227,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     id: 'living-himalaya', title: 'Living Himalaya', subtitle: 'Observatory', family: 'planetary', scale: 'regional', status: 'live', // LOT 21 (was development)
     parent: 'living-earth', // entered from the Earth globe, not from the hero
     portalTransition: { tone: 'snow' }, // LOT 90: from its Atlas card, the portal transition in snow light
+    canonicalRoute: './#living-himalaya', // HIM-FIX-01: one public route, /#living-himalaya[/<summit>]
     route: './living-himalaya.html', sources: ['himalayaPeaks', 'himalayaTerrainGlo30', 'terrariumTiles', 'astronomy', 'openMeteoPressureLevels', 'sentinel2L2a', 'himalayanDatabase', 'himalayaRoutes', 'himalayaCamps', 'himalayaGlaciers', 'himalayaSkyNight', 'himalayaSkyTwilight', 'himalayaSkyTransition', 'himalayaSkyDay'],
     accent: '103,232,249', secondaryAccent: '99,102,241', provenanceTag: 'himalaya', roadmap: ROADMAP.himalaya,
     description: 'A regional observatory entered from a summit marker on the Earth globe: the 14 eight-thousanders and 6 selected Nepal peaks from a cited reference list on real terrain (Copernicus GLO-30 around each summit, Terrarium overview), lit by the real Sun (plus a dim sky fill) under the real sky (night observed, day interpretive), with the latest clear Sentinel-2 scene, model weather at summit height and per-peak history from The Himalayan Database © (reported; the 14 only).',

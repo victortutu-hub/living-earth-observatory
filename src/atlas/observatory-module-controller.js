@@ -1,5 +1,7 @@
 import { createObservatoryModuleHost } from '../core/observatory/module-host.js';
-import { ENTER_MESSAGE_OPTIONAL_KEYS, ENTER_MESSAGE_REQUIRED_KEYS, OBSERVATORY_ENTER_MESSAGE, validateObservatoryTime } from '../core/observatory/observatory-messages.js';
+import {
+  ENTER_MESSAGE_OPTIONAL_KEYS, ENTER_MESSAGE_REQUIRED_KEYS, OBSERVATORY_ENTER_MESSAGE, OBSERVATORY_FOCUS_MESSAGE, OBSERVATORY_SET_FOCUS_MESSAGE, readFocusMessage, validateObservatoryTime,
+} from '../core/observatory/observatory-messages.js';
 import { platformRegistry } from '../core/platform-registry.js';
 import { createLivingEarthAtlasModule } from '../earth/living-earth-atlas-module.js';
 import { createLivingProteinAtlasModule } from '../protein/living-protein-atlas-module.js';
@@ -15,6 +17,9 @@ const FROM_PARENT_KEY = '__lumiFromParent';
 const FROM_ATLAS_KEY = '__lumiFromAtlas';
 export { OBSERVATORY_ENTER_MESSAGE };
 const TIME_KEY = '__lumiTime';
+// HIM-FIX-01: entries pushed by the mounted observatory's own focus changes (a summit selected or closed) above its
+// mount entry. Return leaves all of them at once; Back / Forward walk through them.
+const FOCUS_STEPS_KEY = '__lumiFocusSteps';
 const EXIT_DURATION_MS = 520;
 
 function delay(ms) {
@@ -193,7 +198,7 @@ export function initObservatoryModuleController({
   // keep it, a reload or a shared link opens the child on "now".
   function writeHistory(mode, id, focus, fromParent, time = null, fromAtlas = false) {
     if (mode === 'none') return;
-    const { [FROM_PARENT_KEY]: _from, [FROM_ATLAS_KEY]: _atlas, [TIME_KEY]: _time, ...base } = history.state || {};
+    const { [FROM_PARENT_KEY]: _from, [FROM_ATLAS_KEY]: _atlas, [TIME_KEY]: _time, [FOCUS_STEPS_KEY]: _steps, ...base } = history.state || {};
     const state = { ...base, [HISTORY_KEY]: id, ...(fromParent ? { [FROM_PARENT_KEY]: true } : {}), ...(fromAtlas ? { [FROM_ATLAS_KEY]: true } : {}), ...(time ? { [TIME_KEY]: time } : {}) };
     if (mode === 'replace') history.replaceState(state, '', observatoryHash(id, focus));
     else history.pushState(state, '', observatoryHash(id, focus));
@@ -237,18 +242,53 @@ export function initObservatoryModuleController({
     }
   }
 
+  // Back to the mount entry and one more: history.back() when no focus entry was pushed (as before HIM-FIX-01).
+  function leaveMountedEntries() {
+    const steps = history.state?.[HISTORY_KEY] === activeId ? Number(history.state?.[FOCUS_STEPS_KEY]) || 0 : 0;
+    if (steps > 0) history.go(-(steps + 1));
+    else history.back();
+  }
+
   function onReturn() {
     const observatory = activeId ? platformRegistry.getObservatory(activeId) : null;
     if (observatory?.parent) {
       // A child returns to its parent: one step back when it was pushed from
       // the parent's entry, otherwise (deep link) the parent replaces the
       // current entry. Opened from its Atlas card (LOT 90) it returns there.
-      if (history.state?.[HISTORY_KEY] === activeId && (history.state?.[FROM_PARENT_KEY] || history.state?.[FROM_ATLAS_KEY])) history.back();
+      if (history.state?.[HISTORY_KEY] === activeId && (history.state?.[FROM_PARENT_KEY] || history.state?.[FROM_ATLAS_KEY])) leaveMountedEntries();
       else void switchTo(observatory.parent, { focus: adapterById.get(activeId)?.parentFocus || null, history: 'replace' });
       return;
     }
-    if (history.state?.[HISTORY_KEY]) history.back();
+    if (history.state?.[HISTORY_KEY]) leaveMountedEntries();
     else close();
+  }
+
+  // HIM-FIX-01: the focus in the address of the active observatory (#<id>/<focus>), null when none or not valid.
+  function addressFocus() {
+    const link = resolveObservatoryHash(window.location.hash, { getObservatory: (id) => platformRegistry.getObservatory(id), canMount, isValidFocus });
+    return link.action === 'enter' && link.observatory.id === activeId ? link.focus : null;
+  }
+
+  // HIM-FIX-01: Back / Forward inside the same observatory: its frame is told which focus the address now names.
+  function sendFocusToFrame(focus) {
+    const frameWindow = mount.querySelector?.('iframe')?.contentWindow;
+    frameWindow?.postMessage?.({ type: OBSERVATORY_SET_FOCUS_MESSAGE, id: activeId, focus }, window.location.origin);
+  }
+
+  // HIM-FIX-01: the active frame selected a focus (or closed it): one new entry #<id>/<focus> (or #<id>), same state.
+  function onFocusMessage(event) {
+    if (!activeId || closingPromise) return false;
+    const read = readFocusMessage(event, {
+      type: OBSERVATORY_FOCUS_MESSAGE, id: activeId, origin: window.location.origin,
+      source: mount.querySelector?.('iframe')?.contentWindow || null, isValidFocus: (focus) => isValidFocus(activeId, focus),
+    });
+    if (!read) return false;
+    if (read.focus === addressFocus()) return true;
+    const state = history.state?.[HISTORY_KEY] === activeId
+      ? { ...history.state, [FOCUS_STEPS_KEY]: (Number(history.state[FOCUS_STEPS_KEY]) || 0) + 1 }
+      : { ...(history.state || {}), [HISTORY_KEY]: activeId, [FOCUS_STEPS_KEY]: 1 };
+    history.pushState(state, '', observatoryHash(activeId, read.focus));
+    return true;
   }
 
   function onPopState() {
@@ -259,7 +299,10 @@ export function initObservatoryModuleController({
       close();
       return;
     }
-    if (target === activeId) return;
+    if (target === activeId) {
+      sendFocusToFrame(addressFocus()); // HIM-FIX-01
+      return;
+    }
     const link = resolveObservatoryHash(window.location.hash, {
       getObservatory: (id) => platformRegistry.getObservatory(id),
       canMount,
@@ -269,6 +312,7 @@ export function initObservatoryModuleController({
   }
 
   function onMessage(event) {
+    if (event?.data?.type === OBSERVATORY_FOCUS_MESSAGE) { onFocusMessage(event); return; }
     const frame = mount.querySelector?.('iframe');
     const request = acceptObservatoryMessage(event, {
       origin: window.location.origin,
@@ -293,6 +337,10 @@ export function initObservatoryModuleController({
     const destination = new URL(link.getAttribute('href'), window.location.href);
     return platformRegistry.observatories.find((candidate) => {
       if (!candidate.route) return false;
+      if (candidate.canonicalRoute) { // HIM-FIX-01: #<id> on this page is the observatory's public route
+        const canonical = new URL(candidate.canonicalRoute, window.location.href);
+        if (destination.origin === canonical.origin && destination.pathname === canonical.pathname && destination.hash === canonical.hash) return true;
+      }
       const route = new URL(candidate.route, window.location.href);
       return destination.origin === route.origin && destination.pathname === route.pathname;
     }) || null;
@@ -350,7 +398,7 @@ export function initObservatoryModuleController({
       // the home entry must not, or Back would not close the observatory.
       const home = new URL(window.location.href);
       home.hash = '';
-      const { [HISTORY_KEY]: _mounted, [FROM_ATLAS_KEY]: _atlas, [TIME_KEY]: droppedTime, ...homeState } = history.state || {};
+      const { [HISTORY_KEY]: _mounted, [FROM_ATLAS_KEY]: _atlas, [TIME_KEY]: droppedTime, [FOCUS_STEPS_KEY]: _steps, ...homeState } = history.state || {};
       history.replaceState(homeState, '', home.href);
       // A reload does not restore a parent's scene time: the child opens on
       // "now" and says so.

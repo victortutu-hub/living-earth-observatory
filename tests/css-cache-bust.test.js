@@ -75,7 +75,7 @@ describe('LOT 25: parsing helpers', () => {
     const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
     // LOT 30: Inter is served locally (styles/inter.css) before each page's own stylesheet.
     expect(stylesheetLinks(read('index.html'))).toEqual([{ css: 'styles/inter.css', token: 'lot30inter1' }, { css: 'styles/main.css', token: 'lot92aviolet1' }]);
-    expect(stylesheetLinks(read('living-himalaya.html'))).toEqual([{ css: 'styles/inter.css', token: 'lot30inter1' }, { css: 'styles/himalaya.css', token: 'himalayaLot26' }]);
+    expect(stylesheetLinks(read('living-himalaya.html'))).toEqual([{ css: 'styles/inter.css', token: 'lot30inter1' }, { css: 'styles/himalaya.css', token: 'himFix01' }]); // HIM-FIX-01: Close button
     expect(stylesheetLinks(read('living-protein.html'))).toEqual([{ css: 'styles/inter.css', token: 'lot30inter1' }, { css: 'styles/protein.css', token: 'lot92aentry1' }]); // LOT 54
   });
 

@@ -120,7 +120,7 @@ const familyById = new Map(PLATFORM_TAXONOMY.families.map(item => [item.id,item]
           link.href = item.route; article.append(link);
         } else if (item.route) {
           const link = createElement('a','obs-cta',`Enter ${item.title} →`);
-          link.href = item.route; article.append(link);
+          link.href = item.canonicalRoute || item.route; article.append(link); // HIM-FIX-01: the public route when it has one
         } else {
           const availabilityLabel = item.status === 'research'
             ? 'Research mapped'

@@ -96,11 +96,11 @@ describe('Earth layer "Himalaya peaks"', () => {
         expect(parent.postMessage).toHaveBeenCalledWith({ type: OBSERVATORY_ENTER_MESSAGE, id: 'living-himalaya', focus: 'everest' }, 'https://lumi.test');
     });
 
-    it('standalone: Enter opens living-himalaya.html?focus=<peak>', () => {
+    it('standalone: Enter opens the canonical route /#living-himalaya/<peak> (HIM-FIX-01)', () => {
         const win = { location: { origin: 'https://lumi.test', href: 'https://lumi.test/earth-eonet-relief.html', assign: vi.fn() } };
         win.parent = win;
         expect(enterHimalaya('k2', { win })).toBe('navigate');
-        expect(win.location.assign).toHaveBeenCalledWith('https://lumi.test/living-himalaya.html?focus=k2');
+        expect(win.location.assign).toHaveBeenCalledWith('https://lumi.test/#living-himalaya/k2');
     });
 });
 
