@@ -645,6 +645,174 @@ export const MOTION_RECORDED = Object.freeze({
 });
 export const MOTION_FILES = Object.freeze(['cosmos-motion.bin', 'cosmos-motion.json']);
 
+// ---- COS-06g: the constellation figures (Stellarium, sky culture "modern", pinned to one commit) and the Gliese names (CNS3).
+// Matched by identifier only: HIP -> Gaia DR3 (gaiadr3.hipparcos2_best_neighbour) -> Gaia DR4 (gaiadr4.dr3_neighbourhood), or the
+// HIP number of a star taken from Hipparcos; never by position. CNS3 -> HD -> HIP (the HD column of the Hipparcos catalogue).
+export const STELLARIUM_COMMIT = '69b2bf384e8eea3438208f5f6e1a9c410b87db5f'; // 2026-12-23, "Fix missing and garbled star names in the modern sky culture (#5297)"
+const STELLARIUM_RAW = `https://raw.githubusercontent.com/Stellarium/stellarium/${STELLARIUM_COMMIT}/skycultures/modern`;
+const FIGURES_QUERIES = [
+  { name: 'stellarium-modern-index.json', url: `${STELLARIUM_RAW}/index.json` },
+  { name: 'stellarium-modern-description.md', url: `${STELLARIUM_RAW}/description.md` }, // its "License" section
+  { name: 'cns3-catalog.tsv', url: `${VIZIER}?-source=V/70A/catalog&-out=Name,Comp,HD&-out.max=unlimited` },
+  { name: 'hip-hd.tsv', url: `${VIZIER}?-source=I/239/hip_main&-out=HIP,HD,RAICRS,DEICRS,Plx&-out.max=unlimited` },
+];
+/** The figures drawn: the 88 constellations and the asterisms (the "ray helpers", guide lines of Stellarium, are not figures). */
+export const figureList = (index) => [...index.constellations.map((f) => ({ ...f, kind: 'constellation' })), ...(index.asterisms ?? []).filter((a) => !a.is_ray_helper).map((f) => ({ ...f, kind: 'asterism' }))];
+const ids = (index) => figureList(index).flatMap((f) => (f.lines ?? []).flat());
+/** The HIP numbers of the figures (integers in the lines of Stellarium). */
+export const figureHips = (index) => [...new Set(ids(index).filter((h) => Number.isInteger(h)))].sort((a, b) => a - b);
+/** The Gaia DR3 source_id of the figures (strings of digits in the lines of Stellarium); other strings ("DSO:IC2602") are not stars. */
+export const figureDr3 = (index) => [...new Set(ids(index).filter((h) => typeof h === 'string' && /^\d+$/.test(h)))].sort();
+/** CNS3 rows with an HD number -> HIP (the Hipparcos catalogue's own HD column). */
+export function cnsHips(cns, hipHd) {
+  const byHd = new Map(); for (const r of hipHd) if (r.HD) { const list = byHd.get(r.HD) ?? []; list.push(r.HIP); byHd.set(r.HD, list); }
+  return cns.filter((r) => r.HD).map((r) => ({ name: r.Name.trim(), comp: r.Comp.trim(), hd: r.HD, hips: byHd.get(r.HD) ?? [] }));
+}
+const figuresDependent = () => {
+  const index = JSON.parse(read('stellarium-modern-index.json'));
+  const cns = cnsHips(readVizier(read('cns3-catalog.tsv')), readVizier(read('hip-hd.tsv')));
+  const hips = [...new Set([...figureHips(index).map(String), ...cns.flatMap((c) => c.hips)])].sort((a, b) => a - b);
+  return [gaia('dr4-figures-hip.csv', `SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${hips.join(', ')})`, ['hip', 'source_id']),
+    gaia('dr4-figures-dr3.csv', `SELECT dr3_source_id, source_id, probable_match FROM gaiadr4.dr3_neighbourhood WHERE dr3_source_id IN (${figureDr3(index).join(', ')})`, ['dr3_source_id', 'source_id'])];
+};
+/** The HIP numbers asked for that gaiadr3.hipparcos2_best_neighbour does not give (the brightest stars mostly: Alkaid, Merak, ...). */
+const unmatchedHips = () => {
+  const index = JSON.parse(read('stellarium-modern-index.json'));
+  const cns = cnsHips(readVizier(read('cns3-catalog.tsv')), readVizier(read('hip-hd.tsv')));
+  const got = new Set(parseCsv(read('dr4-figures-hip.csv')).map((r) => r.hip));
+  return [...new Set([...figureHips(index).map(String), ...cns.flatMap((c) => c.hips)])].filter((h) => !got.has(h)).sort((a, b) => a - b);
+};
+// Kervella et al. 2022, table A1: the Gaia EDR3 source of every Hipparcos star, a published cross-identification (EDR3 = DR3 source_id).
+// The whole table (HIP, GaiaEDR3 only): a list of the HIP numbers wanted is too long for one VizieR request.
+const figuresDependent2 = () => [{ name: 'kervella2022-hip-edr3.tsv', url: vizier('J/A%2BA/657/A7/tablea1', 'HIP,GaiaEDR3') }];
+const figuresDependent3 = () => {
+  const wanted = new Set(unmatchedHips());
+  const dr3 = [...new Set(readVizier(read('kervella2022-hip-edr3.tsv')).filter((r) => wanted.has(r.HIP)).map((r) => r.GaiaEDR3).filter(Boolean))].sort();
+  return [gaia('dr4-figures-kervella.csv', `SELECT dr3_source_id, source_id, probable_match FROM gaiadr4.dr3_neighbourhood WHERE dr3_source_id IN (${dr3.join(', ')})`, ['dr3_source_id', 'source_id'])];
+};
+export const FIGURES_RECORDED = Object.freeze({
+  'stellarium-modern-index.json': { url: `${STELLARIUM_RAW}/index.json`, date: '2026-12-23', bytes: 219079, sha256: '893fa01007278fd7bd0a4462307d8e5dace6496d51d1fcf3ee0db50fb1f1fc13' },
+  'stellarium-modern-description.md': { url: `${STELLARIUM_RAW}/description.md`, date: '2026-12-23', bytes: 64272, sha256: 'eca35d4ce0ac45ef330f7d95a34ca6d8f79c076b51e2f597e5170ce61c327204' },
+  'cns3-catalog.tsv': { url: `${VIZIER}?-source=V/70A/catalog&-out=Name,Comp,HD&-out.max=unlimited`, date: '2026-12-23', bytes: 59303, sha256: '65a36efd22d7eb98071e1e5ee69f477d984f44136f9aa701ceea7dcf4b92f41d' },
+  'hip-hd.tsv': { url: `${VIZIER}?-source=I/239/hip_main&-out=HIP,HD,RAICRS,DEICRS,Plx&-out.max=unlimited`, date: '2026-12-23', bytes: 5674540, sha256: 'ab01c2e789942159e2c0b0e04c0505afe080de8b4d671ffb798a03721e9d6d44' },
+  'dr4-figures-hip.csv': { url: GAIA_TAP, date: '2026-12-23', bytes: 82790, rows: 1626, sha256: 'af7666af126ccb1980be35670a5370968caa94f98b03ade616d621db4189d09e' },
+  'dr4-figures-dr3.csv': { url: GAIA_TAP, date: '2026-12-23', bytes: 4734, rows: 106, sha256: 'ee87c23089c9880d20dc2ace7046d2ff89f3d56c02c895d328abbc1070ed2466' },
+  'kervella2022-hip-edr3.tsv': { url: vizier('J/A%2BA/657/A7/tablea1', 'HIP,GaiaEDR3'), date: '2026-12-23', bytes: 3132654, sha256: 'ae07746e00d8531244a5ae8f3faf073febf873ce8669181c1e0d967a2520b8e2' },
+  'dr4-figures-kervella.csv': { url: GAIA_TAP, date: '2026-12-23', bytes: 24785, rows: 551, sha256: '2c8864019698d7135116b66f5693275aa0a5246b662aa30a868feba4a17de6b8' },
+});
+export const FIGURES_FILE = 'cosmos-figures.json';
+const STELLARIUM = Object.freeze({ name: 'Stellarium, sky culture "modern" (skycultures/modern/index.json)', authors: "Stellarium's team", commit: STELLARIUM_COMMIT, repository: 'https://github.com/Stellarium/stellarium',
+  license: 'CC BY-SA 4.0', licenseText: 'Text and data: CC BY-SA 4.0', licenseFile: 'skycultures/modern/description.md, section "License" (the illustrations, not used here, are under the Free Art License)', licensePage: 'https://creativecommons.org/licenses/by-sa/4.0/',
+  changes: 'only the lines of the figures and their English names are used; the HIP and Gaia DR3 numbers of their ends are matched to the stars of this data (rule below); nothing else is taken' });
+const KERVELLA_2022 = Object.freeze({ citation: 'Kervella, P., Arenou, F. & Thevenin, F. 2022, Stellar and substellar companions from Gaia EDR3. Proper-motion anomaly and resolved common proper-motion pairs, A&A 657, A7 (table A1: the Gaia EDR3 source of every Hipparcos star)', doi: '10.1051/0004-6361/202142146', vizier: 'J/A+A/657/A7' });
+const CNS3 = Object.freeze({ citation: 'Gliese, W. & Jahreiss, H. 1991, Preliminary Version of the Third Catalogue of Nearby Stars (VizieR V/70A)', credit: 'W. Gliese, H. Jahreiss; VizieR, CDS Strasbourg' });
+export const FIGURE_MATCH = Object.freeze([
+  'by identifier only, never by position',
+  'a HIP number: the star of this data taken from Hipparcos with that number; otherwise gaiadr3.hipparcos2_best_neighbour (HIP -> Gaia DR3); otherwise Kervella et al. 2022, table A1 (HIP -> Gaia EDR3 = DR3); then DR3 -> DR4 by gaiadr4.dr3_neighbourhood (probable_match, else the same source_id)',
+  'a Gaia DR3 number: DR3 -> DR4 by gaiadr4.dr3_neighbourhood (same rule)',
+  'a line is drawn only when both of its ends are stars of this data (within 100 pc)']);
+const CNS_NAME = 'CNS3 -> HD -> HIP -> Gaia DR3 -> DR4';
+const IAU_LINK = 'IAU-CSN HIP -> Gaia DR3 (gaiadr3.hipparcos2_best_neighbour, or Kervella et al. 2022 table A1) -> DR4 (gaiadr4.dr3_neighbourhood)';
+/** "Gl 710" -> "Gliese 710" (the name Gl stands for); GJ, NN and Wo numbers are written as CNS3 has them. */
+export const cnsName = (name, comp) => `${name.replace(/^Gl\s+/, 'Gliese ').replace(/\s+/g, ' ')}${comp ? ` ${comp}` : ''}`;
+
+/**
+ * COS-06g: the HIP and Gaia DR3 numbers -> the stars of the set. stars: as built (s.i, s.id, s.hip); src: the sources (with FIGURES_RECORDED).
+ * -> { hipStar: Map(HIP string -> i), dr3Star: Map(DR3 id -> i), via: counts, ambiguous: [] }
+ */
+export function figureMatcher(stars, src) {
+  const byId = new Map(stars.filter((s) => s.id).map((s) => [s.id, s.i]));
+  const hipStar = new Map(); const via = { hipparcosStar: 0, hipparcos2BestNeighbour: 0, kervella2022: 0 }; const ambiguous = [];
+  const ofRows = (rows) => [...new Set(rows.map((r) => byId.get(r.source_id)).filter((i) => i !== undefined))];
+  for (const s of stars) if (s.hip && !s.id) { hipStar.set(String(s.hip), s.i); via.hipparcosStar += 1; }
+  const take = (hip, hit, key) => {
+    if (!hit.length) return;
+    if (hipStar.has(hip)) { if (!hit.includes(hipStar.get(hip))) ambiguous.push({ hip: Number(hip), kept: hipStar.get(hip), alsoGaia: hit, rule: 'the star taken from Hipparcos with this number is kept' }); return; }
+    if (hit.length > 1) ambiguous.push({ hip: Number(hip), stars: hit, rule: 'more than one DR4 counterpart: the nearest of them in the list of the data is kept' });
+    hipStar.set(hip, Math.min(...hit)); via[key] += 1;
+  };
+  for (const [hip, rows] of counterparts(src.csv('dr4-figures-hip.csv'), 'hip').groups) take(hip, ofRows(rows), 'hipparcos2BestNeighbour');
+  const kd = counterparts(src.csv('dr4-figures-kervella.csv'), 'dr3_source_id').groups; const best = new Set(src.csv('dr4-figures-hip.csv').map((r) => r.hip));
+  for (const r of readVizier(src.text('kervella2022-hip-edr3.tsv'))) if (r.GaiaEDR3 && !best.has(r.HIP) && kd.has(r.GaiaEDR3)) take(r.HIP, ofRows(kd.get(r.GaiaEDR3)), 'kervella2022');
+  const dr3Star = new Map(); for (const [id, rows] of counterparts(src.csv('dr4-figures-dr3.csv'), 'dr3_source_id').groups) { const hit = ofRows(rows); if (hit.length) dr3Star.set(id, Math.min(...hit)); }
+  return { hipStar, dr3Star, via, ambiguous };
+}
+
+/** COS-06g: cosmos-figures.json. Every end of a line is a star index (>= 0) or -(k + 1) for missing[k]. */
+export function buildFigures(stars, src, match, starsSha) {
+  const index = JSON.parse(src.text('stellarium-modern-index.json'));
+  const hipRows = new Map(readVizier(src.text('hip-hd.tsv')).map((r) => [r.HIP, r]));
+  const common = (h) => index.common_names?.[`HIP ${h}`]?.[0]?.english ?? null;
+  const missing = []; const missingAt = new Map();
+  const refOf = (h) => {
+    if (Number.isInteger(h) && match.hipStar.has(String(h))) return match.hipStar.get(String(h));
+    if (typeof h === 'string' && match.dr3Star.has(h)) return match.dr3Star.get(h);
+    const key = String(h); if (missingAt.has(key)) return -(missingAt.get(key) + 1);
+    let m;
+    if (Number.isInteger(h)) {
+      const r = hipRows.get(String(h)); const plx = r ? num(r.Plx) : null;
+      const reason = !r ? 'not in the Hipparcos catalogue' : plx !== null && plx >= SELECTION.minParallaxMas ? `within 100 pc by its Hipparcos parallax (${plx} mas), but not matched by identifier to a star of this data` : 'beyond 100 pc (Hipparcos parallax below 10 mas)';
+      m = { ref: `HIP ${h}`, name: common(h), reason, ...(r ? { dir: icrsToGalactic(Number(r.RAICRS), Number(r.DEICRS)).map((v) => Number(v.toFixed(6))), distPc: plx > 0 ? Number((1000 / plx).toFixed(1)) : null } : {}) };
+    } else if (/^\d+$/.test(key)) m = { ref: `Gaia DR3 ${key}`, name: null, reason: 'no Gaia DR4 counterpart among the stars of this data (no place given here)' };
+    else m = { ref: key, name: null, reason: 'not a star (a deep-sky object)' };
+    missing.push(m); missingAt.set(key, missing.length - 1); return -missing.length;
+  };
+  const figures = figureList(index).map((f) => {
+    const lines = (f.lines ?? []).map((line) => line.map(refOf));
+    const ends = [...new Set(lines.flat())]; const absent = ends.filter((e) => e < 0);
+    const segments = lines.reduce((n, l) => n + l.length - 1, 0); const drawn = lines.reduce((n, l) => n + l.slice(1).filter((e, k) => e >= 0 && l[k] >= 0).length, 0);
+    return { id: f.id.replace(/^(CON|AST) modern /, ''), kind: f.kind, name: f.common_name?.english ?? f.common_name?.native ?? f.id, ...(f.common_name?.native && f.kind === 'constellation' ? { latin: f.common_name.native } : {}),
+      state: absent.length === 0 ? 'complete' : absent.length < ends.length ? 'partial' : 'absent', segments, drawn, ...(absent.length ? { missing: absent.map((e) => -e - 1) } : {}), lines };
+  });
+  const state = (s, kind) => figures.filter((f) => f.state === s && f.kind === kind).length;
+  const sources = Object.entries(FIGURES_RECORDED).filter(([name]) => !/^cns3/.test(name)).map(([name, r]) => ({ name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}) }));
+  return {
+    format: 'luminomorphism.cosmos-figures/1',
+    note: 'Living Cosmos (COS-06g): the lines of the constellations and asterisms of the sky culture "modern" of Stellarium, matched to the stars of stars-100pc.bin; built by tools/build-cosmos.mjs.',
+    provenance: { figures: 'INTERPRETIVE: a cultural convention, not a physical structure; the stars of a figure are mostly at very different distances', placesToday: 'OBSERVED (the places of the stars of this data)', placesInTime: 'PREDICTED: the straight-line motion of cosmos-motion.json; a star that is not moved keeps its place of today and its lines are marked', missingEnds: 'OBSERVED direction and Hipparcos parallax, never moved; drawn only with "Show partial figures", marked as missing' },
+    source: STELLARIUM, match: { rule: FIGURE_MATCH, via: match.via, ambiguous: match.ambiguous, credits: { kervella2022: KERVELLA_2022, gaia: CREDITS.gaia.credit, hipparcos: CREDITS.hipparcos.citation } },
+    stars: { file: 'stars-100pc.bin', sha256: starsSha },
+    counts: { figures: figures.length, constellations: { complete: state('complete', 'constellation'), partial: state('partial', 'constellation'), absent: state('absent', 'constellation') }, asterisms: { complete: state('complete', 'asterism'), partial: state('partial', 'asterism'), absent: state('absent', 'asterism') }, missingEnds: missing.length },
+    sources, missing, figures,
+  };
+}
+
+/**
+ * COS-06g: names for the stars that have none, by the links of the figures (figureMatcher, Kervella 2022 included):
+ * the IAU names that collectNames could not place (their HIP was not in dr4-hip.csv: Alkaid, Merak, Phecda, ...), then the Gliese
+ * names of CNS3 (CNS3 -> HD -> HIP). An IAU name comes first; the CNS3 name of the same star is then one of its other names.
+ * Left out (reported): a CNS3 row whose HD number has more than one HIP; two CNS3 rows, or two IAU names, that end at the same star.
+ */
+export function cnsSupplement(stars, src, match, named) {
+  const leftOut = { hdWithSeveralHip: [], sameStar: [], iauSameStar: [], alreadyNamed: 0, notInData: 0 };
+  const iau = new Map();
+  for (const n of readStarNames(src.text('iau-csn.txt'))) {
+    const i = n.hip ? match.hipStar.get(n.hip) : undefined; if (i === undefined || named.has(i)) continue;
+    if (iau.has(i)) { leftOut.iauSameStar.push({ i, names: [iau.get(i).name, n.name] }); iau.get(i).dropped = true; continue; }
+    iau.set(i, { name: n.name, hip: n.hip });
+  }
+  const rows = cnsHips(readVizier(src.text('cns3-catalog.tsv')), readVizier(src.text('hip-hd.tsv'))).filter((c) => c.name !== 'Sun');
+  const toStar = new Map();
+  for (const c of rows) {
+    if (c.hips.length > 1) { leftOut.hdWithSeveralHip.push(`${c.name}${c.comp ? ` ${c.comp}` : ''} (HD ${c.hd}: HIP ${c.hips.join(', ')})`); continue; }
+    const i = c.hips.length ? match.hipStar.get(c.hips[0]) : undefined; if (i === undefined) { leftOut.notInData += 1; continue; }
+    if (named.has(i)) { leftOut.alreadyNamed += 1; continue; }
+    const list = toStar.get(i) ?? []; list.push(c); toStar.set(i, list);
+  }
+  const entries = [];
+  for (const i of [...new Set([...iau.keys(), ...toStar.keys()])].sort((a, b) => a - b)) {
+    const s = stars[i]; const name = iau.get(i); const list = toStar.get(i) ?? [];
+    if (list.length > 1) leftOut.sameStar.push({ i, rows: list.map((c) => `${c.name}${c.comp ? ` ${c.comp}` : ''}`) });
+    const c = list.length === 1 ? list[0] : null; const gaiaAlias = s.id ? [`Gaia DR4 ${s.id}`] : [];
+    if (name && !name.dropped) {
+      entries.push({ i, name: name.name, aliases: [...(c ? [cnsName(c.name, c.comp), `HD ${c.hd}`] : []), `HIP ${name.hip}`, ...gaiaAlias], nameSource: 'IAU Catalog of Star Names', link: IAU_LINK, ...(c ? { cns: `${c.name}${c.comp ? ` ${c.comp}` : ''}` } : {}), ...(s.id ? { gaiaDr4: s.id } : {}) });
+    } else if (c) {
+      entries.push({ i, name: cnsName(c.name, c.comp), aliases: [`HD ${c.hd}`, `HIP ${c.hips[0]}`, ...gaiaAlias], nameSource: CNS_NAME, cns: `${c.name}${c.comp ? ` ${c.comp}` : ''}`, ...(s.id ? { gaiaDr4: s.id } : {}) });
+    }
+  }
+  return { entries, leftOut };
+}
+
 // Units: the IAU 2012 astronomical unit (Resolution B2), the parsec of 648000/pi au, the Julian year.
 const AU_KM = 149597870.7; const YEAR_S = 31557600; const PC_AU = 648000 / Math.PI;
 export const KM_S_AU_YR = AU_KM / YEAR_S; // 4.74047... km/s for 1 au per year (1 mas/yr at 1 kpc)
@@ -814,10 +982,10 @@ export function encodeIds(stars) {
   return out;
 }
 /** idsOnly: the files of OUTPUT_FILES must be there and equal, byte for byte, to what is built; only ID_FILES are written. */
-export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false, idsOnly = false, motion = false, recorded = RECORDED, motionRecorded = MOTION_RECORDED } = {}) {
-  const existing = (motion ? MOTION_FILES : [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES]).filter((f) => fs.existsSync(path.join(outDir, f)));
+export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false, idsOnly = false, motion = false, figures = false, recorded = RECORDED, motionRecorded = MOTION_RECORDED, figuresRecorded = FIGURES_RECORDED } = {}) {
+  const existing = (motion ? MOTION_FILES : figures ? ['cosmos-names.json', FIGURES_FILE] : [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES]).filter((f) => fs.existsSync(path.join(outDir, f)));
   if (existing.length && !force) throw new Error(`refused: ${existing.join(', ')} already in ${outDir} (use --force to replace); nothing written`);
-  const src = openSources(sourceDir, motion ? { ...recorded, ...motionRecorded } : recorded);
+  const src = openSources(sourceDir, { ...recorded, ...(motion ? motionRecorded : {}), ...figuresRecorded }); // COS-06g: the names of CNS3 are in every build
   const table = readDwarfTable(src.text('mamajek-dwarfs.txt'));
   const link = counterparts(src.csv('dr4-gcns-match.csv'), 'dr3_source_id');
   const gcnsPc = new Map(src.csv('gcns-main.csv').map((r) => [r.source_id, Number(r.dist_50) * 1000])); const gcnsDistance = new Map();
@@ -839,6 +1007,9 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
     star.nameIndex = k + 1;
     return { i: star.i, name: n.name, ...(n.aliases.length ? { aliases: n.aliases } : {}), nameSource: n.nameSource, ...(star.id ? { gaiaDr4: star.id } : star.hip ? { hip: star.hip, vMag: star.vMag, bV: star.bV, vI: star.vI, ...(star.combined ? { combinedLight: true } : {}) } : { parallaxBibcode: star.bibcode }), ...(star.planets ? { hostMatch: star.hostMatch, planets: star.planets } : {}) };
   });
+
+  const figureMatch = figureMatcher(stars, src); // COS-06g
+  const supplement = cnsSupplement(stars, src, figureMatch, new Set(entries.map((e) => e.i)));
 
   const comparison = compareGcns(src, gaiaById, dropped, rejected, link);
   const inGcns = new Map(comparison.gcns.filter((s) => s.star).map((s) => [s.star, s]));
@@ -898,7 +1069,11 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
     credits: CREDITS,
   };
   const outputs = { 'stars-100pc.bin': full.bytes, 'stars-25pc.bin': small.bytes,
-    'cosmos-names.json': Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-names/3', note: 'i = index of the star in the binaries; gaiaDr4 = Gaia DR4 source_id; planets as reported by the NASA Exoplanet Archive', entries })}\n`),
+    'cosmos-names.json': Buffer.from(`${JSON.stringify({ format: 'luminomorphism.cosmos-names/3', note: 'i = index of the star in the binaries; gaiaDr4 = Gaia DR4 source_id; planets as reported by the NASA Exoplanet Archive', entries,
+      supplement: { note: 'COS-06g: the IAU names and the Gliese names (CNS3) of stars that had none; not indexed by nameIndex of the binaries (0 for these stars), found by i', nameSource: CNS_NAME,
+        rule: ['the IAU names whose HIP number the first build could not link to Gaia (it used gaiadr3.hipparcos2_best_neighbour only): HIP -> the star of this data by the rule of the figures (identifier only, Kervella et al. 2022 included)', 'the CNS3 row -> its HD number -> HIP by the HD column of the Hipparcos catalogue (VizieR I/239) -> the star of this data by the same rule', 'an IAU name comes first; "Gl" is written "Gliese"; GJ, NN and Wo numbers as CNS3 has them', 'left out: an HD number with more than one HIP; two CNS3 rows, or two IAU names, that end at the same star'],
+        credits: { cns3: CNS3, hipparcos: CREDITS.hipparcos.citation, kervella2022: KERVELLA_2022.citation, gaia: CREDITS.gaia.credit },
+        leftOut: { hdWithSeveralHip: supplement.leftOut.hdWithSeveralHip, sameStar: supplement.leftOut.sameStar, iauSameStar: supplement.leftOut.iauSameStar }, count: supplement.entries.length, iau: supplement.entries.filter((e) => e.link).length, entries: supplement.entries } })}\n`),
     'cosmos-meta.json': Buffer.from(`${JSON.stringify(meta, null, 1)}\n`) };
   const ids = encodeIds(stars);
   outputs['cosmos-ids.bin'] = ids;
@@ -911,6 +1086,13 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
     for (const name of MOTION_FILES) fs.writeFileSync(path.join(outDir, name), files[name], { flag: force ? 'w' : 'wx' });
     return { meta: json, motion: true, sizes: Object.fromEntries(MOTION_FILES.map((n) => [n, { bytes: files[n].length, gzip: zlib.gzipSync(files[n], { level: 9 }).length }])) };
   }
+  if (figures) { // COS-06g: the stars, the meta and the identifiers must be there and equal to what is built; the names (with their supplement) and the figures are written
+    for (const name of [...OUTPUT_FILES.filter((n) => n !== 'cosmos-names.json'), ...ID_FILES]) { const file = path.join(outDir, name); if (!fs.existsSync(file) || !fs.readFileSync(file).equals(outputs[name])) throw new Error(`refused: ${name} in ${outDir} is not what is built now; nothing written`); }
+    const json = buildFigures(stars, src, figureMatch, sha256(full.bytes));
+    const files = { 'cosmos-names.json': outputs['cosmos-names.json'], [FIGURES_FILE]: Buffer.from(`${JSON.stringify(json)}\n`) };
+    for (const [name, buf] of Object.entries(files)) fs.writeFileSync(path.join(outDir, name), buf, { flag: force ? 'w' : 'wx' });
+    return { meta: json, figures: true, supplement: { count: supplement.entries.length, leftOut: { ...supplement.leftOut, hdWithSeveralHip: supplement.leftOut.hdWithSeveralHip.length } }, sizes: Object.fromEntries(Object.entries(files).map(([n, b]) => [n, { bytes: b.length, gzip: zlib.gzipSync(b, { level: 9 }).length }])) };
+  }
   if (idsOnly) for (const name of OUTPUT_FILES) { const file = path.join(outDir, name); if (!fs.existsSync(file) || !fs.readFileSync(file).equals(outputs[name])) throw new Error(`refused: ${name} in ${outDir} is not what is built now, so the identifiers would not match it; nothing written`); }
   const written = [...(idsOnly ? [] : OUTPUT_FILES), ...ID_FILES];
   fs.mkdirSync(outDir, { recursive: true });
@@ -922,7 +1104,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? path.resolve(process.argv[i + 1]) : undefined; };
   try {
     if (process.argv.includes('--fetch')) await fetchSources();
+    else if (process.argv.includes('--fetch-figures')) { await fetchSources(FIGURES_QUERIES, figuresDependent); await fetchSources([], figuresDependent2); await fetchSources([], figuresDependent3); }
     else if (process.argv.includes('--fetch-motion')) { await fetchSources(MOTION_QUERIES, motionDependent); await fetchSources([], motionDependent2); }
+    else if (process.argv.includes('--figures')) { const { meta, supplement, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), figures: true }); console.log(JSON.stringify({ counts: meta.counts, via: meta.match.via, ambiguous: meta.match.ambiguous, supplement, sizes }, null, 1)); }
     else if (process.argv.includes('--motion')) { const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), motion: true }); console.log(JSON.stringify({ counts: meta.counts, encounters: meta.encounters, sizes }, null, 1)); }
     else {
       const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), idsOnly: process.argv.includes('--ids-only') });

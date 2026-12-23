@@ -98,7 +98,7 @@ describe('COS-04: what a star is called', () => {
   it('a star without a name gets none: it is called by its Gaia DR4 number (COS-04c)', () => {
     let i = 100; while (full.entryAt(i)) i += 1; const f = starFacts(full.starAt(i), full.entryAt(i), i, relation, { id: '1234567890123', state: null });
     expect(f).toMatchObject({ title: 'Gaia DR4 1234567890123', subtitle: 'No common name · catalogued by Gaia DR4', kind: null, also: [], planets: [], source: 'Gaia DR4' });
-    let unnamed = 0; for (let k = 0; k < full.starCount(); k += 1) if (!full.entryAt(k)) unnamed += 1; expect(unnamed).toBe(meta.counts.total - names.entries.length);
+    let unnamed = 0; for (let k = 0; k < full.starCount(); k += 1) if (!full.entryAt(k)) unnamed += 1; expect(unnamed).toBe(meta.counts.total - names.entries.length - names.supplement.entries.length); // COS-06g: the Gliese names of CNS3 too
   });
 });
 

@@ -1,8 +1,11 @@
 // COS-04: what a star is called, and how it is found, pure (no DOM, no request). The names are those of cosmos-names.json;
 // none is made up. The order: the IAU name, the host name of the archive for a star with planets (COS-04c), the traditional name (COS-04b: "Wolf 359"), the Bayer or Flamsteed designation (written
 // out: "eps Eri" -> "Epsilon Eridani"), a catalogue number (HIP, GJ), another published name, "Gaia DR4 <source_id>". A star without any of them has no name.
+// COS-06g: a star named only by CNS3 is called by its Gliese name ("Gliese 710"), its HD, HIP and Gaia numbers beside it.
 
 const IAU = 'IAU Catalog of Star Names';
+/** COS-06g: the Gliese names of CNS3 given to stars without another name (the supplement of cosmos-names.json). */
+export const CNS = 'CNS3 -> HD -> HIP -> Gaia DR3 -> DR4';
 /** Names of the IAU Catalog of Star Names that the data hold under another source (checked on the file of 2022-04-04). */
 export const IAU_UNMARKED = Object.freeze(["Barnard's Star", 'Ran', 'Keid', 'Alsafi', 'Achird', 'Guniibuu', 'Tabit', 'Chara', 'Rana', 'Alula Australis']);
 
@@ -43,6 +46,7 @@ export function starTitle(entry) {
   if (!entry) return null;
   const names = published(entry).filter(Boolean);
   if (entry.nameSource === IAU) return { text: entry.name, raw: entry.name, kind: 'IAU' };
+  if (entry.nameSource === CNS) return { text: entry.name, raw: entry.name, kind: 'GJ' }; // COS-06g: "Gliese 710", not its HIP number
   const unmarked = names.find((n) => IAU_UNMARKED.includes(n)); if (unmarked) return { text: unmarked, raw: unmarked, kind: 'IAU' };
   // A host of planets is called as in the archive ("GJ 436", not "Ross 905"), unless its first name in the Gaia list of the nearest
   // stars is itself a traditional one ("Lalande 21185").

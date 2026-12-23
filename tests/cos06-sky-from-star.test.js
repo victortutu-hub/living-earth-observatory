@@ -86,8 +86,8 @@ describe('COS-06: in the page', () => {
     expect(html).toContain('>See the sky from here</button>'); expect(html).toContain('>Back to the neighbourhood</button>');
     const panel = html.slice(html.indexOf('<aside id="cosmosSky"'), html.indexOf('</aside>', html.indexOf('<aside id="cosmosSky"')));
     expect(panel).toContain('>This sky<'); expect(panel).toContain('data-kind="computed">COMPUTED'); expect(panel).toContain('data-kind="observed">OBSERVED'); expect(panel).toContain('Gaia DR4 / Hipparcos');
-    expect(panel).not.toMatch(/constellation/i);
-    expect(html).toContain('<p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · brightness above magnitude 0 shown as glare, not to scale · golden Sun</p>'); expect(html).toContain('the Sun drawn as a star</p>'); // the Sun is a star there, not the golden marker
+    expect(panel.match(/constellation/gi)).toHaveLength(2); // COS-06g: the switch and its group, nothing else (the figures and their tags are drawn by cosmos-figures.js)
+    expect(html).toContain('<p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · brightness above magnitude 0 shown as glare, not to scale · golden Sun</p>'); expect(html).toContain('<span class="cosmos-not-earth"> · the Sun drawn as a star</span></p>'); // COS-06g: not said from Earth // the Sun is a star there, not the golden marker
     expect(css).toContain('.cosmos-sky-only, .is-sky .cosmos-not-sky { display: none; }'); expect(css).toContain('.is-sky .cosmos-sky-only { display: block; }');
     expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}\.cosmos-star-actions[\s\S]*\.cosmos-sky \{ left: 0; right: 0; top: auto; bottom: 0;/); // a sheet from the bottom on a phone
   });

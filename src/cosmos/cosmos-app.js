@@ -15,11 +15,14 @@
 // everything that differs between the two views gradually; below 0.1 pc distances are written in AU.
 // COS-06b: the Time mode: the stars move on straight lines (PREDICTED from OBSERVED data), on the GPU, over ±2 million years, in
 // the 3D view and in the sky of another star; the motions (cosmos-motion.bin) are asked for only when the mode is first opened.
+// COS-06g: the sky from Earth (the Sun as the host, by the same rules) and the figures of the constellations (INTERPRETIVE), which
+// follow their stars in time; cosmos-figures.json is asked for only when the figures are first shown.
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
 import { createCosmosData, relationTeff } from './cosmos-data.js';
 import { LEGEND, RAMP, legendGradient, legendPosition, rampGradient, starColour } from './cosmos-colour.js';
 import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView, ringEdgeFade } from './cosmos-camera.js';
-import { MAP_TEXT, SKY_VIEW, apparentMagnitude, brightestFrom, createSkyLook, entryPose, formatMagnitude, formatSkyDistance, lookToward, skyTexts, sunMagnitudeFrom } from './cosmos-sky-view.js';
+import { MAP_TEXT, SKY_VIEW, apparentMagnitude, brightestFrom, createSkyLook, earthTexts, entryPose, formatMagnitude, formatSkyDistance, lookToward, skyTexts, sunMagnitudeFrom } from './cosmos-sky-view.js';
+import { FIGURES_TEXT, createFigures, figureLines, figuresNote, missingPlace } from './cosmos-figures.js';
 import { countDiagram, createFlight, flightLook, toData, toScreen } from './cosmos-hr.js';
 import { createDiagramView } from './cosmos-hr-view.js';
 import { createGaiaIds, gaiaNumber } from './cosmos-ids.js';
@@ -156,6 +159,9 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   // COS-06b: the Time mode. years: from the epoch of the catalogue; rate: years per second of playback (0: paused).
   const time = { open: false, years: 0, rate: 0, speed: TIME.speeds[1], hideStill: false, details: false, motion: null, source: null, asked: null, listedAt: -1e9 };
   let moved = null; // the places of all the stars at time.years, made only on demand (picking, the brightest of a sky)
+  // COS-06g: the figures. on: drawn in a sky (by default from Earth only); set: cosmos-figures.json once asked for; last: what was drawn.
+  const figs = { on: false, partial: false, set: null, asked: null, last: null, drawMs: 0 };
+  const figureCanvas = $('cosmosFigures'); const fctx = figureCanvas?.getContext?.('2d') ?? null;
   /** Where star i is at the time shown (the place of today without the motions, or for a star that is not moved). */
   const placeOf = (i) => (time.motion && time.years && i < time.motion.count && time.motion.moving[i] ? time.motion.placeAt(data.positions, i, time.years) : [data.positions[i * 3], data.positions[i * 3 + 1], data.positions[i * 3 + 2]]);
   function herePositions() {
@@ -226,7 +232,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     scene.setRings(rings); scene.setSun(state.sun); scene.setSegmentsShown(space * timeShown()); scene.setHostsShown(fades.hosts.value * space); applyTime();
     scene.setDiagram({ t: flight.t, frame: diagram.frame, rect: diagram.rect, point: diagram.point });
     scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value) * (1 - 0.5 * fades.hosts.value) * space);
-    scene.render();
+    scene.render(); drawFigures(0);
     place(sunLabel, scene.project(0, 0, 0), state.sun * Math.min(1, state.settle * 1.5) * space, 14, -24);
     const taken = drawChosen(space); // the names of the stars first, then the rings where there is room
     ringLabels.forEach((el, i) => { const p = rings[i] > 0.01 ? ringAnchor(kit.RING_RADII_PC[i], position) : null; const free = p && claim(taken, boxOf(el, p, 0, 6, 19)); place(el, free ? p : null, rings[i], 0, 6); });
@@ -288,23 +294,24 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
    * dimmer light, the rings, the lines and the look's place on screen; the names of the neighbourhood go, those of this sky come.
    */
   function drawSky() {
-    if (time.motion) sky.at = placeOf(sky.i); // COS-06b: the camera goes with its star
+    const earth = sky.i === 'sun'; // COS-06g: the Sun as the host
+    if (time.motion && !earth) sky.at = placeOf(sky.i); // COS-06b: the camera goes with its star
     const pose = skyPose(); const k = pose.done; const out = 1 - k;
     const early = 1 - Math.min(1, 2 * k); const late = Math.max(0, 2 * k - 1); // the names: those of before in the first half, those of this sky in the second
     camera = { position: pose.position, forward: pose.forward, fovDeg: pose.fovDeg, shiftY: shiftY(1) * out + (narrow() ? -0.15 * win.innerHeight : 0) * k }; // on a phone the look is above the sheet
     scene.setCamera(camera); scene.setFocus(1, 0);
     const state = openingState(1, home);
     const rings = state.rings.map((v, i) => v * fades.rings.value * out * ringEdgeFade(pose.position, pose.forward, kit.RING_RADII_PC[i]));
-    scene.setRings(rings); scene.setSun(1); scene.setSegmentsShown(out * timeShown()); scene.setHostsShown(fades.hosts.value * out); applyTime();
+    scene.setRings(rings); scene.setSun(earth ? 1 - pose.hostFade : 1); scene.setSegmentsShown(out * timeShown()); scene.setHostsShown(fades.hosts.value * out); applyTime();
     scene.setDiagram({ t: 0, frame: diagram.frame, rect: diagram.rect, point: diagram.point });
     const before = (1 + (SKY_BEHIND_STARS - 1) * fades.calm.value) * (1 - 0.5 * fades.hosts.value); // the Milky Way as the 3D view had it
     scene.setReveal(fades.late.value); scene.setSkyShown(fades.sky.value * (before * out + SKY_BEHIND_STARS * SKY_VIEW.mapLight * k));
-    scene.setHostStar(sky.i, pose.hostFade); scene.setSunAsStar(sunColour, k);
-    scene.render();
+    scene.setHostStar(earth ? -1 : sky.i, pose.hostFade); scene.setSunAsStar(earth ? null : sunColour, k);
+    scene.render(); drawFigures(k);
     const taken = [];
     const sheet = $('cosmosSky').getBoundingClientRect?.(); if (sheet?.width) taken.push({ x: sheet.left, y: sheet.top, w: sheet.width, h: sheet.height }); // no name under the panel
     const sunAt = scene.project(0, 0, 0); const sunDx = 14 - 2 * k; const sunDy = -24 + 2 * k;
-    setText(sunLabel, k < 0.5 ? 'Sun' : sky.sunText); place(sunLabel, sunAt, Math.max(early, late), sunDx, sunDy); if (sunAt) taken.push(boxOf(sunLabel, sunAt, sunDx, sunDy, 18));
+    setText(sunLabel, k < 0.5 || earth ? 'Sun' : sky.sunText); place(sunLabel, sunAt, earth ? early : Math.max(early, late), sunDx, sunDy); if (sunAt && (!earth || early > 0)) taken.push(boxOf(sunLabel, sunAt, sunDx, sunDy, 18));
     const picked = chosen && chosen.i !== sky.i ? chosen : null; const leaving = chosen?.i === sky.i && early > 0; // the host's own ring and name go first
     const at = picked && k === 1 ? scene.project(...placeOf(picked.i)) : leaving ? scene.project(...sky.at) : null;
     marker.style.visibility = at ? 'visible' : 'hidden'; marker.style.opacity = (leaving ? early : 1).toFixed(3); if (at) marker.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
@@ -375,8 +382,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   change();
 
   // ---- The two views. The camera of the 3D view is not touched while the diagram is shown: the way back ends on it.
-  const tabs = { space: $('cosmosView3d'), diagram: $('cosmosViewHr'), sky: $('cosmosViewSky'), planets: $('cosmosViewPlanets') };
-  const markTabs = () => { const on = sky ? 'sky' : flight.target ? 'diagram' : planetsShown ? 'planets' : 'space'; for (const [key, el] of Object.entries(tabs)) el[key === on ? 'setAttribute' : 'removeAttribute']('aria-current', 'true'); };
+  const tabs = { space: $('cosmosView3d'), diagram: $('cosmosViewHr'), sky: $('cosmosViewSky'), earth: $('cosmosViewEarth'), planets: $('cosmosViewPlanets') };
+  const markTabs = () => { const on = sky ? (sky.i === 'sun' ? 'earth' : 'sky') : flight.target ? 'diagram' : planetsShown ? 'planets' : 'space'; for (const [key, el] of Object.entries(tabs)) el[key === on ? 'setAttribute' : 'removeAttribute']('aria-current', 'true'); };
   function showPlanets(on) {
     if (planetsShown === on) return;
     planetsShown = on; fades.hosts.to = on ? 1 : 0; body.classList[on ? 'add' : 'remove']('is-planets'); if (reducedMotion) fades.hosts.value = fades.hosts.to;
@@ -390,6 +397,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     canvas.setAttribute('aria-label', target ? 'The same stars by colour and absolute brightness: hot ones on the left, bright ones at the top. Drag to move, scroll or pinch to zoom; arrow keys move, plus and minus zoom.' : spaceText);
     change();
     if (!target && waiting) { const next = waiting; waiting = null; flyTo(next.i); }
+    if (!target && skyWanted === 'sun') { skyWanted = null; enterSky('sun'); } // COS-06g: from the diagram to the sky from Earth
   }
   function show(target) {
     if (destroyed || !opening.done || travel || flight.target === target) return;
@@ -402,7 +410,9 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   tabs.space.addEventListener('click', () => { if (!opening.done || travel) return; if (sky) { exitSky(); return; } if (!flight.target && !flight.moving && !planetsShown && settled) { flyTo(null); return; } showPlanets(false); show(0); }, { signal }); // a second time: back to the Sun
   tabs.diagram.addEventListener('click', () => { if (!opening.done || travel) return; exitSky(); showPlanets(false); show(1); }, { signal });
   tabs.planets.addEventListener('click', () => { if (!opening.done || travel) return; exitSky(); showPlanets(true); show(0); }, { signal });
-  tabs.sky.addEventListener('click', () => { if (!opening.done || travel || sky) return; openSky(chosen ? chosen.i : proxima()); }, { signal }); // without a chosen star: Proxima Centauri
+  tabs.sky.addEventListener('click', () => { if (!opening.done || travel || (sky && sky.i !== 'sun')) return; if (sky) exitSky(); openSky(chosen ? chosen.i : proxima()); }, { signal }); // without a chosen star: Proxima Centauri
+  const toEarth = () => { if (!opening.done || travel || sky?.i === 'sun' || sky?.entry) return; if (sky) exitSky(); openSky('sun'); }; // COS-06g
+  tabs.earth.addEventListener('click', toEarth, { signal });
   $('cosmosHrBack').addEventListener('click', () => { show(0); tabs.space.focus?.(); }, { signal });
 
   // ---- COS-04: the chosen star, its panel, the flight to it.
@@ -488,21 +498,26 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   const skyName = (i) => { if (i === 'sun') return 'Sun'; const name = nameOf(i); if (name) return name; if (data.starAt(i)?.source !== 'Gaia DR4') return 'Star'; const id = ids?.at(i); return id ? `Gaia DR4 ${id}` : 'Gaia DR4 star'; };
   /** The flight to the star first (unless the camera is at it already), then into it. */
   function openSky(i) {
-    if (destroyed || !opening.done || travel || sky || !Number.isInteger(i) || i >= data.starCount()) return;
+    if (destroyed || !opening.done || travel || sky) return;
+    if (i === 'sun') { showPlanets(false); if (flight.t || flight.moving) { skyWanted = 'sun'; show(0); } else enterSky('sun'); return; } // COS-06g: no flight, straight in
+    if (!Number.isInteger(i) || i >= data.starCount()) return;
     showPlanets(false);
     if (chosen?.i !== i) choose(i);
     if (settled && chosen.visited === i && !flight.t && !flight.moving) { enterSky(i); return; }
     skyWanted = i; flyTo(i);
   }
   function enterSky(i, named = true) {
-    const star = data.starAt(i); if (destroyed || !star) return;
-    const at = placeOf(i);
+    const earth = i === 'sun'; const star = earth ? null : data.starAt(i); if (destroyed || (!earth && !star)) return;
+    const at = earth ? [0, 0, 0] : placeOf(i);
     const before = named ? near.map((n) => ({ i: n.i, absG: n.absG, text: nameOf(n.i) })) : []; // COS-06c: the names shown at the star fade on the way in
     control.halt(); pointers.clear(); near = [];
     const from = { position: cameraPosition(control.view), forward: direction(control.view.az, control.view.el).map((v) => -v), fovDeg: FOV_DEG };
-    sky = { i, at, star, from, before, look: createSkyLook({ ...lookToward(at, [0, 0, 0]), fovDeg: SKY_VIEW.fovDeg }), entry: null, list: [], labels: [], labelTexts: [], sunText: 'Sun', sunMag: sunMagnitudeFrom(at, meta.sun.absG) };
+    const look = earth ? lookToward([0, 0, 0], from.forward) : lookToward(at, [0, 0, 0]); // COS-06g: from Earth, on along the look of before
+    sky = { i, at, star, from, before, look: createSkyLook({ ...look, fovDeg: SKY_VIEW.fovDeg }), entry: null, list: [], labels: [], labelTexts: [], sunText: 'Sun', sunMag: earth ? null : sunMagnitudeFrom(at, meta.sun.absG) };
+    showFigures(earth); // COS-06g: by default the figures are drawn from Earth only
     refreshSky(); panel.hide(); // the panel of the star steps aside for "This sky"; the Sun becomes a star frame by frame, in drawSky
-    body.classList.add('is-sky', 'is-travelling'); skip.hidden = false; markTabs();
+    if (earth && chosen) skyMarker();
+    body.classList.add('is-sky', 'is-travelling'); body.classList[earth ? 'add' : 'remove']('is-earth'); skip.hidden = false; markTabs();
     sky.entry = createFlight({ reducedMotion, ms: SKY_VIEW.entryMs, onEnd: () => {
       if (destroyed || !sky) return;
       sky.entry = null; skip.hidden = true; body.classList.remove('is-travelling'); change();
@@ -512,18 +527,18 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   /** The numbers of this sky, from the set loaded now (again when the full set or the names come). */
   function refreshSky() {
     if (!sky) return;
-    const radius = SET_RADIUS[set]; const host = skyName(sky.i);
-    sky.at = placeOf(sky.i); sky.sunMag = sunMagnitudeFrom(sky.at, meta.sun.absG); time.listedAt = win.performance.now(); // COS-06b: from where the star is at the time shown
+    const radius = SET_RADIUS[set]; const earth = sky.i === 'sun'; const host = earth ? 'Earth' : skyName(sky.i);
+    if (!earth) { sky.at = placeOf(sky.i); sky.sunMag = sunMagnitudeFrom(sky.at, meta.sun.absG); } time.listedAt = win.performance.now(); // COS-06b: from where the star is at the time shown
     sky.list = brightestFrom({ positions: herePositions(), absG: arrays.absG, count: data.starCount(), host: sky.i, at: sky.at, sunAbsG: meta.sun.absG });
     sky.labels = sky.list.filter((s) => s.i !== 'sun').slice(0, SKY_VIEW.labels);
-    sky.labelTexts = sky.labels.map((s) => `${skyName(s.i)} · ${formatMagnitude(s.m)}`); sky.sunText = `Sun · ${formatMagnitude(sky.sunMag)}`; // written by drawSky
-    const dSun = Math.hypot(...sky.at); const t = skyTexts({ hostName: host, dSun, radius, sunMag: sky.sunMag });
+    sky.labelTexts = sky.labels.map((s) => `${skyName(s.i)} · ${formatMagnitude(s.m)}`); sky.sunText = earth ? 'Sun' : `Sun · ${formatMagnitude(sky.sunMag)}`; // written by drawSky
+    const dSun = Math.hypot(...sky.at); const t = earth ? earthTexts({ radius }) : skyTexts({ hostName: host, dSun, radius, sunMag: sky.sunMag });
+    $('cosmosSkySunBox').hidden = earth; $('cosmosSkyEarth').hidden = earth; noteFigures();
     $('cosmosSkyHost').textContent = `From ${host}`; $('cosmosSkySentence').textContent = t.sentence;
     $('cosmosSkyLimit').textContent = t.limit; $('cosmosSkyReach').textContent = t.coverage;
     $('cosmosSkyFar').textContent = t.far ?? ''; $('cosmosSkyFar').hidden = !t.far; $('cosmosSky').classList[t.far ? 'add' : 'remove']('is-far');
     $('cosmosSkySet').textContent = t.set ?? ''; $('cosmosSkySet').hidden = !t.set;
-    $('cosmosSkySun').textContent = `magnitude ${formatMagnitude(sky.sunMag)}`;
-    $('cosmosSkySunNote').textContent = `${formatSkyDistance(dSun)} away · absolute G magnitude ${meta.sun.absG}`;
+    if (!earth) { $('cosmosSkySun').textContent = `magnitude ${formatMagnitude(sky.sunMag)}`; $('cosmosSkySunNote').textContent = `${formatSkyDistance(dSun)} away · absolute G magnitude ${meta.sun.absG}`; }
     $('cosmosSkyMapText').textContent = MAP_TEXT;
     $('cosmosSkyList').replaceChildren(...sky.list.map((s) => {
       const row = doc.createElement('li'); const button = doc.createElement('button'); button.type = 'button'; button.className = 'cosmos-sky-star';
@@ -555,12 +570,72 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     if (!sky) return;
     const { i, at, star, look } = sky; sky = null; skyWanted = null;
     scene.setHostStar(-1, 0); scene.setSunAsStar(null);
-    body.classList.remove('is-sky', 'is-travelling'); skip.hidden = true; $('cosmosSky').hidden = true;
+    body.classList.remove('is-sky', 'is-travelling', 'is-earth'); skip.hidden = true; $('cosmosSky').hidden = true;
     sunLabel.textContent = 'Sun'; widths.set(sunLabel, sunLabel.offsetWidth);
     const back = direction(look.az, look.el).map((v) => -v);
+    if (i === 'sun') { // COS-06g: out of the Solar System, behind the look, the star of before chosen still
+      control.set({ target: [0, 0, 0], distance: home.distance, az: Math.atan2(back[1], back[0]), el: Math.asin(back[2]) }); settled = 0;
+      if (chosen) choose(chosen.i); markTabs(); action(); change(); return;
+    }
     control.set({ target: at, distance: arrivalDistance(star.absG), az: Math.atan2(back[1], back[0]), el: Math.asin(back[2]) });
     settled = 1; choose(i); chosen.visited = i; nameNear(i);
     markTabs(); action(); change();
+  }
+
+  // ---- COS-06g: the figures of the constellations, over the stars of a sky.
+  function sizeFigures() {
+    if (!figureCanvas || !fctx) return;
+    const dpr = Math.min(win.devicePixelRatio || 1, 2); figureCanvas.width = Math.round(win.innerWidth * dpr); figureCanvas.height = Math.round(win.innerHeight * dpr);
+    fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  sizeFigures();
+  /** One request, kept; a failed one is made again when the figures are asked for again. */
+  function needFigures() {
+    if (figs.set || figs.asked || destroyed) return;
+    $('cosmosFiguresNote').textContent = 'Loading the figures…'; $('cosmosFiguresNote').hidden = false;
+    figs.asked = request('figures', 'cosmos-figures.json', 'json').then((json) => {
+      if (destroyed) return;
+      figs.set = createFigures(json); noteFigures(); change();
+    }).catch((error) => {
+      if (destroyed) return;
+      figs.asked = null; $('cosmosFiguresNote').textContent = `The figures could not be loaded (${error.message}).`;
+    });
+  }
+  function noteFigures() {
+    $('cosmosFiguresLegend').hidden = !figs.on; $('cosmosFiguresPartialText').hidden = !(figs.on && figs.partial);
+    if (!figs.set) { if (!figs.on) $('cosmosFiguresNote').hidden = true; return; }
+    $('cosmosFiguresNote').hidden = !figs.on; $('cosmosFiguresNote').textContent = figs.on ? figuresNote(figs.set, { partial: figs.partial, count: data.starCount(), total }) : '';
+  }
+  function showFigures(on) { figs.on = on; $('cosmosSkyFigures').checked = on; $('cosmosSkyPartial').disabled = !on; if (on) needFigures(); noteFigures(); change(); }
+  function showPartial(on) { figs.partial = on; $('cosmosSkyPartial').checked = on; noteFigures(); change(); }
+  const FIGURE_STYLE = { line: ['rgba(165, 168, 245, 0.5)', []], still: ['rgba(165, 168, 245, 0.55)', [1.5, 4]], missing: ['rgba(252, 211, 77, 0.6)', [6, 5]] };
+  /** The lines of the figures at the time shown, in the sky of the host (alpha: how far the way in has come). */
+  function drawFigures(alpha) {
+    const from = win.performance.now();
+    if (fctx) fctx.clearRect(0, 0, win.innerWidth, win.innerHeight);
+    if (!sky || !figs.on || !figs.set || alpha <= 0.01) { figs.last = null; return; }
+    figs.last = figureLines(figs.set, { count: data.starCount(), partial: figs.partial, moving: time.motion?.count === data.starCount() ? time.motion.moving : null, inTime: Boolean(time.motion && time.years) });
+    if (!fctx) return;
+    const seen = new Map();
+    const at = (e) => { if (!seen.has(e)) seen.set(e, scene.project(...(e >= 0 ? placeOf(e) : missingPlace(figs.set.missing[-e - 1])))); return seen.get(e); };
+    fctx.save(); fctx.globalAlpha = Math.min(1, alpha); fctx.lineWidth = 1.2; fctx.lineCap = 'round';
+    const centres = new Map(); const ends = [];
+    for (const style of ['line', 'still', 'missing']) {
+      const [colour, dash] = FIGURE_STYLE[style]; fctx.strokeStyle = colour; fctx.setLineDash(dash); fctx.beginPath(); let any = false;
+      for (const l of figs.last.lines) {
+        if (l.style !== style) continue;
+        const a = at(l.a); const b = at(l.b); if (!a || !b) continue;
+        fctx.moveTo(a.x, a.y); fctx.lineTo(b.x, b.y); any = true;
+        if (style !== 'missing') { const c = centres.get(l.figure) ?? { x: 0, y: 0, n: 0 }; c.x += a.x + b.x; c.y += a.y + b.y; c.n += 2; centres.set(l.figure, c); } else ends.push([l.a < 0 ? l.a : l.b, l.a < 0 ? a : b]);
+      }
+      if (any) fctx.stroke();
+    }
+    fctx.setLineDash([]); fctx.font = '11px Inter, system-ui, sans-serif'; fctx.textAlign = 'center';
+    fctx.fillStyle = 'rgba(199, 202, 250, 0.6)';
+    for (const [n, c] of centres) { const x = c.x / c.n; const y = c.y / c.n; if (x > 0 && x < win.innerWidth && y > 0 && y < win.innerHeight) fctx.fillText(figs.set.figures[n].name, x, y); }
+    fctx.fillStyle = 'rgba(252, 211, 77, 0.75)'; fctx.textAlign = 'left'; const named = new Set();
+    for (const [e, p] of ends) { if (named.has(e) || named.size >= 16 || p.x < 0 || p.x > win.innerWidth || p.y < 0 || p.y > win.innerHeight) continue; named.add(e); const m = figs.set.missing[-e - 1]; fctx.fillText(`${m.name ?? m.ref} · not in this data`, p.x + 6, p.y - 4); }
+    fctx.restore(); figs.drawMs = win.performance.now() - from;
   }
 
   // ---- COS-06b: the stars in time.
@@ -729,7 +804,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   async function loadNames() {
     const next = await request('names', 'cosmos-names.json', 'json');
     if (destroyed) return;
-    names = next; data.setNames(names); search = createStarSearch(names.entries); setHosts(); updateCounts(); if (chosen) choose(chosen.i); if (sky) { if (chosen && chosen.i !== sky.i) skyMarker(); panel.hide(); refreshSky(); } change();
+    names = next; data.setNames(names); search = createStarSearch([...names.entries, ...(names.supplement?.entries ?? [])]); // COS-06g: the Gliese names too setHosts(); updateCounts(); if (chosen) choose(chosen.i); if (sky) { if (chosen && chosen.i !== sky.i) skyMarker(); panel.hide(); refreshSky(); } change();
   }
 
   // ---- The controls.
@@ -789,7 +864,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     control.push(KEYS[event.key]); touched = true; change();
   }, { signal });
   win.addEventListener('resize', () => {
-    scene.resize(win.innerWidth, win.innerHeight); diagram.resize();
+    scene.resize(win.innerWidth, win.innerHeight); diagram.resize(); sizeFigures();
     home = homeView(); if (!touched) control.set(home);
     change();
   }, { signal });
@@ -806,6 +881,10 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   $('cosmosShowSky').addEventListener('change', (event) => showMap(event.target.checked), { signal });
   $('cosmosSkyMap').addEventListener('change', (event) => showMap(event.target.checked), { signal });
   $('cosmosSkyBack').addEventListener('click', () => { exitSky(); canvas.focus?.(); }, { signal });
+  $('cosmosSkyEarth').addEventListener('click', toEarth, { signal });
+  $('cosmosSkyFigures').addEventListener('change', (event) => showFigures(Boolean(event.target.checked)), { signal });
+  $('cosmosSkyPartial').addEventListener('change', (event) => showPartial(Boolean(event.target.checked)), { signal });
+  $('cosmosFiguresInterpretive').textContent = FIGURES_TEXT.interpretive; $('cosmosFiguresPredicted').textContent = FIGURES_TEXT.predicted; $('cosmosFiguresPartialText').textContent = FIGURES_TEXT.partial;
   $('cosmosStarSky').addEventListener('click', () => { if (chosen) openSky(chosen.i); }, { signal });
   if (shows.uncertainty) updateUncertainty();
 
@@ -825,7 +904,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     fades.late = { value: 0, to: 1 };
     scene.setStars(data.positions, arrays, nearCount);
     if (shows.uncertainty) updateUncertainty();
-    updateCounts(); refreshSky(); timing.allStarsMs = Math.round(win.performance.now()); change();
+    updateCounts(); refreshSky(); noteFigures(); timing.allStarsMs = Math.round(win.performance.now()); change();
   }
   async function loadSky() {
     const blob = await request('sky', plan.sky, 'blob');
@@ -865,7 +944,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     if (!destroyed) gridsOfSet(); // ready before the first press
   }
 
-  Object.defineProperties(api, Object.getOwnPropertyDescriptors({ get chosen() { return chosen; }, get travel() { return travel; }, get near() { return near; }, get hosts() { return hosts; }, get ids() { return ids; }, get camera() { return camera; }, get blurAllowed() { return blurAllowed; }, get sky() { return sky; }, get time() { return time; } }));
-  Object.assign(api, { control, diagram, flight, show, choose, flyTo, showPlanets, starUnder, openSky, exitSky, skySelect, searchBox, openTime, showTimeDetails: (on) => showDetails(Boolean(on)), setYears, playTime: play, placeOf, blur: (on) => { blurAllowed = Boolean(on); }, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
+  Object.defineProperties(api, Object.getOwnPropertyDescriptors({ get chosen() { return chosen; }, get travel() { return travel; }, get near() { return near; }, get hosts() { return hosts; }, get ids() { return ids; }, get camera() { return camera; }, get blurAllowed() { return blurAllowed; }, get sky() { return sky; }, get time() { return time; }, get figures() { return figs; } }));
+  Object.assign(api, { control, diagram, flight, show, choose, flyTo, showPlanets, starUnder, openSky, exitSky, skySelect, searchBox, openTime, showTimeDetails: (on) => showDetails(Boolean(on)), setYears, playTime: play, placeOf, showFigures, showPartialFigures: showPartial, blur: (on) => { blurAllowed = Boolean(on); }, firstFrame, loaded: loadRest(), redraw: change, setContinuous(value) { continuous = Boolean(value); change(); } }); // setContinuous: to measure
   return api;
 }

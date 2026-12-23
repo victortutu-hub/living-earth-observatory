@@ -5,6 +5,7 @@
 // The limits of the data are said on the page, not in a footnote: only the stars within 100 pc of the Sun are here.
 // No import of cosmos-scene.js: that would bring three.js before the page asks for it. The same formula, tested equal.
 // COS-06c: no cap any more: a star brighter than magnitude 0 is drawn with a glare (cosmos-scene.js), its magnitude written as it is.
+// COS-06g: the Sun may be the host too ('sun'): the sky of today from the Solar System, by the same rules.
 import { formatShortDistance, SHORT_PC } from './cosmos-star.js';
 
 /** Apparent G magnitude of a star of absolute magnitude absG seen from dPc parsecs (no extinction), as cosmos-scene.js. */
@@ -58,7 +59,7 @@ export function brightestFrom({ positions, absG, count, host, at, sunAbsG, n = S
     if (best.length === n && m >= best[n - 1].m) continue;
     offer(i, m, d, [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]);
   }
-  const dSun = Math.hypot(...at); offer('sun', apparentMagnitude(sunAbsG, dSun), dSun, [0, 0, 0]);
+  if (host !== 'sun') { const dSun = Math.hypot(...at); offer('sun', apparentMagnitude(sunAbsG, dSun), dSun, [0, 0, 0]); } // COS-06g: from Earth the Sun is not in its own night sky
   return best;
 }
 
@@ -78,6 +79,17 @@ export function skyTexts({ hostName, dSun, radius, sunMag }) {
     far: dSun > SKY_VIEW.farPc
       ? `This star is ${dSun.toFixed(1)} pc from the Sun, more than ${SKY_VIEW.farPc} pc: on the side facing away from the Sun the data stops after ${reach.toFixed(1)} pc, so that half of this sky is largely empty here, not in reality.`
       : null,
+    set: radius < 100 ? `Only the stars within ${radius} pc are loaded on this device: load all the stars for the rest of this sky.` : null,
+  };
+}
+
+/** COS-06g: what the panel says from Earth (the Sun as the host): the night sky of the Solar System, with the stars of this data only. */
+export function earthTexts({ radius }) {
+  return {
+    sentence: 'The night sky from the Solar System, drawn from this data alone: the stars within 100 pc, each as bright as its distance makes it.',
+    limit: DATA_LIMIT_TEXT,
+    coverage: `From here the data reach ${radius} pc in every direction.`,
+    far: null,
     set: radius < 100 ? `Only the stars within ${radius} pc are loaded on this device: load all the stars for the rest of this sky.` : null,
   };
 }

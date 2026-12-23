@@ -46,10 +46,10 @@ describe('COS-02: a local page', () => {
   it('has the approved interface: one view active, the diagram (COS-03), the sky from another star (COS-06) and the planets (COS-04) beside it, three switches, the search', () => {
     expect(html).toContain('<h1>Living Cosmos</h1>'); expect(html).toContain('Return to Atlas');
     const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
-    expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', '?', '?', '?']);
+    expect([...nav.matchAll(/<button[^>]*>/g)].map(([b]) => (b.includes('disabled') ? 'off' : b.includes('aria-current="true"') ? 'on' : '?'))).toEqual(['on', '?', '?', '?', '?']); // COS-06g: Sky from Earth
     expect(nav).not.toContain('coming soon');
     const switches = [...html.matchAll(/<input id="(\w+)" type="checkbox"( checked)?/g)].map(([, id, on]) => [id, Boolean(on)]);
-    expect(switches).toEqual([['cosmosShowRings', true], ['cosmosShowUncertainty', false], ['cosmosShowSky', true], ['cosmosTimeHide', false], ['cosmosSkyMap', true]]); // COS-06: the same map switch, in "This sky"; COS-06b: hide the stars that are not moved
+    expect(switches).toEqual([['cosmosShowRings', true], ['cosmosShowUncertainty', false], ['cosmosShowSky', true], ['cosmosTimeHide', false], ['cosmosSkyFigures', false], ['cosmosSkyPartial', false], ['cosmosSkyMap', true]]); // COS-06: the same map switch, in "This sky"; COS-06b: hide the stars that are not moved; COS-06g: the figures (set at each entry into a sky)
     expect(html).toMatch(/<label for="cosmosSearch"[^>]*>Find a star<\/label>/);
     for (const text of ['OBSERVED', 'COMPUTED', 'STYLISATION', 'star sizes not to scale', `flux<sup>${BRIGHTNESS.exponent}</sup>`]) expect(html).toContain(text);
   });

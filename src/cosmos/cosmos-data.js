@@ -68,18 +68,21 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     positions[i * 3] = ux * d; positions[i * 3 + 1] = uy * d; positions[i * 3 + 2] = uz * d;
   }
 
-  let entries = names ? names.entries : [];
+  // COS-06g: the supplement of cosmos-names.json (the Gliese names of CNS3) is found by the index of the star: the binaries have
+  // no nameIndex for it.
+  const supplementOf = (next) => new Map((next?.supplement?.entries ?? []).map((e) => [e.i, e]));
+  let entries = names ? names.entries : []; let extra = supplementOf(names);
   let index = null;
   const buildIndex = () => {
     index = new Map();
-    for (const e of entries) for (const n of [e.name, ...(e.aliases || [])]) if (!index.has(normalise(n))) index.set(normalise(n), e.i);
+    for (const e of [...entries, ...extra.values()]) for (const n of [e.name, ...(e.aliases || [])]) if (!index.has(normalise(n))) index.set(normalise(n), e.i);
   };
 
   const starCount = () => count;
   /** The names may come after the stars. */
-  const setNames = (next) => { entries = next.entries; index = null; };
+  const setNames = (next) => { entries = next.entries; extra = supplementOf(next); index = null; };
   /** The entry of cosmos-names.json of a star (names, HIP, planets), or null. */
-  const entryAt = (i) => entries[col.nameIndex[i] - 1] ?? null;
+  const entryAt = (i) => entries[col.nameIndex[i] - 1] ?? extra.get(i) ?? null;
 
   const starAt = (i) => {
     if (!Number.isInteger(i) || i < 0 || i >= count) return null;
@@ -89,7 +92,7 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     const gMag = scaled('gMag', i);
     const flags = col.flags[i];
     const bits = meta.binary.flags;
-    const entry = entries[col.nameIndex[i] - 1];
+    const entry = entryAt(i);
     const colorSource = bits.colorSource.values[(flags >> bits.colorSource.shift) & bits.colorSource.mask];
     const bpRp = thousandths(scaled('bpRp', i)); const teff = scaled('teff', i);
     // The colour to draw: a temperature read from the measured colour index, not the Gaia temperature (teff); null when colorSource is 'none' or

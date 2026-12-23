@@ -319,6 +319,20 @@ a:hover { color: var(--cyan-light); }
 .is-sky .cosmos-sky-only { display: block; }
 .is-sky #cosmosStage { cursor: grab; }
 .is-sky .cosmos-label-sun { font-weight: 500; }
+/* COS-06g: the figures of the constellations (INTERPRETIVE), drawn over the stars; the sky from Earth. */
+.cosmos-figures { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.cosmos-sky-figures { display: flex; flex-direction: column; gap: 8px; }
+.cosmos-sky-figures input:disabled + span { color: var(--muted); }
+.cosmos-sky-figures-note { font-size: 11.5px; color: var(--soft); }
+.cosmos-sky-figures .cosmos-sky-tags a { color: var(--indigo-light); }
+.cosmos-sky-tags p.cosmos-sky-figures-credit { display: block; color: var(--muted); }
+.cosmos-sky b[data-kind="interpretive"] { color: #ffd9b0; }
+.cosmos-sky b[data-kind="predicted"] { color: #c4b5fd; }
+#cosmosFiguresPartialText { color: #fcd34d; }
+.cosmos-sky-actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.cosmos-sky-earth { min-height: 40px; border-color: rgba(103, 232, 249, 0.35); background: transparent; color: var(--soft); }
+.cosmos-sky-earth[hidden] { display: none; }
+.is-earth .cosmos-not-earth { display: none; } /* from Earth the Sun is not drawn */
 
 @media (min-width: 761px) and (max-width: 1100px) {
   .cosmos-sky { width: 320px; }
@@ -331,6 +345,7 @@ a:hover { color: var(--cyan-light); }
   .cosmos-sky.is-far { border-top-color: rgba(255, 150, 110, 0.8); }
   .cosmos-sky h2 { margin-top: 2px; font-size: 17px; }
   .cosmos-sky-back { min-height: 44px; }
+  .cosmos-sky-actions { flex-direction: row; } .cosmos-sky-actions .cosmos-button { flex: 1 1 0; min-height: 44px; padding: 0 8px; font-size: 10px; letter-spacing: 0.06em; }
   .cosmos-sky-lead { font-size: 13px; }
   .cosmos-sky-star { min-height: 40px; grid-template-columns: 1fr 56px 76px; }
   .is-sky .cosmos-footer { opacity: 0; visibility: hidden; }

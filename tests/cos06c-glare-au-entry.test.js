@@ -52,7 +52,7 @@ describe('COS-06c: brightness above magnitude 0, a glare', () => {
   it('it is said as STYLISATION; the list and the labels give the real magnitudes, without "*" or "drawn as"', () => {
     const glare = 'brightness above magnitude 0 shown as glare, not to scale';
     expect(html).toContain(`<p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · ${glare} · golden Sun</p>`);
-    expect(html).toContain(`<p class="cosmos-sky-only"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · ${glare} · the Sun drawn as a star</p>`);
+    expect(html).toContain(`<p class="cosmos-sky-only"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · ${glare}<span class="cosmos-not-earth"> · the Sun drawn as a star</span></p>`); // COS-06g: the last part not from Earth
     expect(html).toContain(`<span>point glow · ${glare} · the way into the star</span>`);
     expect(html).not.toContain('drawn as magnitude 0'); expect(html).not.toContain('cosmos-sky-capped');
     expect(app).not.toContain('drawn as 0.0'); expect(app).not.toContain("' *'"); expect(app).not.toContain('setLightCap');

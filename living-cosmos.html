@@ -8,10 +8,11 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06e">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06g">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
+  <canvas id="cosmosFigures" class="cosmos-figures" aria-hidden="true"></canvas>
   <div id="cosmosLabels" class="cosmos-labels" aria-hidden="true"></div>
   <p id="cosmosCaption" class="cosmos-caption" aria-hidden="true"></p>
   <div id="cosmosTravel" class="cosmos-travel" aria-hidden="true"><p id="cosmosTravelText"></p><p class="cosmos-travel-note"><b data-kind="computed">COMPUTED</b><span id="cosmosTravelLeft"></span><b data-kind="stylised">STYLISATION</b><span>path and speed</span></p></div>
@@ -46,6 +47,9 @@
     <button id="cosmosViewSky" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="14" cy="15" r="1"/></svg>
       <span><span class="cosmos-wide">Sky from another star</span><span class="cosmos-narrow">Sky</span></span></button>
+    <button id="cosmosViewEarth" type="button">
+      <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M3 17h18"/><path d="M6 13l3-5 4 3 3-6 2 4"/><circle cx="6" cy="13" r="1"/><circle cx="9" cy="8" r="1"/><circle cx="13" cy="11" r="1"/><circle cx="16" cy="5" r="1"/></svg>
+      <span><span class="cosmos-wide">Sky from Earth</span><span class="cosmos-narrow">Earth</span></span></button>
     <button id="cosmosViewPlanets" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-20 12 12)"/></svg>
       <span><span class="cosmos-wide">Stars with planets</span><span class="cosmos-narrow">Planets</span></span></button>
@@ -156,9 +160,20 @@
         <p id="cosmosSkyReach"></p>
         <p id="cosmosSkySet" hidden></p>
       </div>
-      <dl class="cosmos-sky-sun">
+      <dl id="cosmosSkySunBox" class="cosmos-sky-sun">
         <div><dt>The Sun from here</dt><dd id="cosmosSkySun"></dd><dd id="cosmosSkySunNote" class="cosmos-star-small"></dd></div>
       </dl>
+      <div class="cosmos-sky-figures" role="group" aria-label="Constellation figures">
+        <label class="cosmos-sky-map"><input id="cosmosSkyFigures" type="checkbox" autocomplete="off"><span>Constellation figures</span></label>
+        <label class="cosmos-sky-map"><input id="cosmosSkyPartial" type="checkbox" autocomplete="off" disabled><span>Show partial figures</span></label>
+        <p id="cosmosFiguresNote" class="cosmos-sky-figures-note" role="status" hidden></p>
+        <div id="cosmosFiguresLegend" class="cosmos-sky-tags" hidden>
+          <p><b data-kind="interpretive">INTERPRETIVE</b><span id="cosmosFiguresInterpretive"></span></p>
+          <p><b data-kind="predicted">PREDICTED</b><span id="cosmosFiguresPredicted"></span></p>
+          <p id="cosmosFiguresPartialText" hidden></p>
+          <p class="cosmos-sky-figures-credit">Lines: Stellarium, sky culture “modern”, Stellarium’s team, <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license noreferrer">CC BY-SA 4.0</a>; matched to these stars by HIP and Gaia number.</p>
+        </div>
+      </div>
       <div class="cosmos-heading">Brightest in this sky</div>
       <ol id="cosmosSkyList" class="cosmos-sky-list"></ol>
       <label class="cosmos-sky-map"><input id="cosmosSkyMap" type="checkbox" checked autocomplete="off"><span id="cosmosSkyMapText"></span></label>
@@ -168,7 +183,10 @@
         <p><b data-kind="stylised">STYLISATION</b><span>point glow · brightness above magnitude 0 shown as glare, not to scale · the way into the star</span></p>
       </div>
     </div>
-    <button id="cosmosSkyBack" class="cosmos-button cosmos-sky-back" type="button">Back to the neighbourhood</button>
+    <div class="cosmos-sky-actions">
+      <button id="cosmosSkyEarth" class="cosmos-button cosmos-sky-earth" type="button">See the sky from Earth</button>
+      <button id="cosmosSkyBack" class="cosmos-button cosmos-sky-back" type="button">Back to the neighbourhood</button>
+    </div>
   </aside>
 
   <footer class="cosmos-footer cosmos-ui">
@@ -189,7 +207,7 @@
       <p><b data-kind="observed">OBSERVED</b> places, colours, Milky Way · ESA/Gaia/DPAC</p>
       <p><b data-kind="computed">COMPUTED</b> brightness from the camera’s place, compressed (flux<sup>0.65</sup>)</p>
       <p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · brightness above magnitude 0 shown as glare, not to scale · golden Sun</p>
-      <p class="cosmos-sky-only"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · brightness above magnitude 0 shown as glare, not to scale · the Sun drawn as a star</p>
+      <p class="cosmos-sky-only"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · brightness above magnitude 0 shown as glare, not to scale<span class="cosmos-not-earth"> · the Sun drawn as a star</span></p>
       <p>Milky Way: <a href="https://sci.esa.int/web/gaia/-/the-colour-of-the-sky-from-gaia-s-early-data-release-3-equirectangular-projection" rel="noreferrer">the colour of the sky from Gaia’s EDR3</a>, ESA/Gaia/DPAC, acknowledgement A. Moitinho, <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/" rel="license noreferrer">CC BY-SA 3.0 IGO</a>. Adapted here: re-encoded, dimmed and reprojected on the sky around the camera; the adaptation is under the same licence.</p>
       <p id="cosmosSources" class="cosmos-wide"></p>
     </div>

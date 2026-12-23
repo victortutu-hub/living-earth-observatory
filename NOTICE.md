@@ -288,6 +288,41 @@ repository.
 The file address, its SHA-256, the check of the orientation and the list of
 changes are in `assets/cosmos/gaia-edr3-sky.json`.
 
+## Living Cosmos Constellation Figures And Gliese Names (COS-06g)
+
+`assets/cosmos/cosmos-figures.json` holds the lines of the constellations and
+asterisms of the Stellarium sky culture “modern”, matched to the stars of this
+data. It is **not** covered by the licence of this repository.
+
+- Source: Stellarium, `skycultures/modern/index.json`, commit
+  `69b2bf384e8eea3438208f5f6e1a9c410b87db5f` of
+  https://github.com/Stellarium/stellarium (address, date and SHA-256 in the
+  file). Authors, in the words of `skycultures/modern/description.md`:
+  “Stellarium's team”.
+- Licence, in the words of the same file: “Text and data: CC BY-SA 4.0”
+  (https://creativecommons.org/licenses/by-sa/4.0/). The illustrations of that
+  sky culture (Free Art License) are not used.
+- Adapted: only the lines and the English names of the figures are kept; the HIP
+  and Gaia DR3 numbers of their ends are replaced by the indices of the stars of
+  `assets/cosmos/stars-100pc.bin` (matched by identifier only), and the ends
+  that are not in this data are listed with their Hipparcos direction and
+  parallax. The adapted file is distributed under the same licence,
+  CC BY-SA 4.0.
+- The figures are a cultural convention, shown as `interpretive`; their places
+  in time follow the predicted motion of their stars.
+- The HIP numbers are matched to Gaia through `gaiadr3.hipparcos2_best_neighbour`
+  and `gaiadr4.dr3_neighbourhood` (ESA/Gaia/DPAC, CC BY-NC 3.0 IGO, as above)
+  and, for the Hipparcos stars that table leaves out, through Kervella, P.,
+  Arenou, F. & Thévenin, F. 2022, A&A 657, A7, table A1
+  (doi:10.1051/0004-6361/202142146; VizieR J/A+A/657/A7, read through the CfA
+  mirror). Directions and parallaxes of the missing ends: ESA 1997, The
+  Hipparcos and Tycho Catalogues (VizieR I/239), CC BY-NC 3.0 IGO, “Credit: ESA”.
+- Gliese names: the `supplement` of `assets/cosmos/cosmos-names.json` gives the
+  stars that have no other name their name in Gliese, W. & Jahreiss, H. 1991,
+  Preliminary Version of the Third Catalogue of Nearby Stars (CNS3, VizieR
+  V/70A), linked CNS3 → HD → HIP (the HD column of the Hipparcos catalogue) →
+  Gaia DR3 → DR4 by the same rule.
+
 ## Bundled Earth Surface Texture
 
 - `assets/blue-marble-ng-4096x2048.jpg`: NASA Blue Marble: Next Generation
