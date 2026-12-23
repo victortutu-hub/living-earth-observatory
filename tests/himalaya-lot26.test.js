@@ -196,7 +196,7 @@ describe('LOT 26: page wiring (opt-in, zero cost while off)', () => {
   it('switch OFF by default next to Routes/Camps; CSS bumped for the glacier labels', () => {
     const html = text('living-himalaya.html');
     expect(html).toContain('<button id="himalayaGlaciersSwitch" class="himalaya-switch" type="button" role="switch" aria-checked="false">');
-    expect(html).toContain('./styles/himalaya.css?v=himalayaLot26');
+    expect(html).toContain('./styles/himalaya.css?v=himFix01'); // HIM-FIX-01 (later bump)
     expect(text('styles/himalaya.css')).toContain('.himalaya-camp-label.is-glacier { color: #9feaff; }');
   });
 

@@ -46,7 +46,7 @@ describe('LOT 27: short map labels', () => {
   });
 
   it('no CSS change (no ?v= bump needed) and the asset is unchanged', () => {
-    expect(text('living-himalaya.html')).toContain('./styles/himalaya.css?v=himalayaLot26');
+    expect(text('living-himalaya.html')).toContain('./styles/himalaya.css?v=himFix01'); // HIM-FIX-01 (later bump)
     expect(HIMALAYA_GLACIERS_ASSET.file).toBe('assets/himalaya/glaciers-d6ac5aac10.bin');
   });
 });

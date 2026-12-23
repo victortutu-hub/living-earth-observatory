@@ -124,7 +124,7 @@ describe('LOT 90: Living Himalaya in snow light', () => {
   it('from its card, Return goes back to the Atlas; entered from the Earth, still back to the Earth', () => {
     const controller = text('src/atlas/observatory-module-controller.js');
     expect(controller).toContain('enter(observatory, { fromAtlas: Boolean(observatory.parent) })');
-    expect(controller).toContain('(history.state?.[FROM_PARENT_KEY] || history.state?.[FROM_ATLAS_KEY])) history.back();');
+    expect(controller).toContain('(history.state?.[FROM_PARENT_KEY] || history.state?.[FROM_ATLAS_KEY])) leaveMountedEntries();');
     expect(controller).toContain("void switchTo(request.id, { focus: request.focus, time: request.time, history: 'push', fromParent: true });");
   });
 });

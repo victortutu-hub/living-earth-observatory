@@ -70,7 +70,7 @@ describe('Earth sends the time only when the timeline is not on Live', () => {
     expect(historicalSceneTime(null)).toBeNull();
   });
 
-  it('posts {type, id, focus[, time]} when embedded and adds &time= when standalone', () => {
+  it('posts {type, id, focus[, time]} when embedded; standalone opens the canonical route, without the time (HIM-FIX-01)', () => {
     const posted = [];
     const parent = { postMessage: (data, origin) => posted.push({ data, origin }) };
     const embedded = { parent, location: { origin: 'https://lumi.test', href: 'https://lumi.test/earth-eonet-relief.html' } };
@@ -81,7 +81,7 @@ describe('Earth sends the time only when the timeline is not on Live', () => {
     const self = { location: { href: 'https://lumi.test/earth-eonet-relief.html', assign: vi.fn() } };
     self.parent = self;
     enterHimalaya('k2', { win: self, time: '2026-11-06T05:00:00.000Z' });
-    expect(self.location.assign).toHaveBeenCalledWith('https://lumi.test/living-himalaya.html?focus=k2&time=2026-11-06T05%3A00%3A00.000Z');
+    expect(self.location.assign).toHaveBeenCalledWith('https://lumi.test/#living-himalaya/k2'); // the time never travels in the address
   });
 });
 
