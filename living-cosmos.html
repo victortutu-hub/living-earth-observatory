@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cellipse cx='32' cy='32' rx='26' ry='11' fill='none' stroke='%236366F1' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23FBBF24'/%3E%3C/svg%3E">
   <meta name="description" content="Living Cosmos: the Sun among the stars within 100 parsecs, placed where Gaia measured them.">
   <link rel="stylesheet" href="./styles/inter.css?v=lot30inter1">
-  <link rel="stylesheet" href="./styles/cosmos.css?v=cos04c">
+  <link rel="stylesheet" href="./styles/cosmos.css?v=cos06">
 </head>
 <body class="is-starting">
   <canvas id="cosmosStage" tabindex="0" role="img" aria-label="The stars around the Sun in three dimensions. Drag to turn, scroll or pinch to zoom, drag with the right button or two fingers to move; arrow keys turn, plus and minus zoom."></canvas>
@@ -43,9 +43,9 @@
     <button id="cosmosViewHr" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M7 8c3 2 6 6 11 9"/><circle cx="16" cy="7" r="1"/><circle cx="9" cy="17" r="1"/></svg>
       <span><span class="cosmos-wide">Colour–brightness (HR)</span><span class="cosmos-narrow">HR</span></span></button>
-    <button type="button" disabled>
+    <button id="cosmosViewSky" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1"/><circle cx="15" cy="8" r="1"/><circle cx="14" cy="15" r="1"/></svg>
-      <span><span class="cosmos-wide">Sky from another star</span><span class="cosmos-narrow">Sky</span><small>coming soon</small></span></button>
+      <span><span class="cosmos-wide">Sky from another star</span><span class="cosmos-narrow">Sky</span></span></button>
     <button id="cosmosViewPlanets" type="button">
       <svg class="cosmos-wide" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="9" ry="3.5" transform="rotate(-20 12 12)"/></svg>
       <span><span class="cosmos-wide">Stars with planets</span><span class="cosmos-narrow">Planets</span></span></button>
@@ -102,7 +102,39 @@
       </div>
       <div id="cosmosStarTags" class="cosmos-star-tags"></div>
     </div>
-    <button id="cosmosStarFly" class="cosmos-button cosmos-star-fly" type="button">Fly to this star</button>
+    <div class="cosmos-star-actions">
+      <button id="cosmosStarFly" class="cosmos-button cosmos-star-fly" type="button">Fly to this star</button>
+      <button id="cosmosStarSky" class="cosmos-button cosmos-star-sky" type="button">See the sky from here</button>
+    </div>
+  </aside>
+
+  <aside id="cosmosSky" class="cosmos-sky cosmos-ui" aria-labelledby="cosmosSkyHost" hidden>
+    <div class="cosmos-sky-head">
+      <div class="cosmos-heading">This sky</div>
+      <h2 id="cosmosSkyHost"></h2>
+    </div>
+    <div class="cosmos-sky-body" tabindex="0" role="group" aria-label="About this sky">
+      <p id="cosmosSkySentence" class="cosmos-sky-lead"></p>
+      <p id="cosmosSkyFar" class="cosmos-sky-far" role="note" hidden></p>
+      <div class="cosmos-sky-limits" role="note">
+        <p id="cosmosSkyLimit"></p>
+        <p id="cosmosSkyReach"></p>
+        <p id="cosmosSkySet" hidden></p>
+      </div>
+      <dl class="cosmos-sky-sun">
+        <div><dt>The Sun from here</dt><dd id="cosmosSkySun"></dd><dd id="cosmosSkySunNote" class="cosmos-star-small"></dd></div>
+      </dl>
+      <div class="cosmos-heading">Brightest in this sky</div>
+      <p class="cosmos-sky-capped">* brighter than magnitude 0 from here: drawn as magnitude 0 (size and light); the value shown is the real one.</p>
+      <ol id="cosmosSkyList" class="cosmos-sky-list"></ol>
+      <label class="cosmos-sky-map"><input id="cosmosSkyMap" type="checkbox" checked autocomplete="off"><span id="cosmosSkyMapText"></span></label>
+      <div class="cosmos-sky-tags">
+        <p><b data-kind="computed">COMPUTED</b><span>positions and magnitudes from this point, m = M<sub>G</sub> + 5 log<sub>10</sub>(d / 10 pc)</span></p>
+        <p><b data-kind="observed">OBSERVED</b><span>from the data: Gaia DR4 / Hipparcos</span></p>
+        <p><b data-kind="stylised">STYLISATION</b><span>point glow · the way into the star</span></p>
+      </div>
+    </div>
+    <button id="cosmosSkyBack" class="cosmos-button cosmos-sky-back" type="button">Back to the neighbourhood</button>
   </aside>
 
   <footer class="cosmos-footer cosmos-ui">
@@ -122,7 +154,8 @@
     <div class="cosmos-credits">
       <p><b data-kind="observed">OBSERVED</b> places, colours, Milky Way · ESA/Gaia/DPAC</p>
       <p><b data-kind="computed">COMPUTED</b> brightness from the camera’s place, compressed (flux<sup>0.65</sup>)</p>
-      <p><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · golden Sun</p>
+      <p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · golden Sun</p>
+      <p class="cosmos-sky-only"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · the Sun drawn as a star</p>
       <p>Milky Way: <a href="https://sci.esa.int/web/gaia/-/the-colour-of-the-sky-from-gaia-s-early-data-release-3-equirectangular-projection" rel="noreferrer">the colour of the sky from Gaia’s EDR3</a>, ESA/Gaia/DPAC, acknowledgement A. Moitinho, <a href="https://creativecommons.org/licenses/by-sa/3.0/igo/" rel="license noreferrer">CC BY-SA 3.0 IGO</a>. Adapted here: re-encoded, dimmed and reprojected on the sky around the camera; the adaptation is under the same licence.</p>
       <p id="cosmosSources" class="cosmos-wide"></p>
     </div>

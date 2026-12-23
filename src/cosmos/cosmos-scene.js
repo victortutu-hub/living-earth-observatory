@@ -13,6 +13,9 @@
 //   * COS-04: on the diagram the colour is a continuous scale on the measured BP-RP (cosmos-colour.js, bpRpColour); the stars
 //     with planets (REPORTED) get a thin golden ring, the others step back; while the camera flies to a star, what is far
 //     before or behind it is a little out of focus (STYLISATION, desktop only), only for the stars bright enough to show it.
+//   * COS-06, the sky from another star: the camera stands in a star, which is not drawn (uHostIndex); the brightness is the
+//     same rule from there; stars brighter than magnitude 0 are drawn as magnitude 0 (uMaxLight); the Sun is a star there, in
+//     its own colour, without the floor of its marker.
 // The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { RAMP, RAMP_STOPS, starColour } from './cosmos-colour.js';
@@ -43,6 +46,7 @@ export const HALO = Object.freeze({ from: 0.5, full: 6, peak: 1.5 }); // peak: t
 export const pointSize = (light) => Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(light)));
 const NO_MAGNITUDE = 99; // the three stars without a G magnitude: a fixed faint light (BRIGHTNESS.unknown); also for a missing BP-RP
 const MARKER_LIGHT = 3;
+export const NO_CAP = 1e30; // COS-06: the light cap when there is none (every view but the sky from a star)
 
 // ---- What the stars give to the scene (pure) ------------------------------------------------------------------------
 export function createStarArrays(count) {
@@ -87,6 +91,7 @@ export const STAR_VERTEX = `
   uniform float uDpr; uniform float uReveal; uniform float uFloor; uniform float uOpacity;
   uniform float uFlight; uniform vec4 uMap; uniform vec4 uFrame; uniform vec2 uPoint; // the diagram: t, (BP-RP, M_G) -> clip space, its edges, (peak, core px)
   uniform vec3 uRamp[${RAMP_STOPS.length}]; uniform float uRampOn; uniform float uDim; uniform vec2 uFocus; // uFocus: the distance in focus (pc), the blur far from it (CSS px)
+  uniform float uMaxLight; uniform int uHostIndex; uniform float uHostFade; // COS-06: the light cap of the sky from a star; the star the camera stands in
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
   const float LOG10 = 0.30102999566; const float FLIGHT_SPREAD = ${f(FLIGHT.spread)}; const float FLIGHT_FADE = ${f(FLIGHT.fade)};
   void main() {
@@ -96,6 +101,7 @@ export const STAR_VERTEX = `
     float light = exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / LOG10) * (m - ${f(BRIGHTNESS.zero)}));
     if (aAbsG > 90.0) light = ${f(BRIGHTNESS.unknown)};
     light = max(light, uFloor);
+    light = min(light, uMaxLight); // COS-06; elsewhere uMaxLight is far above any light, nothing changes
     float size = clamp(${f(POINT_PX.scale)} * sqrt(light), ${f(POINT_PX.min)}, ${f(POINT_PX.max)});
     vCore = uDpr * min(0.6 + sqrt(light), 6.0); // 0.6: a point 1 px wide at half its light
     vRadius = max(0.5 * size * uDpr, 2.2 * vCore); // room for the soft edge, so that a faint star does not flicker between pixels
@@ -129,6 +135,7 @@ export const STAR_VERTEX = `
         vColour = mix(aColour, mix(uRamp[i], uRamp[i + 1], u - float(i)), e);
       }
     }
+    if (gl_VertexID == uHostIndex) vPeak *= 1.0 - uHostFade; // COS-06: the star the camera stands in is not drawn; -1 elsewhere
     gl_PointSize = 2.0 * vRadius;
   }`;
 const STAR_FRAGMENT = `
@@ -217,7 +224,8 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 },
       uFlight: { value: 0 }, uMap: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4(-1, -1, 1, 1) }, uPoint: { value: new THREE.Vector2(1, 1) },
-      uRamp: { value: RAMP_STOPS.map((c) => new THREE.Vector3(...c)) }, uRampOn: { value: 1 }, uDim: { value: 1 }, uFocus: { value: new THREE.Vector2(1, 0) } },
+      uRamp: { value: RAMP_STOPS.map((c) => new THREE.Vector3(...c)) }, uRampOn: { value: 1 }, uDim: { value: 1 }, uFocus: { value: new THREE.Vector2(1, 0) },
+      uMaxLight: { value: NO_CAP }, uHostIndex: { value: -1 }, uHostFade: { value: 0 } },
   }));
   const pointGeometry = (positions, colour, absG, bpRp, late) => {
     const g = own(new THREE.BufferGeometry());
@@ -334,6 +342,15 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     /** shown: 0..1 for each ring. */
     setRings(shown) { rings.forEach(({ line, opacity }, i) => { line.material.opacity = opacity * shown[i]; line.visible = shown[i] > 0.001; }); },
     setSun(shown) { sun.material.uniforms.uOpacity.value = shown; sun.visible = shown > 0.001; },
+    /** COS-06: the star the camera stands in (its index in the set, -1: none) and how much it is hidden (0..1). */
+    setHostStar(index, fade) { stars.material.uniforms.uHostIndex.value = index ?? -1; stars.material.uniforms.uHostFade.value = index === null || index < 0 ? 0 : fade; },
+    /** COS-06: no star is drawn brighter than this light (null: no cap). */
+    setLightCap(light) { for (const { uniforms } of [stars.material, sun.material]) uniforms.uMaxLight.value = light ?? NO_CAP; },
+    /** COS-06: the Sun as a star (its colour, no marker floor), or null for the golden marker. */
+    setSunAsStar(colour) {
+      const attribute = sun.geometry.getAttribute('aColour'); attribute.array.set(colour ?? [gold.r, gold.g, gold.b]); attribute.needsUpdate = true;
+      sun.material.uniforms.uFloor.value = colour ? 0 : MARKER_LIGHT;
+    },
     /** shiftY: how far below the middle of the screen the look points (CSS px). */
     setCamera({ position, forward, fovDeg, shiftY = 0 }) {
       camera.fov = fovDeg; camera.aspect = size.width / size.height;

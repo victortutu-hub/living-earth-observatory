@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import { expect, vi } from 'vitest';
 import { startCosmos } from '../../src/cosmos/cosmos-app.js';
-import { RING_RADII_PC, countWithinRings, createStarArrays, fillStarArrays, starLight, uncertaintySegments } from '../../src/cosmos/cosmos-scene.js';
+import { RING_RADII_PC, countWithinRings, createStarArrays, displayLight, fillStarArrays, starLight, uncertaintySegments } from '../../src/cosmos/cosmos-scene.js';
 
 const asset = (name) => fs.readFileSync(new URL(`../../assets/cosmos/${name}`, import.meta.url));
 const meta = JSON.parse(asset('cosmos-meta.json')); const names = JSON.parse(asset('cosmos-names.json'));
@@ -27,9 +27,9 @@ export function page({ small = false, reduced = false, seen = false } = {}) {
   return { doc, win, body, tick, key: (key) => listeners.fire('keydown', { key }), $: doc.getElementById, storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } };
 }
 export function kit() {
-  const cameras = []; const sets = []; const skies = []; const diagrams = []; const rings = []; const hosts = []; const focus = []; let disposed = 0;
-  const scene = { setStars: (p, a) => sets.push(a.count), setReveal() {}, setSegments() {}, setSky() {}, setSkyShown: (v) => skies.push(v), setRings: (v) => rings.push(v), setSegmentsShown() {}, setDiagram: (d) => diagrams.push(structuredClone(d)), setSun() {}, setHosts: (h) => hosts.push(h), setHostsShown() {}, setFocus: (d, px) => focus.push(px), setCamera: (c) => cameras.push(c), resize() {}, render() {}, project: () => null, dispose() { disposed += 1; } };
-  return { cameras, sets, skies, diagrams, rings, hosts, focus, get disposed() { return disposed; }, loadScene: async () => ({ RING_RADII_PC, countWithinRings, createStarArrays, fillStarArrays, starLight, uncertaintySegments, createCosmosScene: () => scene }) };
+  const cameras = []; const sets = []; const skies = []; const diagrams = []; const rings = []; const hosts = []; const focus = []; const hostStar = []; const caps = []; const sunAsStar = []; let disposed = 0;
+  const scene = { setStars: (p, a) => sets.push(a.count), setReveal() {}, setSegments() {}, setSky() {}, setSkyShown: (v) => skies.push(v), setRings: (v) => rings.push(v), setSegmentsShown() {}, setDiagram: (d) => diagrams.push(structuredClone(d)), setSun() {}, setHosts: (h) => hosts.push(h), setHostsShown() {}, setFocus: (d, px) => focus.push(px), setCamera: (c) => cameras.push(c), setHostStar: (i, fade) => hostStar.push([i, fade]), setLightCap: (l) => caps.push(l), setSunAsStar: (c) => sunAsStar.push(c), resize() {}, render() {}, project: () => null, dispose() { disposed += 1; } };
+  return { cameras, sets, skies, diagrams, rings, hosts, focus, hostStar, caps, sunAsStar, get disposed() { return disposed; }, loadScene: async () => ({ RING_RADII_PC, countWithinRings, createStarArrays, displayLight, fillStarArrays, starLight, uncertaintySegments, createCosmosScene: () => scene }) };
 }
 function runtimeOf(fail = () => false) {
   const asked = [];
