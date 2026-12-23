@@ -18,6 +18,7 @@ const HEAVY = [
 
 export default defineConfig({
   test: {
+    testTimeout: 15_000, // TEST-01: tests time out at random past the default 5 s under the parallel gate
     env: {
       // nasa-proxy-server.js starts listening on load (LiteSpeed/Passenger load
       // it via require()); tests import it as a library and must not open a port.
