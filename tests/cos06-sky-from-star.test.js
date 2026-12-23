@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { start } from './helpers/cosmos-page.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
 import { FOV_DEG } from '../src/cosmos/cosmos-camera.js';
-import { NO_CAP, STAR_VERTEX, apparentMagnitude as sceneMagnitude, createStarArrays, displayLight, fillStarArrays } from '../src/cosmos/cosmos-scene.js';
-import { DATA_LIMIT_TEXT, MAP_TEXT, SKY_VIEW, apparentMagnitude, brightestFrom, createSkyLook, entryPose, formatMagnitude, formatSkyDistance, isCapped, lookToward, skyTexts, sunMagnitudeFrom } from '../src/cosmos/cosmos-sky-view.js';
+import { NO_CAP, STAR_VERTEX, apparentMagnitude as sceneMagnitude, createStarArrays, fillStarArrays } from '../src/cosmos/cosmos-scene.js';
+import { DATA_LIMIT_TEXT, MAP_TEXT, SKY_VIEW, apparentMagnitude, brightestFrom, createSkyLook, entryPose, formatMagnitude, formatSkyDistance, lookToward, skyTexts, sunMagnitudeFrom } from '../src/cosmos/cosmos-sky-view.js';
 
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));
 const meta = JSON.parse(file('assets/cosmos/cosmos-meta.json')); const names = JSON.parse(file('assets/cosmos/cosmos-names.json'));
@@ -44,14 +44,14 @@ describe('COS-06: the magnitudes from another star', () => {
     // A slow look at every star gives the same ten.
     const all = []; for (let i = 1; i < full.starCount(); i += 1) if (arrays.absG[i] < 90) all.push(apparentMagnitude(arrays.absG[i], Math.hypot(...place(i).map((c, k) => c - place(0)[k]))));
     all.push(sun.m); all.sort((a, b) => a - b); fromProxima.forEach((s, k) => expect(s.m).toBeCloseTo(all[k], 9));
-    expect(STAR_VERTEX).toContain('if (gl_VertexID == uHostIndex) vPeak *= 1.0 - uHostFade;');
+    expect(STAR_VERTEX).toContain('if (gl_VertexID == uHostIndex) { vPeak *= 1.0 - uHostFade; vGlarePeak *= 1.0 - uHostFade; }');
   }, 20000);
 
-  it('a very near star is drawn capped at magnitude 0; its real magnitude stays in the list and its label', () => {
-    const fromA = sky(1, 3); const b = fromA[0]; expect(b.i).toBe(2); expect(b.d * 206264.8).toBeGreaterThan(20); expect(b.d * 206264.8).toBeLessThan(40); // B is ~28 AU from A in the data
-    expect(b.m).toBeLessThan(-15); expect(b.capped).toBe(true); expect(isCapped(SKY_VIEW.capMag - 0.01)).toBe(true); expect(isCapped(SKY_VIEW.capMag)).toBe(false);
-    expect(formatSkyDistance(b.d)).toMatch(/^\d+ AU$/); expect(formatSkyDistance(1.302)).toBe('1.30 pc'); expect(formatSkyDistance(57.31)).toBe('57.3 pc');
-    expect(STAR_VERTEX).toContain('light = min(light, uMaxLight);'); expect(NO_CAP).toBeGreaterThan(1e20); expect(SKY_VIEW.capMag).toBe(0);
+  it('a very near star keeps its real magnitude in the list; COS-06c: nothing is capped, it is written in AU', () => {
+    const fromA = sky(1, 3); const b = fromA[0]; expect(b.i).toBe(2); expect(b.d * 206264.8).toBeGreaterThan(20); expect(b.d * 206264.8).toBeLessThan(40); // B is ~23 AU from A in the data
+    expect(b.m).toBeLessThan(-15); expect(b).not.toHaveProperty('capped');
+    expect(formatSkyDistance(b.d)).toMatch(/^\d+\.\d AU \(\d+\.\d light-hours\)$/); expect(formatSkyDistance(1.302)).toBe('1.30 pc'); expect(formatSkyDistance(57.31)).toBe('57.3 pc');
+    expect(STAR_VERTEX).toContain('light = min(light, uMaxLight);'); expect(NO_CAP).toBeGreaterThan(1e20); expect(SKY_VIEW.capMag).toBe(0); // the page never sets a cap
   });
 
   it('the limits of the data: the 100 pc sentence, the reach away from the Sun, a stronger warning beyond 50 pc', () => {
@@ -87,7 +87,7 @@ describe('COS-06: in the page', () => {
     const panel = html.slice(html.indexOf('<aside id="cosmosSky"'), html.indexOf('</aside>', html.indexOf('<aside id="cosmosSky"')));
     expect(panel).toContain('>This sky<'); expect(panel).toContain('data-kind="computed">COMPUTED'); expect(panel).toContain('data-kind="observed">OBSERVED'); expect(panel).toContain('Gaia DR4 / Hipparcos');
     expect(panel).not.toMatch(/constellation/i);
-    expect(html).toContain('<p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · golden Sun</p>'); expect(html).toContain('the Sun drawn as a star</p>'); // the Sun is a star there, not the golden marker
+    expect(html).toContain('<p class="cosmos-not-sky"><b data-kind="stylised">STYLISATION</b> point glow · star sizes not to scale · brightness above magnitude 0 shown as glare, not to scale · golden Sun</p>'); expect(html).toContain('the Sun drawn as a star</p>'); // the Sun is a star there, not the golden marker
     expect(css).toContain('.cosmos-sky-only, .is-sky .cosmos-not-sky { display: none; }'); expect(css).toContain('.is-sky .cosmos-sky-only { display: block; }');
     expect(css).toMatch(/@media \(max-width: 760px\) \{\n {2}\.cosmos-star-actions[\s\S]*\.cosmos-sky \{ left: 0; right: 0; top: auto; bottom: 0;/); // a sheet from the bottom on a phone
   });
@@ -99,7 +99,7 @@ describe('COS-06: in the page', () => {
     expect(app.travel).toBeNull(); expect(app.sky).toMatchObject({ i: 0, entry: null }); expect(p.body.classList.contains('is-sky')).toBe(true);
     expect(p.$('cosmosViewSky').getAttribute('aria-current')).toBe('true'); expect(p.$('cosmosSky').hidden).toBe(false); expect(p.$('cosmosStar').hidden).toBe(true);
     const cam = k.cameras.at(-1); expect(cam.position).toEqual(place(0)); expect(cam.fovDeg).toBe(60); cam.forward.forEach((v, a) => expect(v).toBeCloseTo(-place(0)[a] / Math.hypot(...place(0)), 6));
-    expect(k.hostStar.at(-1)).toEqual([0, 1]); expect(k.caps.at(-1)).toBeCloseTo(displayLight(SKY_VIEW.capMag), 9); expect(k.sunAsStar.at(-1)).toHaveLength(3);
+    expect(k.hostStar.at(-1)).toEqual([0, 1]); expect(k.caps).toEqual([]); expect(k.sunAsStar.at(-1).colour).toHaveLength(3); expect(k.sunAsStar.at(-1).amount).toBe(1); // COS-06c: no cap; the Sun a star at the end of the way in
     expect(p.$('cosmosSkyHost').textContent).toBe('From Proxima Centauri');
     expect(p.$('cosmosSkySentence').textContent).toBe('From Proxima Centauri, the Sun would be a magnitude 0.2 star.');
     expect(p.$('cosmosSkyLimit').textContent).toBe(DATA_LIMIT_TEXT); expect(p.$('cosmosSkyReach').textContent).toContain('reaches only 98.7 pc'); expect(p.$('cosmosSkyFar').hidden).toBe(true);
@@ -127,7 +127,7 @@ describe('COS-06: in the page', () => {
       if (how === 'esc') p.key('Escape'); else p.$('cosmosSkyBack').fire('click'); p.tick();
       expect(app.sky).toBeNull(); expect(p.body.classList.contains('is-sky')).toBe(false); expect(p.$('cosmosSky').hidden).toBe(true);
       expect(app.chosen.i).toBe(0); expect(p.$('cosmosStar').hidden).toBe(false); expect(p.$('cosmosView3d').getAttribute('aria-current')).toBe('true');
-      expect(k.hostStar.at(-1)).toEqual([-1, 0]); expect(k.caps.at(-1)).toBeNull(); expect(k.sunAsStar.at(-1)).toBeNull();
+      expect(k.hostStar.at(-1)).toEqual([-1, 0]); expect(k.caps).toEqual([]); expect(k.sunAsStar.at(-1)).toBeNull();
       expect(Math.hypot(...k.cameras.at(-1).position.map((c, a) => c - place(0)[a]))).toBeGreaterThan(0.01); // outside the star again
       expect(runtime.asked.length).toBe(asked); app.destroy();
     }

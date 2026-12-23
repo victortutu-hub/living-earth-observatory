@@ -7,8 +7,23 @@ export const lightYears = (pc) => pc * LIGHT_YEARS_PER_PC;
 export const formatLightYears = (pc) => lightYears(pc).toFixed(lightYears(pc) < 100 ? 2 : 1);
 const thousands = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
+export const AU_PER_PC = 206264.806;
+export const SHORT_PC = 0.1; // COS-06c: below it a distance is written in astronomical units
+const LIGHT_HOURS_PER_AU = 499.004784 / 3600; // light travel time over 1 AU (IAU 2012)
+/**
+ * COS-06c: a distance below 0.1 pc, in AU with its light travel time: "23.5 AU (3.3 light-hours)", "~13,000 AU (75 light-days)".
+ * From 1000 AU on two significant figures with "~": the distance between two stars is then the difference of two parallaxes.
+ */
+export function shortDistanceParts(pc) {
+  const au = pc * AU_PER_PC; const hours = au * LIGHT_HOURS_PER_AU;
+  const length = au < 100 ? au.toFixed(1) : au < 1000 ? String(Math.round(au)) : `~${thousands(Number(au.toPrecision(2)))}`;
+  return { length: `${length} AU`, time: hours < 48 ? `${hours.toFixed(1)} light-hours` : `${Math.round(hours / 24)} light-days` };
+}
+export const formatShortDistance = (pc) => { const { length, time } = shortDistanceParts(pc); return `${length} (${time})`; };
+
 /** The distance and its 16-84 % interval, with as many decimals as the interval needs to be seen (1 to 5). */
 export function formatDistance({ dist16, dist50, dist84 }) {
+  if (dist50 < SHORT_PC) return { value: formatShortDistance(dist50), interval: null }; // COS-06c (no star of the data is that near the Sun)
   if (dist16 === null || dist84 === null) return { value: `${dist50.toFixed(2)} pc`, interval: null };
   const digits = Math.min(5, Math.max(1, Math.ceil(-Math.log10(dist84 - dist16))));
   return { value: `${dist50.toFixed(Math.min(3, digits))} pc`, interval: `${dist16.toFixed(digits)}–${dist84.toFixed(digits)} pc` };

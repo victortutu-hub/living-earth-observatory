@@ -4,6 +4,8 @@
 // the host, no extinction - the same rule as the rest of the page (cosmos-scene.js, apparentMagnitude).
 // The limits of the data are said on the page, not in a footnote: only the stars within 100 pc of the Sun are here.
 // No import of cosmos-scene.js: that would bring three.js before the page asks for it. The same formula, tested equal.
+// COS-06c: no cap any more: a star brighter than magnitude 0 is drawn with a glare (cosmos-scene.js), its magnitude written as it is.
+import { formatShortDistance, SHORT_PC } from './cosmos-star.js';
 
 /** Apparent G magnitude of a star of absolute magnitude absG seen from dPc parsecs (no extinction), as cosmos-scene.js. */
 export const apparentMagnitude = (absG, dPc) => absG + 5 * Math.log10(dPc / 10);
@@ -12,13 +14,12 @@ export const SKY_VIEW = Object.freeze({
   fovDeg: 60, minFovDeg: 30, maxFovDeg: 120, // the field: scroll or pinch between 30 and 120 degrees
   maxElevation: (89 * Math.PI) / 180,
   entryMs: 2500, // from the end of the flight into the star, turning to the Sun (STYLISATION)
-  capMag: 0, // a star brighter than this is drawn as one of this magnitude (size and light); its label gives the real one
+  capMag: 0, // COS-06c: where the disc stops growing and the glare begins (cosmos-scene.js, DISC_MAG); nothing is capped any more
   farPc: 50, // beyond it the warning about the missing half of the sky is stronger
   mapLight: 0.5, // the Gaia map, dimmed again: it is the sky seen from the Sun
   listSize: 10, labels: 4,
 });
 const UNKNOWN = 90; // cosmos-scene.js stores 99 for a star without a G magnitude
-const AU_PER_PC = 206264.806;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
 const unit = (v) => { const n = Math.hypot(...v); return v.map((c) => c / n); };
@@ -28,28 +29,25 @@ export function formatMagnitude(m) {
   const r = Math.round(m * 10) / 10;
   return `${r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}`;
 }
-/** A distance from the host: in AU below 0.01 pc (Alpha Centauri B from A), else in pc. */
+/** A distance from the host: COS-06c, in AU below 0.1 pc (cosmos-star.js, formatShortDistance), else in pc. */
 export function formatSkyDistance(pc) {
-  if (pc < 0.01) return `${Math.round(pc * AU_PER_PC).toLocaleString('en-US')} AU`;
+  if (pc < SHORT_PC) return formatShortDistance(pc);
   return `${pc.toFixed(pc < 10 ? 2 : 1)} pc`;
 }
 
 /** The apparent magnitude of the Sun seen from a place (pc from the Sun). */
 export const sunMagnitudeFrom = (at, sunAbsG) => apparentMagnitude(sunAbsG, Math.hypot(...at));
 
-/** Is a star of apparent magnitude m drawn capped? */
-export const isCapped = (m) => m < SKY_VIEW.capMag;
-
 /**
  * The n brightest of this sky, brightest first: every star of the set but the host, and the Sun.
- * absG: per star, 99 when unknown (createStarArrays); at: the host's place. -> [{ i ('sun' for the Sun), m, d, at, capped }]
+ * absG: per star, 99 when unknown (createStarArrays); at: the host's place. -> [{ i ('sun' for the Sun), m, d, at }]
  */
 export function brightestFrom({ positions, absG, count, host, at, sunAbsG, n = SKY_VIEW.listSize }) {
   const best = []; // sorted by m
   const offer = (i, m, d, place) => {
     if (best.length === n && m >= best[n - 1].m) return;
     let k = best.length; while (k > 0 && best[k - 1].m > m) k -= 1;
-    best.splice(k, 0, { i, m, d, at: place, capped: isCapped(m) });
+    best.splice(k, 0, { i, m, d, at: place });
     if (best.length > n) best.pop();
   };
   for (let i = 0; i < count; i += 1) {

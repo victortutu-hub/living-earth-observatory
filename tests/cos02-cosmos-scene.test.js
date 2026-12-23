@@ -10,7 +10,7 @@ import { LIMITS, cameraPosition, clampView, createCameraControl, finalView } fro
 import { NEUTRAL, blackBodyXy, starColour } from '../src/cosmos/cosmos-colour.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
 import { OPENING, createOpening, openingMode, openingState } from '../src/cosmos/cosmos-opening.js';
-import { BRIGHTNESS, HALO, POINT_PX, RING_RADII_PC, STAR_VERTEX, apparentMagnitude, countWithinRings, createStarArrays, displayLight, fillStarArrays, pointSize, uncertaintySegments } from '../src/cosmos/cosmos-scene.js';
+import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX, RING_RADII_PC, STAR_VERTEX, apparentMagnitude, countWithinRings, createStarArrays, displayLight, fillStarArrays, pointSize, uncertaintySegments } from '../src/cosmos/cosmos-scene.js';
 import { DEPLOY_PAGES, DEPLOY_ROOTS } from '../tools/build-deploy.mjs';
 import { skyPixel } from '../tools/build-cosmos-sky.mjs';
 
@@ -95,7 +95,7 @@ describe('COS-02: brightness from the place of the camera', () => {
     expect(displayLight(0) / displayLight(10)).toBeCloseTo(10 ** (4 * BRIGHTNESS.exponent), 6);
     expect(STAR_VERTEX).toContain(`-0.4 * ${BRIGHTNESS.exponent} / LOG10`);
     expect(STAR_VERTEX).toContain(`m - ${BRIGHTNESS.zero.toFixed(1)}`);
-    expect(pointSize(displayLight(30))).toBe(POINT_PX.min); expect(pointSize(displayLight(-30))).toBe(POINT_PX.max);
+    expect(pointSize(displayLight(30))).toBe(POINT_PX.min); expect(pointSize(displayLight(-30))).toBe(pointSize(DISC_LIGHT)); // COS-06c: the disc stops at magnitude 0, the glare goes on
   });
 });
 

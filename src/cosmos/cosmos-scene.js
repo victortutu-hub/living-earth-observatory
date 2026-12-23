@@ -14,8 +14,9 @@
 //     with planets (REPORTED) get a thin golden ring, the others step back; while the camera flies to a star, what is far
 //     before or behind it is a little out of focus (STYLISATION, desktop only), only for the stars bright enough to show it.
 //   * COS-06, the sky from another star: the camera stands in a star, which is not drawn (uHostIndex); the brightness is the
-//     same rule from there; stars brighter than magnitude 0 are drawn as magnitude 0 (uMaxLight); the Sun is a star there, in
-//     its own colour, without the floor of its marker.
+//     same rule from there; the Sun is a star there, in its own colour, without the floor of its marker.
+//   * COS-06c, in every view: the disc of a star stops growing at magnitude 0; a brighter one grows by a glare (STYLISATION,
+//     "brightness above magnitude 0 shown as glare, not to scale"), whose area grows with the real flux, up to a limit.
 // The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
 import { RAMP, RAMP_STOPS, starColour } from './cosmos-colour.js';
@@ -43,7 +44,37 @@ export const starLight = (absG, dPc) => (absG >= 90 ? BRIGHTNESS.unknown : displ
 export const POINT_PX = Object.freeze({ min: 1, scale: 9, max: 54 });
 /** The halo and the bloom: only above this light (about magnitude 6), full at `full`. Below: a plain point. */
 export const HALO = Object.freeze({ from: 0.5, full: 6, peak: 1.5 }); // peak: the drawn peak of a star of light 1
-export const pointSize = (light) => Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(light)));
+/**
+ * COS-06c: the disc (size, core, peak, halo) stops growing at magnitude 0; a star brighter than that grows by a glare around it,
+ * whose area grows with the real flux: its radius is GLARE.px times the square root of the magnitudes above 0, so that its area
+ * grows with the logarithm of the flux, up to GLARE.maxMag. STYLISATION, not to scale: the magnitudes written stay the real ones.
+ */
+export const DISC_MAG = 0;
+export const DISC_LIGHT = displayLight(DISC_MAG);
+export const GLARE = Object.freeze({ px: 40, maxMag: 8, peak: 0.4 });
+/** How many magnitudes a light is brighter than magnitude 0; 0 for a fainter one. */
+export const magnitudesOver = (light) => Math.max(0, Math.log10(light / DISC_LIGHT) / (0.4 * BRIGHTNESS.exponent));
+/** The radius of the glare (CSS px); 0 for a star fainter than magnitude 0. */
+export const glarePx = (light) => GLARE.px * Math.sqrt(Math.min(magnitudesOver(light), GLARE.maxMag));
+export const pointSize = (light) => Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(Math.min(light, DISC_LIGHT))));
+
+/**
+ * The light one star puts on the screen before the tone mapping (sum over its pixels, one CSS px each), by the formulas of
+ * STAR_VERTEX and STAR_FRAGMENT, outside the diagram, without blur and bloom. To compare stars; the page draws with the shaders.
+ */
+export function drawnLight(light) {
+  const disc = Math.min(light, DISC_LIGHT);
+  const size = Math.min(POINT_PX.max, Math.max(POINT_PX.min, POINT_PX.scale * Math.sqrt(disc)));
+  const core = Math.min(0.6 + Math.sqrt(disc), 6); const base = Math.max(0.5 * size, 2.2 * core);
+  const peak = Math.min(disc * HALO.peak, 5); const t = Math.min(1, Math.max(0, (disc - HALO.from) / (HALO.full - HALO.from))); const halo = 0.07 * t * t * (3 - 2 * t);
+  const glare = glarePx(light); const radius = Math.max(base, glare); let sum = 0;
+  for (let y = -Math.ceil(radius); y <= Math.ceil(radius); y += 1) for (let x = -Math.ceil(radius); x <= Math.ceil(radius); x += 1) {
+    const px = Math.hypot(x, y); if (px > radius) continue;
+    if (px <= base) { const rb = px / base; const fade = 1 - rb; const s = Math.min(1, fade / 0.3); sum += peak * (Math.exp(-((px / core) ** 2)) * s * s * (3 - 2 * s) + halo * fade ** 3); }
+    if (glare > 0) sum += GLARE.peak * Math.max(0, 1 - px / glare) ** 3;
+  }
+  return sum;
+}
 const NO_MAGNITUDE = 99; // the three stars without a G magnitude: a fixed faint light (BRIGHTNESS.unknown); also for a missing BP-RP
 const MARKER_LIGHT = 3;
 export const NO_CAP = 1e30; // COS-06: the light cap when there is none (every view but the sky from a star)
@@ -91,8 +122,9 @@ export const STAR_VERTEX = `
   uniform float uDpr; uniform float uReveal; uniform float uFloor; uniform float uOpacity;
   uniform float uFlight; uniform vec4 uMap; uniform vec4 uFrame; uniform vec2 uPoint; // the diagram: t, (BP-RP, M_G) -> clip space, its edges, (peak, core px)
   uniform vec3 uRamp[${RAMP_STOPS.length}]; uniform float uRampOn; uniform float uDim; uniform vec2 uFocus; // uFocus: the distance in focus (pc), the blur far from it (CSS px)
-  uniform float uMaxLight; uniform int uHostIndex; uniform float uHostFade; // COS-06: the light cap of the sky from a star; the star the camera stands in
-  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
+  uniform float uMaxLight; uniform int uHostIndex; uniform float uHostFade; // COS-06: an optional light cap; the star the camera stands in
+  uniform float uMaxPoint; // COS-06c: the largest point this GPU draws (px)
+  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo; varying float vBase; varying float vGlare; varying float vGlarePeak;
   const float LOG10 = 0.30102999566; const float FLIGHT_SPREAD = ${f(FLIGHT.spread)}; const float FLIGHT_FADE = ${f(FLIGHT.fade)};
   void main() {
     vec4 eye = modelViewMatrix * vec4(position, 1.0);
@@ -101,12 +133,16 @@ export const STAR_VERTEX = `
     float light = exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / LOG10) * (m - ${f(BRIGHTNESS.zero)}));
     if (aAbsG > 90.0) light = ${f(BRIGHTNESS.unknown)};
     light = max(light, uFloor);
-    light = min(light, uMaxLight); // COS-06; elsewhere uMaxLight is far above any light, nothing changes
+    light = min(light, uMaxLight); // nothing changes while uMaxLight is NO_CAP (always, in the page)
+    float over = max(0.0, log2(light / ${f(DISC_LIGHT)}) * (LOG10 / ${f(0.4 * BRIGHTNESS.exponent)})); // COS-06c: magnitudes above 0
+    light = min(light, ${f(DISC_LIGHT)}); // the disc stops at magnitude 0; above it, the glare
     float size = clamp(${f(POINT_PX.scale)} * sqrt(light), ${f(POINT_PX.min)}, ${f(POINT_PX.max)});
     vCore = uDpr * min(0.6 + sqrt(light), 6.0); // 0.6: a point 1 px wide at half its light
     vRadius = max(0.5 * size * uDpr, 2.2 * vCore); // room for the soft edge, so that a faint star does not flicker between pixels
     vPeak = min(light * ${f(HALO.peak)}, 5.0) * uOpacity * uDim * mix(1.0, uReveal, aLate);
     vHalo = 0.07 * smoothstep(${f(HALO.from)}, ${f(HALO.full)}, light);
+    vGlare = min(uDpr * ${f(GLARE.px)} * sqrt(min(over, ${f(GLARE.maxMag)})), 0.5 * uMaxPoint);
+    vGlarePeak = ${f(GLARE.peak)} * uOpacity * uDim * mix(1.0, uReveal, aLate);
     vColour = aColour;
     if (uFocus.y > 0.0) { // out of focus: the same light on a wider point
       float blur = uDpr * uFocus.y * min(abs(1.0 - uFocus.x / max(length(eye.xyz), 1e-6)), 2.0) * smoothstep(0.02, 0.2, light);
@@ -129,22 +165,27 @@ export const STAR_VERTEX = `
       vCore = mix(vCore, uPoint.y * uDpr, e);
       vRadius = mix(vRadius, 2.2 * uPoint.y * uDpr, e);
       vPeak = mix(vPeak, uPoint.x * mix(1.0, uReveal, aLate), e) * shown;
-      vHalo *= 1.0 - e;
+      vHalo *= 1.0 - e; vGlarePeak *= (1.0 - e) * shown; // no glare on the diagram
       if (uRampOn > 0.0 && aBpRp < 90.0) {
         float u = clamp((aBpRp - ${f(RAMP.from)}) / ${f(RAMP.step)}, 0.0, ${f(RAMP_STOPS.length - 1)}); int i = int(min(floor(u), ${f(RAMP_STOPS.length - 2)}));
         vColour = mix(aColour, mix(uRamp[i], uRamp[i + 1], u - float(i)), e);
       }
     }
-    if (gl_VertexID == uHostIndex) vPeak *= 1.0 - uHostFade; // COS-06: the star the camera stands in is not drawn; -1 elsewhere
+    if (gl_VertexID == uHostIndex) { vPeak *= 1.0 - uHostFade; vGlarePeak *= 1.0 - uHostFade; } // COS-06: the star the camera stands in is not drawn; -1 elsewhere
+    vBase = vRadius; vRadius = max(vRadius, vGlare); // COS-06c: the point grows only for the glare
     gl_PointSize = 2.0 * vRadius;
   }`;
-const STAR_FRAGMENT = `
-  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo;
+// COS-06c: without a glare (vRadius == vBase, vGlare == 0) every pixel is the one drawn before: rb == r, nothing is added.
+export const STAR_FRAGMENT = `
+  varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo; varying float vBase; varying float vGlare; varying float vGlarePeak;
   void main() {
     float r = length(gl_PointCoord - 0.5) * 2.0;
     if (r > 1.0) discard;
-    float core = exp(-pow(r * vRadius / vCore, 2.0)); float fade = 1.0 - r;
-    gl_FragColor = vec4(vColour * vPeak * (core * smoothstep(0.0, 0.3, fade) + vHalo * fade * fade * fade), 1.0);
+    float rb = r * (vRadius / vBase); // on the scale of the disc
+    vec3 c = vec3(0.0);
+    if (rb <= 1.0) { float core = exp(-pow(rb * vBase / vCore, 2.0)); float fade = 1.0 - rb; c = vColour * vPeak * (core * smoothstep(0.0, 0.3, fade) + vHalo * fade * fade * fade); }
+    if (vGlare > 0.0) { float g = max(0.0, 1.0 - r * vRadius / vGlare); c += vColour * (vGlarePeak * g * g * g); }
+    gl_FragColor = vec4(c, 1.0);
   }`;
 /** The stars with planets: the star itself, never fainter than a small point, and a ring that grows as the camera nears. STYLISATION. */
 const HOST_VERTEX = `
@@ -219,13 +260,14 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
   const add = (object, order) => { object.renderOrder = order; object.frustumCulled = false; scene.add(object); return object; };
 
   // The stars.
+  const gl = renderer.getContext(); const maxPoint = Number(gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)?.[1]) || 64; // COS-06c: the glare stays within it
   const starMaterial = () => own(new THREE.ShaderMaterial({
     vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT, transparent: true, depthTest: false, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     uniforms: { uDpr: { value: dpr }, uReveal: { value: 1 }, uFloor: { value: 0 }, uOpacity: { value: 1 },
       uFlight: { value: 0 }, uMap: { value: new THREE.Vector4() }, uFrame: { value: new THREE.Vector4(-1, -1, 1, 1) }, uPoint: { value: new THREE.Vector2(1, 1) },
       uRamp: { value: RAMP_STOPS.map((c) => new THREE.Vector3(...c)) }, uRampOn: { value: 1 }, uDim: { value: 1 }, uFocus: { value: new THREE.Vector2(1, 0) },
-      uMaxLight: { value: NO_CAP }, uHostIndex: { value: -1 }, uHostFade: { value: 0 } },
+      uMaxLight: { value: NO_CAP }, uHostIndex: { value: -1 }, uHostFade: { value: 0 }, uMaxPoint: { value: maxPoint } },
   }));
   const pointGeometry = (positions, colour, absG, bpRp, late) => {
     const g = own(new THREE.BufferGeometry());
@@ -280,7 +322,7 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
   const pass = (material, to) => { quad.material = material; renderer.setRenderTarget(to); renderer.render(quadScene, quadCamera); };
 
   let size = { width, height };
-  let skyTexture = null; let skyShown = 0;
+  let skyTexture = null; let skyShown = 0; let sunAs = `0|${[gold.r, gold.g, gold.b]}`;
   const unproject = new THREE.Matrix4(); const turn = new THREE.Matrix4(); const work = new THREE.Vector3();
   function resize(w, h) {
     size = { width: w, height: h };
@@ -344,12 +386,17 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
     setSun(shown) { sun.material.uniforms.uOpacity.value = shown; sun.visible = shown > 0.001; },
     /** COS-06: the star the camera stands in (its index in the set, -1: none) and how much it is hidden (0..1). */
     setHostStar(index, fade) { stars.material.uniforms.uHostIndex.value = index ?? -1; stars.material.uniforms.uHostFade.value = index === null || index < 0 ? 0 : fade; },
-    /** COS-06: no star is drawn brighter than this light (null: no cap). */
+    /** No star is drawn brighter than this light (null: no cap). COS-06c: the page no longer uses it (the glare replaced the cap). */
     setLightCap(light) { for (const { uniforms } of [stars.material, sun.material]) uniforms.uMaxLight.value = light ?? NO_CAP; },
-    /** COS-06: the Sun as a star (its colour, no marker floor), or null for the golden marker. */
-    setSunAsStar(colour) {
-      const attribute = sun.geometry.getAttribute('aColour'); attribute.array.set(colour ?? [gold.r, gold.g, gold.b]); attribute.needsUpdate = true;
-      sun.material.uniforms.uFloor.value = colour ? 0 : MARKER_LIGHT;
+    /**
+     * COS-06: the Sun as a star (its colour, no marker floor), or null for the golden marker. COS-06c: amount 0..1 goes from the
+     * marker to the star, so that the entry into a star's sky changes it gradually.
+     */
+    setSunAsStar(colour, amount = 1) {
+      const k = colour ? Math.min(1, Math.max(0, amount)) : 0; const to = colour ?? [gold.r, gold.g, gold.b];
+      const key = `${k}|${to}`; if (key === sunAs) return; sunAs = key; // once per change, not once per frame
+      const attribute = sun.geometry.getAttribute('aColour'); attribute.array.set([gold.r + (to[0] - gold.r) * k, gold.g + (to[1] - gold.g) * k, gold.b + (to[2] - gold.b) * k]); attribute.needsUpdate = true;
+      sun.material.uniforms.uFloor.value = MARKER_LIGHT * (1 - k);
     },
     /** shiftY: how far below the middle of the screen the look points (CSS px). */
     setCamera({ position, forward, fovDeg, shiftY = 0 }) {
