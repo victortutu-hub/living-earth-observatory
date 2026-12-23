@@ -700,9 +700,13 @@ const MOTION_CONTROL = ['Proxima Centauri', 'Rigil Kentaurus', "Barnard's Star",
 const GL710_PUBLISHED = Object.freeze({ author: 'Bailer-Jones', year: 2022, data: 'Gaia DR3', model: "orbits integrated through the Galactic potential (the galaxy's pull included)", pc: 0.0636, pcInterval90: [0.0595, 0.0678], years: 1.3e6,
   quote: 'The K7 dwarf Gl 710 remains the closest known encounter, with an estimated (median) encounter distance of 0.0636 pc (90% confidence interval 0.0595-0.0678 pc) to take place in 1.3 Myr.',
   citation: 'Bailer-Jones, C. A. L. 2022, ApJ Letters (accepted 2022; arXiv:2207.06258v2, abstract)', doi: '10.3847/2041-8213/ac816a', url: 'https://arxiv.org/abs/2207.06258', date: '2026-12-23' });
-// COS-06d: a speed above this, relative to the Sun, is flagged on the page as unusually high, possibly a catalogue error
-// (INTERPRETIVE: a threshold set for this page). Such a star is neither hidden nor corrected.
-const IMPLAUSIBLE_KM_S = 550;
+// COS-06f (replaces the 550 km/s of COS-06d): a star moved whose speed relative to the centre of the Galaxy is above this, and
+// below the escape speed, is flagged as very fast (INTERPRETIVE): possible for a halo star, while the radial velocities of faint
+// stars can be wrong. Neither hidden nor corrected. The limit, as a selection of high-velocity (halo) stars in the literature:
+const HALO = Object.freeze({ aboveKmS: 400, short: 'Quispe-Huaynasi et al. 2023',
+  quote: 'In this work, we select stars with galactocentric velocity V_GC greater than 400 km/s. We take this limit to avoid the high velocity tail of the velocity distribution of disc stars. (Sect. 3) ... All the stars are gravitationally bound to the Galaxy and exhibit halo kinematics. (abstract)',
+  citation: 'Quispe-Huaynasi, F., Roig, F., Placco, V. M. et al., Characterisation of high velocity stars in the S-PLUS internal fourth data release, MNRAS (accepted 2023 November 20; arXiv:2311.11940v1, Sect. 3 and abstract)', doi: '10.1093/mnras/stad3610', url: 'https://arxiv.org/abs/2311.11940', date: '2026-12-23',
+  rule: 'INTERPRETIVE: a star moved with a Galactocentric speed above 400 km/s and at most the escape speed; flagged, neither hidden nor corrected' });
 // COS-06e: no stricter radial-velocity cut is recommended by Gaia DR4 (2612.05093, Sect. 10 and Appendix E: the recommended
 // sample is the valid one of gaia_source, which is what is read here). A star whose speed relative to the centre of the Galaxy
 // is above the upper bound of the published local escape speed is not moved: its radial velocity is probably wrong
@@ -774,9 +778,9 @@ export function buildMotion(stars, names, src, starsSha) {
     .sort((a, b) => b.galactocentricKmS - a.galactocentricKmS);
   const speeds = measured.filter((x) => x.velocity).map((x) => Math.hypot(...x.velocity)).sort((a, b) => a - b); // the stars moved
   const catalogueSpeeds = measured.filter((x) => x.velocity || x.catalogue).map((x) => Math.hypot(...(x.velocity ?? x.catalogue))).sort((a, b) => a - b);
-  const fast = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.velocity && Math.hypot(...x.velocity) > IMPLAUSIBLE_KM_S)
-    .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, kind: x.kind, speedKmS: Number(Math.hypot(...x.velocity).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), rvErrorKmS: x.m.rvError === null ? null : Number(x.m.rvError.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
-    .sort((a, b) => b.speedKmS - a.speedKmS);
+  const fast = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.velocity && galactocentric(x.velocity) > HALO.aboveKmS)
+    .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, speedKmS: Number(Math.hypot(...x.velocity).toFixed(1)), galactocentricKmS: Number(galactocentric(x.velocity).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), rvErrorKmS: x.m.rvError === null ? null : Number(x.m.rvError.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
+    .sort((a, b) => b.galactocentricKmS - a.galactocentricKmS);
   const json = {
     format: 'luminomorphism.cosmos-motion/1',
     note: 'Living Cosmos (COS-06b): the motion of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs. A star is moved only when its proper motion and its radial velocity are both measured.',
@@ -789,7 +793,7 @@ export function buildMotion(stars, names, src, starsSha) {
       speedKmSCatalogue: { stars: catalogueSpeeds.length, p50: Number(catalogueSpeeds[catalogueSpeeds.length >> 1].toFixed(2)), max: Number(catalogueSpeeds.at(-1).toFixed(1)), note: 'every measured velocity, before the escape-speed cut' },
       escape: { ...ESCAPE, count: escape.length, byGBand: Object.fromEntries(Object.entries(byBand).map(([k, b]) => [k, b.ofWhichAboveEscapeSpeed])), stars: escape },
       speedKmS: { p50: Number(speeds[speeds.length >> 1].toFixed(2)), p99: Number(speeds[Math.floor(0.99 * (speeds.length - 1))].toFixed(1)), max: Number(speeds.at(-1).toFixed(1)) },
-      implausible: { aboveKmS: IMPLAUSIBLE_KM_S, rule: 'INTERPRETIVE: a speed relative to the Sun above this is flagged on the page as unusually high, possibly a catalogue error; the star is neither hidden nor corrected (COS-06e: only the stars moved, below the escape speed)', count: fast.length, byKind: Object.fromEntries(MOTION_KINDS.map((k, n) => [k, fast.filter((x) => x.kind === n).length]).filter(([, c]) => c)), stars: fast.map(({ kind, ...x }) => x) },
+      halo: { ...HALO, belowKmS: ESCAPE.kmS, count: fast.length, byGBand: Object.fromEntries(G_BANDS.map(([lo, hi]) => [lo === -Infinity ? `G < ${hi}` : hi === Infinity ? `G >= ${lo}` : `${lo} <= G < ${hi}`, fast.filter((x) => x.gMag !== null && x.gMag >= lo && x.gMag < hi).length])), stars: fast },
       xhipQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, measured.filter((x) => x.kind === 3 && x.velocity && x.m.rvQuality === q).length])) },
     encounters, control,
     sources: [...Object.entries(MOTION_RECORDED).map(([name, r]) => { const query = MOTION_QUERIES.find((x) => x.name === name)?.queries ?? (name === 'dr4-encounter-hip.csv' ? [`SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${readVizier(src.text('hip-gl710.tsv'))[0].HIP})`] : null); return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(query ? { query: queryText(query[0]) } : {}) }; }), { name: 'Kervella et al. 2016', ...kervella }],

@@ -16,8 +16,8 @@ export const TIME = Object.freeze({
 });
 export const GALAXY_WARNING = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
 export const NO_RV_TEXT = 'no radial velocity measured';
-// COS-06d: the stars faster than the threshold of the data (cosmos-motion.json, counts.implausible): shown and moved as measured.
-export const FAST_TEXT = 'Unusually high velocity — possibly a catalogue error';
+// COS-06f: the stars moved faster than 400 km/s relative to the centre of the Galaxy, below its escape speed (counts.halo).
+export const HALO_TEXT = "Very fast, but below the galaxy's escape speed: possible for a halo star; radial velocities of faint stars can be wrong.";
 /** COS-06d: a published closest approach beside ours (encounter.published, from the data): "With the galaxy's pull included, ...". */
 /** COS-06e: the escape-speed cut (counts.escape of the data): "Faster than the galaxy's escape speed (587 km/s, Piffl et al. 2014): ..." */
 export const escapeText = (e) => (e ? `Faster than the galaxy's escape speed (${e.kmS} km/s, ${e.short}): almost certainly a catalogue error, so not moved.` : null);
@@ -55,7 +55,7 @@ export function createCosmosMotion(meta, buffer, count) {
   const n = Math.min(count, total);
   const moves = new Set(f.kind.moved ?? [2, 3, 4]); // COS-06e: kind 5 (faster than the escape speed) is not moved
   const escape = new Map((meta.counts?.escape?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s]));
-  const fast = new Map((meta.counts?.implausible?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s.speedKmS]));
+  const halo = new Map((meta.counts?.halo?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s]));
   const velocity = new Float32Array(n * 3); const moving = new Uint8Array(n); let moved = 0;
   for (let i = 0; i < n; i += 1) {
     if (!moves.has(kind[i])) continue; // not measured, or a radial velocity probably wrong: not moved
@@ -72,8 +72,9 @@ export function createCosmosMotion(meta, buffer, count) {
     speedErrorAt: (i) => (error[i] === f.speedError.missing ? null : f.speedError.min * Math.exp(error[i] * f.speedError.logStep)),
     placeAt, placesAt, encounters: meta.encounters,
     /** COS-06d: the speed (km/s, relative to the Sun) of a star above the threshold of the data, or null. */
-    fastAt: (i) => fast.get(i) ?? null,
+    /** COS-06f: { speedKmS, galactocentricKmS } of a star moved above 400 km/s (Galactocentric), below the escape speed, or null. */
+    haloAt: (i) => halo.get(i) ?? null, haloBand: meta.counts?.halo ?? null,
     /** COS-06e: { speedKmS, galactocentricKmS } of a star faster than the escape speed (not moved), or null; the cut itself. */
-    escapeAt: (i) => escape.get(i) ?? null, escapeCut: meta.counts?.escape ?? null, fastAbove: meta.counts?.implausible?.aboveKmS ?? null,
+    escapeAt: (i) => escape.get(i) ?? null, escapeCut: meta.counts?.escape ?? null,
   };
 }

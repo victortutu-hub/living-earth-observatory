@@ -29,7 +29,7 @@ import { createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagr
 import { SHORT_PC, formatDistance, formatLightYears, hostsWithin, shortDistanceParts, starFacts } from './cosmos-star.js';
 import { arrivalDistance, arrivalView, travelMs, travelPose } from './cosmos-travel.js';
 import { PARALLAX_TEXT, createOpening, openingMode, openingState } from './cosmos-opening.js';
-import { FAST_TEXT, GALAXY_WARNING, escapeText, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
+import { GALAXY_WARNING, HALO_TEXT, escapeText, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
 
 const BASE = new URL('../../assets/cosmos/', import.meta.url);
 const NO_CACHE = Object.freeze({ // local files: the browser's own cache is enough (as src/core/sky/sky-assets.js)
@@ -55,6 +55,25 @@ export function loadPlan({ small }) {
 }
 
 /** The text of each ring: the stars within it, or what the catalogue holds when that set is not loaded. */
+/**
+ * COS-06f: where the label of the chosen star goes (w x h, beside the star at `at`): the first of the places around the star
+ * that stays on screen and touches neither another label (`taken`) nor the interface (`avoid`), the one of before (`keep`)
+ * while it still fits. When none fits, the one that covers the least interface. -> index in LABEL_SIDES(w, h).
+ */
+export const LABEL_SIDES = (w, h) => [[26, -54], [-26 - w, -54], [26, 20], [-26 - w, 20], [26, -h / 2], [-26 - w, -h / 2], [-w / 2, 24], [-w / 2, -24 - h]]; // right above, left above, right below, left below, right, left, under, over
+const LABEL_GAP = 6;
+const touches = (a, b) => a.x < b.x + b.w + LABEL_GAP && b.x < a.x + a.w + LABEL_GAP && a.y < b.y + b.h + LABEL_GAP && b.y < a.y + a.h + LABEL_GAP;
+const area = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+export function labelSpot({ at, w, h, keep = 0, taken = [], avoid = [], width, height, margin = 8 }) {
+  const boxes = LABEL_SIDES(w, h).map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy, w, h }));
+  const fits = (b) => b.x >= margin && b.y >= margin && b.x + b.w <= width - margin && b.y + b.h <= height - margin && !taken.some((t) => touches(b, t)) && !avoid.some((t) => touches(b, t));
+  if (fits(boxes[keep]) && (keep === 0 || !fits(boxes[0]))) return keep;
+  const first = boxes.findIndex(fits); if (first >= 0) return first;
+  const outside = (b) => b.w * b.h - area(b, { x: margin, y: margin, w: width - 2 * margin, h: height - 2 * margin });
+  const cost = boxes.map((b) => outside(b) + avoid.reduce((s, t) => s + area(b, t), 0) + 0.5 * taken.reduce((s, t) => s + area(b, t), 0));
+  return cost.indexOf(Math.min(...cost));
+}
+
 export function ringTexts(radii, counts, catalogue) {
   return radii.map((r, i) => `${r} pc · ${formatCount(counts[i] ?? catalogue[r])} stars${counts[i] === null ? ' (not loaded)' : ''}`);
 }
@@ -218,11 +237,23 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     $('cosmosCaption').style.opacity = state.text.toFixed(3);
     diagram.draw(axes);
   }
+  // COS-06f: the places of the interface that a star's label must not cover; read again at most every 250 ms (a layout read).
+  const UI_PARTS = ['.cosmos-brand', '#cosmosSearchBox', '#cosmosSearchOpen', '.cosmos-return', '#cosmosSuggestions', '.cosmos-views', '.cosmos-show', '#cosmosTime', '#cosmosStar', '#cosmosSky', '.cosmos-legend', '.cosmos-total', '.cosmos-credits', '#cosmosHrPanel'];
+  let ui = { at: -1e9, boxes: [] };
+  function interfaceBoxes() {
+    const now = win.performance.now(); if (now - ui.at < 250 && ui.size === win.innerWidth * 1e5 + win.innerHeight) return ui.boxes;
+    const boxes = [];
+    for (const part of UI_PARTS) {
+      const el = doc.querySelector?.(part); if (!el || el.hidden || el.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) === false) continue;
+      const r = el.getBoundingClientRect?.(); if (r && r.width > 0 && r.height > 0) boxes.push({ x: r.left, y: r.top, w: r.width, h: r.height });
+    }
+    ui = { at: now, size: win.innerWidth * 1e5 + win.innerHeight, boxes }; return boxes;
+  }
   /** Where a label goes on screen, as place() puts it. */
   const boxOf = (el, at, dx, dy, h) => { const w = widths.get(el) ?? 0; return { x: Math.min(at.x + dx, win.innerWidth - w - 8), y: at.y + dy, w, h }; };
   const overlaps = (a, b) => a.x < b.x + b.w + 6 && b.x < a.x + a.w + 6 && a.y < b.y + b.h && b.y < a.y + a.h;
   const claim = (taken, box) => { if (taken.some((t) => overlaps(box, t))) return false; taken.push(box); return true; };
-  let side = 0; // of the star's label: right above, left above, right below, left below; kept during a flight
+  let side = 0; // of the star's label (LABEL_SIDES); kept during a flight
   /** The ring and the name of the star in the panel, in 3D or on the diagram; after a flight the names of its neighbours. Gives the places taken. */
   function drawChosen(space) {
     let at = null; const resting = !flight.moving && !travel;
@@ -233,9 +264,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     marker.style.visibility = at ? 'visible' : 'hidden'; marker.style.opacity = '1'; if (at) marker.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
     const taken = []; const sunAt = opening.done && space > 0 ? scene.project(0, 0, 0) : null; if (sunAt) taken.push({ x: sunAt.x - 6, y: sunAt.y - 24, w: 54, h: 30 });
     if (at) {
-      const w = widths.get(markerLabel) ?? 0; const sides = [[26, -54], [-26 - w, -54], [26, 20], [-26 - w, 20]];
-      const fits = ([dx, dy]) => { const box = boxOf(markerLabel, at, dx, dy, 34); return box.x > 8 && !taken.some((t) => overlaps(box, t)); };
-      if (!travel && !fits(sides[side])) side = Math.max(0, sides.findIndex(fits)); else if (!travel && side && fits(sides[0])) side = 0;
+      const w = widths.get(markerLabel) ?? 0; const sides = LABEL_SIDES(w, 34);
+      if (!travel) side = labelSpot({ at, w, h: 34, keep: side, taken, avoid: interfaceBoxes(), width: win.innerWidth, height: win.innerHeight }); // COS-06f: never over the interface
       taken.push({ x: at.x - 17, y: at.y - 17, w: 28, h: 34 }, boxOf(markerLabel, at, ...sides[side], 34)); place(markerLabel, at, 1, ...sides[side]);
     } else place(markerLabel, null, 0, 0, 0);
     nearLabels.forEach((el, k) => {
@@ -278,7 +308,9 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     const picked = chosen && chosen.i !== sky.i ? chosen : null; const leaving = chosen?.i === sky.i && early > 0; // the host's own ring and name go first
     const at = picked && k === 1 ? scene.project(...placeOf(picked.i)) : leaving ? scene.project(...sky.at) : null;
     marker.style.visibility = at ? 'visible' : 'hidden'; marker.style.opacity = (leaving ? early : 1).toFixed(3); if (at) marker.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-    const w = widths.get(markerLabel) ?? 0; const [dx, dy] = leaving ? [[26, -54], [-26 - w, -54], [26, 20], [-26 - w, 20]][side] : [26, -54];
+    const w = widths.get(markerLabel) ?? 0;
+    if (at && !leaving) side = labelSpot({ at, w, h: 34, keep: side, taken, avoid: interfaceBoxes(), width: win.innerWidth, height: win.innerHeight }); // COS-06f: never over the interface
+    const [dx, dy] = LABEL_SIDES(w, 34)[side];
     if (at) { taken.push({ x: at.x - 17, y: at.y - 17, w: 28, h: 34 }, boxOf(markerLabel, at, dx, dy, 34)); place(markerLabel, at, leaving ? early : 1, dx, dy); } else place(markerLabel, null, 0, 0, 0);
     nearLabels.forEach((el, n) => {
       if (early > 0) { // the named neighbours of the 3D view, beside their glow
@@ -415,8 +447,8 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   function fastNote(i) {
     const e = time.motion?.escapeAt(i);
     if (e) return `${escapeText(time.motion.escapeCut)} Catalogue speed: ${e.speedKmS.toFixed(1)} km/s relative to the Sun, ${e.galactocentricKmS.toFixed(1)} km/s relative to the centre of the Galaxy.`; // COS-06e
-    const v = time.motion?.fastAt(i); if (v === null || v === undefined) return null;
-    return `${FAST_TEXT}: ${v.toFixed(1)} km/s relative to the Sun from its catalogue values (above ${time.motion.fastAbove} km/s); shown and moved as measured`;
+    const h = time.motion?.haloAt(i); if (!h) return null; const band = time.motion.haloBand; // COS-06f
+    return `${HALO_TEXT} ${h.galactocentricKmS.toFixed(1)} km/s relative to the centre of the Galaxy (${h.speedKmS.toFixed(1)} km/s relative to the Sun); above ${band.aboveKmS} km/s, as the high-velocity halo stars of ${band.short}. Shown and moved as measured.`;
   }
   /** The stars near the end of a flight, for the last view and for their names. */
   const around = (star, i) => data.nearest(...placeOf(i), 40).filter((k) => k !== i).map((k) => { const s = data.starAt(k); return { i: k, at: placeOf(k), absG: s.absG, weight: 0.3 + Math.min(1, s.absG === null ? 0 : 10 ** (-0.1 * (s.absG - 8))) }; }); // COS-06b: at the time shown

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { start } from './helpers/cosmos-page.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
-import { FAST_TEXT, GALAXY_WARNING, createCosmosMotion, publishedText } from '../src/cosmos/cosmos-motion.js';
+import { GALAXY_WARNING, HALO_TEXT, createCosmosMotion, publishedText } from '../src/cosmos/cosmos-motion.js';
 
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));
 const meta = JSON.parse(file('assets/cosmos/cosmos-meta.json')); const names = JSON.parse(file('assets/cosmos/cosmos-names.json'));
@@ -63,26 +63,16 @@ describe('COS-06d: Gliese 710 beside a published value', () => {
   });
 });
 
-describe('COS-06d: implausible velocities', () => {
+describe('COS-06d (as changed by COS-06f): very fast stars flagged, neither hidden nor corrected', () => {
   const unit = json.model.units.kmPerSecondInPcPerMyr;
   const speedOf = (i) => Math.hypot(motion.velocity[i * 3], motion.velocity[i * 3 + 1], motion.velocity[i * 3 + 2]) / unit;
 
-  it('counts the stars faster than 550 km/s, here again from the velocities of the file', () => {
-    const { implausible } = json.counts; expect(implausible.aboveKmS).toBe(550); expect(implausible.rule).toMatch(/^INTERPRETIVE/);
-    const here = []; for (let i = 0; i < motion.count; i += 1) if (motion.moving[i] && speedOf(i) > 550) here.push(i);
-    expect(here.length).toBe(implausible.count); expect(new Set(here)).toEqual(new Set(implausible.stars.map((s) => s.i)));
-    for (const s of implausible.stars.slice(0, 50)) expect(speedOf(s.i)).toBeCloseTo(s.speedKmS, 0);
-    expect(implausible.stars[0].speedKmS).toBe(json.counts.speedKmS.max);
-    expect(motion.fastAt(implausible.stars[0].i)).toBe(implausible.stars[0].speedKmS); expect(motion.fastAt(1)).toBe(null);
-  });
-
-  it('flags them INTERPRETIVE in the panel of the star, once the motions are loaded; neither hidden nor corrected', async () => {
-    const top = json.counts.implausible.stars[0];
+  it('flags them INTERPRETIVE in the panel of the star, once the motions are loaded; moved as measured', async () => {
+    const top = json.counts.halo.stars[0];
     const { app, p } = await start({ seen: true }); await app.loaded;
     app.choose(top.i); expect(p.$('cosmosStarFast').hidden).toBe(true); // before the Time mode the motions are not known
     app.openTime(true); await new Promise((r) => { setTimeout(r, 0); }); p.tick();
-    expect(p.$('cosmosStarFast').hidden).toBe(false);
-    expect(p.$('cosmosStarFastText').textContent).toBe(`${FAST_TEXT}: ${top.speedKmS.toFixed(1)} km/s relative to the Sun from its catalogue values (above 550 km/s); shown and moved as measured`);
+    expect(p.$('cosmosStarFast').hidden).toBe(false); expect(p.$('cosmosStarFastText').textContent.startsWith(HALO_TEXT)).toBe(true);
     expect(html).toContain('<p id="cosmosStarFast" class="cosmos-star-fast" hidden><b data-kind="interpretive">INTERPRETIVE</b><span id="cosmosStarFastText"></span></p>');
     expect(app.time.motion.moving[top.i]).toBe(1); // moved as measured
     expect(speedOf(top.i)).toBeCloseTo(top.speedKmS, 0); // not corrected

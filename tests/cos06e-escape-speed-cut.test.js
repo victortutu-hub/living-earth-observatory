@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { start } from './helpers/cosmos-page.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
-import { FAST_TEXT, createCosmosMotion, escapeText } from '../src/cosmos/cosmos-motion.js';
+import { HALO_TEXT, createCosmosMotion, escapeText } from '../src/cosmos/cosmos-motion.js';
 
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));
 const meta = JSON.parse(file('assets/cosmos/cosmos-meta.json')); const names = JSON.parse(file('assets/cosmos/cosmos-names.json'));
@@ -54,11 +54,11 @@ describe('COS-06e: the escape-speed cut', () => {
     for (const e of json.encounters) { const [i, years, pc] = was[e.key]; expect(e.i).toBe(i); expect(e.years).toBe(years); expect(e.pc).toBe(pc); expect(motion.moving[i]).toBe(1); }
   });
 
-  it('keeps the COS-06d flag for the stars moved and still above 550 km/s: the two bright ones among them', () => {
-    const fast = json.counts.implausible.stars; expect(fast.length).toBe(json.counts.implausible.count);
-    for (const s of fast) { expect(motion.moving[s.i]).toBe(1); expect(motion.fastAt(s.i)).toBe(s.speedKmS); expect(motion.escapeAt(s.i)).toBe(null); }
+  it('keeps a flag (COS-06f: the halo band) for very fast stars still moved: the two bright ones among them', () => {
+    const fast = json.counts.halo.stars; expect(fast.length).toBe(json.counts.halo.count);
+    for (const s of fast) { expect(motion.moving[s.i]).toBe(1); expect(motion.haloAt(s.i).speedKmS).toBe(s.speedKmS); expect(motion.escapeAt(s.i)).toBe(null); }
     for (const id of ['6307365499463905536', '6307374845312759552']) expect(fast.some((s) => s.gaiaDr4 === id)).toBe(true);
-    for (const s of cut.stars) expect(motion.fastAt(s.i)).toBe(null);
+    for (const s of cut.stars) expect(motion.haloAt(s.i)).toBe(null);
   });
 });
 
@@ -72,8 +72,8 @@ describe('COS-06e: the page', () => {
     expect(p.$('cosmosStarFastText').textContent).toBe(`Faster than the galaxy's escape speed (587 km/s, Piffl et al. 2014): almost certainly a catalogue error, so not moved. Catalogue speed: 936.6 km/s relative to the Sun, ${top.galactocentricKmS.toFixed(1)} km/s relative to the centre of the Galaxy.`);
     expect(p.$('cosmosTimeEscape').hidden).toBe(false); expect(p.$('cosmosTimeEscapeText').textContent).toBe(escapeText(cut));
     app.setYears(1e5); p.tick(); expect(app.placeOf(top.i)).toEqual([full.positions[top.i * 3], full.positions[top.i * 3 + 1], full.positions[top.i * 3 + 2]]);
-    const bright = json.counts.implausible.stars.find((s) => s.gaiaDr4 === '6307374845312759552');
-    app.choose(bright.i); expect(p.$('cosmosStarFastText').textContent.startsWith(FAST_TEXT)).toBe(true);
+    const bright = json.counts.halo.stars.find((s) => s.gaiaDr4 === '6307374845312759552');
+    app.choose(bright.i); expect(p.$('cosmosStarFastText').textContent.startsWith(HALO_TEXT)).toBe(true);
     expect(app.placeOf(bright.i)).not.toEqual([full.positions[bright.i * 3], full.positions[bright.i * 3 + 1], full.positions[bright.i * 3 + 2]]); // moved
     app.destroy();
   });
