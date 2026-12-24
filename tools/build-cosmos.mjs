@@ -770,6 +770,10 @@ export function figureMatcher(stars, src) {
   return { hipStar, dr3Star, via, ambiguous };
 }
 
+/** COS-CLIP-04b: the places of the figures in time, in the words of the page (COS-06h: the legend of the dimmed stars and the
+ *  styles of the lines). "star not moved" only for the stars that are not moved: a radial velocity faster than the escape speed. */
+export const FIGURES_IN_TIME = 'PREDICTED: the straight-line motion of cosmos-motion.json. A star without a measured radial velocity is moved across the sky only (radial velocity assumed 0, distance kept as today): its lines are dotted, approximate. Only a star that is not moved, its radial velocity faster than the escape speed of the Galaxy (probably wrong) or no proper motion measured, keeps its place of today: its lines are marked "star not moved" (dash-dot).';
+
 /** COS-06g: cosmos-figures.json. Every end of a line is a star index (>= 0) or -(k + 1) for missing[k]. */
 export function buildFigures(stars, src, match, starsSha) {
   const index = JSON.parse(src.text('stellarium-modern-index.json'));
@@ -801,7 +805,7 @@ export function buildFigures(stars, src, match, starsSha) {
   return {
     format: 'luminomorphism.cosmos-figures/1',
     note: 'Living Cosmos (COS-06g): the lines of the constellations and asterisms of the sky culture "modern" of Stellarium, matched to the stars of stars-100pc.bin; built by tools/build-cosmos.mjs.',
-    provenance: { figures: 'INTERPRETIVE: a cultural convention, not a physical structure; the stars of a figure are mostly at very different distances', placesToday: 'OBSERVED (the places of the stars of this data)', placesInTime: 'PREDICTED: the straight-line motion of cosmos-motion.json; a star that is not moved keeps its place of today and its lines are marked', missingEnds: 'OBSERVED direction and Hipparcos parallax, never moved; drawn only with "Show partial figures", marked as missing' },
+    provenance: { figures: 'INTERPRETIVE: a cultural convention, not a physical structure; the stars of a figure are mostly at very different distances', placesToday: 'OBSERVED (the places of the stars of this data)', placesInTime: FIGURES_IN_TIME, missingEnds: 'OBSERVED direction and Hipparcos parallax, never moved; drawn only with "Show partial figures", marked as missing' },
     source: STELLARIUM, match: { rule: FIGURE_MATCH, via: match.via, ambiguous: match.ambiguous, credits: { kervella2022: KERVELLA_2022, gaia: CREDITS.gaia.credit, hipparcos: CREDITS.hipparcos.citation } },
     stars: { file: 'stars-100pc.bin', sha256: starsSha },
     counts: { figures: figures.length, constellations: { complete: state('complete', 'constellation'), partial: state('partial', 'constellation'), absent: state('absent', 'constellation') }, asterisms: { complete: state('complete', 'asterism'), partial: state('partial', 'asterism'), absent: state('absent', 'asterism') }, missingEnds: missing.length },
