@@ -21,6 +21,12 @@
           "source": "tarball:package/build/three.module.js"
         },
         {
+          "path": "three@0.185.1/build/three.webgpu.js",
+          "bytes": 2172442,
+          "sha256": "50e4013dd3903e8afb09a4829962dbf105488de7bd47f61308f44bd2e66b3340",
+          "source": "tarball:package/build/three.webgpu.js"
+        },
+        {
           "path": "three@0.185.1/examples/jsm/controls/OrbitControls.js",
           "bytes": 40504,
           "sha256": "faabb4e8dfd9235ee4a9fd7c9a3d75f90f1689dbd4944bd6fd32117dacec5f93",

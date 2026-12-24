@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>COS-V2-02 · WebGPU probe (lab, not published)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    #probeStage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+    #probeResults { position: fixed; left: 8px; top: 8px; right: 8px; margin: 0; padding: 8px 10px; max-height: calc(100vh - 16px); overflow: auto;
+      font: 12px/1.45 ui-monospace, Consolas, monospace; color: #e5e7eb; background: rgba(0, 0, 0, 0.72); white-space: pre-wrap; word-break: break-word; }
+    #probeStress { position: fixed; right: 12px; bottom: 12px; padding: 6px 10px; font: 600 14px/1.2 system-ui, sans-serif; color: #fbbf24;
+      border: 1px solid #fbbf24; background: rgba(0, 0, 0, 0.6); letter-spacing: 0.04em; }
+  </style>
+</head>
+<body>
+  <!-- LAB ONLY (COS-V2-02): not linked from any page, not deployed. The stars of 100 pc as streaks of uncertainty. -->
+  <canvas id="probeStage"></canvas>
+  <pre id="probeResults">COS-V2-02 WebGPU probe: loading…</pre>
+  <div id="probeStress" hidden>STRESS TEST, NOT DATA</div>
+  <script type="module" src="../src/lab/cosmos-probe/probe-app.js"></script>
+</body>
+</html>

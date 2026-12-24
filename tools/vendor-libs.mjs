@@ -28,7 +28,9 @@ export const PACKAGES = Object.freeze([
     integrity: 'sha512-5aojFCXKwnjBRZvUnt3WFfEcvUJgkN5LlijRFN95hMy8WVkG4I0QNcJE+OuWvuJ0bOdStrbfXn0pkd6/QyiAlg==',
     licenseFile: 'LICENSE',
     // Entry points: three itself and every three/addons/* module imported in src/ (KTX2Loader dynamically).
-    entries: ['build/three.module.js', ...[
+    // COS-V2-02: the WebGPU renderer of the same version, for the WebGPU probe (src/lab/cosmos-probe/) only. TSL is in it
+    // (THREE.TSL); build/three.tsl.js only re-exports that object through the bare specifier 'three/webgpu' (an import map).
+    entries: ['build/three.module.js', 'build/three.webgpu.js', ...[
       'controls/OrbitControls.js', 'libs/zstddec.module.js', 'lines/Line2.js', 'lines/LineGeometry.js', 'lines/LineMaterial.js',
       'lines/LineSegments2.js', 'lines/LineSegmentsGeometry.js', 'loaders/KTX2Loader.js', 'misc/GPUComputationRenderer.js',
       'postprocessing/EffectComposer.js', 'postprocessing/OutputPass.js', 'postprocessing/RenderPass.js', 'postprocessing/SMAAPass.js',
@@ -81,8 +83,12 @@ export function readTarGz(buffer) {
   return files;
 }
 
-/** Module specifiers of a JS source: static import / export-from, side-effect import, literal dynamic import(). */
-export function importSpecifiers(source) {
+/**
+ * Module specifiers of a JS source: static import / export-from, side-effect import, literal dynamic import().
+ * A line that is only a comment is skipped (COS-V2-02: build/three.webgpu.js keeps a disabled debugging import of an https URL).
+ */
+export function importSpecifiers(text) {
+  const source = text.replace(/^[ \t]*\/\/.*$/gm, '');
   const out = new Set();
   const patterns = [/\bimport\s+[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g, /\bexport\s+[^'";]*?\bfrom\s*['"]([^'"]+)['"]/g, /\bimport\s*['"]([^'"]+)['"]/g, /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g];
   for (const re of patterns) for (const m of source.matchAll(re)) out.add(m[1]);
