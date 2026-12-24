@@ -21,7 +21,7 @@ describe('COS-06e: the escape-speed cut', () => {
     expect(cut).toMatchObject({ median: 533, plus: 54, minus: 41, confidence: '90%', kmS: 587, short: 'Piffl et al. 2014', doi: '10.1051/0004-6361/201322531', url: 'https://arxiv.org/abs/1309.4293' });
     expect(cut.sun).toMatchObject({ uKmS: 11.1, vKmS: 12.24, wKmS: 7.25, vLsrKmS: 220 });
     expect(cut.rule).toMatch(/^INTERPRETIVE/);
-    expect(json.fields.kind.values[5]).toBe(KIND); expect(json.fields.kind.moved).toEqual([2, 3, 4]);
+    expect(json.fields.kind.values[5]).toBe(KIND); expect(json.fields.kind.moved).toEqual([2, 3, 4, 6]); expect(json.fields.kind.sky).toEqual([0]); // COS-06h: 6, XHIP; 0, across the sky only
     expect(escapeText(cut)).toBe("Faster than the galaxy's escape speed (587 km/s, Piffl et al. 2014): almost certainly a catalogue error, so not moved.");
   });
 
@@ -29,7 +29,7 @@ describe('COS-06e: the escape-speed cut', () => {
     const unit = json.model.units.kmPerSecondInPcPerMyr; const sun = [cut.sun.uKmS, cut.sun.vLsrKmS + cut.sun.vKmS, cut.sun.wKmS];
     let moved = 0;
     for (let i = 0; i < motion.count; i += 1) {
-      if (!motion.moving[i]) continue; moved += 1;
+      if (motion.moving[i] !== 1) continue; moved += 1; // COS-06h: moved in space (across the sky only: no radial velocity, no speed to cut)
       const v = [0, 1, 2].map((k) => motion.velocity[i * 3 + k] / unit);
       expect(Math.hypot(...v.map((x, k) => x + sun[k]))).toBeLessThanOrEqual(cut.kmS + 1e-3);
     }
@@ -78,9 +78,9 @@ describe('COS-06e: the page', () => {
     app.destroy();
   });
 
-  it('writes the legend and the option to hide for every star not moved', () => {
-    expect(html).toContain('Dimmed: no radial velocity measured, or one probably wrong, so not moved; shown where it is today');
+  it('writes the legend and the option to hide for every star dimmed', () => {
+    expect(html).toContain('A radial velocity probably wrong, or no proper motion: not moved, shown where it is today.'); // COS-06h
     expect(html).toContain('<p id="cosmosTimeEscape" class="cosmos-time-escape" hidden><b data-kind="interpretive">INTERPRETIVE</b><span id="cosmosTimeEscapeText"></span></p>');
-    expect(html).toContain('Hide the <span id="cosmosTimeStill">–</span> stars not moved');
+    expect(html).toContain('Hide the <span id="cosmosTimeStill">–</span> dimmed stars'); // COS-06h
   });
 });

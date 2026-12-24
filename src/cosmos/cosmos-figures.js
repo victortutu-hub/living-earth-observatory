@@ -2,11 +2,12 @@
 // The figures are INTERPRETIVE: a cultural convention (Stellarium, sky culture "modern", CC BY-SA 4.0), not a physical grouping.
 // Their ends were matched to the stars of this data by identifier only (tools/build-cosmos.mjs, cosmos-figures.json); a line is
 // drawn only when both of its ends are stars of this data. In the Time mode the lines follow their stars (PREDICTED); a line with
-// a star that is not moved (no radial velocity, or one probably wrong) is kept and marked.
+// a star moved across the sky only (COS-06h: no radial velocity measured) is approximate, dotted; a line with a star that is not
+// moved (a radial velocity probably wrong, or no proper motion) is kept and marked.
 
 export const FIGURES_TEXT = Object.freeze({
   interpretive: 'figures of the constellations: a cultural convention, not a physical grouping; most of their stars lie at very different distances',
-  predicted: 'in time, the figures follow their stars; dotted: a star not moved',
+  predicted: 'in time, the figures follow their stars; dotted: approximate (a star without a measured radial velocity, moved across the sky only); dash-dot: a star not moved',
   partial: 'dashed amber: a star of the figure that is not in this data (beyond 100 pc, or not matched by its identifier); not moved',
 });
 
@@ -28,10 +29,11 @@ export function missingPlace(m) {
 }
 
 /**
- * What is drawn. count: the stars of the set loaded now; partial: "Show partial figures"; moving: per star 1 when it is moved
- * (cosmos-motion), null before the motions; inTime: the time shown is not now.
+ * What is drawn. count: the stars of the set loaded now; partial: "Show partial figures"; moving: per star 1 when it is moved in
+ * space, 2 across the sky only, 0 not moved (cosmos-motion), null before the motions; inTime: the time shown is not now.
  * -> { lines: [{ figure, a, b, style }], figures: [index of the figures with a line drawn], notLoaded: n }
- * style: 'line' (both stars here), 'still' (one of them not moved, in time), 'missing' (one end not in this data).
+ * style: 'line' (both stars here), 'approximate' (COS-06h: one of them moved across the sky only, in time), 'still' (one of them
+ * not moved, in time; before 'approximate'), 'missing' (one end not in this data).
  */
 export function figureLines(set, { count, partial = false, moving = null, inTime = false }) {
   const lines = []; const shown = []; let notLoaded = 0;
@@ -45,8 +47,8 @@ export function figureLines(set, { count, partial = false, moving = null, inTime
         const m = set.missing[-(a < 0 ? a : b) - 1]; if (!missingPlace(m)) continue;
         lines.push({ figure: n, a, b, style: 'missing' }); continue;
       }
-      const still = inTime && moving && (!moving[a] || !moving[b]);
-      lines.push({ figure: n, a, b, style: still ? 'still' : 'line' }); any = true;
+      const still = inTime && moving && (!moving[a] || !moving[b]); const approximate = inTime && moving && (moving[a] === 2 || moving[b] === 2);
+      lines.push({ figure: n, a, b, style: still ? 'still' : approximate ? 'approximate' : 'line' }); any = true;
     }
     if (any) shown.push(n);
   });

@@ -109,12 +109,12 @@ describe('COS-06g: the sky from Earth', () => {
     app.destroy();
   });
 
-  it('draws the figures where their stars are at the time shown; a star not moved keeps a dotted line', async () => {
+  it('draws the figures where their stars are at the time shown; COS-06h: a star moved across the sky only makes a dotted line, approximate', async () => {
     const calls = []; const ctx = { save() {}, restore() {}, clearRect() {}, setTransform() {}, beginPath() {}, stroke() { calls.push(['stroke', this.dash]); }, fillText(t) { calls.push(['text', t]); }, moveTo(x, y) { calls.push(['move', x, y]); }, lineTo(x, y) { calls.push(['line', x, y]); }, setLineDash(d) { this.dash = d.join(','); } };
     const project = (x, y, z) => ({ x: 500 + 10 * x, y: 400 - 10 * y + 0 * z }); // enough to see where the ends are
     const { app, p } = await start({ seen: true, context2d: ctx, project }); await app.loaded; await tick(p, 60);
     app.openTime(true); await tick(p, 2); app.openSky('sun'); await tick(p, 200);
-    const bd = json.figures.findIndex((f) => f.id === 'BDr'); const alkaid = figure('BDr').lines[0].find((i) => motion.moving[i]); // a star of the Big Dipper that is moved
+    const bd = json.figures.findIndex((f) => f.id === 'BDr'); const alkaid = figure('BDr').lines[0].find((i) => motion.moving[i] === 1); // a star of the Big Dipper that is moved in space
     const segment = () => { calls.length = 0; app.redraw(); p.tick(); const k = calls.findIndex((c) => c[0] === 'move' && c[1] === 500 + 10 * app.placeOf(alkaid)[0]); return calls.slice(k, k + 2); };
     const now = segment(); expect(now[0][1]).toBeCloseTo(500 + 10 * full.positions[alkaid * 3], 4);
     app.setYears(100000); await tick(p, 2); const later = segment();
@@ -123,8 +123,11 @@ describe('COS-06g: the sky from Earth', () => {
     const still = app.figures.last.lines.filter((l) => l.style === 'still');
     for (const l of still) expect(motion.moving[l.a] && motion.moving[l.b]).toBe(0);
     expect(still.length).toBe(app.figures.last.lines.filter((l) => l.style !== 'missing' && (!motion.moving[l.a] || !motion.moving[l.b])).length);
-    if (still.length) expect(calls.some((c) => c[0] === 'stroke' && c[1] === '1.5,4')).toBe(true);
-    app.setYears(0); await tick(p, 2); expect(app.figures.last.lines.some((l) => l.style === 'still')).toBe(false); // today nothing has moved yet
+    if (still.length) expect(calls.some((c) => c[0] === 'stroke' && c[1] === '6,3,1.5,3')).toBe(true); // dash-dot
+    const approximate = app.figures.last.lines.filter((l) => l.style === 'approximate'); // COS-06h
+    expect(approximate.length).toBe(app.figures.last.lines.filter((l) => l.style !== 'missing' && motion.moving[l.a] && motion.moving[l.b] && (motion.moving[l.a] === 2 || motion.moving[l.b] === 2)).length);
+    if (approximate.length) expect(calls.some((c) => c[0] === 'stroke' && c[1] === '1.5,4')).toBe(true); // dotted
+    app.setYears(0); await tick(p, 2); expect(app.figures.last.lines.some((l) => l.style === 'still' || l.style === 'approximate')).toBe(false); // today nothing has moved yet
     app.destroy();
   });
 });

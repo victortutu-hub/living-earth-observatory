@@ -1,5 +1,5 @@
 // COS-06b: the stars in time. Straight-line motion over ±2 million years from Gaia DR4 / Hipparcos (PREDICTED from OBSERVED data),
-// moved on the GPU; the stars without a measured radial velocity are not moved; the closest approaches computed from the data;
+// moved on the GPU; the stars without a measured radial velocity are moved across the sky only (COS-06h); the closest approaches computed from the data;
 // the motions asked for only when the Time mode is first opened.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -41,7 +41,7 @@ describe('COS-06b: the data of the motions', () => {
     expect(sha(file('assets/cosmos/stars-25pc.bin'))).toBe(meta.binary.files['stars-25pc'].sha256);
     expect(sha(file('assets/cosmos/cosmos-ids.bin'))).toBe(JSON.parse(file('assets/cosmos/cosmos-ids.json')).sha256);
     expect(json.provenance.positionsInTime).toMatch(/^PREDICTED/); expect(json.model.warning).toBe(GALAXY_WARNING);
-    expect(json.sources.map((s) => s.name)).toEqual(expect.arrayContaining(['dr4-motion.csv', 'dr4-motion-nearest.csv', 'dr4-motion-nss.csv', 'hip-motion.tsv', 'xhip-rv.tsv', 'cns3-gl710.tsv', 'hip-gl710.tsv', 'dr4-encounter-hip.csv', 'Kervella et al. 2016']));
+    expect(json.sources.map((s) => s.name)).toEqual(expect.arrayContaining(['dr4-motion.csv', 'dr4-motion-nearest.csv', 'dr4-motion-nss.csv', 'hip-motion.tsv', 'xhip-rv.tsv', 'cns3-gl710.tsv', 'hip-gl710.tsv', 'dr4-encounter-hip.csv', 'Kervella et al. 2016', 'xhip-readme.txt', 'xhip-all.tsv', 'xhip-refs.tsv', 'dr4-hip-all.csv', 'dr4-kervella-xhip.csv'])); // COS-06h
   });
 
   it('counts the stars with and without a radial velocity, by band of magnitude', () => {
@@ -58,7 +58,8 @@ describe('COS-06b: the model', () => {
     const at0 = motion.placesAt(full.positions, 0);
     expect(at0).toEqual(full.positions);
     for (const i of [0, 1, 3, 9, 1000, full.starCount() - 1]) expect(motion.placeAt(full.positions, i, 0)).toEqual(today(i));
-    expect(STAR_VERTEX).toContain('vec4 eye = modelViewMatrix * vec4(position + aVelocity * uTime, 1.0);');
+    expect(STAR_VERTEX).toContain('vec3 place = position + aVelocity * uTime;'); expect(STAR_VERTEX).toContain('if (aStill > 0.0 && uTime != 0.0) place = normalize(place) * length(position);'); // COS-06h: never at t = 0
+    expect(STAR_VERTEX).toContain('vec4 eye = modelViewMatrix * vec4(place, 1.0);');
     expect(scene).toContain("uTime: { value: 0 }, uStill: { value: 1 }"); expect(scene).toContain("const NO_MOTION = { aVelocity: [0, 0, 0], aStill: [0] };");
   });
 
@@ -72,11 +73,13 @@ describe('COS-06b: the model', () => {
     expect(Math.hypot(...v) * 1e4).toBeGreaterThan(1.4); // it moves about 1.46 pc in 10,000 years
   });
 
-  it('the stars without a measured radial velocity do not move, ever', () => {
+  it('COS-06h: the stars without a measured radial velocity move across the sky only, at their distance of today; the others not moved never move', () => {
     let checked = 0;
     for (let i = 0; i < full.starCount() && checked < 500; i += 1) {
       if (motion.kindAt(i) !== NO_RV_TEXT) continue;
-      expect(motion.moving[i]).toBe(0); expect(motion.placeAt(full.positions, i, 2e6)).toEqual(today(i)); expect(motion.placeAt(full.positions, i, -2e6)).toEqual(today(i)); checked += 1;
+      expect(motion.moving[i]).toBe(2);
+      for (const years of [-2e6, 1e5, 2e6]) expect(Math.hypot(...motion.placeAt(full.positions, i, years))).toBeCloseTo(Math.hypot(...today(i)), 9);
+      checked += 1;
     }
     expect(checked).toBe(500);
     const far = motion.placesAt(full.positions, 1e6); for (let i = 0; i < full.starCount(); i += 1) if (!motion.moving[i]) { expect(far[i * 3]).toBe(full.positions[i * 3]); expect(far[i * 3 + 2]).toBe(full.positions[i * 3 + 2]); }
@@ -129,7 +132,7 @@ describe('COS-06b: the page', () => {
     const { app, k, p } = await start({ seen: true }); await app.loaded;
     app.openTime(true); await new Promise((r) => { setTimeout(r, 0); }); p.tick();
     const m = k.motions.at(-1); expect(m.velocity.length).toBe(app.time.motion.count * 3);
-    for (let i = 0; i < 200; i += 1) expect(m.still[i]).toBe(app.time.motion.moving[i] ? 0 : 255);
+    for (let i = 0; i < 200; i += 1) expect(m.still[i]).toBe(app.time.motion.moving[i] === 1 ? 0 : 255); // COS-06h: across the sky only, dimmed as before
     expect(k.times.at(-1)).toEqual([0, TIME.stillLight]);
     app.setYears(30000); p.tick(); expect(k.times.at(-1)).toEqual([0.03, TIME.stillLight]);
     expect(app.placeOf(3)).toEqual(app.time.motion.placeAt(createCosmosData(meta, file(`assets/cosmos/${app.time.motion.count === full.starCount() ? 'stars-100pc' : 'stars-25pc'}.bin`), null, app.time.motion.count === full.starCount() ? 'stars-100pc' : 'stars-25pc').positions, 3, 30000));
@@ -165,10 +168,10 @@ describe('COS-06b: the page', () => {
     app.destroy();
   });
 
-  it('says what it is: PREDICTED from OBSERVED data, the warning, the stars not moved', () => {
-    expect(html).toContain('<p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos) · straight-line motion</span></p>');
-    expect(html).toContain('Dimmed: no radial velocity measured, or one probably wrong, so not moved; shown where it is today'); // COS-06e
-    expect(html).toContain('<span id="cosmosTimeStill">–</span> stars not moved'); // COS-06e
+  it('says what it is: PREDICTED from OBSERVED data, the warning, the stars dimmed', () => {
+    expect(html).toContain('<p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos; radial velocities of XHIP where Gaia has none) · straight-line motion</span></p>'); // COS-06h
+    expect(html).toContain('Dimmed: No radial velocity measured: moved across the sky only, distance kept as today. A radial velocity probably wrong, or no proper motion: not moved, shown where it is today.'); // COS-06h
+    expect(html).toContain('<span id="cosmosTimeStill">–</span> dimmed stars'); // COS-06h
     expect(GALAXY_WARNING).toBe("Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.");
   });
 });

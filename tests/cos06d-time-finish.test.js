@@ -40,7 +40,7 @@ describe('COS-06d: the narrow time bar', () => {
 
   it('puts in Details what is not needed to move in time; the warning and the bar outside it', () => {
     const start = html.indexOf('id="cosmosTimeMore"'); const end = html.indexOf('</section>', start); const more = html.slice(start, end);
-    for (const id of ['cosmosTimeList', 'cosmosTimeHide', 'data-kind="predicted">PREDICTED</b><span>positions in time', 'Dimmed: no radial velocity measured']) expect(more).toContain(id);
+    for (const id of ['cosmosTimeList', 'cosmosTimeHide', 'data-kind="predicted">PREDICTED</b><span>positions in time', 'Dimmed: No radial velocity measured: moved across the sky only']) expect(more).toContain(id);
     for (const id of ['cosmosTimeWarning', 'cosmosTimeRange', 'cosmosTimeMoments', 'cosmosTimeReset', 'cosmosTimeSpeed']) expect(more).not.toContain(id);
     expect(html).toContain('<button id="cosmosTimeDetails" class="cosmos-time-details" type="button" aria-expanded="false" aria-controls="cosmosTimeMore">Details</button>');
   });

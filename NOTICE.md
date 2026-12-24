@@ -323,6 +323,19 @@ data. It is **not** covered by the licence of this repository.
   V/70A), linked CNS3 → HD → HIP (the HD column of the Hipparcos catalogue) →
   Gaia DR3 → DR4 by the same rule.
 
+## Living Cosmos Radial Velocities From XHIP (COS-06b, COS-06h)
+
+`assets/cosmos/cosmos-motion.json` and `assets/cosmos/cosmos-motion.bin` use
+radial velocities from Anderson, E. & Francis, C. 2012, “XHIP: An extended
+Hipparcos compilation”, Astronomy Letters 38, 331 (VizieR V/137D, read through
+the CfA mirror; rights as given by VizieR for the table:
+https://cds.unistra.fr/vizier-org/licences_vizier.html): for the bright stars
+taken from Hipparcos (COS-06b) and, since COS-06h, for the Gaia DR4 stars that
+have no radial velocity in Gaia, linked by HIP number with the rule of the
+figures above. Per star, the HIP number, the value, its error, the quality flag
+and the reference code of XHIP (with the bibcodes of its `refs` table) are in
+`counts.xhip` of `cosmos-motion.json`.
+
 ## Bundled Earth Surface Texture
 
 - `assets/blue-marble-ng-4096x2048.jpg`: NASA Blue Marble: Next Generation

@@ -87,11 +87,12 @@
     <p id="cosmosTimeWarning" class="cosmos-time-warning" role="note" hidden></p>
     <div id="cosmosTimeMore" class="cosmos-time-more" hidden>
     <ul id="cosmosTimeList" class="cosmos-time-list" aria-label="Moments computed from the data"></ul>
-    <label class="cosmos-time-hide"><input id="cosmosTimeHide" type="checkbox" autocomplete="off"><span>Hide the <span id="cosmosTimeStill">–</span> stars not moved</span></label>
+    <label class="cosmos-time-hide"><input id="cosmosTimeHide" type="checkbox" autocomplete="off"><span>Hide the <span id="cosmosTimeStill">–</span> dimmed stars</span></label>
     <div class="cosmos-time-tags">
-      <p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos) · straight-line motion</span></p>
+      <p><b data-kind="predicted">PREDICTED</b><span>positions in time, from OBSERVED data (Gaia DR4, Hipparcos; radial velocities of XHIP where Gaia has none) · straight-line motion</span></p>
+      <p><b data-kind="predicted">PREDICTED</b><span>dimmed stars: radial velocity assumed 0 (none measured) · moved across the sky by their proper motion only</span></p>
     </div>
-    <p class="cosmos-time-legend"><span class="cosmos-time-dot" aria-hidden="true"></span>Dimmed: no radial velocity measured, or one probably wrong, so not moved; shown where it is today</p>
+    <p class="cosmos-time-legend"><span class="cosmos-time-dot" aria-hidden="true"></span>Dimmed: No radial velocity measured: moved across the sky only, distance kept as today. A radial velocity probably wrong, or no proper motion: not moved, shown where it is today.</p>
     <p id="cosmosTimeEscape" class="cosmos-time-escape" hidden><b data-kind="interpretive">INTERPRETIVE</b><span id="cosmosTimeEscapeText"></span></p>
     </div>
   </section>

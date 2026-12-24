@@ -1,7 +1,9 @@
 // COS-06b: the stars in time, pure (no DOM, no three.js, no request). Reads assets/cosmos/cosmos-motion.bin (built by
 // tools/build-cosmos.mjs), asked for only when the Time mode is first opened. Every star moves on a straight line from its
 // OBSERVED place with its COMPUTED velocity (Gaia DR4, or Hipparcos with a published radial velocity): the places in time are
-// PREDICTED. The galaxy's pull is ignored. A star without a measured radial velocity is not moved: it stays where it is today.
+// PREDICTED. The galaxy's pull is ignored. COS-06h: a star with a proper motion and no measured radial velocity is moved across
+// the sky only (its radial velocity taken as 0, its distance kept as today), dimmed; a star without a proper motion, or one whose
+// radial velocity is probably wrong (faster than the escape speed), is not moved: it stays where it is today.
 // The positions are moved on the GPU (cosmos-scene.js, uTime); here only for a few stars at a time (labels, the chosen star)
 // and, on demand, for the whole set (picking, the brightest of a sky).
 import { readColumn } from './cosmos-data.js';
@@ -16,6 +18,8 @@ export const TIME = Object.freeze({
 });
 export const GALAXY_WARNING = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
 export const NO_RV_TEXT = 'no radial velocity measured';
+/** COS-06h: the legend of the stars moved across the sky only (the same sentence as counts.skyOnly.text of the data). */
+export const SKY_ONLY_TEXT = 'No radial velocity measured: moved across the sky only, distance kept as today.';
 // COS-06f: the stars moved faster than 400 km/s relative to the centre of the Galaxy, below its escape speed (counts.halo).
 export const HALO_TEXT = "Very fast, but below the galaxy's escape speed: possible for a halo star; radial velocities of faint stars can be wrong.";
 /** COS-06d: a published closest approach beside ours (encounter.published, from the data): "With the galaxy's pull included, ...". */
@@ -43,7 +47,8 @@ export const TICKS = Object.freeze([[-2e6, '−2 Myr'], [-1e5, '−100 kyr'], [0
 
 /**
  * The motions of the first `count` stars of stars-100pc.bin (count: the stars of the set loaded; the 25 pc set is its start).
- * -> { velocity (pc per million years, 3 per star), moving (1: moved), kindAt(i), speedErrorAt(i) (km/s or null), placeAt(...) }
+ * -> { velocity (pc per million years, 3 per star), moving (1: moved in space; 2: COS-06h, across the sky only; 0: not moved),
+ *      kindAt(i), speedErrorAt(i) (km/s or null), placeAt(...) }
  */
 export function createCosmosMotion(meta, buffer, count) {
   if (meta.format !== FORMAT) throw new Error(`cosmos: format ${meta.format}, this reader needs ${FORMAT}`);
@@ -56,18 +61,27 @@ export function createCosmosMotion(meta, buffer, count) {
   const moves = new Set(f.kind.moved ?? [2, 3, 4]); // COS-06e: kind 5 (faster than the escape speed) is not moved
   const escape = new Map((meta.counts?.escape?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s]));
   const halo = new Map((meta.counts?.halo?.stars ?? []).filter((s) => s.i < n).map((s) => [s.i, s]));
-  const velocity = new Float32Array(n * 3); const moving = new Uint8Array(n); let moved = 0;
+  const skyOnly = new Set(f.kind.sky ?? []); // COS-06h: across the sky only
+  const velocity = new Float32Array(n * 3); const moving = new Uint8Array(n); let moved = 0; let sky = 0;
   for (let i = 0; i < n; i += 1) {
-    if (!moves.has(kind[i])) continue; // not measured, or a radial velocity probably wrong: not moved
-    moving[i] = 1; moved += 1;
+    if (moves.has(kind[i])) { moving[i] = 1; moved += 1; } else if (skyOnly.has(kind[i])) { moving[i] = 2; sky += 1; } else continue; // not measured, or a radial velocity probably wrong: not moved
     velocity[i * 3] = vx[i] * unit; velocity[i * 3 + 1] = vy[i] * unit; velocity[i * 3 + 2] = vz[i] * unit; // km/s -> pc per million years
   }
+  /** COS-06h: the direction of p, at the distance of today of star i (a star moved across the sky only). */
+  const keep = (p, positions, i) => { const r = Math.hypot(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]) / Math.hypot(p[0], p[1], p[2]); return [p[0] * r, p[1] * r, p[2] * r]; };
   /** The place of star i (positions: the places of today, pc) after `years`. */
-  const placeAt = (positions, i, years) => { const t = years / 1e6; return [positions[i * 3] + velocity[i * 3] * t, positions[i * 3 + 1] + velocity[i * 3 + 1] * t, positions[i * 3 + 2] + velocity[i * 3 + 2] * t]; };
+  const placeAt = (positions, i, years) => {
+    const t = years / 1e6; const p = [positions[i * 3] + velocity[i * 3] * t, positions[i * 3 + 1] + velocity[i * 3 + 1] * t, positions[i * 3 + 2] + velocity[i * 3 + 2] * t];
+    return moving[i] === 2 && t ? keep(p, positions, i) : p;
+  };
   /** All the places after `years`, in a new array (on demand only: the picture is moved by the GPU). */
-  const placesAt = (positions, years) => { const t = years / 1e6; const out = new Float32Array(n * 3); for (let k = 0; k < n * 3; k += 1) out[k] = positions[k] + velocity[k] * t; return out; };
+  const placesAt = (positions, years) => {
+    const t = years / 1e6; const out = new Float32Array(n * 3); for (let k = 0; k < n * 3; k += 1) out[k] = positions[k] + velocity[k] * t;
+    if (t) for (let i = 0; i < n; i += 1) if (moving[i] === 2) { const p = keep([out[i * 3], out[i * 3 + 1], out[i * 3 + 2]], positions, i); out[i * 3] = p[0]; out[i * 3 + 1] = p[1]; out[i * 3 + 2] = p[2]; }
+    return out;
+  };
   return {
-    count: n, velocity, moving, moved, still: n - moved,
+    count: n, velocity, moving, moved, sky, still: n - moved, fixed: n - moved - sky, // still: the stars dimmed (across the sky only, or not moved)
     kindAt: (i) => f.kind.values[kind[i]] ?? null,
     speedErrorAt: (i) => (error[i] === f.speedError.missing ? null : f.speedError.min * Math.exp(error[i] * f.speedError.logStep)),
     placeAt, placesAt, encounters: meta.encounters,

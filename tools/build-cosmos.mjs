@@ -642,8 +642,40 @@ export const MOTION_RECORDED = Object.freeze({
   'xhip-rv.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/137D/XHIP&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,RV,e_RV,q_RV,r_RV&-out.max=unlimited', date: '2026-12-23', bytes: 7430, sha256: 'b77a8ca1d80634fdaafaec7d66d305d0e192ea9170cd7970d6c1fb31ad02bbaf' },
   'hip-gl710.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HD=168442&-out=HIP,HD&-out.max=unlimited', date: '2026-12-23', bytes: 1595, sha256: '18fa554fc2e5aa5560829449f82c62f0045382f06ce5013f5acea92445961253' },
   'dr4-encounter-hip.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-23', bytes: 94, rows: 1, sha256: '5fcb77dc5a7cea1e3770cd0c1e870de36549d9ee91df44b3ec6de48e718b2959' },
+  // COS-06h (node tools/build-cosmos.mjs --fetch-xhip)
+  'xhip-readme.txt': { url: 'https://vizier.cfa.harvard.edu/ftp/cats/V/137D/ReadMe', date: '2026-12-24', bytes: 20903, sha256: '72ce28907e3bee7a67ffb1d9dd9dc480816944d2582eed184d039d42c9172fab' },
+  'xhip-all.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/137D/XHIP&-out=HIP,Plx,RV,e_RV,q_RV,r_RV&-out.max=unlimited', date: '2026-12-24', bytes: 3924190, sha256: 'f0795777a9bd11a883b396bf35c45ef33d8bd2b0113126e4b70623f3cf89e627' },
+  'xhip-refs.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=V/137D/refs&-out=KeyCode,BibCode&-out.max=unlimited', date: '2026-12-24', bytes: 17870, sha256: '76d729fddaa56ba6fc26488b39a2a85f25221b75db852dbac77f9014743dcc59' },
+  'dr4-hip-all.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-24', bytes: 6273390, rows: 123068, sha256: 'cc710569b1c941e6c52e62d437003a288b9f22f92df1a95667fc5531d8b4c499' },
+  'dr4-kervella-xhip.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-24', bytes: 457087, rows: 10176, sha256: 'c2ed92d171dc9f291ec5f97342f62697db3f7a93180f232ecc27bd4e8d8009bc' },
 });
 export const MOTION_FILES = Object.freeze(['cosmos-motion.bin', 'cosmos-motion.json']);
+
+// ---- COS-06h: XHIP radial velocities for the Gaia DR4 stars that have none, linked by identifier only, by the path of the
+// figures (COS-06g): HIP -> Gaia DR3 (gaiadr3.hipparcos2_best_neighbour, here the whole table) or Kervella et al. 2022 table A1
+// -> DR4 (gaiadr4.dr3_neighbourhood). The columns of XHIP as its ReadMe gives them (VizieR V/137D, mirror of the CfA).
+const XHIP_README = 'https://vizier.cfa.harvard.edu/ftp/cats/V/137D/ReadMe';
+const XHIP_QUERIES = [
+  { name: 'xhip-readme.txt', url: XHIP_README },
+  { name: 'xhip-all.tsv', url: vizier('V/137D/XHIP', 'HIP,Plx,RV,e_RV,q_RV,r_RV') },
+  { name: 'xhip-refs.tsv', url: vizier('V/137D/refs', 'KeyCode,BibCode') },
+  gaia('dr4-hip-all.csv', sliced('h.source_id', (r) => `SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE ${r}`), ['hip', 'source_id']),
+];
+/** XHIP rows with a radial velocity (e_RV 999: "error not available though RV is available", ReadMe Note 12). */
+export const readXhip = (text) => readVizier(text).filter((r) => r.RV !== '').map((r) => ({ ...r, e_RV: r.e_RV === '' || Number(r.e_RV) === 999 ? '' : r.e_RV }));
+const XHIP = Object.freeze({
+  citation: 'Anderson, E. & Francis, C. 2012, XHIP: An extended Hipparcos compilation, Astronomy Letters 38, 331 (VizieR V/137D)', credit: 'E. Anderson, C. Francis; VizieR, CDS Strasbourg', readme: XHIP_README,
+  rule: ['a Gaia DR4 star of this data with a proper motion and no radial_velocity takes the RV of XHIP of its HIP number; the radial velocity of Gaia is never replaced', 'HIP -> Gaia DR3 by gaiadr3.hipparcos2_best_neighbour, else Kervella et al. 2022 table A1 (HIP -> EDR3 = DR3); DR3 -> DR4 by gaiadr4.dr3_neighbourhood (probable_match, else the same source_id); by identifier only, as the figures (COS-06g)', 'one HIP for one star: a HIP that reaches two stars of this data, or a star that two HIP numbers reach, is left out', 'every quality flag (A to D) is used, as for the Hipparcos stars (COS-06b); the flag is kept per star', 'the escape-speed cut (COS-06e) applies: such a star is not moved (kind 5)'],
+  columns: { RV: 'RV (F7.2, km/s): "? Radial velocity"', e_RV: 'e_RV (F6.2, km/s): "? Standard error on RV"; Note 12: "999 = error not available though RV is available" (read here as not known)', q_RV: 'q_RV (A1): "[ABCD] Quality flag on RV"; Note 13: A = most likely to be within stated error bounds, B = may have small systematic errors, C = may have larger systematic errors, D = no error available or other serious problems', r_RV: 'r_RV (A15, biblio.dat): "Reference for RV"; key codes 501-703 of refs.dat (Note 25), a bibcode each; "2010.........SIMBAD": through SIMBAD without a source reference (Note 26)' },
+});
+const SKY_ONLY_PROVENANCE = 'PREDICTED, with an assumption: no radial velocity is measured, so it is taken as 0; the star is moved across the sky by its OBSERVED proper motion and its distance from the Sun is kept as today';
+/** The HIP numbers with an XHIP radial velocity that the whole of hipparcos2_best_neighbour does not link: by Kervella et al. 2022. */
+const xhipDependent = () => {
+  const linked = new Set(parseCsv(read('dr4-hip-all.csv')).map((r) => r.hip)); const wanted = new Set(readXhip(read('xhip-all.tsv')).map((r) => r.HIP).filter((h) => !linked.has(h)));
+  const dr3 = [...new Set(readVizier(read('kervella2022-hip-edr3.tsv')).filter((r) => wanted.has(r.HIP)).map((r) => r.GaiaEDR3).filter(Boolean))].sort();
+  const chunks = []; for (let k = 0; k < dr3.length; k += 1000) chunks.push(`SELECT dr3_source_id, source_id, probable_match FROM gaiadr4.dr3_neighbourhood WHERE dr3_source_id IN (${dr3.slice(k, k + 1000).join(', ')})`);
+  return [gaia('dr4-kervella-xhip.csv', chunks, ['dr3_source_id', 'source_id'])];
+};
 
 // ---- COS-06g: the constellation figures (Stellarium, sky culture "modern", pinned to one commit) and the Gliese names (CNS3).
 // Matched by identifier only: HIP -> Gaia DR3 (gaiadr3.hipparcos2_best_neighbour) -> Gaia DR4 (gaiadr4.dr3_neighbourhood), or the
@@ -851,15 +883,40 @@ export function encounterOf(m, seed) {
   return { years: nominal.tMyr * 1e6, pc: nominal.dPc, au: nominal.dPc * PC_AU, sampled: { draws: ENCOUNTER_SAMPLES, years: [q(t, 0.05), q(t, 0.5), q(t, 0.95)], pc: [q(d, 0.05), q(d, 0.5), q(d, 0.95)] } };
 }
 
-const MOTION_KINDS = ['no radial velocity measured', 'no proper motion measured', 'Gaia DR4', 'Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity', 'Kervella et al. 2016: barycentre of alpha Cen A and B', 'radial velocity probably wrong: faster than the escape speed of the Galaxy'];
-const MOVED_KINDS = [2, 3, 4]; // COS-06e: kinds 0, 1 and 5 are not moved
+const MOTION_KINDS = ['no radial velocity measured', 'no proper motion measured', 'Gaia DR4', 'Hipparcos (van Leeuwen 2007) proper motion, XHIP radial velocity', 'Kervella et al. 2016: barycentre of alpha Cen A and B', 'radial velocity probably wrong: faster than the escape speed of the Galaxy', 'Gaia DR4 proper motion, XHIP radial velocity'];
+const MOVED_KINDS = [2, 3, 4, 6]; // COS-06e: kinds 1 and 5 are not moved; COS-06h: 6, Gaia DR4 with the radial velocity of XHIP
+const SKY_KINDS = [0]; // COS-06h: no radial velocity measured: moved across the sky only, the distance kept as today
+export const SKY_ONLY_TEXT = 'No radial velocity measured: moved across the sky only, distance kept as today.';
 const MOTION_FIELDS = {
-  vx: { type: 'Float32', unit: 'km/s', note: 'heliocentric velocity, galactic x (to the galactic centre); 0 for a star that does not move here. Float32: over 1.3 million years a step of 0.05 km/s would already move Gliese 710 by 0.03 pc' },
+  vx: { type: 'Float32', unit: 'km/s', note: 'heliocentric velocity, galactic x (to the galactic centre); 0 for a star that does not move here; for a star of the kinds in kind.sky, the tangential velocity alone (radial velocity taken as 0). Float32: over 1.3 million years a step of 0.05 km/s would already move Gliese 710 by 0.03 pc' },
   vy: { type: 'Float32', unit: 'km/s', note: 'galactic y (along the rotation)' },
   vz: { type: 'Float32', unit: 'km/s', note: 'galactic z (to the north galactic pole)' },
-  speedError: { type: 'Uint8', unit: 'km/s', min: 0.001, logStep: Math.log(1000 / 0.001) / 254, missing: 255, note: 'standard error of the speed = min x exp(value x logStep); 255: not known' },
-  kind: { type: 'Uint8', values: MOTION_KINDS, moved: MOVED_KINDS, note: 'where the motion comes from; 0, 1 and 5: the star is not moved (5: COS-06e, its catalogue speed is in counts.escape)' },
+  speedError: { type: 'Uint8', unit: 'km/s', min: 0.001, logStep: Math.log(1000 / 0.001) / 254, missing: 255, note: 'standard error of the speed = min x exp(value x logStep); 255: not known (and for every star moved across the sky only)' },
+  kind: { type: 'Uint8', values: MOTION_KINDS, moved: MOVED_KINDS, sky: SKY_KINDS, note: 'where the motion comes from; kinds in moved: on a straight line in space; kinds in sky (COS-06h): across the sky only, by the tangential velocity, the distance kept as today (place = today distance x direction of place + velocity x t); 1 and 5: not moved (5: COS-06e, its catalogue speed is in counts.escape)' },
 };
+/**
+ * COS-06h: the Gaia DR4 stars of the set linked to a HIP number with an XHIP radial velocity, by identifier only and by the path of
+ * the figures (figureMatcher): hipparcos2_best_neighbour (HIP -> DR3), else Kervella et al. 2022 table A1 (HIP -> EDR3 = DR3), then
+ * gaiadr4.dr3_neighbourhood (counterparts). Only one HIP for one star: a HIP that reaches two stars of the set, or a star that two HIP
+ * numbers reach, is left out (one radial velocity is never given to two stars). -> { links: Map(i -> { hip, via }), leftOut }
+ */
+export function xhipLinks(stars, src, wanted) {
+  const byId = new Map(stars.filter((s) => s.id).map((s) => [s.id, s.i]));
+  const ofRows = (rows) => [...new Set(rows.map((r) => byId.get(r.source_id)).filter((i) => i !== undefined))];
+  const hits = new Map();
+  const bestRows = src.csv('dr4-hip-all.csv'); const best = new Set(bestRows.map((r) => r.hip));
+  for (const [hip, rows] of counterparts(bestRows, 'hip').groups) if (wanted.has(hip)) { const h = ofRows(rows); if (h.length) hits.set(hip, { stars: h, via: 'hipparcos2BestNeighbour' }); }
+  const kd = counterparts(src.csv('dr4-kervella-xhip.csv'), 'dr3_source_id').groups;
+  for (const r of readVizier(src.text('kervella2022-hip-edr3.tsv'))) if (wanted.has(r.HIP) && !best.has(r.HIP) && r.GaiaEDR3 && kd.has(r.GaiaEDR3)) { const h = ofRows(kd.get(r.GaiaEDR3)); if (h.length) hits.set(r.HIP, { stars: h, via: 'kervella2022' }); }
+  const leftOut = { hipWithSeveralStars: [], starWithSeveralHip: [] }; const toStar = new Map();
+  for (const [hip, h] of hits) {
+    if (h.stars.length > 1) { leftOut.hipWithSeveralStars.push({ hip: Number(hip), stars: h.stars }); continue; }
+    const list = toStar.get(h.stars[0]) ?? []; list.push({ hip, via: h.via }); toStar.set(h.stars[0], list);
+  }
+  const links = new Map();
+  for (const [i, list] of toStar) { if (list.length > 1) leftOut.starWithSeveralHip.push({ i, hips: list.map((x) => Number(x.hip)) }); else links.set(i, list[0]); }
+  return { links, leftOut };
+}
 const GALAXY_TEXT = "Straight-line motion: the galaxy's pull is ignored; uncertainty grows with time.";
 const G_BANDS = [[-Infinity, 6], [6, 9], [9, 12], [12, 15], [15, 18], [18, Infinity]];
 const MOTION_CONTROL = ['Proxima Centauri', 'Rigil Kentaurus', "Barnard's Star", 'Sirius', 'Gliese 710'];
@@ -893,20 +950,29 @@ export function buildMotion(stars, names, src, starsSha) {
   const rows = new Map(); const take = (name) => { for (const r of src.csv(name)) if (!rows.has(r.source_id)) rows.set(r.source_id, r); };
   ['dr4-motion.csv', 'dr4-motion-nss.csv', 'dr4-motion-nearest.csv'].forEach(take); // the nss rows before nearest: a parallax missing from gaia_source is in its nss table
   const byHip = (name) => new Map(readVizier(src.text(name)).map((r) => [r.HIP, r]));
-  const hipPm = byHip('hip-motion.tsv'); const xhip = byHip('xhip-rv.tsv');
-  const kervella = { pmra: -3619.9, pmdec: 693.8, pmraError: 3.9, pmdecError: 3.9, rv: -22.393, rvError: 0.0043, citation: 'Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, A&A 594, A107, section 3.2 and Table 1: barycentric proper motion and radial velocity of alpha Cen A and B', doi: '10.1051/0004-6361/201629201', url: 'https://arxiv.org/pdf/1610.06079', sha256: '8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2' };
+  const hipPm = byHip('hip-motion.tsv'); const xhip = new Map(readXhip(src.text('xhip-rv.tsv')).map((r) => [r.HIP, r]));
+  const xhipAll = new Map(readXhip(src.text('xhip-all.tsv')).map((r) => [r.HIP, r])); // COS-06h
+  const { links: xhipLink, leftOut: xhipLeftOut } = xhipLinks(stars, src, new Set(xhipAll.keys()));
+  const kervella ={ pmra: -3619.9, pmdec: 693.8, pmraError: 3.9, pmdecError: 3.9, rv: -22.393, rvError: 0.0043, citation: 'Kervella, P., Mignard, F., Merand, A. & Thevenin, F. 2016, A&A 594, A107, section 3.2 and Table 1: barycentric proper motion and radial velocity of alpha Cen A and B', doi: '10.1051/0004-6361/201629201', url: 'https://arxiv.org/pdf/1610.06079', sha256: '8c5a316d61004ee92d63f30d58ffbe26fd7f4cf44284a789bda45e00ef232ee2' };
   const measured = stars.map((s) => {
     let m = null; let kind;
     if (s.id) {
       const r = rows.get(s.id); if (!r) throw new Error(`motion: Gaia DR4 ${s.id} is in none of the motion files`);
       if (num(r.pmra) !== s.pmra || num(r.pmdec) !== s.pmdec) throw new Error(`motion: the proper motion of ${s.id} differs from the selection`);
       m = num(r.pmra) === null ? null : { pmra: num(r.pmra), pmdec: num(r.pmdec), pmraError: num(r.pmra_error), pmdecError: num(r.pmdec_error), rv: num(r.radial_velocity), rvError: num(r.radial_velocity_error) }; kind = 2;
+      if (m && m.rv === null && xhipLink.has(s.i)) { // COS-06h: Gaia gives no radial velocity, XHIP does (Gaia's own is never replaced)
+        const l = xhipLink.get(s.i); const v = xhipAll.get(l.hip);
+        m = { ...m, rv: num(v.RV), rvError: num(v.e_RV), rvQuality: v.q_RV || null, rvRef: v.r_RV || null, hip: l.hip, via: l.via }; kind = 6;
+      }
     } else if (s.source === 3) { m = { ...kervella }; kind = 4; } else if (s.hip) {
       const p = hipPm.get(s.hip); const v = xhip.get(s.hip); if (!p) throw new Error(`motion: HIP ${s.hip} is not in hip-motion.tsv`);
       m = { pmra: num(p.pmRA), pmdec: num(p.pmDE), pmraError: num(p.e_pmRA), pmdecError: num(p.e_pmDE), rv: v ? num(v.RV) : null, rvError: v ? num(v.e_RV) : null, rvQuality: v?.q_RV || null, rvRef: v?.r_RV || null }; kind = 3;
     }
     if (!m || m.pmra === null || m.pmdec === null) return { kind: 1, m };
-    if (m.rv === null) return { kind: 0, m };
+    if (m.rv === null) { // COS-06h: across the sky only, by the proper motion; the radial velocity taken as 0
+      const sky = spaceVelocity({ ra: s.ra, dec: s.dec, parallax: s.parallax, ...m, rv: 0 });
+      return { kind: 0, m, sky, skyGc: galactocentric(sky) };
+    }
     const velocity = spaceVelocity({ ra: s.ra, dec: s.dec, parallax: s.parallax, ...m });
     const sigma = m.rvError === null || m.pmraError === null || s.error === null || s.error === undefined ? null : speedError({ parallax: s.parallax, error: s.error, ...m });
     if (galactocentric(velocity) > ESCAPE.kmS) return { kind: 5, m, catalogue: velocity, sigma, from: kind }; // COS-06e: not moved
@@ -914,8 +980,9 @@ export function buildMotion(stars, names, src, starsSha) {
   });
   // The file: columns in byte planes, as the stars.
   const n = stars.length; const f = MOTION_FIELDS; const parts = []; const offsets = {}; let offset = 0;
+  const drawn = (x) => x.velocity ?? x.sky ?? [0, 0, 0]; // COS-06h: x.sky, the tangential velocity of a star moved across the sky only
   const value = {
-    vx: (x) => (x.velocity ? x.velocity[0] : 0), vy: (x) => (x.velocity ? x.velocity[1] : 0), vz: (x) => (x.velocity ? x.velocity[2] : 0),
+    vx: (x) => drawn(x)[0], vy: (x) => drawn(x)[1], vz: (x) => drawn(x)[2],
     speedError: (x) => { if (x.sigma === null || x.sigma === undefined) return 255; return Math.min(254, Math.max(0, Math.round(Math.log(Math.max(x.sigma, f.speedError.min) / f.speedError.min) / f.speedError.logStep))); },
     kind: (x) => x.kind,
   };
@@ -940,7 +1007,7 @@ export function buildMotion(stars, names, src, starsSha) {
   const controlStar = (name) => (name === 'Gliese 710' ? gl710 : named(name));
   const control = MOTION_CONTROL.map((name) => { const s = controlStar(name); const x = measured[s.i]; return { name, i: s.i, kind: MOTION_KINDS[x.kind], raDeg: s.ra, decDeg: s.dec, parallaxMas: s.parallax, parallaxErrorMas: s.error ?? null, pmraMasYr: x.m?.pmra ?? null, pmdecMasYr: x.m?.pmdec ?? null, rvKmS: x.m?.rv ?? null, rvErrorKmS: x.m?.rvError ?? null }; });
   const band = (s) => (s.gMag === null ? 'no G' : (() => { const [a, b] = G_BANDS.find(([lo, hi]) => s.gMag >= lo && s.gMag < hi); return a === -Infinity ? `G < ${b}` : b === Infinity ? `G >= ${a}` : `${a} <= G < ${b}`; })());
-  const byBand = {}; stars.forEach((s, i) => { const b = (byBand[band(s)] ??= { withRadialVelocity: 0, without: 0, ofWhichAboveEscapeSpeed: 0 }); if (measured[i].velocity) b.withRadialVelocity += 1; else b.without += 1; if (measured[i].kind === 5) b.ofWhichAboveEscapeSpeed += 1; });
+  const byBand = {}; stars.forEach((s, i) => { const b = (byBand[band(s)] ??= { withRadialVelocity: 0, without: 0, ofWhichAboveEscapeSpeed: 0, ofWhichXhip: 0, skyOnly: 0 }); if (measured[i].velocity) b.withRadialVelocity += 1; else b.without += 1; if (measured[i].kind === 5) b.ofWhichAboveEscapeSpeed += 1; if (measured[i].kind === 6) b.ofWhichXhip += 1; if (measured[i].sky) b.skyOnly += 1; }); // COS-06h: ofWhichXhip among withRadialVelocity, skyOnly among without
   const escape = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.kind === 5)
     .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, from: MOTION_KINDS[x.from], speedKmS: Number(Math.hypot(...x.catalogue).toFixed(1)), galactocentricKmS: Number(galactocentric(x.catalogue).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
     .sort((a, b) => b.galactocentricKmS - a.galactocentricKmS);
@@ -949,12 +1016,28 @@ export function buildMotion(stars, names, src, starsSha) {
   const fast = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.velocity && galactocentric(x.velocity) > HALO.aboveKmS)
     .map(({ x, i }) => ({ i, gaiaDr4: stars[i].id ?? null, hip: stars[i].hip ?? null, name: names.get(stars[i])?.name ?? null, speedKmS: Number(Math.hypot(...x.velocity).toFixed(1)), galactocentricKmS: Number(galactocentric(x.velocity).toFixed(1)), rvKmS: Number(x.m.rv.toFixed(1)), rvErrorKmS: x.m.rvError === null ? null : Number(x.m.rvError.toFixed(1)), gMag: stars[i].gMag === null ? null : Number(stars[i].gMag.toFixed(2)) }))
     .sort((a, b) => b.galactocentricKmS - a.galactocentricKmS);
+  // COS-06h: the radial velocities given by XHIP to Gaia DR4 stars (kind 6; kind 5 when the escape-speed cut stops them), per star.
+  const refs = new Map(readVizier(src.text('xhip-refs.tsv')).map((r) => [r.KeyCode, r.BibCode]));
+  const filled = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.m?.via);
+  const keys = [...new Set(filled.flatMap(({ x }) => (x.m.rvRef ?? '').split(',').map((k) => k.trim()).filter(Boolean)))].sort();
+  const bandCount = (list) => Object.fromEntries(Object.keys(byBand).map((k) => [k, list.filter(({ i }) => band(stars[i]) === k).length]));
+  const moved6 = filled.filter(({ x }) => x.kind === 6); const cut6 = filled.filter(({ x }) => x.kind === 5);
+  const xhipCounts = { ...XHIP, count: moved6.length, aboveEscapeSpeed: cut6.length, byGBand: bandCount(moved6), byGBandAboveEscapeSpeed: bandCount(cut6),
+    byQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, moved6.filter(({ x }) => x.m.rvQuality === q).length])), withoutError: moved6.filter(({ x }) => x.m.rvError === null).length,
+    via: { hipparcos2BestNeighbour: filled.filter(({ x }) => x.m.via === 'hipparcos2BestNeighbour').length, kervella2022: filled.filter(({ x }) => x.m.via === 'kervella2022').length },
+    leftOut: { hipWithSeveralStars: xhipLeftOut.hipWithSeveralStars.filter(({ stars: s }) => s.some((i) => measured[i].kind === 0 || measured[i].m?.via)), starWithSeveralHip: xhipLeftOut.starWithSeveralHip.filter(({ i }) => measured[i].kind === 0) },
+    references: Object.fromEntries(keys.map((k) => [k, refs.get(k) ?? null])),
+    columns: ['i', 'hip', 'rvKmS', 'rvErrorKmS', 'quality', 'reference'], stars: filled.map(({ x, i }) => [i, Number(x.m.hip), x.m.rv, x.m.rvError, x.m.rvQuality, x.m.rvRef]) };
+  const skyList = measured.map((x, i) => ({ x, i })).filter(({ x }) => x.sky);
+  const skyCounts = { text: SKY_ONLY_TEXT, provenance: SKY_ONLY_PROVENANCE, kinds: SKY_KINDS.map((k) => MOTION_KINDS[k]), count: skyList.length, byGBand: bandCount(skyList),
+    tangentialKmS: (() => { const v = skyList.map(({ x }) => Math.hypot(...x.sky)).sort((a, b) => a - b); return { p50: Number(v[v.length >> 1].toFixed(2)), p99: Number(v[Math.floor(0.99 * (v.length - 1))].toFixed(1)), max: Number(v.at(-1).toFixed(1)) }; })(),
+    aboveEscapeSpeedWithRadialVelocity0: skyList.filter(({ x }) => x.skyGc > ESCAPE.kmS).length };
   const json = {
     format: 'luminomorphism.cosmos-motion/1',
-    note: 'Living Cosmos (COS-06b): the motion of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs. A star is moved only when its proper motion and its radial velocity are both measured.',
-    provenance: { velocities: 'COMPUTED from OBSERVED parallaxes, proper motions and radial velocities', positionsInTime: 'PREDICTED: straight-line motion from the OBSERVED place', encounters: 'PREDICTED from the same data' },
+    note: 'Living Cosmos (COS-06b): the motion of every star of stars-100pc.bin, in the same order; built by tools/build-cosmos.mjs. A star is moved in space when its proper motion and its radial velocity are both measured (Gaia DR4; COS-06h: else XHIP); with a proper motion and no radial velocity it is moved across the sky only, its distance kept as today (COS-06h).',
+    provenance: { velocities: 'COMPUTED from OBSERVED parallaxes, proper motions and radial velocities', positionsInTime: 'PREDICTED: straight-line motion from the OBSERVED place', skyOnly: SKY_ONLY_PROVENANCE, encounters: 'PREDICTED from the same data' },
     model: { rule: 'position(t) = place + velocity x t, heliocentric galactic axes, t from the epoch of the catalogue (J2017.5 for Gaia DR4, J2000 for the stars of the GCNS missing list; the 17.5 years between them are not applied)', range: { years: [-2e6, 2e6] }, warnBeyondYears: 1e5, warning: GALAXY_TEXT,
-      limits: ['no galactic potential, no encounters between the stars, no orbits of binaries: each star moves as its catalogue values say', 'the velocity of the Sun is not added: the frame moves with the Sun', 'a star without a measured radial velocity (or proper motion) is not moved: it stays at its place of today', 'errors of the proper motions, parallaxes and radial velocities taken as independent (the correlations are not in these sources)'],
+      limits: ['no galactic potential, no encounters between the stars, no orbits of binaries: each star moves as its catalogue values say', 'the velocity of the Sun is not added: the frame moves with the Sun', 'COS-06h: a star with a proper motion and no measured radial velocity is moved across the sky only: its radial velocity is taken as 0 and its distance kept as today (place = today distance x direction of place + tangential velocity x t); a star without a proper motion, or faster than the escape speed, is not moved: it stays at its place of today', 'errors of the proper motions, parallaxes and radial velocities taken as independent (the correlations are not in these sources)'],
       units: { kmPerSecondInPcPerMyr: KM_S_PC_MYR, kmPerSecondPerAuPerYear: KM_S_AU_YR, citation: 'IAU 2012 Resolution B2 (au), parsec = 648000/pi au, Julian year' } },
     file: 'cosmos-motion.bin', byteOrder: 'little-endian; every column split into byte planes, as stars-100pc.bin', count: n, bytes: bytes.length, sha256: sha256(bytes), offsets, fields: f, stars: { file: 'stars-100pc.bin', sha256: starsSha },
     counts: { byKind: Object.fromEntries(MOTION_KINDS.map((k, i) => [k, measured.filter((x) => x.kind === i).length])), moving: speeds.length, notMoving: n - speeds.length, byGBand: byBand,
@@ -962,10 +1045,10 @@ export function buildMotion(stars, names, src, starsSha) {
       escape: { ...ESCAPE, count: escape.length, byGBand: Object.fromEntries(Object.entries(byBand).map(([k, b]) => [k, b.ofWhichAboveEscapeSpeed])), stars: escape },
       speedKmS: { p50: Number(speeds[speeds.length >> 1].toFixed(2)), p99: Number(speeds[Math.floor(0.99 * (speeds.length - 1))].toFixed(1)), max: Number(speeds.at(-1).toFixed(1)) },
       halo: { ...HALO, belowKmS: ESCAPE.kmS, count: fast.length, byGBand: Object.fromEntries(G_BANDS.map(([lo, hi]) => [lo === -Infinity ? `G < ${hi}` : hi === Infinity ? `G >= ${lo}` : `${lo} <= G < ${hi}`, fast.filter((x) => x.gMag !== null && x.gMag >= lo && x.gMag < hi).length])), stars: fast },
-      xhipQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, measured.filter((x) => x.kind === 3 && x.velocity && x.m.rvQuality === q).length])) },
+      xhipQuality: Object.fromEntries(['A', 'B', 'C', 'D'].map((q) => [q, measured.filter((x) => x.kind === 3 && x.velocity && x.m.rvQuality === q).length])), xhip: xhipCounts, skyOnly: skyCounts },
     encounters, control,
-    sources: [...Object.entries(MOTION_RECORDED).map(([name, r]) => { const query = MOTION_QUERIES.find((x) => x.name === name)?.queries ?? (name === 'dr4-encounter-hip.csv' ? [`SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${readVizier(src.text('hip-gl710.tsv'))[0].HIP})`] : null); return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(query ? { query: queryText(query[0]) } : {}) }; }), { name: 'Kervella et al. 2016', ...kervella }],
-    credits: { gaia: CREDITS.gaia, hipparcosNewReduction: CREDITS.hipparcosNewReduction, xhip: { citation: 'Anderson, E. & Francis, C. 2012, XHIP: An extended Hipparcos compilation, Astronomy Letters 38, 331 (VizieR V/137D)', credit: 'E. Anderson, C. Francis; VizieR, CDS Strasbourg' }, cns3: { citation: 'Gliese, W. & Jahreiss, H. 1991, Preliminary Version of the Third Catalogue of Nearby Stars (VizieR V/70A)', use: 'only the HD number of Gliese 710' }, hipparcos: { ...CREDITS.hipparcos, use: 'only the HIP number of Gliese 710, from its HD number' } },
+    sources: [...Object.entries(MOTION_RECORDED).map(([name, r]) => { const query = [...MOTION_QUERIES, ...XHIP_QUERIES].find((x) => x.name === name)?.queries ?? (name === 'dr4-kervella-xhip.csv' ? ['SELECT dr3_source_id, source_id, probable_match FROM gaiadr4.dr3_neighbourhood WHERE dr3_source_id IN (<the Gaia EDR3 numbers that Kervella et al. 2022 gives to the HIP stars with an XHIP radial velocity that hipparcos2_best_neighbour does not link>)'] : null) ?? (name === 'dr4-encounter-hip.csv' ? [`SELECT h.original_ext_source_id AS hip, h.source_id AS dr3_source_id, n.source_id, n.probable_match FROM gaiadr3.hipparcos2_best_neighbour AS h JOIN gaiadr4.dr3_neighbourhood AS n ON n.dr3_source_id = h.source_id WHERE h.original_ext_source_id IN (${readVizier(src.text('hip-gl710.tsv'))[0].HIP})`] : null); return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(query ? { query: queryText(query[0]) } : {}) }; }), { name: 'Kervella et al. 2016', ...kervella }],
+    credits: { gaia: CREDITS.gaia, hipparcosNewReduction: CREDITS.hipparcosNewReduction, xhip: { citation: 'Anderson, E. & Francis, C. 2012, XHIP: An extended Hipparcos compilation, Astronomy Letters 38, 331 (VizieR V/137D)', credit: 'E. Anderson, C. Francis; VizieR, CDS Strasbourg' }, cns3: { citation: 'Gliese, W. & Jahreiss, H. 1991, Preliminary Version of the Third Catalogue of Nearby Stars (VizieR V/70A)', use: 'only the HD number of Gliese 710' }, hipparcos: { ...CREDITS.hipparcos, use: 'only the HIP number of Gliese 710, from its HD number' }, kervella2022: { ...KERVELLA_2022, use: 'COS-06h: HIP -> Gaia EDR3 for the XHIP radial velocities, where hipparcos2_best_neighbour gives none' } },
   };
   return { bytes, json };
 }
@@ -1105,6 +1188,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (process.argv.includes('--fetch')) await fetchSources();
     else if (process.argv.includes('--fetch-figures')) { await fetchSources(FIGURES_QUERIES, figuresDependent); await fetchSources([], figuresDependent2); await fetchSources([], figuresDependent3); }
+    else if (process.argv.includes('--fetch-xhip')) await fetchSources(XHIP_QUERIES, xhipDependent); // COS-06h
     else if (process.argv.includes('--fetch-motion')) { await fetchSources(MOTION_QUERIES, motionDependent); await fetchSources([], motionDependent2); }
     else if (process.argv.includes('--figures')) { const { meta, supplement, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), figures: true }); console.log(JSON.stringify({ counts: meta.counts, via: meta.match.via, ambiguous: meta.match.ambiguous, supplement, sizes }, null, 1)); }
     else if (process.argv.includes('--motion')) { const { meta, sizes } = build({ sourceDir: arg('--source'), outDir: arg('--out'), force: process.argv.includes('--force'), motion: true }); console.log(JSON.stringify({ counts: meta.counts, encounters: meta.encounters, sizes }, null, 1)); }

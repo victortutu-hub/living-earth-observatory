@@ -32,7 +32,7 @@ import { createPointGrid, createProjector, drawnRadius, pickInSpace, pickOnDiagr
 import { SHORT_PC, formatDistance, formatLightYears, hostsWithin, shortDistanceParts, starFacts } from './cosmos-star.js';
 import { arrivalDistance, arrivalView, travelMs, travelPose } from './cosmos-travel.js';
 import { PARALLAX_TEXT, createOpening, openingMode, openingState } from './cosmos-opening.js';
-import { GALAXY_WARNING, HALO_TEXT, escapeText, NO_RV_TEXT, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
+import { GALAXY_WARNING, HALO_TEXT, escapeText, TICKS, TIME, barToYears, createCosmosMotion, formatYears, publishedText, yearsToBar } from './cosmos-motion.js';
 
 const BASE = new URL('../../assets/cosmos/', import.meta.url);
 const NO_CACHE = Object.freeze({ // local files: the browser's own cache is enough (as src/core/sky/sky-assets.js)
@@ -608,7 +608,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   }
   function showFigures(on) { figs.on = on; $('cosmosSkyFigures').checked = on; $('cosmosSkyPartial').disabled = !on; if (on) needFigures(); noteFigures(); change(); }
   function showPartial(on) { figs.partial = on; $('cosmosSkyPartial').checked = on; noteFigures(); change(); }
-  const FIGURE_STYLE = { line: ['rgba(165, 168, 245, 0.5)', []], still: ['rgba(165, 168, 245, 0.55)', [1.5, 4]], missing: ['rgba(252, 211, 77, 0.6)', [6, 5]] };
+  const FIGURE_STYLE = { line: ['rgba(165, 168, 245, 0.5)', []], approximate: ['rgba(165, 168, 245, 0.55)', [1.5, 4]], still: ['rgba(165, 168, 245, 0.55)', [6, 3, 1.5, 3]], missing: ['rgba(252, 211, 77, 0.6)', [6, 5]] }; // COS-06h: approximate, dotted; a star not moved, dash-dot
   /** The lines of the figures at the time shown, in the sky of the host (alpha: how far the way in has come). */
   function drawFigures(alpha) {
     const from = win.performance.now();
@@ -620,7 +620,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     const at = (e) => { if (!seen.has(e)) seen.set(e, scene.project(...(e >= 0 ? placeOf(e) : missingPlace(figs.set.missing[-e - 1])))); return seen.get(e); };
     fctx.save(); fctx.globalAlpha = Math.min(1, alpha); fctx.lineWidth = 1.2; fctx.lineCap = 'round';
     const centres = new Map(); const ends = [];
-    for (const style of ['line', 'still', 'missing']) {
+    for (const style of ['line', 'approximate', 'still', 'missing']) {
       const [colour, dash] = FIGURE_STYLE[style]; fctx.strokeStyle = colour; fctx.setLineDash(dash); fctx.beginPath(); let any = false;
       for (const l of figs.last.lines) {
         if (l.style !== style) continue;
@@ -649,9 +649,12 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   /** The chosen star in the 3D view: its distance today, or, in the Time mode, where it is then (PREDICTED). */
   function chosenLines({ i, facts }) {
     if (!time.motion || !time.years) return [facts.title, `${facts.distance.value} · ${facts.lightYears} light-years`];
-    if (!time.motion.moving[i]) return [facts.title, `${time.motion.escapeAt(i) ? 'radial velocity probably wrong' : NO_RV_TEXT}: shown where it is today`];
+    if (!time.motion.moving[i]) return [facts.title, `${time.motion.escapeAt(i) ? 'radial velocity probably wrong' : time.motion.kindAt(i)}: shown where it is today`];
+    if (time.motion.moving[i] === 2) return [facts.title, `${facts.distance.value} from the Sun, kept as today · moved across the sky only · predicted`]; // COS-06h
     return [facts.title, `${formatSkyDistance(Math.hypot(...placeOf(i)))} from the Sun at ${formatYears(time.years)} · predicted`];
   }
+  /** The stars dimmed, 255 each: COS-06h, moved across the sky only (moving 2), or not moved (0); the others 0. */
+  const stillOf = (motion) => { const out = new Uint8Array(motion.count); for (let i = 0; i < out.length; i += 1) out[i] = motion.moving[i] === 1 ? 0 : 255; return out; };
   /** One request for the two files, kept; a failed one is made again at the next opening. */
   function needMotion() {
     if (time.source || time.asked || destroyed) return;
@@ -667,8 +670,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   /** The motions of the set loaded now, to the scene (again when the full set comes). */
   function applyMotion() {
     time.motion = createCosmosMotion(time.source.json, time.source.bytes, data.starCount()); moved = null;
-    const still = new Uint8Array(time.motion.count); for (let i = 0; i < still.length; i += 1) still[i] = time.motion.moving[i] ? 0 : 255;
-    scene.setMotion({ velocity: time.motion.velocity, still }); setHosts();
+    scene.setMotion({ velocity: time.motion.velocity, still: stillOf(time.motion) }); setHosts();
     $('cosmosTimeStill').textContent = formatCount(time.motion.still);
     $('cosmosTimeEscapeText').textContent = escapeText(time.motion.escapeCut) ?? ''; $('cosmosTimeEscape').hidden = !time.motion.escapeCut; // COS-06e
     for (const id of ['cosmosTimeBack', 'cosmosTimePause', 'cosmosTimeForward', 'cosmosTimeRange', 'cosmosTimeReset', 'cosmosTimeSpeed']) $(id).disabled = false;
@@ -799,7 +801,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
     if (!names) return;
     hosts = hostsWithin(names.entries, data.starCount());
     const pick = (from, n) => { const out = new Float32Array(hosts.hosts * n); hosts.indices.forEach((i, k) => { for (let a = 0; a < n; a += 1) out[k * n + a] = from[i * n + a]; }); return out; };
-    scene.setHosts({ positions: pick(data.positions, 3), colour: pick(arrays.colour, 3), absG: pick(arrays.absG, 1), velocity: time.motion?.count === data.starCount() ? pick(time.motion.velocity, 3) : null });
+    scene.setHosts({ positions: pick(data.positions, 3), colour: pick(arrays.colour, 3), absG: pick(arrays.absG, 1), velocity: time.motion?.count === data.starCount() ? pick(time.motion.velocity, 3) : null, still: time.motion?.count === data.starCount() ? Float32Array.from(hosts.indices, (i) => (time.motion.moving[i] === 1 ? 0 : 1)) : null });
   }
   async function loadNames() {
     const next = await request('names', 'cosmos-names.json', 'json');

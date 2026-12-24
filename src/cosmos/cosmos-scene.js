@@ -18,7 +18,8 @@
 //   * COS-06c, in every view: the disc of a star stops growing at magnitude 0; a brighter one grows by a glare (STYLISATION,
 //     "brightness above magnitude 0 shown as glare, not to scale"), whose area grows with the real flux, up to a limit.
 //   * COS-06b, the stars in time: each star moved on the GPU along its velocity (aVelocity, pc per million years) for uTime million
-//     years, PREDICTED (cosmos-motion.js); those without a measured radial velocity stay at their place, dimmed (aStill, uStill).
+//     years, PREDICTED (cosmos-motion.js); the stars dimmed (aStill, uStill): COS-06h, without a measured radial velocity, moved
+//     across the sky only, at their distance of today (the direction of place + aVelocity x uTime); or not moved (aVelocity 0).
 //     Without the motions (before the Time mode is first opened) the attributes are 0 and uTime 0: every pixel as before.
 // The picture is added up in linear light (half float), with a moderate bloom on the desktop, then compressed to the screen.
 import * as THREE from '../../lib/three@0.185.1/build/three.module.js';
@@ -131,7 +132,9 @@ export const STAR_VERTEX = `
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vHalo; varying float vBase; varying float vGlare; varying float vGlarePeak;
   const float LOG10 = 0.30102999566; const float FLIGHT_SPREAD = ${f(FLIGHT.spread)}; const float FLIGHT_FADE = ${f(FLIGHT.fade)};
   void main() {
-    vec4 eye = modelViewMatrix * vec4(position + aVelocity * uTime, 1.0); // COS-06b: the place after uTime million years
+    vec3 place = position + aVelocity * uTime; // COS-06b: the place after uTime million years
+    if (aStill > 0.0 && uTime != 0.0) place = normalize(place) * length(position); // COS-06h: across the sky only, the distance of today
+    vec4 eye = modelViewMatrix * vec4(place, 1.0);
     gl_Position = projectionMatrix * eye;
     float m = aAbsG + 5.0 * LOG10 * log2(max(length(eye.xyz), 1e-6) / 10.0);
     float light = exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / LOG10) * (m - ${f(BRIGHTNESS.zero)}));
@@ -195,10 +198,11 @@ export const STAR_FRAGMENT = `
 /** The stars with planets: the star itself, never fainter than a small point, and a ring that grows as the camera nears. STYLISATION. */
 const HOST_VERTEX = `
   attribute vec3 aColour; attribute float aAbsG; uniform float uDpr; uniform float uShown;
-  attribute vec3 aVelocity; uniform float uTime; // COS-06b
+  attribute vec3 aVelocity; attribute float aStill; uniform float uTime; // COS-06b; COS-06h: aStill, as for the stars
   varying vec3 vColour; varying float vPeak; varying float vRadius; varying float vCore; varying float vRing; varying float vRingLight;
   void main() {
-    vec4 eye = modelViewMatrix * vec4(position + aVelocity * uTime, 1.0); gl_Position = projectionMatrix * eye;
+    vec3 place = position + aVelocity * uTime; if (aStill > 0.0 && uTime != 0.0) place = normalize(place) * length(position);
+    vec4 eye = modelViewMatrix * vec4(place, 1.0); gl_Position = projectionMatrix * eye;
     float d = max(length(eye.xyz), 1e-6); float m = aAbsG + 5.0 * 0.30102999566 * log2(d / 10.0);
     float light = max(exp2((-0.4 * ${f(BRIGHTNESS.exponent)} / 0.30102999566) * (m - ${f(BRIGHTNESS.zero)})), 0.12);
     vCore = uDpr * min(0.6 + sqrt(light), 6.0); float near = exp(-d / 45.0);
@@ -358,15 +362,16 @@ export function createCosmosScene({ canvas, width, height, dpr, bloom, sun: sola
       stars.geometry = pointGeometry(positions, arrays.colour, arrays.absG, arrays.bpRp, late);
       drop(old); attachMotion();
     },
-    /** COS-06b: the motions of the stars (velocity: pc per million years, 3 per star; still: 1 for a star not moved), or null. */
+    /** COS-06b: the motions of the stars (velocity: pc per million years, 3 per star; still: 255 for a star dimmed, COS-06h: moved across the sky only, or not moved), or null. */
     setMotion(next) { motion = next; attachMotion(); },
     /** COS-06b: the time (million years from the epoch of the catalogue) and the light of the stars that are not moved (1: as the others). */
     setTime(tMyr, stillLight = 1) { stars.material.uniforms.uTime.value = tMyr; hosts.material.uniforms.uTime.value = tMyr; stars.material.uniforms.uStill.value = stillLight; },
     /** The stars with planets (cosmos-app.js gives their places, colours and magnitudes). */
-    setHosts({ positions, colour, absG, velocity = null }) {
+    setHosts({ positions, colour, absG, velocity = null, still = null }) {
       const old = hosts.geometry; const g = own(new THREE.BufferGeometry());
       g.setAttribute('position', new THREE.BufferAttribute(positions, 3)); g.setAttribute('aColour', new THREE.BufferAttribute(colour, 3)); g.setAttribute('aAbsG', new THREE.BufferAttribute(absG, 1));
       if (velocity) g.setAttribute('aVelocity', new THREE.BufferAttribute(velocity, 3));
+      if (still) g.setAttribute('aStill', new THREE.BufferAttribute(still, 1)); // COS-06h: 1 for a star dimmed (across the sky only, or not moved)
       hosts.geometry = g; drop(old);
     },
     /** 0: all the stars .. 1: those with planets ringed, the others at an eighth of their light. */
