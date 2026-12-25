@@ -33,6 +33,12 @@ export const LOD_VIEWS = Object.freeze({
   outside: Object.freeze({ position: [0, -700, 120], forward: unit([0, 700, -120]), fovDeg: 60 }),
 });
 
+/** The approach of ?path=1: from the outside view to 2.4 pc from the Sun, looking at it, PATH_STEPS distances in geometric steps. */
+export function pathViews(steps = PATH_STEPS) {
+  const from = LOD_VIEWS.outside.position; const fwd = LOD_VIEWS.outside.forward; const d0 = Math.hypot(...from); const d1 = 2.4;
+  return Array.from({ length: steps }, (_, k) => { const d = d0 * (d1 / d0) ** (k / (steps - 1)); return { distancePc: d, view: { position: from.map((v) => (v * d) / d0), forward: fwd, fovDeg: 60 } }; });
+}
+
 async function loadTiles() {
   const runtime = createRequestRuntime({ cache: NO_CACHE });
   const get = async (key, url, responseType) => (await runtime.fetchResource({ key: `cosmos-probe-lod:${key}`, url: url.href, responseType, ttl: 0, staleTtl: 0, timeout: 300_000, retries: 1 })).data;
@@ -71,10 +77,10 @@ export async function runLod({ q, say, state, $ }) {
   if (q.get('path') === '1') {
     // From outside the sphere to the Sun, looking at it: distances in geometric steps, 700 pc .. 2.4 pc.
     state.status = 'measuring'; state.path = [];
-    const from = LOD_VIEWS.outside.position; const fwd = LOD_VIEWS.outside.forward; const d0 = Math.hypot(...from); const d1 = 2.4;
     choose('all', LOD_VIEWS.outside); await r.compile();
+    const steps = pathViews();
     for (let k = 0; k < PATH_STEPS; k += 1) {
-      const d = d0 * (d1 / d0) ** (k / (PATH_STEPS - 1)); const view = { position: from.map((v) => (v * d) / d0), forward: fwd, fovDeg: 60 };
+      const { distancePc: d, view } = steps[k];
       const all = (choose('all', view), await r.screenLight()); const lod = choose('lod', view); const l = await r.screenLight();
       const row = { k, distancePc: d, all: all.total, lod: l.total, ratio: l.total / all.total, misplacedPercent: 100 * misplacedShare(l.tiles, all.tiles), stars: lod.stars, instances: lod.instances, blobs: lod.blobs, summedPercent: (100 * (lod.summedLight[0] + lod.summedLight[1] + lod.summedLight[2])) / l.total };
       if (k > 0) { const p = state.path[k - 1]; row.ratioStepPercent = 100 * (row.ratio / p.ratio - 1); row.allStepPercent = 100 * (row.all / p.all - 1); row.lodStepPercent = 100 * (row.lod / p.lod - 1); }

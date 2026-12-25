@@ -34,6 +34,7 @@ docs/*
 !docs/audit-2026-12.md
 !docs/delivery-log.md
 !docs/cosmos-tiers-survey.md
+!docs/cosmos-hosting-estimate.md
 *.pdf
 *.docx
 LEO-documentation-*.md

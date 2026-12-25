@@ -41,7 +41,8 @@ export const TERMS = Object.freeze([
   Object.freeze({ p: 0, coef: BRIGHTNESS.unknown * (CORE0 + Math.sqrt(BRIGHTNESS.unknown)) ** 2 }),
 ]);
 const NT = TERMS.length; const NV = 13; // W, Sx, Sy, Sz, Sxx, Syy, Szz, Sxy, Sxz, Syz, Sr, Sg, Sb
-const PER_LEVEL = 8 * NT * NV;
+/** The numbers summed per level of a cube (8 octants x TERMS x 13). COS-V2-05: exported for the hosting estimate. */
+export const PER_LEVEL = 8 * NT * NV;
 /** The light every unit of term weight gives at distance 1 pc, at dpr 1 (pixels). */
 const UNIT = HALO.peak * Math.PI * ETA.disc;
 
