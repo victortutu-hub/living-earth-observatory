@@ -7,6 +7,12 @@
 // with the page at 1920x1080 CSS px, DPR 1.
 // COS-V2-03: --lod runs the level-of-detail probe (?lod=1, data of tools/cosmos-tiles-build.mjs in tmp/cos-v2-03) in Edge only:
 // light and frame times in three views, WebGPU and WebGL2, and the captures; writes tmp/cos-v2-03/results.json and *.png.
+// COS-V2-06: --levels measures the level format (tmp/cos-v2-06, ?format=levels: one HTTP range per cube in view) against format
+// /2 (the whole file), in Edge, WebGPU: per view from a cold start (no-store), the bytes and requests of the tiles (in the page,
+// and as the server counted them), the time to the first complete frame, the frame times, the digest of the stars drawn; then
+// the same with the server answering every Range with 200 and the whole file (the fallback of the probe), and captures. Its own
+// server answers Range (one range: 206 and Content-Range; otherwise 200), on --port (8767 by default), stopped at the end.
+// Writes tmp/cos-v2-06/results.json and *.png.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -14,10 +20,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const LOD = process.argv.includes('--lod');
-const OUT = path.join(ROOT, 'tmp', LOD ? 'cos-v2-03' : 'cos-v2-02');
+const LEVELS = process.argv.includes('--levels');
+const LOD = process.argv.includes('--lod') || LEVELS;
+const OUT = path.join(ROOT, 'tmp', LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const PORT = Number(arg('port', 8798));
+const PORT = Number(arg('port', LEVELS ? 8767 : 8798));
 const BROWSERS = {
   edge: { exe: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', debug: 9491 },
   chrome: { exe: 'C:/Program Files/Google/Chrome/Application/chrome.exe', debug: 9492 },
@@ -27,15 +34,40 @@ const SIZE = { width: 1920, height: 1080 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.bin': 'application/octet-stream', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The static server of the probe. COS-V2-06: one byte range (bytes=a-b, a-, -n) is answered 206 with Content-Range, unless
+ * server.noRange (then 200 and the whole file, as a server that ignores Range); every answer is logged (server.log).
+ */
+export function rangeOf(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? ''); if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start; let end;
+  if (m[1] === '') { start = Math.max(0, size - Number(m[2])); end = size - 1; } else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  return start > end || start >= size ? { unsatisfiable: true } : { start, end };
+}
 function serve() {
+  const log = [];
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '');
     const file = path.resolve(ROOT, rel || 'index.html');
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' });
-    fs.createReadStream(file).pipe(res);
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); log.push({ path: rel, status: 404, bytes: 0 }); return; }
+    const size = fs.statSync(file).size; const headers = { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', 'accept-ranges': server.noRange ? 'none' : 'bytes' };
+    const r = server.noRange ? null : rangeOf(req.headers.range, size);
+    if (r?.unsatisfiable) { res.writeHead(416, { ...headers, 'content-range': `bytes */${size}` }); res.end(); log.push({ path: rel, range: req.headers.range, status: 416, bytes: 0 }); return; }
+    if (r) {
+      res.writeHead(206, { ...headers, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': r.end - r.start + 1 });
+      fs.createReadStream(file, { start: r.start, end: r.end }).pipe(res); log.push({ path: rel, range: req.headers.range, status: 206, bytes: r.end - r.start + 1 }); return;
+    }
+    res.writeHead(200, { ...headers, 'content-length': size });
+    fs.createReadStream(file).pipe(res); log.push({ path: rel, range: req.headers.range ?? null, status: 200, bytes: size });
   });
+  server.log = log; server.noRange = false;
   return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
+}
+/** What the server sent for the tiles since entry `from` of its log: requests, bytes of bodies, statuses. */
+function served(server, from) {
+  const list = server.log.slice(from).filter((e) => /^tmp\/cos-v2-0[36]\//.test(e.path));
+  const status = {}; for (const e of list) status[e.status] = (status[e.status] ?? 0) + 1;
+  return { requests: list.length, bytes: list.reduce((s, e) => s + e.bytes, 0), status };
 }
 
 /** A browser of our own, with a page target driven through the DevTools protocol. */
@@ -130,10 +162,43 @@ async function runLod(b, entry) {
   }
 }
 
+/** COS-V2-06: the level format against format /2, per view from a cold start; then the fallback without Range; then captures. */
+async function runLevels(b, entry, server) {
+  const reps = Number(arg('reps', 2)); const budget = arg('budget', '1500000');
+  entry.runs = []; entry.errors = entry.errors ?? [];
+  const one = async (params, label) => {
+    b.events.length = 0; const from = server.log.length;
+    await b.goto(probeUrl({ backend: 'webgpu', lod: '1', budget, ...params }));
+    const done = await b.waitFor("['done','drawn','error'].includes(window.__probe?.status) && window.__probe.status", 900000);
+    const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
+    const thrown = b.events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(e.params.type))).map((e) => (e.method === 'Runtime.exceptionThrown' ? `exception: ${e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text}` : `${e.params.type}: ${e.params.args.map((x) => x.value ?? x.description).join(' ')}`).slice(0, 500));
+    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
+    entry.runs.push(row);
+    const m = row.measure; const f = (s) => (s ? `${s.median.toFixed(2)} / ${s.p95.toFixed(2)}` : '–');
+    if (done === 'error') console.log(`  ${label}: ERROR ${probe.error}`);
+    else if (m) console.log(`  ${label}: first frame ${m.firstFrameMs.toFixed(0)} ms; page ${m.network.requests} req ${m.network.transferBytes} B wire / ${m.network.bodyBytes} B body; server ${row.server.requests} req ${row.server.bytes} B ${JSON.stringify(row.server.status)}; loader ${m.loader ? `${m.loader.mode} ${m.loader.requests}` : '–'}; frame ${f(m.frames?.wall)} ms, GPU ${f(m.frames?.gpu)} ms; drawn ${Math.round(m.drawn.stars)} (missing ${m.drawn.missing}, light missing ${m.drawn.lightMissing}); digest ${m.digest.digest}${row.rangeFallback ? `; FALLBACK: ${row.rangeFallback}` : ''}`);
+    else console.log(`  ${label}: ${done} ${JSON.stringify(row.drawn)}`);
+    for (const c of thrown) console.log(`    console ${c}`);
+    return row;
+  };
+  for (let rep = 1; rep <= reps; rep += 1) for (const view of ['near', 'out150', 'outside']) for (const format of ['planes', 'levels']) await one({ measure: '1', view, format }, `rep ${rep} ${format.padEnd(6)} ${view}`);
+  // The fallback: the same server, every Range answered 200 with the whole file.
+  server.noRange = true;
+  try {
+    for (const view of ['near', 'outside']) await one({ measure: '1', view, format: 'levels' }, `NO RANGE levels ${view}`);
+    await one({ view: 'near', format: 'levels', panel: '0' }, 'NO RANGE capture'); await sleep(500); await b.capture(path.join(OUT, 'levels-no-range-near.png'));
+  } finally { server.noRange = false; }
+  if (process.argv.includes('--no-captures')) return;
+  for (const [file, params] of [['levels-near-sun', { view: 'near' }], ['levels-150pc-outward', { view: 'out150' }], ['levels-outside-300pc', { view: 'outside' }], ['planes-near-sun', { view: 'near', format: 'planes', measure: '0' }]]) {
+    const row = await one({ format: 'levels', panel: '0', ...params }, `capture ${file}`);
+    await sleep(500); await b.capture(path.join(OUT, `${file}.png`)); row.capture = `${file}.png`;
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, browsers: {} };
+  const results = { task: LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);
@@ -141,6 +206,7 @@ async function main() {
       results.browsers[name] = entry;
       console.log(`${name}: ${b.version}`);
       try {
+        if (LEVELS) { await runLevels(b, entry, server); b.close(); await sleep(1500); continue; }
         if (LOD) { await runLod(b, entry); b.close(); await sleep(1500); continue; }
         if (process.argv.includes('--smoke')) { // one view per backend, the console errors shown: to debug the page
           for (const backend of ['webgpu', 'webgl2']) {
@@ -188,4 +254,4 @@ async function main() {
   console.log(`written ${path.relative(ROOT, path.join(OUT, 'results.json'))}`);
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1; });
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.error(e); process.exitCode = 1; });

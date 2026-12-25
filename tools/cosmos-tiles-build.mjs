@@ -30,22 +30,33 @@
 // (M_G, brightest first). Format per star (9 bytes): x, y, z relative to the cube on 16 bits each, then one byte each for the
 // colour (BP-RP), M_G and the relative error of the distance (parallax_error / parallax).
 //
+// COS-V2-06: --format levels writes the same stars in the level format instead (src/lab/cosmos-probe/probe-levels.js): records of
+// 9 bytes star by star, the summed light of every level before the stars of each cube, the cubes in packs of at most 16 MiB
+// (the largest subtree of the octree that fits, COS-V2-05), and index.json; to tmp/cos-v2-06/ (format /2 stays the default, in
+// tmp/cos-v2-03/, for the comparison).
+//
 // Usage:
 //   node tools/cosmos-tiles-build.mjs --fetch    download 100-300 pc (raw answers kept in tmp/cos-v2-03/raw, reused)
 //   node tools/cosmos-tiles-build.mjs            build tmp/cos-v2-03/tiles.bin, tiles.json, tiles-check.bin  [--leaf-max <stars per cube>]
-//   node tools/cosmos-tiles-build.mjs --check    the checks 3a, 3b (by identifier), 3c on the files alone -> tmp/cos-v2-03/checks.json
+//   node tools/cosmos-tiles-build.mjs --format levels   build tmp/cos-v2-06/index.json, pack-*.bin, tiles-check.bin
+//   node tools/cosmos-tiles-build.mjs --check [--format levels]   the checks 3a, 3b (by identifier), 3c on the files alone -> checks.json
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIGURES_RECORDED, GALACTIC_MATRIX, MOTION_RECORDED, RECORDED, SELECTION, addHipparcos, brightMissing, counterparts, dropDuplicates, icrsToGalactic, oneRecordPerStar, openSources, parseCsv, readVizier, selectGaia } from './build-cosmos.mjs';
-import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { createCosmosData } from '../src/cosmos/cosmos-data.js';
+import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock, readTiles } from '../src/lab/cosmos-probe/probe-tiles.js';
+import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, PACK_TARGET, cubeLayout, decodeRecords, encodeLight, interleave, packKeys } from '../src/lab/cosmos-probe/probe-levels.js';
+import { PER_LEVEL, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
+import { createCosmosData, relationTeff } from '../src/cosmos/cosmos-data.js';
+import { starColour } from '../src/cosmos/cosmos-colour.js';
 import { SAME_PLACE, compareIds, duplicateIds, hipLinks, identifierCounterparts, matchExtras, placeCounterparts, samePlace } from './cosmos-tiles-checks.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const SOURCE = path.join(ROOT, 'tmp', 'cos01', 'source');
 const OUT = path.join(ROOT, 'tmp', 'cos-v2-03');
+export const OUT_LEVELS = path.join(ROOT, 'tmp', 'cos-v2-06');
 const RAW = path.join(OUT, 'raw');
+const formatArg = () => { const i = process.argv.indexOf('--format'); return i > 0 ? process.argv[i + 1] : 'planes'; };
 const TAP = 'https://gea.esac.esa.int/tap-server/tap';
 const ROW_LIMIT = 50000; // an anonymous answer is cut at this many rows: an answer that long is halved, never used
 const PARALLEL = 3;
@@ -270,14 +281,14 @@ export function tileChecks({ ids, passes, nonGaia, links, app }) {
  * The source marker, read back from the files: every star not from Gaia is in the nonGaia table at its place (id 0 in the check
  * file), its relErr byte 255 exactly when its uncertainty is unknown, the stars not from Gaia first in their block (protected).
  */
-export function markerCheck(meta, ids, bin) {
+export function markerCheck(meta, ids, bin, decodeAt = (bi) => { const b = meta.blocks[bi]; return decodeBlock(new Uint8Array(bin.buffer, bin.byteOffset + b.offset, b.bytes), b.count, b.center, b.half); }) {
   const firsts = []; let first = 0; for (const b of meta.blocks) { firsts.push(first); first += b.count; }
   const problems = []; const listed = new Set(); const decoded = [];
   for (const e of meta.nonGaia) {
     const b = meta.blocks[e.block]; const k = firsts[e.block] + e.index; listed.add(k);
     if (ids[k] !== 0n) problems.push(`${e.key}: a source_id ${ids[k]} at its place`);
     if (e.index >= b.protected) problems.push(`${e.key}: index ${e.index} not among the ${b.protected} protected stars of block ${e.block}`);
-    const back = decodeBlock(new Uint8Array(bin.buffer, bin.byteOffset + b.offset, b.bytes), b.count, b.center, b.half);
+    const back = decodeAt(e.block);
     if ((back.relErr[e.index] === null) !== (e.uncertainty === 'unknown')) problems.push(`${e.key}: relErr byte and the mark "${e.uncertainty}" disagree`);
     decoded.push({ ...e, x: back.x[e.index], y: back.y[e.index], z: back.z[e.index] });
   }
@@ -291,6 +302,88 @@ export function markerCheck(meta, ids, bin) {
 /** Every check passes; 3b may fail only by counterparts that are stars of the app itself (reported, not adjusted: 3c). */
 const allPass = (checks) => Object.entries(checks).every(([k, c]) => c.pass !== false || (k === 'b' && c.alsoInTheApp === c.counterpartsInTiles));
 const warnings = (checks) => (checks.b.pass ? [] : [`3b does NOT pass strictly: ${checks.b.counterpartsInTiles} Gaia counterpart(s) of the stars not from Gaia are in the tiles, all of them stars of the app itself (the app has them twice): ${checks.b.list.map((c) => `${c.key} = ${c.id}`).join('; ')}`]);
+
+// ---- COS-V2-06: the level format.
+/** The colours of the probe (probe-lod-app.js): BP-RP through the relation of cosmos-meta.json; B-V for the stars not from Gaia. */
+export function probeColours(cosmosMeta) {
+  const points = cosmosMeta.temperature.relation.points; const pointsBV = cosmosMeta.temperature.relationBV.points;
+  return { colourOf: (bpRp) => starColour(relationTeff(points, bpRp)), colourOfBV: (bV) => starColour(relationTeff(pointsBV, bV)) };
+}
+/**
+ * Format /2 (tiles.json and tiles.bin, here in memory) to the level format: the same bytes of every star as records, the summed
+ * light of the probe (summariseBlock on the arrays of readTiles, as the probe computes it) stored per level from lightFrom, the
+ * cubes in packs (packKeys, at most `target` bytes; the near block a pack of its own). Returns { index, packs: [Buffer] }.
+ */
+export function toLevels(meta, bin, colours, { target = PACK_TARGET, builtAt = new Date().toISOString() } = {}) {
+  const arrays = readTiles(meta, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), colours.colourOf, colours.colourOfBV);
+  const layouts = meta.blocks.map((b) => cubeLayout(b.count, b.protected ?? 0, { light: b.kind === 'leaf' }));
+  const leafIdx = []; meta.blocks.forEach((b, i) => { if (b.kind === 'leaf') leafIdx.push(i); });
+  const keys = packKeys(leafIdx.map((i) => ({ center: meta.blocks[i].center, depth: meta.blocks[i].depth, size: layouts[i].bytes })), meta.tiles.radiusPc, (l) => l.size, target);
+  const keyOf = new Map(leafIdx.map((i, n) => [i, keys[n]]));
+  const packOf = []; const packIds = new Map();
+  meta.blocks.forEach((b, i) => { const key = keyOf.get(i) ?? `${b.kind}:${i}`; if (!packIds.has(key)) packIds.set(key, packIds.size); packOf.push(packIds.get(key)); });
+  packOf.forEach((p, i) => { if (i > 0 && p < packOf[i - 1]) throw new Error(`levels: block ${i} goes back to pack ${p} (the packs are not contiguous in the order of the tree)`); });
+  const parts = Array.from({ length: packIds.size }, () => []); const sizes = new Array(packIds.size).fill(0); const blocks = []; let first = 0;
+  meta.blocks.forEach((b, i) => {
+    const L = layouts[i]; const p = packOf[i]; const offset = sizes[p];
+    const planes = new Uint8Array(bin.buffer, bin.byteOffset + b.offset, b.count * BYTES_PER_STAR);
+    let brightest = null; let light = new Uint8Array(0);
+    if (b.kind === 'leaf') { const s = summariseBlock(arrays, first, b.count, b.center); brightest = Array.from(s.brightest); light = encodeLight(s.sums, L.lightFrom, L.lightLevels); }
+    const records = interleave(planes, b.count);
+    parts[p].push(Buffer.from(light.buffer, light.byteOffset, light.byteLength), Buffer.from(records.buffer, records.byteOffset, records.byteLength), Buffer.alloc(L.bytes - L.lightBytes - L.starsBytes));
+    sizes[p] += L.bytes;
+    blocks.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, protected: b.protected ?? 0, pack: p, offset, bytes: L.bytes, lightFrom: L.lightFrom, lightLevels: L.lightLevels, lightBytes: L.lightBytes, starsOffset: offset + L.lightBytes, levels: Array.from(L.levels), brightest });
+    first += b.count;
+  });
+  const packs = parts.map((list) => Buffer.concat(list));
+  const { blocks: _b, checks: _c, sizes: _s, note: _n, builtAt: _t, format: _f, ...rest } = meta;
+  const index = {
+    format: LEVELS_FORMAT, note: 'COS-V2-06 probe data in the level format (src/lab/cosmos-probe/probe-levels.js), not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
+    builtAt, fromFormat: TILES_FORMAT, ...rest,
+    light: { perLevel: PER_LEVEL, bytesPerLevel: LIGHT_BYTES_PER_LEVEL, layout: 'per cube, before its stars: Float32 LE, levels lightFrom .. lightFrom + lightLevels - 1, each 8 octants x 4 terms x 13 sums (probe-lod-math.js summariseBlock)', colours: 'BP-RP through temperature.relation of assets/cosmos/cosmos-meta.json, B-V of the stars not from Gaia through temperature.relationBV, starColour (cosmos-colour.js): as the probe', protectedNeverSummed: 'lightFrom is the first level at or after the protected stars: their light is not stored' },
+    packTarget: target,
+    packs: packs.map((buf, p) => ({ file: `pack-${String(p).padStart(3, '0')}.bin`, bytes: buf.length, blocks: packOf.filter((x) => x === p).length })),
+    sizes: { packs: packs.reduce((s, b) => s + b.length, 0), light: blocks.reduce((s, b) => s + b.lightBytes, 0), stars: blocks.reduce((s, b) => s + b.count, 0) * BYTES_PER_STAR },
+    blocks,
+  };
+  return { index, packs };
+}
+/** The level files of a directory: index.json and its packs; decodeAt(block) decodes the stars of a block. */
+export function readLevelsFiles(dir = OUT_LEVELS) {
+  const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+  if (index.format !== LEVELS_FORMAT) throw new Error(`levels: format ${index.format}, expected ${LEVELS_FORMAT}`);
+  const packs = index.packs.map((p) => { const buf = fs.readFileSync(path.join(dir, p.file)); if (buf.length !== p.bytes) throw new Error(`${p.file}: ${buf.length} bytes, the index says ${p.bytes}`); return buf; });
+  const decodeAt = (bi) => { const b = index.blocks[bi]; const buf = packs[b.pack]; return decodeRecords(new Uint8Array(buf.buffer, buf.byteOffset + b.starsOffset, b.count * BYTES_PER_STAR), b.count, b.center, b.half); };
+  return { index, packs, decodeAt };
+}
+/** The checks (marker, 3a, 3b, 3c) on the files of a directory, either format. */
+function filesChecks(levels, links) {
+  const dir = levels ? OUT_LEVELS : OUT; let meta; let bin = null; let decodeAt;
+  if (levels) ({ index: meta, decodeAt } = readLevelsFiles(dir));
+  else {
+    meta = JSON.parse(fs.readFileSync(path.join(dir, 'tiles.json'), 'utf8'));
+    if (meta.format !== TILES.format) throw new Error(`tiles: format ${meta.format}, expected ${TILES.format}`);
+    bin = fs.readFileSync(path.join(dir, 'tiles.bin'));
+  }
+  const raw = fs.readFileSync(path.join(dir, 'tiles-check.bin')); const n = meta.counts.stars;
+  if (raw.length !== n * 9) throw new Error(`tiles-check.bin: ${raw.length} bytes, expected ${n * 9}`);
+  const ids = new BigInt64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + n * 8)); const passes = new Uint8Array(raw.buffer.slice(raw.byteOffset + n * 8, raw.byteOffset + n * 9));
+  const marker = markerCheck(meta, ids, bin, decodeAt);
+  return { dir, checks: { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) } };
+}
+function writeLevels({ meta, bin, check, links, log }) {
+  const { index, packs } = toLevels(meta, bin, probeColours(readApp().meta));
+  fs.mkdirSync(OUT_LEVELS, { recursive: true });
+  index.packs.forEach((p, i) => fs.writeFileSync(path.join(OUT_LEVELS, p.file), packs[i]));
+  fs.writeFileSync(path.join(OUT_LEVELS, 'tiles-check.bin'), check);
+  fs.writeFileSync(path.join(OUT_LEVELS, 'index.json'), `${JSON.stringify(index)}\n`);
+  log(`written ${path.relative(ROOT, OUT_LEVELS)}: ${index.packs.length} packs, ${index.sizes.packs} bytes (stars ${index.sizes.stars}, light ${index.sizes.light}), index ${fs.statSync(path.join(OUT_LEVELS, 'index.json')).size} bytes`);
+  const { checks } = filesChecks(true, links);
+  fs.writeFileSync(path.join(OUT_LEVELS, 'checks.json'), `${JSON.stringify(checks, null, 1)}\n`);
+  console.log(JSON.stringify({ packs: index.packs, sizes: index.sizes, checks }, null, 1));
+  for (const w of warnings(checks)) console.error(`WARNING ${w}`);
+  if (!allPass(checks)) { console.error('CHECKS FAILED'); process.exitCode = 1; }
+}
 
 function build() {
   const t0 = Date.now(); const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${m}`);
@@ -377,6 +470,7 @@ function build() {
     nonGaia, blocks: index,
   };
   const check = Buffer.alloc(total * 9); Buffer.from(ids.buffer).copy(check, 0); Buffer.from(passes.buffer).copy(check, total * 8);
+  if (formatArg() === 'levels') { writeLevels({ meta, bin, check, links, log }); return; } // COS-V2-06; format /2 in tmp/cos-v2-03 is left as it is
   const marker = markerCheck(meta, ids, bin);
   const checks = { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) };
   meta.checks = checks;
@@ -392,15 +486,8 @@ function build() {
 
 /** --check: the checks on the files alone (tiles.json, tiles.bin, tiles-check.bin; the app's files; the identifier lists). */
 function checkFiles() {
-  const meta = JSON.parse(fs.readFileSync(path.join(OUT, 'tiles.json'), 'utf8'));
-  if (meta.format !== TILES.format) throw new Error(`tiles: format ${meta.format}, expected ${TILES.format}`);
-  const bin = fs.readFileSync(path.join(OUT, 'tiles.bin')); const raw = fs.readFileSync(path.join(OUT, 'tiles-check.bin')); const n = meta.counts.stars;
-  if (raw.length !== n * 9) throw new Error(`tiles-check.bin: ${raw.length} bytes, expected ${n * 9}`);
-  const ids = new BigInt64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + n * 8)); const passes = new Uint8Array(raw.buffer.slice(raw.byteOffset + n * 8, raw.byteOffset + n * 9));
-  const marker = markerCheck(meta, ids, bin);
-  const links = appHipLinks(openSources(SOURCE, LINK_FILES));
-  const checks = { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) };
-  fs.writeFileSync(path.join(OUT, 'checks.json'), `${JSON.stringify(checks, null, 1)}\n`);
+  const { dir, checks } = filesChecks(formatArg() === 'levels', appHipLinks(openSources(SOURCE, LINK_FILES)));
+  fs.writeFileSync(path.join(dir, 'checks.json'), `${JSON.stringify(checks, null, 1)}\n`);
   console.log(JSON.stringify(checks, null, 1));
   for (const w of warnings(checks)) console.error(`WARNING ${w}`);
   if (!allPass(checks)) { console.error('CHECKS FAILED'); process.exitCode = 1; }

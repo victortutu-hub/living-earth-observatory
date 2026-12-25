@@ -67,31 +67,42 @@ export function decodeBlock(bytes, count, center, half) {
 export function readTiles(meta, buffer, colourOf, colourOfBV = null) {
   if (meta.format !== TILES_FORMAT) throw new Error(`tiles: format ${meta.format}, expected ${TILES_FORMAT}`);
   const total = meta.blocks.reduce((s, b) => s + b.count, 0);
-  const position = new Float32Array(total * 3); const range = new Float32Array(total * 2); const colour = new Uint8Array(total * 4); const absG = new Float32Array(total);
-  const colourByte = Array.from({ length: 256 }, (_, b) => colourOf(decodeLinear(b, BYTE.bpRp)).map((v) => Math.round(255 * Math.min(1, Math.max(0, v)))));
-  const absByte = Float32Array.from({ length: 256 }, (_, b) => decodeLinear(b, BYTE.absG) ?? NO_ABS_G);
-  const errByte = Array.from({ length: 256 }, (_, b) => decodeRelErr(b));
+  const out = starArrays(total); const t = starTables(colourOf);
   const blocks = []; let first = 0;
   for (const b of meta.blocks) {
     const n = b.count; const bytes = new Uint8Array(buffer, b.offset, b.bytes); const view = new DataView(buffer, b.offset, b.bytes);
-    const [cx, cy, cz] = b.center; const h = b.half;
     for (let i = 0; i < n; i += 1) {
-      const k = first + i;
-      position[k * 3] = decodeCoord(view.getUint16(2 * i, true), cx, h);
-      position[k * 3 + 1] = decodeCoord(view.getUint16(2 * (n + i), true), cy, h);
-      position[k * 3 + 2] = decodeCoord(view.getUint16(2 * (2 * n + i), true), cz, h);
-      const c = colourByte[bytes[6 * n + i]]; colour[k * 4] = c[0]; colour[k * 4 + 1] = c[1]; colour[k * 4 + 2] = c[2]; colour[k * 4 + 3] = 255;
-      absG[k] = absByte[bytes[7 * n + i]];
-      const e = errByte[bytes[8 * n + i]]; // dist16 / dist50 = parallax / (parallax + error) = 1 / (1 + e); dist84: 1 / (1 - e)
-      range[k * 2] = e === null ? 1 : 1 / (1 + e); range[k * 2 + 1] = e === null || e >= 1 ? 1 : 1 / (1 - e);
+      putStar(out, first + i, t, b.center, b.half, view.getUint16(2 * i, true), view.getUint16(2 * (n + i), true), view.getUint16(2 * (2 * n + i), true), bytes[6 * n + i], bytes[7 * n + i], bytes[8 * n + i]);
     }
     blocks.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: n, first, protected: b.protected ?? 0 });
     first += n;
   }
-  if (colourOfBV) for (const e of meta.nonGaia ?? []) {
-    if (e.bV === null || e.bV === undefined) continue;
-    const k = blocks[e.block].first + e.index; const c = colourOfBV(e.bV);
-    for (let j = 0; j < 3; j += 1) colour[k * 4 + j] = Math.round(255 * Math.min(1, Math.max(0, c[j])));
-  }
-  return { count: total, position, range, colour, absG, blocks };
+  if (colourOfBV) for (const e of meta.nonGaia ?? []) putColourBV(out, blocks[e.block].first + e.index, e.bV, colourOfBV);
+  return { count: total, ...out, blocks };
+}
+
+// ---- Shared by readTiles and the level format (probe-levels.js, COS-V2-06): the same values from the same bytes.
+/** The arrays the GPU takes, for `total` stars. */
+export const starArrays = (total) => ({ position: new Float32Array(total * 3), range: new Float32Array(total * 2), colour: new Uint8Array(total * 4), absG: new Float32Array(total) });
+/** The tables per byte: colour (linear sRGB on 8 bits) from BP-RP, M_G (NO_ABS_G when missing), relErr (null when missing). */
+export function starTables(colourOf) {
+  return {
+    colourByte: Array.from({ length: 256 }, (_, b) => colourOf(decodeLinear(b, BYTE.bpRp)).map((v) => Math.round(255 * Math.min(1, Math.max(0, v))))),
+    absByte: Float32Array.from({ length: 256 }, (_, b) => decodeLinear(b, BYTE.absG) ?? NO_ABS_G),
+    errByte: Array.from({ length: 256 }, (_, b) => decodeRelErr(b)),
+  };
+}
+/** Puts star k from its quantised values (x, y, z on 16 bits in the cube [c - h, c + h]; the bytes of BP-RP, M_G, relErr). */
+export function putStar(out, k, t, center, half, xq, yq, zq, bpRpB, absGB, relErrB) {
+  out.position[k * 3] = decodeCoord(xq, center[0], half); out.position[k * 3 + 1] = decodeCoord(yq, center[1], half); out.position[k * 3 + 2] = decodeCoord(zq, center[2], half);
+  const c = t.colourByte[bpRpB]; out.colour[k * 4] = c[0]; out.colour[k * 4 + 1] = c[1]; out.colour[k * 4 + 2] = c[2]; out.colour[k * 4 + 3] = 255;
+  out.absG[k] = t.absByte[absGB];
+  const e = t.errByte[relErrB]; // dist16 / dist50 = parallax / (parallax + error) = 1 / (1 + e); dist84: 1 / (1 - e)
+  out.range[k * 2] = e === null ? 1 : 1 / (1 + e); out.range[k * 2 + 1] = e === null || e >= 1 ? 1 : 1 / (1 - e);
+}
+/** COS-V2-04: the colour of a star not from Gaia from its B-V (none: the colour of its BP-RP byte stays). */
+export function putColourBV(out, k, bV, colourOfBV) {
+  if (bV === null || bV === undefined) return;
+  const c = colourOfBV(bV);
+  for (let j = 0; j < 3; j += 1) out.colour[k * 4 + j] = Math.round(255 * Math.min(1, Math.max(0, c[j])));
 }

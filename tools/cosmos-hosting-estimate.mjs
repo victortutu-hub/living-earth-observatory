@@ -22,11 +22,12 @@ import { TILES, buildTree } from './cosmos-tiles-build.mjs';
 import { BYTES_PER_STAR, decodeBlock, readTiles } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { PER_LEVEL, boxDistance, cameraFrame, chooseLevels, levelFor, levelsOf, sphereInView, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
 import { DEFAULT_BUDGET, LOD_VIEWS, PATH_STEPS, pathViews } from '../src/lab/cosmos-probe/probe-lod-app.js';
+import { PACK_TARGET, packKeys } from '../src/lab/cosmos-probe/probe-levels.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 export const TIERS = Object.freeze([100, 200, 300, 500, 750, 1000]);
 export const SHELL = 50; // pc: the bins of the survey
-export const PACK_TARGET = 16 * 1024 * 1024; // bytes: a pack is the largest subtree of the octree that fits
+export { PACK_TARGET }; // bytes: a pack is the largest subtree of the octree that fits (probe-levels.js, COS-V2-06)
 export const DISC_SCALE_HEIGHT = 300; // pc, model B (the thin disc near the Sun, order of magnitude)
 export const SIM_MAX = 3_000_000; // simulated places at most (k = the smallest power of 2 that keeps N / k below)
 /** The summed light of one level of a cube, stored: PER_LEVEL Float32 sums, the brightest (Float32) and the level (Int32). */
@@ -89,14 +90,9 @@ export const blockBytes = (n) => Math.ceil((n * BYTES_PER_STAR) / 4) * 4;
  * at most `target` bytes (stars + light); a cube larger than that is a pack alone. Returns [{ key, bytes, cubes }].
  */
 export function packs(leaves, R, target = PACK_TARGET) {
-  const anc = (l, d) => { const h = R / 2 ** d; return `${d}:${[0, 1, 2].map((a) => Math.floor((l.center[a] + R) / (2 * h))).join(',')}`; };
   const size = (l) => blockBytes(l.count) + lightBytes(l.count);
-  const totals = new Map(); for (const l of leaves) for (let d = 0; d <= l.depth; d += 1) { const key = anc(l, d); totals.set(key, (totals.get(key) ?? 0) + size(l)); }
-  const out = new Map();
-  for (const l of leaves) {
-    let key = anc(l, l.depth); for (let d = 0; d <= l.depth; d += 1) { const kk = anc(l, d); if (totals.get(kk) <= target) { key = kk; break; } }
-    const p = out.get(key) ?? { key, bytes: 0, cubes: 0 }; p.bytes += size(l); p.cubes += 1; out.set(key, p);
-  }
+  const keys = packKeys(leaves, R, size, target); const out = new Map(); // COS-V2-06: the rule is shared with the level format
+  leaves.forEach((l, i) => { const p = out.get(keys[i]) ?? { key: keys[i], bytes: 0, cubes: 0 }; p.bytes += size(l); p.cubes += 1; out.set(keys[i], p); });
   return [...out.values()];
 }
 

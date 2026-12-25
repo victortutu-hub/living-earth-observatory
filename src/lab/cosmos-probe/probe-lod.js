@@ -7,7 +7,7 @@
 // light exactly (1 - f) x the light of the stars from K_j on + f x the light of the stars from K_j+1 on. The near block (25 pc)
 // is always drawn star by star. mode 'all': every star as a streak, no summed light (the reference).
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
-import { cameraFrame, chooseLevels, diffuseAt, summariseBlock } from './probe-lod-math.js';
+import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, summariseBlock } from './probe-lod-math.js';
 import { streakMaterial } from './probe-streaks.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
@@ -82,12 +82,17 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
   let totalStars = 0;
 
-  /** The stars: readTiles(...) of probe-tiles.js. Builds one mesh per block and the sums of every leaf (a few seconds). */
-  function setTiles(stars) {
+  /**
+   * The stars: readTiles(...) of probe-tiles.js. Builds one mesh per block and the sums of every leaf (a few seconds).
+   * COS-V2-06 (the level format, loaded by ranges): summaries — per block index, the summaries made from the stored light (then
+   * nothing is summed here); reference: false — no mesh of every star (mode 'all' is then refused: not every star is loaded);
+   * loaded — per block index, how many of its stars are in the arrays (setLoaded / refresh as more arrive).
+   */
+  function setTiles(stars, { summaries = null, reference = true, loaded = null } = {}) {
     totalStars = stars.count;
     // The reference (mode 'all'): every star in one mesh, one draw, as COS-V2-02 (its own copy of the arrays on the GPU).
     const allBlock = { first: 0, count: stars.count };
-    const meshOf = (b) => {
+    const meshOf = (b, index) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', quadPos); g.setIndex(quadIndex);
       const part = (arr, size) => arr.subarray(b.first * size, (b.first + b.count) * size);
@@ -98,12 +103,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       g.instanceCount = b.count;
       const mesh = new THREE.Mesh(g, starMaterial); mesh.frustumCulled = false; mesh.userData = { kFull: b.count, fade: 1 };
       scene.add(mesh);
-      return { ...b, mesh, geometry: g };
+      return { ...b, index, mesh, geometry: g, loaded: loaded ? loaded[index] ?? 0 : b.count };
     };
-    full = meshOf(allBlock); full.mesh.visible = false;
+    full = reference ? meshOf(allBlock, -1) : null; if (full) full.mesh.visible = false;
     blocks = stars.blocks.map(meshOf);
     near = blocks.find((b) => b.kind === 'near') ?? null;
-    leaves = blocks.filter((b) => b.kind === 'leaf').map((b) => ({ block: b, half: b.half, count: b.count, protected: b.protected ?? 0, summary: summariseBlock(stars, b.first, b.count, b.center) }));
+    leaves = blocks.filter((b) => b.kind === 'leaf').map((b) => ({ block: b, half: b.half, count: b.count, protected: b.protected ?? 0, summary: summaries ? summaries[b.index] : summariseBlock(stars, b.first, b.count, b.center) }));
     const cap = leaves.length * 8;
     blobArrays = { center: new Float32Array(cap * 3), light: new Float32Array(cap * 3), sigma: new Float32Array(cap) };
     blobGeometry = new THREE.InstancedBufferGeometry();
@@ -149,22 +154,26 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
    */
   function update(mode, budget) {
     if (mode === 'all') {
+      if (!full) throw new Error("mode 'all' needs every star, and they are not all loaded (the level format loads what a view draws)");
       for (const b of blocks) b.mesh.visible = false;
       full.mesh.visible = true; blobGeometry.instanceCount = 0; lastChoice = { mode, stars: totalStars, instances: totalStars, blobs: 0 };
       paintBoxes(null);
       return lastChoice;
     }
-    full.mesh.visible = false;
+    if (full) full.mesh.visible = false;
     const frame = cameraFrame(view, width / height, bufferH);
     const choice = chooseLevels(leaves, frame, { budget, nearCount: near ? near.count : 0 });
-    if (near) { near.mesh.visible = true; near.geometry.instanceCount = near.count; near.mesh.userData.kFull = near.count; near.mesh.userData.fade = 1; }
+    // COS-V2-06: a star the choice draws but that is not loaded yet is not drawn, and is counted (missing: must be 0 once loaded).
+    let missing = 0; let lightMissing = 0;
+    if (near) { const n = Math.min(near.count, near.loaded); missing += near.count - n; near.mesh.visible = n > 0; near.geometry.instanceCount = n; near.mesh.userData.kFull = n; near.mesh.userData.fade = 1; }
     let blobs = 0; const summed = [0, 0, 0]; const pos = view.position;
     for (let i = 0; i < leaves.length; i += 1) {
       const leaf = leaves[i]; const c = choice.choice[i]; const { mesh, geometry } = leaf.block; const L = leaf.summary.levels;
       if (!c.visible) { mesh.visible = false; continue; }
-      const count = c.f > 0 ? L[c.j + 1] : L[c.j];
+      const wanted = c.f > 0 ? L[c.j + 1] : L[c.j]; const count = Math.min(wanted, leaf.block.loaded); missing += wanted - count;
       mesh.visible = count > 0; geometry.instanceCount = count; mesh.userData.kFull = L[c.j]; mesh.userData.fade = c.f;
       if (L[c.j] >= leaf.count) continue; // every star drawn
+      if (Number.isNaN(leaf.summary.sums[c.j * PER_LEVEL])) { lightMissing += 1; continue; } // COS-V2-06: its light is not loaded (counted)
       diffuseAt(leaf.summary, c.j, pos, dpr, outA, 1 - c.f);
       if (c.f > 0) diffuseAt(leaf.summary, c.j + 1, pos, dpr, outB, c.f); else outB.fill(0);
       for (let o = 0; o < 8; o += 1) {
@@ -181,8 +190,15 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     }
     blobGeometry.instanceCount = blobs; paintBoxes(choice.choice);
     for (const name of ['b_center', 'b_light', 'b_sigma']) { const a = blobGeometry.getAttribute(name); a.clearUpdateRanges(); a.addUpdateRange(0, blobs * a.itemSize); a.needsUpdate = true; }
-    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice };
+    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing };
     return lastChoice;
+  }
+
+  /** COS-V2-06: stars [from, to) of block `index` arrived in the arrays: upload that part, and they may be drawn. */
+  function refresh(index, from, to) {
+    const b = blocks[index]; if (!b) throw new Error(`refresh: no block ${index}`);
+    for (const [name, size] of [['i_position', 3], ['i_range', 2], ['i_colour', 4], ['i_absG', 1]]) { const a = b.geometry.getAttribute(name); a.addUpdateRange(from * size, (to - from) * size); a.needsUpdate = true; }
+    b.loaded = Math.max(b.loaded, to);
   }
 
   /**
@@ -213,6 +229,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     backend: actual,
     setTiles,
     update,
+    refresh,
     summedNearerThan,
     get leafCount() { return leaves.length; },
     setCamera(v) {
