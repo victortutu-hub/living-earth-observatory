@@ -11,6 +11,8 @@
 // - an existing archive, manifest or asset list is never overwritten;
 // - manifest lines "<sha256>  <path>", sorted by path, each ending in \n;
 // - assets list "<sha256> <bytes, width 10>  <path>" for assets/ and lib/ after a fixed header line;
+// - DEPLOY-PREP-01: the files of DEPLOY_EXCLUDE (lab code, the lab page, the WebGPU build of three) are left out, and
+//   the import graph fails if anything shipped depends on one of them;
 // - the import graph (Regula 2) and the CSS ?v= guard (Regula 6) run before anything is written,
 //   and a failure means nothing is written;
 // - the difference against the previous archive is reported (added / modified / removed).
@@ -32,6 +34,22 @@ export const DEPLOY_ROOTS = Object.freeze([
   'assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts',
 ]);
 export const DEPLOY_PAGES = Object.freeze(DEPLOY_ROOTS.filter((root) => root.endsWith('.html')));
+/**
+ * DEPLOY-PREP-01: files under the deployed roots that are never shipped, as long as no shipped page imports them
+ * (checkImportGraph stops the build if one does). A prefix ends in '/', anything else is one exact path.
+ */
+export const DEPLOY_EXCLUDE = Object.freeze([
+  Object.freeze({ match: 'src/lab/', reason: 'lab probes (COS-V2-02, COS-V2-03): local measurements, no public page' }),
+  Object.freeze({ match: 'lab/', reason: 'lab pages (not a deployed root; listed so the rule holds if one is ever added)' }),
+  Object.freeze({ match: 'lib/three@0.185.1/build/three.webgpu.js', reason: 'WebGPU build of three, used only by the lab probes' }),
+]);
+export const isExcluded = (name, exclude = DEPLOY_EXCLUDE) => exclude.some(({ match }) => (match.endsWith('/') ? name.startsWith(match) : name === match));
+/** @param {{path: string}[]} entries  @returns {{kept: object[], excluded: object[]}} */
+export function splitExcluded(entries, exclude = DEPLOY_EXCLUDE) {
+  const kept = []; const excluded = [];
+  for (const entry of entries) (isExcluded(entry.path, exclude) ? excluded : kept).push(entry);
+  return { kept, excluded };
+}
 export const ASSETS_LIST_HEADER = '# sha256  bytes  path (assets/himalaya, sky, moon, earth, fonts and lib/, promoted with src/styles/pages)\n';
 const TEXT_EXTENSIONS = /\.(?:m?js|css|html|json|txt|md|svg|glsl|wgsl|csv|geojson)$/i;
 
@@ -251,7 +269,7 @@ function mapBare(importMap, specifier) {
  * be mapped by the page's import map. Only DEV_ONLY_IMPORTS may point outside the archive.
  * @param {Map<string, Buffer>} files  @param {string[]} pages
  */
-export function checkImportGraph(files, pages = DEPLOY_PAGES) {
+export function checkImportGraph(files, pages = DEPLOY_PAGES, { exclude = DEPLOY_EXCLUDE } = {}) {
   const errors = [];
   const exceptions = [];
   const visited = new Set();
@@ -267,6 +285,7 @@ export function checkImportGraph(files, pages = DEPLOY_PAGES) {
     for (const [key, target] of Object.entries(importMap)) {
       const resolved = resolveFrom(page, target);
       mapped += 1;
+      if (!key.endsWith('/') && isExcluded(resolved, exclude)) { errors.push(`${page}: import map ${key} -> ${target} is excluded from the archive (DEPLOY_EXCLUDE)`); continue; }
       if (key.endsWith('/') ? ![...files.keys()].some((name) => name.startsWith(resolved.endsWith('/') ? resolved : `${resolved}/`)) : !files.has(resolved)) {
         errors.push(`${page}: import map ${key} -> ${target} is not in the archive`);
       }
@@ -286,6 +305,7 @@ export function checkImportGraph(files, pages = DEPLOY_PAGES) {
       }
       edges += 1;
       if (resolved.startsWith('dev/') && DEV_ONLY_IMPORTS.some((d) => d.importer === importer && d.module === resolved && d.dynamic === dynamic)) return;
+      if (isExcluded(resolved, exclude)) { errors.push(`${importer}:${line}: ${specifier} -> ${resolved} is excluded from the archive (DEPLOY_EXCLUDE) but a shipped page depends on it (${page})`); return; }
       if (!files.has(resolved)) { errors.push(`${importer}:${line}: ${specifier} -> ${resolved} is not in the archive (${page})`); return; }
       if (/\.m?js$/.test(resolved) && !visited.has(`${page}|${resolved}`)) { visited.add(`${page}|${resolved}`); queue.push(resolved); }
     };
@@ -394,8 +414,9 @@ function main(argv) {
   assertNoOverwrite([zipPath, manifestPath, assetsPath]);
 
   const head = git(root, ['rev-parse', 'HEAD']).toString('utf8').trim();
-  const entries = readHeadFiles(root);
-  console.log(`HEAD ${head}: ${entries.length} files under ${DEPLOY_ROOTS.length} roots`);
+  const { kept: entries, excluded } = splitExcluded(readHeadFiles(root));
+  console.log(`HEAD ${head}: ${entries.length} files under ${DEPLOY_ROOTS.length} roots; ${excluded.length} left out (DEPLOY_EXCLUDE)`);
+  for (const entry of excluded) console.log(`  left out: ${entry.path}`);
   const missingPages = DEPLOY_PAGES.filter((page) => !entries.some((entry) => entry.path === page));
   if (missingPages.length) throw new Error(`pages missing from HEAD: ${missingPages.join(', ')}`);
 

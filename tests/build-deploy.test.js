@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  ASSETS_LIST_HEADER, DEPLOY_PAGES, DEPLOY_ROOTS, assertNoOverwrite, buildZip, checkImportGraph, contentProblems,
+  ASSETS_LIST_HEADER, DEPLOY_EXCLUDE, DEPLOY_PAGES, DEPLOY_ROOTS, assertNoOverwrite, isExcluded, splitExcluded, buildZip, checkImportGraph, contentProblems,
   diffManifests, formatAssetsList, formatManifest, parseArgs, readHeadFiles, sha256, workingTreeDrift, zipLayout,
 } from '../tools/build-deploy.mjs';
 import { readZipEntries } from '../tools/lib/zip-read.mjs';
@@ -157,5 +157,49 @@ describe('LOT 106: never overwrites', () => {
     expect(() => parseArgs([])).toThrow();
     expect(() => parseArgs(['--lot', '52', '--name', 'x'])).toThrow();
     expect(() => parseArgs(['--name', '../evil'])).toThrow();
+  });
+});
+
+describe('DEPLOY-PREP-01: lab files and the unused WebGPU build stay out of the archive', () => {
+  it('lists the exclusions explicitly: src/lab/, lab/ and the WebGPU build of three@0.185.1', () => {
+    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/', 'lib/three@0.185.1/build/three.webgpu.js']);
+    expect(DEPLOY_EXCLUDE.every((e) => e.reason.length > 10)).toBe(true);
+  });
+
+  it('matches a prefix by its start and a file exactly, nothing else', () => {
+    expect(isExcluded('src/lab/cosmos-probe/probe-app.js')).toBe(true);
+    expect(isExcluded('lab/cosmos-webgpu-probe.html')).toBe(true);
+    expect(isExcluded('lib/three@0.185.1/build/three.webgpu.js')).toBe(true);
+    expect(isExcluded('lib/three@0.185.1/build/three.module.js')).toBe(false);
+    expect(isExcluded('lib/three@0.185.1/build/three.webgpu.js.map')).toBe(false);
+    expect(isExcluded('src/labels.js')).toBe(false);
+    expect(isExcluded('src/cosmos/cosmos-app.js')).toBe(false);
+    const { kept, excluded } = splitExcluded([{ path: 'src/a.js' }, { path: 'src/lab/x.js' }, { path: 'lib/three@0.185.1/build/three.webgpu.js' }]);
+    expect(kept.map((e) => e.path)).toEqual(['src/a.js']); expect(excluded.map((e) => e.path)).toEqual(['src/lab/x.js', 'lib/three@0.185.1/build/three.webgpu.js']);
+  });
+
+  it('stops the build when a shipped page depends on an excluded file (import, dynamic import, import map)', () => {
+    const files = (extra = {}) => new Map(Object.entries({
+      'index.html': '<script type="module" src="./src/main.js"></script>',
+      'src/main.js': "import './a.js';",
+      'src/a.js': '',
+      ...extra,
+    }).map(([k, v]) => [k, Buffer.from(v)]));
+    expect(checkImportGraph(files(), ['index.html'])).toMatchObject({ ok: true, errors: [] });
+    expect(checkImportGraph(files({ 'src/a.js': "import '../lib/three@0.185.1/build/three.webgpu.js';" }), ['index.html']).errors).toEqual([
+      'src/a.js:1: ../lib/three@0.185.1/build/three.webgpu.js -> lib/three@0.185.1/build/three.webgpu.js is excluded from the archive (DEPLOY_EXCLUDE) but a shipped page depends on it (index.html)',
+    ]);
+    expect(checkImportGraph(files({ 'src/a.js': "const m = () => import('./lab/probe.js');" }), ['index.html']).errors[0]).toMatch(/src\/lab\/probe\.js is excluded from the archive/);
+    const mapped = files({ 'index.html': '<script type="importmap">{"imports":{"three/webgpu":"./lib/three@0.185.1/build/three.webgpu.js"}}</script><script type="module" src="./src/main.js"></script>' });
+    expect(checkImportGraph(mapped, ['index.html']).errors).toEqual(['index.html: import map three/webgpu -> ./lib/three@0.185.1/build/three.webgpu.js is excluded from the archive (DEPLOY_EXCLUDE)']);
+  });
+
+  it('the repository: no deployed page reaches an excluded file, and the deployed roots hold some (the rule is not empty)', () => {
+    const root = fileURLToPath(new URL('../', import.meta.url));
+    const { kept, excluded } = splitExcluded(readHeadFiles(root));
+    expect(excluded.length).toBeGreaterThan(0);
+    expect(excluded.every((e) => isExcluded(e.path))).toBe(true);
+    const graph = checkImportGraph(new Map(kept.map((e) => [e.path, e.data])));
+    expect(graph.errors).toEqual([]);
   });
 });
