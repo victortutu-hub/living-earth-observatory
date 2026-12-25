@@ -5,6 +5,7 @@
 // Query: ?backend=webgpu|webgl2  ?auto=1 (measure every size, results on screen and in window.__probe)
 //        ?view=overview|near|edge  ?count=<instances> (more than the real set: stress copies)  ?panel=0 (no text, for a capture)
 //        ?frames=<measured frames per size>
+// COS-V2-03: ?lod=1 | ?lod=0, the level-of-detail probe on the stars of 300 pc (probe-lod-app.js; its own query, data in tmp/).
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { createCosmosData } from '../../cosmos/cosmos-data.js';
 import { createStarArrays, fillStarArrays } from '../../cosmos/cosmos-scene.js';
@@ -70,6 +71,7 @@ async function measure(r, stars, view) {
 const fmt = (s) => (s ? `${s.median.toFixed(2)} / ${s.p95.toFixed(2)}` : '–');
 
 async function main() {
+  if (q.has('lod')) { await (await import('./probe-lod-app.js')).runLod({ q, say, state, $ }); return; }
   const canvas = $('probeStage');
   const width = innerWidth; const height = innerHeight; const dpr = Math.min(Math.round((devicePixelRatio || 1) * 100) / 100, 2);
   say(`COS-V2-02 WebGPU probe · ${backend} · ${width}x${height} CSS px, DPR ${dpr}`);

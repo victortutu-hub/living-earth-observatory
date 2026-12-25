@@ -8,14 +8,70 @@
 // middle of the interval, dist50) -> light -> the disc capped at magnitude 0 -> size, core, peak. Not drawn here: the halo
 // term, the glare, the bloom and the final tone mapping of the page (the task asks for the stars only). The total light of a
 // star is kept: its peak is scaled by streakPeakScale (probe-math.js), the light spread evenly along the streak.
+// COS-V2-03: the material is exported (streakMaterial) for the level-of-detail probe, with a weight (the fade between summed
+// light and stars) and a debug tint; the peak scale counts the light the soft edge keeps (ETA), so a streak of any length gives
+// exactly the light of the point with its edge.
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
+import { ETA, RHO } from './probe-lod-math.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, instancedBufferAttribute,
   exp, exp2, log2, sqrt, min, max, clamp, mix, smoothstep, length, dot, PI } = THREE.TSL;
 
 const LOG10 = 0.30102999566; // log10(2), as in STAR_VERTEX
 const NEAR_W = 1e-4; // an end behind this (clip w) is moved onto it along the streak
+
+/**
+ * The streak material. Nodes: position (vec3, the dist50 place), range (vec2, dist16 / dist50 and dist84 / dist50), colour (vec4,
+ * linear sRGB), absG (float), viewport (uniform vec2, px), dpr (uniform float); weight (float node, 1 by default): the share of
+ * the star's light drawn; debugTint (vec3 node or null): when given, the colour of the star is replaced by it (same light).
+ */
+export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null }) {
+  const vAlong = varying(float(0), 'vAlong'); const vAcross = varying(float(0), 'vAcross'); const vLength = varying(float(0), 'vLength');
+  const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
+  const m = new THREE.NodeMaterial();
+  m.transparent = true; m.depthTest = false; m.depthWrite = false;
+  m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
+  m.vertexNode = Fn(() => {
+    const eyeMid = modelViewMatrix.mul(vec4(aPos, 1));
+    // STAR_VERTEX: m = absG + 5 log10(d / 10); light = 10^(-0.4 exponent (m - zero)); unknown magnitude: a fixed light.
+    const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eyeMid.xyz), 1e-6).div(10))));
+    const lightRaw = select(aAbsG.greaterThan(90), float(BRIGHTNESS.unknown), exp2(float((-0.4 * BRIGHTNESS.exponent) / LOG10).mul(mag.sub(BRIGHTNESS.zero))));
+    const light = min(lightRaw, DISC_LIGHT); // the disc stops at magnitude 0
+    const size = clamp(sqrt(light).mul(POINT_PX.scale), POINT_PX.min, POINT_PX.max);
+    const core = uDpr.mul(min(sqrt(light).add(0.6), 6));
+    const radius = max(size.mul(0.5).mul(uDpr), core.mul(RHO));
+    const peak = min(light.mul(HALO.peak), 5);
+    // The two ends, in clip space; one behind the camera is moved onto the near limit along the streak.
+    const a0 = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(aPos.mul(aRange.x), 1)));
+    const b0 = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(aPos.mul(aRange.y), 1)));
+    const hidden = a0.w.lessThan(NEAR_W).and(b0.w.lessThan(NEAR_W));
+    const ta = clamp(float(NEAR_W).sub(a0.w).div(b0.w.sub(a0.w)), 0, 1); const tb = clamp(float(NEAR_W).sub(b0.w).div(a0.w.sub(b0.w)), 0, 1);
+    const a = select(a0.w.lessThan(NEAR_W), mix(a0, b0, ta), a0); const b = select(b0.w.lessThan(NEAR_W), mix(b0, a0, tb), b0);
+    const sa = a.xy.div(a.w).mul(0.5).add(0.5).mul(uViewport); const sb = b.xy.div(b.w).mul(0.5).add(0.5).mul(uViewport);
+    const d = sb.sub(sa); const len = length(d);
+    const dir = select(len.greaterThan(1e-3), d.div(max(len, 1e-3)), vec2(1, 0)); const perp = vec2(dir.y.negate(), dir.x);
+    const corner = positionGeometry.xy;
+    const p = mix(sa, sb, corner.x.mul(0.5).add(0.5)).add(dir.mul(corner.x.mul(radius))).add(perp.mul(corner.y.mul(radius)));
+    vAlong.assign(dot(p.sub(sa), dir)); vAcross.assign(dot(p.sub(sa), perp)); vLength.assign(len);
+    vCore.assign(core); vBase.assign(radius);
+    // streakPeakScale with ETA: pi c^2 ETA.disc / (pi c^2 ETA.disc + sqrt(pi) c L ETA.line), the light of the point kept.
+    const disc = PI.mul(core).mul(core).mul(ETA.disc);
+    const tint = debugTint ? debugTint.mul(dot(aColour.xyz, vec3(0.2126, 0.7152, 0.0722))) : aColour.xyz;
+    const shown = select(hidden, float(0), float(1)).mul(weight ?? float(1));
+    vTint.assign(tint.mul(peak).mul(disc.div(disc.add(sqrt(PI).mul(core).mul(len).mul(ETA.line)))).mul(shown));
+    const ndc = p.div(uViewport).mul(2).sub(1);
+    return select(hidden.or(shown.lessThanEqual(0)), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
+  })();
+  m.fragmentNode = Fn(() => {
+    const dx = max(float(0), max(vAlong.negate(), vAlong.sub(vLength)));
+    const dist = length(vec2(dx, vAcross)); const rb = dist.div(vBase);
+    // STAR_FRAGMENT, its core term: exp(-(r / core)^2) x smoothstep(0, 0.3, 1 - rb); nothing beyond the disc.
+    const k = exp(dist.div(vCore).mul(dist.div(vCore)).negate()).mul(smoothstep(0, 0.3, float(1).sub(rb))).mul(select(rb.greaterThan(1), float(0), float(1)));
+    return vec4(vTint.mul(k), 1);
+  })();
+  return m;
+}
 
 /**
  * @param {{ canvas: HTMLCanvasElement, backend: 'webgpu'|'webgl2', dpr: number, width: number, height: number }} options
@@ -44,52 +100,7 @@ export async function createStreakRenderer({ canvas, backend, dpr, width, height
   let mesh = null; let material = null; let geometry = null;
 
   function buildMaterial(attrs) {
-    const aPos = instancedBufferAttribute(attrs.position); // dist50 place (pc)
-    const aRange = instancedBufferAttribute(attrs.range); // dist16 / dist50, dist84 / dist50
-    const aColour = instancedBufferAttribute(attrs.colour); // linear sRGB, 8 bits each (the colour of cosmos-colour.js)
-    const aAbsG = instancedBufferAttribute(attrs.absG);
-    const vAlong = varying(float(0), 'vAlong'); const vAcross = varying(float(0), 'vAcross'); const vLength = varying(float(0), 'vLength');
-    const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
-    const m = new THREE.NodeMaterial();
-    m.transparent = true; m.depthTest = false; m.depthWrite = false;
-    m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
-    m.vertexNode = Fn(() => {
-      const eyeMid = modelViewMatrix.mul(vec4(aPos, 1));
-      // STAR_VERTEX: m = absG + 5 log10(d / 10); light = 10^(-0.4 exponent (m - zero)); unknown magnitude: a fixed light.
-      const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eyeMid.xyz), 1e-6).div(10))));
-      const lightRaw = select(aAbsG.greaterThan(90), float(BRIGHTNESS.unknown), exp2(float((-0.4 * BRIGHTNESS.exponent) / LOG10).mul(mag.sub(BRIGHTNESS.zero))));
-      const light = min(lightRaw, DISC_LIGHT); // the disc stops at magnitude 0
-      const size = clamp(sqrt(light).mul(POINT_PX.scale), POINT_PX.min, POINT_PX.max);
-      const core = uDpr.mul(min(sqrt(light).add(0.6), 6));
-      const radius = max(size.mul(0.5).mul(uDpr), core.mul(2.2));
-      const peak = min(light.mul(HALO.peak), 5);
-      // The two ends, in clip space; one behind the camera is moved onto the near limit along the streak.
-      const a0 = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(aPos.mul(aRange.x), 1)));
-      const b0 = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(aPos.mul(aRange.y), 1)));
-      const hidden = a0.w.lessThan(NEAR_W).and(b0.w.lessThan(NEAR_W));
-      const ta = clamp(float(NEAR_W).sub(a0.w).div(b0.w.sub(a0.w)), 0, 1); const tb = clamp(float(NEAR_W).sub(b0.w).div(a0.w.sub(b0.w)), 0, 1);
-      const a = select(a0.w.lessThan(NEAR_W), mix(a0, b0, ta), a0); const b = select(b0.w.lessThan(NEAR_W), mix(b0, a0, tb), b0);
-      const sa = a.xy.div(a.w).mul(0.5).add(0.5).mul(uViewport); const sb = b.xy.div(b.w).mul(0.5).add(0.5).mul(uViewport);
-      const d = sb.sub(sa); const len = length(d);
-      const dir = select(len.greaterThan(1e-3), d.div(max(len, 1e-3)), vec2(1, 0)); const perp = vec2(dir.y.negate(), dir.x);
-      const corner = positionGeometry.xy;
-      const p = mix(sa, sb, corner.x.mul(0.5).add(0.5)).add(dir.mul(corner.x.mul(radius))).add(perp.mul(corner.y.mul(radius)));
-      vAlong.assign(dot(p.sub(sa), dir)); vAcross.assign(dot(p.sub(sa), perp)); vLength.assign(len);
-      vCore.assign(core); vBase.assign(radius);
-      // streakPeakScale: pi c^2 / (pi c^2 + sqrt(pi) c L), the total light of the point kept.
-      const disc = PI.mul(core).mul(core);
-      vTint.assign(aColour.xyz.mul(peak).mul(disc.div(disc.add(sqrt(PI).mul(core).mul(len)))).mul(select(hidden, float(0), float(1))));
-      const ndc = p.div(uViewport).mul(2).sub(1);
-      return select(hidden, vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
-    })();
-    m.fragmentNode = Fn(() => {
-      const dx = max(float(0), max(vAlong.negate(), vAlong.sub(vLength)));
-      const dist = length(vec2(dx, vAcross)); const rb = dist.div(vBase);
-      // STAR_FRAGMENT, its core term: exp(-(r / core)^2) x smoothstep(0, 0.3, 1 - rb); nothing beyond the disc.
-      const k = exp(dist.div(vCore).mul(dist.div(vCore)).negate()).mul(smoothstep(0, 0.3, float(1).sub(rb))).mul(select(rb.greaterThan(1), float(0), float(1)));
-      return vec4(vTint.mul(k), 1);
-    })();
-    return m;
+    return streakMaterial({ position: instancedBufferAttribute(attrs.position), range: instancedBufferAttribute(attrs.range), colour: instancedBufferAttribute(attrs.colour), absG: instancedBufferAttribute(attrs.absG), viewport: uViewport, dpr: uDpr });
   }
 
   function setStars(data) {

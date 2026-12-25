@@ -5,6 +5,8 @@
 // Writes tmp/cos-v2-02/results.json and the captures tmp/cos-v2-02/*.png. Starts its own static server and its own browser
 // processes (separate profiles in tmp/), and stops only those. Each browser runs in a real window (a GPU, not a software one),
 // with the page at 1920x1080 CSS px, DPR 1.
+// COS-V2-03: --lod runs the level-of-detail probe (?lod=1, data of tools/cosmos-tiles-build.mjs in tmp/cos-v2-03) in Edge only:
+// light and frame times in three views, WebGPU and WebGL2, and the captures; writes tmp/cos-v2-03/results.json and *.png.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -12,14 +14,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const OUT = path.join(ROOT, 'tmp', 'cos-v2-02');
+const LOD = process.argv.includes('--lod');
+const OUT = path.join(ROOT, 'tmp', LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORT = Number(arg('port', 8798));
 const BROWSERS = {
   edge: { exe: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', debug: 9491 },
   chrome: { exe: 'C:/Program Files/Google/Chrome/Application/chrome.exe', debug: 9492 },
 };
-const WANT = arg('browsers', 'edge,chrome').split(',');
+const WANT = arg('browsers', LOD ? 'edge' : 'edge,chrome').split(',');
 const SIZE = { width: 1920, height: 1080 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.bin': 'application/octet-stream', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,10 +86,54 @@ function stats(xs) {
   return { n: s.length, median: at(0.5), p95: at(0.95), mean: s.reduce((a, b) => a + b, 0) / s.length };
 }
 
+/** COS-V2-03: the level-of-detail probe, in one browser. */
+async function runLod(b, entry) {
+  const budget = arg('budget', '1500000');
+  for (const backend of process.argv.includes('--captures-only') ? [] : ['webgpu', 'webgl2']) {
+    b.events.length = 0;
+    await b.goto(probeUrl({ backend, lod: '1', auto: '1', budget }));
+    const done = await b.waitFor("['done','error'].includes(window.__probe?.status) && window.__probe.status", 1800000);
+    const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
+    entry.probe[backend] = probe;
+    const thrown = b.events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && e.params.type === 'error')).map((e) => JSON.stringify(e.params).slice(0, 400));
+    if (thrown.length) entry.errors.push(...thrown.map((x) => `${backend}: ${x}`));
+    if (done === 'error') { entry.errors.push(`${backend}: ${probe.error}`); console.log(`  ${backend}: ERROR ${probe.error}`); continue; }
+    console.log(`  ${backend}: ${JSON.stringify(probe.info)}`);
+    for (const [name, v] of Object.entries(probe.views)) {
+      for (const row of v.lightByBudget ?? []) console.log(`  ${backend} ${name.padEnd(8)} budget ${String(row.budget).padStart(8)}: light ${row.diffPercent.toFixed(3)} % (summed ${row.summedShareOfLodPercent.toFixed(1)} % of frame); near25 ${row.near25.found}/${row.near25.summedStars}; ${Math.round(row.choice.stars)} stars, ${row.choice.instances} instances, ${row.choice.blobs} blobs${row.choice.overBudget ? ' OVER BUDGET' : ''}`);
+      console.log(`  ${backend} ${name.padEnd(8)} light ${v.light.diffPercent.toFixed(2)} % (${v.light.target}); near25 ${v.near25.found}/${v.near25.summedStars}; chosen ${Math.round(v.choice.stars)} stars, ${v.choice.instances} instances, ${v.choice.blobs} blobs${v.choice.overBudget ? ' OVER BUDGET' : ''}`);
+      for (const m of ['lod', 'all']) console.log(`    ${m === 'lod' ? 'LOD on ' : 'LOD off'} frame ${v[m].wall.median.toFixed(2)} / ${v[m].wall.p95.toFixed(2)} ms  choice ${v[m].cpuChoice.median.toFixed(2)} ms  GPU ${v[m].gpu ? `${v[m].gpu.median.toFixed(2)} / ${v[m].gpu.p95.toFixed(2)}` : '–'} ms`);
+    }
+  }
+  for (const backend of process.argv.includes('--captures-only') ? [] : ['webgpu']) { // the approach to the Sun: light at every step
+    await b.goto(probeUrl({ backend, lod: '1', path: '1', budget }));
+    const done = await b.waitFor("['done','error'].includes(window.__probe?.status) && window.__probe.status", 1800000);
+    const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
+    entry.path = { [backend]: probe.path ?? probe.error };
+    if (done === 'error') { console.log(`  path ${backend}: ERROR ${probe.error}`); continue; }
+    const steps = probe.path.slice(1);
+    const worst = (key) => steps.reduce((m, r) => (Math.abs(r[key]) > Math.abs(m[key]) ? r : m), steps[0]);
+    const ratios = probe.path.map((r) => r.ratio); const mis = probe.path.reduce((m, r) => (r.misplacedPercent > m.misplacedPercent ? r : m), probe.path[0]);
+    console.log(`  path ${backend}: ${probe.path.length} steps 700 -> 2.4 pc; LOD/all ${Math.min(...ratios).toFixed(5)} .. ${Math.max(...ratios).toFixed(5)}; largest step of LOD/all ${worst('ratioStepPercent').ratioStepPercent.toFixed(3)} % at ${worst('ratioStepPercent').distancePc.toFixed(1)} pc; largest step of the light itself: all ${worst('allStepPercent').allStepPercent.toFixed(2)} %, LOD ${worst('lodStepPercent').lodStepPercent.toFixed(2)} %; misplaced (32 px squares) max ${mis.misplacedPercent.toFixed(2)} % at ${mis.distancePc.toFixed(1)} pc`);
+  }
+  if (process.argv.includes('--no-captures')) return;
+  for (const [fileName, params] of [['lod-near-sun', { view: 'near' }], ['lod-150pc-outward', { view: 'out150' }], ['lod-outside-300pc', { view: 'outside' }],
+    ['lod-debug-outside-300pc', { view: 'outside', debug: '1' }], ['lod-debug-150pc-outward-budget-150k', { view: 'out150', debug: '1', budget: '150000' }],
+    ['lod-debug-near-sun-budget-500k', { view: 'near', debug: '1', budget: '500000' }], ['all-outside-300pc', { view: 'outside', lod: '0' }]]) {
+    await b.goto(probeUrl({ backend: 'webgpu', lod: '1', panel: '0', budget, ...params }));
+    await b.waitFor("['drawn','error'].includes(window.__probe?.status)", 900000);
+    await sleep(500);
+    await b.capture(path.join(OUT, `${fileName}.png`));
+    const st = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
+    entry.captures = { ...(entry.captures ?? {}), [fileName]: st.drawn ?? st.error };
+    console.log(`  capture ${fileName}.png: ${st.status} ${JSON.stringify(st.drawn ?? st.error)}`);
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: 'COS-V2-02', at: new Date().toISOString(), size: SIZE, browsers: {} };
+  const results = { task: LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);
@@ -94,6 +141,7 @@ async function main() {
       results.browsers[name] = entry;
       console.log(`${name}: ${b.version}`);
       try {
+        if (LOD) { await runLod(b, entry); b.close(); await sleep(1500); continue; }
         if (process.argv.includes('--smoke')) { // one view per backend, the console errors shown: to debug the page
           for (const backend of ['webgpu', 'webgl2']) {
             b.events.length = 0;

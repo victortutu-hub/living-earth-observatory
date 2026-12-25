@@ -1,0 +1,88 @@
+// COS-V2-03: the format of the probe tiles (tools/cosmos-tiles-build.mjs writes them to tmp/cos-v2-03/, not versioned) and
+// its reading. Pure (no DOM, no Node API): the tool and the lab probe use the same code. LAB ONLY.
+//
+// One block per cube: the stars within 25 pc (a block of their own, always drawn as stars) and the leaves of a tree of cubes
+// around the Sun (each cube cut in 8). In a block the stars are sorted by luminosity (M_G, brightest first; a star without M_G
+// last). Per star 9 bytes, in planes: x, y, z relative to the cube [c - h, c + h] on 16 bits each (little-endian), then one
+// byte each for the colour (BP-RP), M_G and the relative error of the distance (parallax_error / parallax).
+
+export const TILES_FORMAT = 'luminomorphism.cosmos-tiles/1';
+export const BYTES_PER_STAR = 9;
+// One byte each. 255: missing.
+export const BYTE = Object.freeze({
+  bpRp: Object.freeze({ min: -0.6, step: 0.028 }), // -0.6 .. 6.512
+  absG: Object.freeze({ min: -5, step: 0.1 }), // -5 .. 20.4
+  relErr: Object.freeze({ min: 1e-5, logStep: Math.log(0.2 / 1e-5) / 254 }), // as relErr of stars-100pc.bin
+  missing: 255,
+});
+/** The M_G of a star without one, in the arrays given to the GPU (as NO_MAGNITUDE of cosmos-scene.js: over 90). */
+export const NO_ABS_G = 99;
+
+const clampByte = (q) => Math.min(254, Math.max(0, Math.round(q)));
+export const encodeLinear = (v, { min, step }) => (v === null || v === undefined || !Number.isFinite(v) ? BYTE.missing : clampByte((v - min) / step));
+export const decodeLinear = (b, { min, step }) => (b === BYTE.missing ? null : min + b * step);
+export const encodeRelErr = (e) => (e === null || e === undefined || !(e > 0) ? BYTE.missing : clampByte(Math.log(e / BYTE.relErr.min) / BYTE.relErr.logStep));
+export const decodeRelErr = (b) => (b === BYTE.missing ? null : BYTE.relErr.min * Math.exp(b * BYTE.relErr.logStep));
+/** A coordinate inside a cube [c - h, c + h] on 16 bits, and back. */
+export const encodeCoord = (v, c, h) => Math.min(65535, Math.max(0, Math.round(((v - (c - h)) / (2 * h)) * 65535)));
+export const decodeCoord = (q, c, h) => c - h + (q / 65535) * 2 * h;
+/** The largest position error the 16 bits can give in a cube of half side h (pc): half a step on each of the three axes. */
+export const coordErrorMax = (h) => (Math.sqrt(3) / 2) * ((2 * h) / 65535);
+
+/** Encodes one block of stars ({ x, y, z, bpRp, absG, relErr }) into a Uint8Array of count x 9 bytes. */
+export function encodeBlock(stars, center, half) {
+  const n = stars.length; const bytes = new Uint8Array(n * BYTES_PER_STAR); const view = new DataView(bytes.buffer);
+  stars.forEach((s, i) => {
+    view.setUint16(2 * i, encodeCoord(s.x, center[0], half), true);
+    view.setUint16(2 * (n + i), encodeCoord(s.y, center[1], half), true);
+    view.setUint16(2 * (2 * n + i), encodeCoord(s.z, center[2], half), true);
+    bytes[6 * n + i] = encodeLinear(s.bpRp, BYTE.bpRp); bytes[7 * n + i] = encodeLinear(s.absG, BYTE.absG); bytes[8 * n + i] = encodeRelErr(s.relErr);
+  });
+  return bytes;
+}
+
+/** Decodes one block (bytes: a Uint8Array of the block alone) into plain values (null for a missing one). */
+export function decodeBlock(bytes, count, center, half) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); const n = count;
+  const out = { x: new Float64Array(n), y: new Float64Array(n), z: new Float64Array(n), bpRp: new Array(n), absG: new Array(n), relErr: new Array(n) };
+  for (let i = 0; i < n; i += 1) {
+    out.x[i] = decodeCoord(view.getUint16(2 * i, true), center[0], half);
+    out.y[i] = decodeCoord(view.getUint16(2 * (n + i), true), center[1], half);
+    out.z[i] = decodeCoord(view.getUint16(2 * (2 * n + i), true), center[2], half);
+    out.bpRp[i] = decodeLinear(bytes[6 * n + i], BYTE.bpRp); out.absG[i] = decodeLinear(bytes[7 * n + i], BYTE.absG); out.relErr[i] = decodeRelErr(bytes[8 * n + i]);
+  }
+  return out;
+}
+
+/**
+ * Reads every block of the tiles into the arrays the GPU takes (stars of one block contiguous, in the order of the file):
+ * position (pc, Float32 x3), range (dist16 / dist50, dist84 / dist50: Float32 x2), colour (linear sRGB on 8 bits + 255, x4),
+ * absG (Float32, NO_ABS_G when missing). colourOf(bpRp | null) gives a linear sRGB [r, g, b] (0..1).
+ * meta: tiles.json; buffer: tiles.bin (ArrayBuffer). Returns the arrays and the blocks with their first star.
+ */
+export function readTiles(meta, buffer, colourOf) {
+  if (meta.format !== TILES_FORMAT) throw new Error(`tiles: format ${meta.format}, expected ${TILES_FORMAT}`);
+  const total = meta.blocks.reduce((s, b) => s + b.count, 0);
+  const position = new Float32Array(total * 3); const range = new Float32Array(total * 2); const colour = new Uint8Array(total * 4); const absG = new Float32Array(total);
+  const colourByte = Array.from({ length: 256 }, (_, b) => colourOf(decodeLinear(b, BYTE.bpRp)).map((v) => Math.round(255 * Math.min(1, Math.max(0, v)))));
+  const absByte = Float32Array.from({ length: 256 }, (_, b) => decodeLinear(b, BYTE.absG) ?? NO_ABS_G);
+  const errByte = Array.from({ length: 256 }, (_, b) => decodeRelErr(b));
+  const blocks = []; let first = 0;
+  for (const b of meta.blocks) {
+    const n = b.count; const bytes = new Uint8Array(buffer, b.offset, b.bytes); const view = new DataView(buffer, b.offset, b.bytes);
+    const [cx, cy, cz] = b.center; const h = b.half;
+    for (let i = 0; i < n; i += 1) {
+      const k = first + i;
+      position[k * 3] = decodeCoord(view.getUint16(2 * i, true), cx, h);
+      position[k * 3 + 1] = decodeCoord(view.getUint16(2 * (n + i), true), cy, h);
+      position[k * 3 + 2] = decodeCoord(view.getUint16(2 * (2 * n + i), true), cz, h);
+      const c = colourByte[bytes[6 * n + i]]; colour[k * 4] = c[0]; colour[k * 4 + 1] = c[1]; colour[k * 4 + 2] = c[2]; colour[k * 4 + 3] = 255;
+      absG[k] = absByte[bytes[7 * n + i]];
+      const e = errByte[bytes[8 * n + i]]; // dist16 / dist50 = parallax / (parallax + error) = 1 / (1 + e); dist84: 1 / (1 - e)
+      range[k * 2] = e === null ? 1 : 1 / (1 + e); range[k * 2 + 1] = e === null || e >= 1 ? 1 : 1 / (1 - e);
+    }
+    blocks.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: n, first });
+    first += n;
+  }
+  return { count: total, position, range, colour, absG, blocks };
+}

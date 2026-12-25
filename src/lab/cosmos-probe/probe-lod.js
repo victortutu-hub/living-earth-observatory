@@ -1,0 +1,249 @@
+// COS-V2-03: the level-of-detail drawing of the probe (three.js WebGPURenderer + TSL; the same renderer forced to WebGL2 for
+// the comparison). LAB ONLY: not linked from any page.
+//
+// Every block of the tiles (probe-tiles.js) is one instanced mesh over its own part of the star arrays, uploaded once. Each
+// frame the CPU chooses (probe-lod-math.js chooseLevels) how many stars of each cube are drawn as streaks: stars [0, K_j)
+// whole, [K_j, K_j+1) at the weight f (the fade), the rest as their summed light, one soft gaussian per octant of the cube, its
+// light exactly (1 - f) x the light of the stars from K_j on + f x the light of the stars from K_j+1 on. The near block (25 pc)
+// is always drawn star by star. mode 'all': every star as a streak, no summed light (the reference).
+import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
+import { cameraFrame, chooseLevels, diffuseAt, summariseBlock } from './probe-lod-math.js';
+import { streakMaterial } from './probe-streaks.js';
+
+const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
+  exp, max, dot } = THREE.TSL;
+const BLOB_REACH = 3; // a blob is drawn out to 3 sigma; its amplitude counts what lies beyond (exp(-4.5))
+const BLOB_KEPT = 1 - Math.exp(-0.5 * BLOB_REACH * BLOB_REACH);
+const BLOB_MIN_PX = 1; // a blob is never narrower than 1 px (its light is kept)
+const NEAR_Z = 1e-3;
+export const TILE_PX = 32; // screenLight: the light is also summed in squares of 32 x 32 pixels
+export const DEBUG_TINT = Object.freeze({ whole: [0.25, 0.85, 1.0], fading: [1.0, 0.85, 0.2], summed: [1.0, 0.3, 0.75] });
+/**
+ * ?debug=1 (a diagnostic view, not a picture of the sky): the stars drawn whole cyan, fading yellow; WHERE light is summed, a
+ * magenta mask of fixed strength (not how much: the summed light of faint stars is too faint to see); the edges of the cubes
+ * that cross the galactic plane (a slice, so the edges do not pile up), from magenta (all summed) to green (all drawn as stars).
+ */
+export const DEBUG_MASK = 0.035;
+const DEBUG_EDGE_WHOLE = [0.3, 1.0, 0.35];
+const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+const BOX_LIGHT = 0.8;
+
+export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false }) {
+  if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: true, powerPreference: 'high-performance' });
+  await renderer.init();
+  const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
+  if (actual !== backend) { renderer.dispose(); throw new Error(`asked for ${backend}, the renderer gave ${actual}`); }
+  renderer.setPixelRatio(dpr); renderer.setSize(width, height, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setClearColor(0x000000, 1);
+  const bufferW = Math.round(width * dpr); const bufferH = Math.round(height * dpr);
+
+  const camera = new THREE.PerspectiveCamera(45, width / height, 1e-4, 5000);
+  camera.up.set(0, 0, 1);
+  const scene = new THREE.Scene();
+  const uViewport = uniform(new THREE.Vector2(bufferW, bufferH));
+  const uDpr = uniform(dpr);
+  const uFocal = uniform(1); // px of the drawing buffer per unit of tan
+
+  // ---- The streaks: one material for every block; the block's level and fade are uniforms of the object.
+  const uKFull = uniform(0).onObjectUpdate(({ object }) => object.userData.kFull);
+  const uFade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade);
+  const whole = float(instanceIndex).lessThan(uKFull);
+  const starMaterial = streakMaterial({
+    position: attribute('i_position', 'vec3'), range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'),
+    viewport: uViewport, dpr: uDpr, weight: select(whole, float(1), uFade),
+    debugTint: debug ? select(whole, vec3(...DEBUG_TINT.whole), vec3(...DEBUG_TINT.fading)) : null,
+  });
+  const quadPos = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); const quadIndex = new THREE.Uint16BufferAttribute([0, 1, 2, 0, 2, 3], 1);
+
+  // ---- The summed light: one camera-facing gaussian per octant of a cube.
+  const vU = varying(vec2(0), 'vU'); const vAmp = varying(vec3(0), 'vAmp');
+  const blobMaterial = new THREE.NodeMaterial();
+  blobMaterial.transparent = true; blobMaterial.depthTest = false; blobMaterial.depthWrite = false;
+  blobMaterial.blending = THREE.CustomBlending; blobMaterial.blendSrc = THREE.OneFactor; blobMaterial.blendDst = THREE.OneFactor; blobMaterial.blendEquation = THREE.AddEquation;
+  const bCenter = attribute('b_center', 'vec3'); const bLight = attribute('b_light', 'vec3'); const bSigma = attribute('b_sigma', 'float');
+  blobMaterial.vertexNode = Fn(() => {
+    const eye = modelViewMatrix.mul(vec4(bCenter, 1)); const depth = eye.z.negate();
+    const clip = cameraProjectionMatrix.mul(eye);
+    const s = max(bSigma.mul(uFocal).div(max(depth, NEAR_Z)), BLOB_MIN_PX * dpr); // px
+    const u = positionGeometry.xy.mul(BLOB_REACH); vU.assign(u);
+    // amplitude: light / (2 pi s^2 x the share inside 3 sigma), so the light summed over the pixels is the light given.
+    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)));
+    const ndc = clip.xy.div(clip.w).add(u.mul(s).mul(2).div(uViewport));
+    return select(depth.lessThan(NEAR_Z), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
+  })();
+  const tintBlob = debug ? (a) => vec3(...DEBUG_TINT.summed).mul(select(dot(a, vec3(1)).greaterThan(0), float(DEBUG_MASK), float(0))) : (a) => a;
+  blobMaterial.fragmentNode = Fn(() => {
+    const r2 = dot(vU, vU);
+    return vec4(tintBlob(vAmp).mul(exp(r2.mul(-0.5))).mul(select(r2.greaterThan(BLOB_REACH * BLOB_REACH), float(0), float(1))), 1);
+  })();
+
+  let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
+  let totalStars = 0;
+
+  /** The stars: readTiles(...) of probe-tiles.js. Builds one mesh per block and the sums of every leaf (a few seconds). */
+  function setTiles(stars) {
+    totalStars = stars.count;
+    // The reference (mode 'all'): every star in one mesh, one draw, as COS-V2-02 (its own copy of the arrays on the GPU).
+    const allBlock = { first: 0, count: stars.count };
+    const meshOf = (b) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('position', quadPos); g.setIndex(quadIndex);
+      const part = (arr, size) => arr.subarray(b.first * size, (b.first + b.count) * size);
+      g.setAttribute('i_position', new THREE.InstancedBufferAttribute(part(stars.position, 3), 3));
+      g.setAttribute('i_range', new THREE.InstancedBufferAttribute(part(stars.range, 2), 2));
+      g.setAttribute('i_colour', new THREE.InstancedBufferAttribute(part(stars.colour, 4), 4, true));
+      g.setAttribute('i_absG', new THREE.InstancedBufferAttribute(part(stars.absG, 1), 1));
+      g.instanceCount = b.count;
+      const mesh = new THREE.Mesh(g, starMaterial); mesh.frustumCulled = false; mesh.userData = { kFull: b.count, fade: 1 };
+      scene.add(mesh);
+      return { ...b, mesh, geometry: g };
+    };
+    full = meshOf(allBlock); full.mesh.visible = false;
+    blocks = stars.blocks.map(meshOf);
+    near = blocks.find((b) => b.kind === 'near') ?? null;
+    leaves = blocks.filter((b) => b.kind === 'leaf').map((b) => ({ block: b, half: b.half, count: b.count, summary: summariseBlock(stars, b.first, b.count, b.center) }));
+    const cap = leaves.length * 8;
+    blobArrays = { center: new Float32Array(cap * 3), light: new Float32Array(cap * 3), sigma: new Float32Array(cap) };
+    blobGeometry = new THREE.InstancedBufferGeometry();
+    blobGeometry.setAttribute('position', quadPos); blobGeometry.setIndex(quadIndex);
+    for (const [name, arr, size] of [['b_center', blobArrays.center, 3], ['b_light', blobArrays.light, 3], ['b_sigma', blobArrays.sigma, 1]]) {
+      const a = new THREE.InstancedBufferAttribute(arr, size); a.setUsage(THREE.DynamicDrawUsage); blobGeometry.setAttribute(name, a);
+    }
+    blobGeometry.instanceCount = 0;
+    blobMesh = new THREE.Mesh(blobGeometry, blobMaterial); blobMesh.frustumCulled = false; blobMesh.renderOrder = -1;
+    scene.add(blobMesh);
+    if (debug) {
+      const p = new Float32Array(leaves.length * 24 * 3); let v = 0;
+      for (const leaf of leaves) {
+        const [cx, cy, cz] = leaf.summary.center; const h = leaf.half;
+        const corner = (k) => [cx + (k & 1 ? h : -h), cy + (k & 2 ? h : -h), cz + (k & 4 ? h : -h)];
+        for (const [a, b] of EDGES) { p.set(corner(a), v); p.set(corner(b), v + 3); v += 6; }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      const colours = new THREE.BufferAttribute(new Float32Array(p.length), 3); colours.setUsage(THREE.DynamicDrawUsage); g.setAttribute('color', colours);
+      const m = new THREE.LineBasicNodeMaterial({ vertexColors: true, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending });
+      boxes = new THREE.LineSegments(g, m); boxes.frustumCulled = false; scene.add(boxes);
+    }
+  }
+  let boxes = null;
+  function paintBoxes(choice) {
+    if (!boxes) return;
+    const col = boxes.geometry.getAttribute('color'); const a = col.array;
+    leaves.forEach((leaf, i) => {
+      const c = choice ? choice[i] : { visible: false }; const share = c.visible ? Math.min(1, c.c / leaf.count) : 0;
+      const slice = Math.abs(leaf.summary.center[2]) < leaf.half;
+      const rgb = c.visible && slice ? DEBUG_TINT.summed.map((s, k) => BOX_LIGHT * (s + (DEBUG_EDGE_WHOLE[k] - s) * share)) : [0, 0, 0];
+      for (let v = 0; v < 24; v += 1) a.set(rgb, (i * 24 + v) * 3);
+    });
+    col.needsUpdate = true;
+  }
+
+  let view = null; let lastChoice = null;
+  const outA = new Float64Array(56); const outB = new Float64Array(56);
+
+  /**
+   * Sets the drawing for the current camera. mode 'lod': the choice of chooseLevels within budget; 'all': every star, no
+   * summed light. Returns what was chosen (stars, instances, blobs, light summed on the CPU).
+   */
+  function update(mode, budget) {
+    if (mode === 'all') {
+      for (const b of blocks) b.mesh.visible = false;
+      full.mesh.visible = true; blobGeometry.instanceCount = 0; lastChoice = { mode, stars: totalStars, instances: totalStars, blobs: 0 };
+      paintBoxes(null);
+      return lastChoice;
+    }
+    full.mesh.visible = false;
+    const frame = cameraFrame(view, width / height, bufferH);
+    const choice = chooseLevels(leaves, frame, { budget, nearCount: near ? near.count : 0 });
+    if (near) { near.mesh.visible = true; near.geometry.instanceCount = near.count; near.mesh.userData.kFull = near.count; near.mesh.userData.fade = 1; }
+    let blobs = 0; const summed = [0, 0, 0]; const pos = view.position;
+    for (let i = 0; i < leaves.length; i += 1) {
+      const leaf = leaves[i]; const c = choice.choice[i]; const { mesh, geometry } = leaf.block; const L = leaf.summary.levels;
+      if (!c.visible) { mesh.visible = false; continue; }
+      const count = c.f > 0 ? L[c.j + 1] : L[c.j];
+      mesh.visible = count > 0; geometry.instanceCount = count; mesh.userData.kFull = L[c.j]; mesh.userData.fade = c.f;
+      if (L[c.j] >= leaf.count) continue; // every star drawn
+      diffuseAt(leaf.summary, c.j, pos, dpr, outA, 1 - c.f);
+      if (c.f > 0) diffuseAt(leaf.summary, c.j + 1, pos, dpr, outB, c.f); else outB.fill(0);
+      for (let o = 0; o < 8; o += 1) {
+        const p = o * 7; const la = outA[p] + outA[p + 1] + outA[p + 2]; const lb = outB[p] + outB[p + 1] + outB[p + 2]; const lt = la + lb;
+        if (!(lt > 0)) continue;
+        const wa = la / lt; const wb = lb / lt;
+        for (let k = 0; k < 3; k += 1) {
+          blobArrays.light[blobs * 3 + k] = outA[p + k] + outB[p + k]; summed[k] += outA[p + k] + outB[p + k];
+          blobArrays.center[blobs * 3 + k] = wa * outA[p + 3 + k] + wb * outB[p + 3 + k];
+        }
+        blobArrays.sigma[blobs] = Math.sqrt(wa * outA[p + 6] ** 2 + wb * outB[p + 6] ** 2);
+        blobs += 1;
+      }
+    }
+    blobGeometry.instanceCount = blobs; paintBoxes(choice.choice);
+    for (const name of ['b_center', 'b_light', 'b_sigma']) { const a = blobGeometry.getAttribute(name); a.clearUpdateRanges(); a.addUpdateRange(0, blobs * a.itemSize); a.needsUpdate = true; }
+    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice };
+    return lastChoice;
+  }
+
+  /** The stars of the leaves that went into the summed light although nearer than `pc` to the Sun (the 25 pc rule: 0). */
+  function summedNearerThan(stars, pc) {
+    let found = 0; let summedStars = 0;
+    if (!lastChoice?.choice) return { found, summedStars };
+    leaves.forEach((leaf, i) => {
+      const c = lastChoice.choice[i]; if (!c.visible) return;
+      const L = leaf.summary.levels; const from = leaf.block.first + L[c.j]; const to = leaf.block.first + leaf.count;
+      for (let k = from; k < to; k += 1) { summedStars += 1; if (Math.hypot(stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]) < pc) found += 1; }
+    });
+    return { found, summedStars };
+  }
+
+  let floatTarget = null;
+  const floatType = () => {
+    if (actual === 'webgpu') return renderer.backend.device.features.has('float32-blendable') ? THREE.FloatType : THREE.HalfFloatType;
+    return renderer.backend.gl.getExtension('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType;
+  };
+
+  return {
+    backend: actual,
+    setTiles,
+    update,
+    summedNearerThan,
+    get leafCount() { return leaves.length; },
+    setCamera(v) {
+      view = v; camera.fov = v.fovDeg; camera.aspect = width / height; camera.position.fromArray(v.position);
+      camera.lookAt(v.position[0] + v.forward[0], v.position[1] + v.forward[1], v.position[2] + v.forward[2]); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+      uFocal.value = bufferH / (2 * Math.tan((v.fovDeg * Math.PI) / 360));
+    },
+    render() { renderer.render(scene, camera); },
+    async finish() {
+      if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
+      const gl = renderer.backend.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    },
+    async compile() { await renderer.compileAsync(scene, camera); },
+    async gpuMs() { try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); return Number.isFinite(ms) && ms > 0 ? ms : null; } catch (_) { return null; } },
+    /** The light of the frame summed over its pixels (linear, before any output conversion), drawn into a float target. */
+    async screenLight() {
+      if (!floatTarget) floatTarget = new THREE.RenderTarget(bufferW, bufferH, { type: floatType(), format: THREE.RGBAFormat, depthBuffer: false, colorSpace: THREE.LinearSRGBColorSpace });
+      renderer.setRenderTarget(floatTarget); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
+      const px = await renderer.readRenderTargetPixelsAsync(floatTarget, 0, 0, bufferW, bufferH);
+      renderer.setRenderTarget(null);
+      const half = floatTarget.texture.type === THREE.HalfFloatType;
+      const value = half ? (v) => THREE.DataUtils.fromHalfFloat(v) : (v) => v;
+      const sum = [0, 0, 0]; let max = 0;
+      // Also the light of every square of TILE_PX x TILE_PX pixels: to compare two frames place by place, not only in total.
+      const tw = Math.ceil(bufferW / TILE_PX); const tiles = new Float64Array(tw * Math.ceil(bufferH / TILE_PX));
+      for (let i = 0; i < px.length; i += 4) {
+        let l = 0; for (let c = 0; c < 3; c += 1) { const v = value(px[i + c]); sum[c] += v; l += v; if (v > max) max = v; }
+        const p = i / 4; tiles[Math.floor(Math.floor(p / bufferW) / TILE_PX) * tw + Math.floor((p % bufferW) / TILE_PX)] += l;
+      }
+      return { rgb: sum, total: sum[0] + sum[1] + sum[2], max, type: half ? 'half-float' : 'float32', tiles };
+    },
+    get info() {
+      let adapter = null;
+      if (actual === 'webgpu') { const a = renderer.backend.device.adapterInfo; adapter = a ? `${a.vendor} ${a.architecture} ${a.description}`.trim() : null; }
+      else { const gl = renderer.backend.gl; const ext = gl.getExtension('WEBGL_debug_renderer_info'); adapter = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); }
+      return { backend: actual, drawingBuffer: [bufferW, bufferH], dpr, adapter, blocks: blocks.length, leaves: leaves.length, drawCallsLodMax: blocks.length + 1, drawCallsAll: 1, floatTarget: floatType() === THREE.FloatType ? 'float32' : 'half-float',
+        timestamps: actual === 'webgpu' ? renderer.backend.device.features.has('timestamp-query') : Boolean(renderer.backend.gl.getExtension('EXT_disjoint_timer_query_webgl2')) };
+    },
+  };
+}

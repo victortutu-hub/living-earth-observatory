@@ -11,10 +11,12 @@ export const FRAME_60_MS = 1000 / 60;
  * A star of today is a gaussian point of core c (px): its light on screen is peak x pi c^2. As a streak of length L (px), the
  * same profile around a segment (distance to the segment) holds peak' x (pi c^2 + sqrt(pi) c L). The factor peak' / peak keeps
  * the total light of the star: the light is spread evenly along its interval of distance.
+ * COS-V2-03: eta, the light the soft edge keeps of the disc and of the line (ETA of probe-lod-math.js; 1 and 1: no edge), so the
+ * light of the streak is that of the point with its edge, whatever the length.
  */
-export function streakPeakScale(corePx, lengthPx) {
-  const disc = Math.PI * corePx * corePx;
-  return disc / (disc + Math.sqrt(Math.PI) * corePx * Math.max(0, lengthPx));
+export function streakPeakScale(corePx, lengthPx, eta = { disc: 1, line: 1 }) {
+  const disc = Math.PI * corePx * corePx * eta.disc;
+  return disc / (disc + Math.sqrt(Math.PI) * corePx * Math.max(0, lengthPx) * eta.line);
 }
 
 /** The light of a streak summed over its pixels (the same profile as the shader, without the soft edge): to check the factor. */
