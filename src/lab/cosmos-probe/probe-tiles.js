@@ -5,8 +5,11 @@
 // around the Sun (each cube cut in 8). In a block the stars are sorted by luminosity (M_G, brightest first; a star without M_G
 // last). Per star 9 bytes, in planes: x, y, z relative to the cube [c - h, c + h] on 16 bits each (little-endian), then one
 // byte each for the colour (BP-RP), M_G and the relative error of the distance (parallax_error / parallax).
+// Format /2 (COS-V2-04): the same bytes; tiles.json adds the stars not from Gaia (nonGaia: block, index, source, HIP, B-V, whether
+// their distance uncertainty is known) and, per block, `protected`: how many stars at its start are not from Gaia (always stars,
+// never summed light). Their colour comes from B-V (they have no BP-RP), as in the app.
 
-export const TILES_FORMAT = 'luminomorphism.cosmos-tiles/1';
+export const TILES_FORMAT = 'luminomorphism.cosmos-tiles/2';
 export const BYTES_PER_STAR = 9;
 // One byte each. 255: missing.
 export const BYTE = Object.freeze({
@@ -57,10 +60,11 @@ export function decodeBlock(bytes, count, center, half) {
 /**
  * Reads every block of the tiles into the arrays the GPU takes (stars of one block contiguous, in the order of the file):
  * position (pc, Float32 x3), range (dist16 / dist50, dist84 / dist50: Float32 x2), colour (linear sRGB on 8 bits + 255, x4),
- * absG (Float32, NO_ABS_G when missing). colourOf(bpRp | null) gives a linear sRGB [r, g, b] (0..1).
- * meta: tiles.json; buffer: tiles.bin (ArrayBuffer). Returns the arrays and the blocks with their first star.
+ * absG (Float32, NO_ABS_G when missing). colourOf(bpRp | null) gives a linear sRGB [r, g, b] (0..1); colourOfBV(bV), if given,
+ * the colour of a star not from Gaia with a B-V (meta.nonGaia). meta: tiles.json; buffer: tiles.bin (ArrayBuffer). Returns the
+ * arrays and the blocks with their first star and their protected count.
  */
-export function readTiles(meta, buffer, colourOf) {
+export function readTiles(meta, buffer, colourOf, colourOfBV = null) {
   if (meta.format !== TILES_FORMAT) throw new Error(`tiles: format ${meta.format}, expected ${TILES_FORMAT}`);
   const total = meta.blocks.reduce((s, b) => s + b.count, 0);
   const position = new Float32Array(total * 3); const range = new Float32Array(total * 2); const colour = new Uint8Array(total * 4); const absG = new Float32Array(total);
@@ -81,8 +85,13 @@ export function readTiles(meta, buffer, colourOf) {
       const e = errByte[bytes[8 * n + i]]; // dist16 / dist50 = parallax / (parallax + error) = 1 / (1 + e); dist84: 1 / (1 - e)
       range[k * 2] = e === null ? 1 : 1 / (1 + e); range[k * 2 + 1] = e === null || e >= 1 ? 1 : 1 / (1 - e);
     }
-    blocks.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: n, first });
+    blocks.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: n, first, protected: b.protected ?? 0 });
     first += n;
+  }
+  if (colourOfBV) for (const e of meta.nonGaia ?? []) {
+    if (e.bV === null || e.bV === undefined) continue;
+    const k = blocks[e.block].first + e.index; const c = colourOfBV(e.bV);
+    for (let j = 0; j < 3; j += 1) colour[k * 4 + j] = Math.round(255 * Math.min(1, Math.max(0, c[j])));
   }
   return { count: total, position, range, colour, absG, blocks };
 }

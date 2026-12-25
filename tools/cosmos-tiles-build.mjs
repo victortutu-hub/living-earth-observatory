@@ -10,8 +10,21 @@
 //   - 100-300 pc: asked here from the archive (the same TAP as build-cosmos), with the same exclusions, and WITHOUT the
 //     solutions made for crowded fields (gaia_source_environment, crowded_field_source): GCNS stops at 100 pc, so they cannot
 //     be confirmed (the decision of this task).
-//   Not included: the bright stars Gaia lacks (Hipparcos, GCNS missing list: 88 in the 100 pc set), and no duplicate check.
-// Tree: a cube of 600 pc around the Sun, each cube cut in 8 while it holds more than leafMax stars (65 536: with 16 384 the cubes were 1 170 draws, and the
+// COS-V2-04: the tiles are complete.
+//   - The 88 stars of the app that are not from Gaia (bright or near stars Gaia lacks), by the app's own chain (build-cosmos.mjs:
+//     brightMissing on the GCNS missing list, then addHipparcos: van Leeuwen 2007, Kervella et al. 2016 for alpha Cen, the list
+//     alone where Hipparcos has no entry of its own), with their source and the distance error of their catalogue; a star whose
+//     catalogue gives no parallax error is marked "uncertainty unknown" (relErr byte 255). Their place is that of the list (J2000).
+//   - Duplicates: the Gaia stars the app drops (two sources within 120 mas, dropDuplicates) are dropped here too; the same rule on
+//     everything else (0-300 pc together, so across the 100 pc boundary too), never dropping a star of the app; a Gaia star that is
+//     one of the 88 (the app's match: brightMissing on the stars of the tiles; and the HIP -> Gaia identifier lists of the app) is
+//     dropped (the app keeps the Hipparcos star). Checks: tools/cosmos-tiles-checks.mjs (3a, 3b, 3c), after the build and --check.
+//   - In every block the stars not from Gaia come first ("protected": always drawn as stars, never summed), then by luminosity.
+//   - The 9 bytes per star do not change: the source, the HIP number and B-V of the 88 are a table of tiles.json (nonGaia).
+//   - tiles-check.bin (next to the tiles, for the checks only, not read by the probe): the source_id of every star (BigInt64 LE,
+//     0 = not from Gaia), then one byte per star: 1 if the star passes the app's criterion (one of the 88, or a Gaia star with
+//     parallax >= 10 and parallax_over_error >= 20 that the app does not drop).
+// Tree:a cube of 600 pc around the Sun, each cube cut in 8 while it holds more than leafMax stars (65 536: with 16 384 the cubes were 1 170 draws, and the
 // time of a frame was the CPU's, one draw per cube, not the GPU's: measured in COS-V2-03). The stars within 25 pc are
 // a block of their own, always drawn as stars (never as summed light). In every block the stars are sorted by luminosity
 // (M_G, brightest first). Format per star (9 bytes): x, y, z relative to the cube on 16 bits each, then one byte each for the
@@ -19,12 +32,15 @@
 //
 // Usage:
 //   node tools/cosmos-tiles-build.mjs --fetch    download 100-300 pc (raw answers kept in tmp/cos-v2-03/raw, reused)
-//   node tools/cosmos-tiles-build.mjs            build tmp/cos-v2-03/tiles.bin and tiles.json  [--leaf-max <stars per cube>]
+//   node tools/cosmos-tiles-build.mjs            build tmp/cos-v2-03/tiles.bin, tiles.json, tiles-check.bin  [--leaf-max <stars per cube>]
+//   node tools/cosmos-tiles-build.mjs --check    the checks 3a, 3b (by identifier), 3c on the files alone -> tmp/cos-v2-03/checks.json
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GALACTIC_MATRIX, counterparts, icrsToGalactic, parseCsv } from './build-cosmos.mjs';
+import { FIGURES_RECORDED, GALACTIC_MATRIX, MOTION_RECORDED, RECORDED, SELECTION, addHipparcos, brightMissing, counterparts, dropDuplicates, icrsToGalactic, openSources, parseCsv, readVizier, selectGaia } from './build-cosmos.mjs';
 import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock } from '../src/lab/cosmos-probe/probe-tiles.js';
+import { createCosmosData } from '../src/cosmos/cosmos-data.js';
+import { SAME_PLACE, compareIds, duplicateIds, hipLinks, identifierCounterparts, matchExtras, placeCounterparts, samePlace } from './cosmos-tiles-checks.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const SOURCE = path.join(ROOT, 'tmp', 'cos01', 'source');
@@ -61,7 +77,17 @@ export function starOf(r) {
   const parallax = num(r.parallax); const error = num(r.parallax_error);
   if (!(parallax > 0) || !(error > 0)) return null;
   const dist = 1000 / parallax; const [ux, uy, uz] = icrsToGalactic(num(r.ra), num(r.dec)); const g = num(r.phot_g_mean_mag);
-  return { id: r.source_id, x: ux * dist, y: uy * dist, z: uz * dist, dist, parallax, relErr: error / parallax, absG: g === null ? null : g - 5 * Math.log10(dist) + 5, bpRp: num(r.bp_rp), origin: r.astrometry_origin ?? '' };
+  return { id: r.source_id, x: ux * dist, y: uy * dist, z: uz * dist, dist, parallax, poe: parallax / error, relErr: error / parallax, absG: g === null ? null : g - 5 * Math.log10(dist) + 5, bpRp: num(r.bp_rp), origin: r.astrometry_origin ?? '',
+    ra: num(r.ra), dec: num(r.dec), pmra: num(r.pmra), pmdec: num(r.pmdec), gMag: g };
+}
+/**
+ * A star of the app that is not from Gaia (from addHipparcos of build-cosmos), in the form of the tiles. id null; key: its name in
+ * the list; relErr null when its catalogue gives no parallax error (the stars of the list without a Hipparcos entry of their own).
+ */
+export function extraStar(s) {
+  const [ux, uy, uz] = icrsToGalactic(s.ra, s.dec);
+  return { id: null, key: s.mainId, mainId: s.mainId, hip: s.hip ?? null, source: s.source, x: ux * s.dist, y: uy * s.dist, z: uz * s.dist, dist: s.dist, parallax: s.parallax, error: s.error ?? null,
+    relErr: s.relErr ?? null, absG: s.gMag === null || s.gMag === undefined ? null : s.gMag - 5 * Math.log10(s.dist) + 5, gMag: s.gMag ?? null, bpRp: null, bV: s.bV ?? null, ra: s.ra, dec: s.dec, pmra: null, pmdec: null, origin: '' };
 }
 
 // ---- The archive (100-300 pc).
@@ -117,11 +143,15 @@ async function fetchFar() {
 
 // ---- Selection.
 const readCsv = (file) => parseCsv(fs.readFileSync(file, 'utf8'));
-function selectInner() {
-  const src = (name) => readCsv(path.join(SOURCE, name));
-  const link = counterparts(src('dr4-gcns-match.csv'), 'dr3_source_id');
-  const gcnsPc = new Map(src('gcns-main.csv').map((r) => [r.source_id, Number(r.dist_50) * 1000])); const gcns = new Map();
+/** gcns: DR4 source_id -> GCNS distance (pc), as build() of build-cosmos. */
+export function gcnsDistances(sources) {
+  const link = counterparts(sources.csv('dr4-gcns-match.csv'), 'dr3_source_id');
+  const gcnsPc = new Map(sources.csv('gcns-main.csv').map((r) => [r.source_id, Number(r.dist_50) * 1000])); const gcns = new Map();
   for (const [id, rows] of link.groups) for (const r of rows) if (gcnsPc.has(id)) gcns.set(r.source_id, gcnsPc.get(id));
+  return gcns;
+}
+function selectInner(sources, gcns) {
+  const src = (name) => sources.csv(name);
   const sample = new Set(src('dr4-nearest-dynamics.csv').map((r) => r.source_id));
   const agrees = (s) => gcns.has(s.id) && Math.abs(s.dist / gcns.get(s.id) - 1) <= TILES.confirmDistance;
   const take = (rows) => rows.map(starOf).filter((s) => s && s.parallax >= P_IN && 1 / s.relErr >= TILES.minPoe);
@@ -151,55 +181,230 @@ function selectFar() {
   return { stars: [...byId.values()], counts };
 }
 
+/** COS-V2-04: the stars not from Gaia (id null) first, by their name; then by luminosity. */
+export const inBlock = (a, b) => {
+  const ea = a.id === null || a.id === undefined; const eb = b.id === null || b.id === undefined;
+  if (ea !== eb) return ea ? -1 : 1;
+  return ea ? (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) : byLuminosity(a, b);
+};
 /**
  * The blocks: the stars within nearPc (by their measured distance) in a block of their own, the others in the leaves of the tree;
- * every block sorted by luminosity. A star never is in both, and no star nearer than nearPc is in a leaf.
+ * in every block the stars not from Gaia first (their number: `protected`), then by luminosity. A star never is in both, and no
+ * star nearer than nearPc is in a leaf.
  */
 export function partition(stars, { radiusPc = TILES.radiusPc, nearPc = TILES.nearPc, leafMax = TILES.leafMax, maxDepth = TILES.maxDepth } = {}) {
   const all = stars.filter((s) => s.dist <= radiusPc);
-  const near = all.filter((s) => s.dist < nearPc).sort(byLuminosity);
-  const leaves = buildTree(all.filter((s) => s.dist >= nearPc), { half: radiusPc, leafMax, maxDepth }).map((l) => ({ ...l, stars: l.stars.sort(byLuminosity) }));
-  return [{ kind: 'near', center: [0, 0, 0], half: nearPc, depth: 0, stars: near }, ...leaves.map((l) => ({ kind: 'leaf', ...l }))];
+  const protectedOf = (list) => list.reduce((n, s) => n + (s.id === null || s.id === undefined ? 1 : 0), 0);
+  const near = all.filter((s) => s.dist < nearPc).sort(inBlock);
+  const leaves = buildTree(all.filter((s) => s.dist >= nearPc), { half: radiusPc, leafMax, maxDepth }).map((l) => ({ ...l, stars: l.stars.sort(inBlock) }));
+  return [{ kind: 'near', center: [0, 0, 0], half: nearPc, depth: 0, stars: near, protected: protectedOf(near) }, ...leaves.map((l) => ({ kind: 'leaf', ...l, protected: protectedOf(l.stars) }))];
 }
 
+/**
+ * The duplicates of the tiles: two Gaia sources within 120 mas are one (dropDuplicates of build-cosmos, its order of preference),
+ * except that a star of the app (appIds) is never dropped: of a pair of a star of the app and another, the other goes. Repeated
+ * until no pair is left. Returns { stars, removed: [{ drop, keep }] }.
+ */
+export function dropTileDuplicates(stars, appIds) {
+  let list = stars; const removed = [];
+  for (let round = 0; ; round += 1) {
+    const { dropped } = dropDuplicates(list);
+    if (!dropped.size) break;
+    if (round > 20) throw new Error('duplicates: no end');
+    const out = new Map();
+    for (const [d, k] of dropped) {
+      if (appIds.has(d)) { if (appIds.has(k)) throw new Error(`duplicates: ${d} and ${k} are both stars of the app`); out.set(k, d); } else out.set(d, k);
+    }
+    for (const [drop, keep] of out) removed.push({ drop, keep });
+    list = list.filter((s) => !out.has(s.id));
+  }
+  return { stars: list, removed };
+}
+
+const STAR_SOURCES_FALLBACK = ['Gaia DR4', 'GCNS missing list', 'Hipparcos (van Leeuwen 2007)', 'Kervella et al. 2016'];
+/** The identifier links HIP -> DR4 source_ids of the app (counterparts: the DR3 -> DR4 rule of build-cosmos). */
+export function appHipLinks(sources) {
+  const flat = (groups) => [...groups.values()].flat();
+  return hipLinks({
+    bestNeighbour: flat(counterparts([...sources.csv('dr4-hip-all.csv'), ...sources.csv('dr4-hip.csv')], 'hip').groups),
+    kervella: readVizier(sources.text('kervella2022-hip-edr3.tsv')),
+    neighbourhood: flat(counterparts([...sources.csv('dr4-kervella-xhip.csv'), ...sources.csv('dr4-figures-kervella.csv')], 'dr3_source_id').groups),
+  });
+}
+const LINK_FILES = Object.freeze({ ...Object.fromEntries(['dr4-hip-all.csv', 'dr4-kervella-xhip.csv'].map((n) => [n, MOTION_RECORDED[n]])), ...Object.fromEntries(['kervella2022-hip-edr3.tsv', 'dr4-figures-kervella.csv'].map((n) => [n, FIGURES_RECORDED[n]])), 'dr4-hip.csv': RECORDED['dr4-hip.csv'] });
+const APP = path.join(ROOT, 'assets', 'cosmos');
+/** The app's stars (read only): its meta, ids (cosmos-ids.bin) and the place of every star without a source_id. */
+function readApp() {
+  const meta = JSON.parse(fs.readFileSync(path.join(APP, 'cosmos-meta.json'), 'utf8'));
+  const data = createCosmosData(meta, fs.readFileSync(path.join(APP, 'stars-100pc.bin')));
+  const raw = fs.readFileSync(path.join(APP, 'cosmos-ids.bin')); const ids = new BigInt64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+  if (ids.length !== data.positions.length / 3) throw new Error(`app: ${ids.length} ids, ${data.positions.length / 3} stars`);
+  const extras = []; ids.forEach((id, i) => { if (id === 0n) extras.push({ i, x: data.positions[i * 3], y: data.positions[i * 3 + 1], z: data.positions[i * 3 + 2] }); });
+  return { meta, ids, extras, sourceNames: meta.binary?.flags?.source?.values ?? STAR_SOURCES_FALLBACK };
+}
+export const EXTRA_MATCH_PC = 0.01; // 3c: a star not from Gaia is the app's star at the same place within this (both are quantised: <= 0.002 pc and ~0.003 pc)
+
+/** 3a, 3b (by identifier) and 3c on what the tiles hold: ids (BigInt64Array), passes (Uint8Array), nonGaia (with decoded x, y, z). */
+export function tileChecks({ ids, passes, nonGaia, links, app }) {
+  const dup = duplicateIds(ids);
+  const tileIdSet = new Set(); for (const id of ids) if (id !== 0n) tileIdSet.add(String(id));
+  const byIdentifier = identifierCounterparts(nonGaia.map((e) => ({ key: e.key, hip: e.hip })), links, tileIdSet);
+  const appIdSet = new Set(); for (const id of app.ids) if (id !== 0n) appIdSet.add(String(id));
+  const inApp = byIdentifier.filter((c) => appIdSet.has(c.id));
+  const passing = []; let passingCount = 0; for (let k = 0; k < ids.length; k += 1) if (passes[k]) { passingCount += 1; if (ids[k] !== 0n) passing.push(ids[k]); }
+  const gaia = compareIds(passing, app.ids);
+  const extra = matchExtras(nonGaia.map((e) => ({ key: e.key, x: e.x, y: e.y, z: e.z })), app.extras, EXTRA_MATCH_PC);
+  const appCount = app.ids.length;
+  return {
+    a: { rule: 'no Gaia source_id twice in the tiles (all blocks, 0-300 pc)', idsInTiles: tileIdSet.size, duplicates: dup.length, list: dup, pass: dup.length === 0 },
+    b: { rule: 'no star not from Gaia has a Gaia counterpart in the tiles, by the HIP -> Gaia DR3 -> DR4 identifier lists of the app', nonGaia: nonGaia.length,
+      withIdentifierLink: nonGaia.filter((e) => e.hip && links.has(String(e.hip))).length, counterpartsInTiles: byIdentifier.length, list: byIdentifier, alsoInTheApp: inApp.length, pass: byIdentifier.length === 0 },
+    c: { rule: 'the stars of the tiles within 100 pc that pass the app criterion are the stars of the app, one by one', passingInTiles: passingCount, app: appCount,
+      gaia: { tiles: gaia.tiles, app: gaia.app, onlyInTiles: gaia.onlyInTiles, onlyInApp: gaia.onlyInApp },
+      nonGaia: { tiles: nonGaia.length, app: app.extras.length, matched: extra.matched.length, maxOffsetPc: Math.max(0, ...extra.matched.map((m) => m.offsetPc)), onlyInTiles: extra.onlyInTiles, onlyInApp: extra.onlyInApp },
+      pass: passingCount === appCount && gaia.onlyInTiles.length === 0 && gaia.onlyInApp.length === 0 && extra.onlyInTiles.length === 0 && extra.onlyInApp.length === 0 },
+  };
+}
+
+/**
+ * The source marker, read back from the files: every star not from Gaia is in the nonGaia table at its place (id 0 in the check
+ * file), its relErr byte 255 exactly when its uncertainty is unknown, the stars not from Gaia first in their block (protected).
+ */
+export function markerCheck(meta, ids, bin) {
+  const firsts = []; let first = 0; for (const b of meta.blocks) { firsts.push(first); first += b.count; }
+  const problems = []; const listed = new Set(); const decoded = [];
+  for (const e of meta.nonGaia) {
+    const b = meta.blocks[e.block]; const k = firsts[e.block] + e.index; listed.add(k);
+    if (ids[k] !== 0n) problems.push(`${e.key}: a source_id ${ids[k]} at its place`);
+    if (e.index >= b.protected) problems.push(`${e.key}: index ${e.index} not among the ${b.protected} protected stars of block ${e.block}`);
+    const back = decodeBlock(new Uint8Array(bin.buffer, bin.byteOffset + b.offset, b.bytes), b.count, b.center, b.half);
+    if ((back.relErr[e.index] === null) !== (e.uncertainty === 'unknown')) problems.push(`${e.key}: relErr byte and the mark "${e.uncertainty}" disagree`);
+    decoded.push({ ...e, x: back.x[e.index], y: back.y[e.index], z: back.z[e.index] });
+  }
+  ids.forEach((id, k) => { if (id === 0n && !listed.has(k)) problems.push(`star ${k}: no source_id and not in the nonGaia table`); });
+  const protectedTotal = meta.blocks.reduce((s, b) => s + (b.protected ?? 0), 0);
+  if (protectedTotal !== meta.nonGaia.length) problems.push(`protected ${protectedTotal}, nonGaia ${meta.nonGaia.length}`);
+  const bySource = {}; for (const e of meta.nonGaia) bySource[e.sourceName] = (bySource[e.sourceName] ?? 0) + 1;
+  return { nonGaia: meta.nonGaia.length, bySource, uncertaintyUnknown: meta.nonGaia.filter((e) => e.uncertainty === 'unknown').map((e) => e.key), problems, pass: problems.length === 0, decoded };
+}
+
+/** Every check passes; 3b may fail only by counterparts that are stars of the app itself (reported, not adjusted: 3c). */
+const allPass = (checks) => Object.entries(checks).every(([k, c]) => c.pass !== false || (k === 'b' && c.alsoInTheApp === c.counterpartsInTiles));
+const warnings = (checks) => (checks.b.pass ? [] : [`3b does NOT pass strictly: ${checks.b.counterpartsInTiles} Gaia counterpart(s) of the stars not from Gaia are in the tiles, all of them stars of the app itself (the app has them twice): ${checks.b.list.map((c) => `${c.key} = ${c.id}`).join('; ')}`]);
+
 function build() {
-  const inner = selectInner(); const far = selectFar();
+  const t0 = Date.now(); const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${m}`);
+  const sources = openSources(SOURCE, { ...RECORDED, ...LINK_FILES });
+  const gcns = gcnsDistances(sources);
+  // The app's own set (build-cosmos, the same functions on the same files): its Gaia stars, the pairs it drops, the 88 not from Gaia.
+  const app = selectGaia(sources, gcns); const appIds = new Set(app.stars.map((s) => s.id));
+  const gcnsMissing = sources.csv('gcns-missing.csv');
+  const listed = brightMissing(gcnsMissing, app.stars);
+  const hipparcos = addHipparcos(listed.kept, { index: readVizier(sources.text('bayer-flamsteed-hip.tsv')), newReduction: readVizier(sources.text('hip-new-reduction.tsv')), main: readVizier(sources.text('hip-main.tsv')) });
+  const extras = hipparcos.kept.map(extraStar);
+  log(`app: ${app.stars.length} Gaia stars (${app.dropped.size} dropped as duplicates), ${extras.length} not from Gaia`);
+  const inner = selectInner(sources, gcns); const far = selectFar(); for (const s of far.stars) s.far = true;
+  log(`tiles before the duplicates: ${inner.stars.length} within 100 pc, ${far.stars.length} at 100-300 pc`);
+
+  // Duplicates 1: the pairs the app drops (its own choice).
+  const innerKept = inner.stars.filter((s) => !app.dropped.has(s.id));
+  // 2: the same rule on everything else (0-300 pc together), never dropping a star of the app.
+  const dedup = dropTileDuplicates([...innerKept, ...far.stars], appIds);
+  const removedIds = new Set(dedup.removed.flatMap((r) => [r.drop, r.keep])); const where = new Map();
+  for (const s of [...innerKept, ...far.stars]) if (removedIds.has(s.id)) where.set(s.id, s.far ? 'far' : 'inner');
+  const pairKinds = {}; for (const r of dedup.removed) { const k = [where.get(r.drop), where.get(r.keep)].sort().join('-'); pairKinds[k] = (pairKinds[k] ?? 0) + 1; }
+  log(`duplicates: ${inner.stars.length - innerKept.length} dropped by the app's choice, ${dedup.removed.length} more (${JSON.stringify(pairKinds)})`);
+
+  // 3b, before writing: a Gaia star of the tiles that is one of the 88 is dropped (the app keeps the Hipparcos star).
+  const extraNames = new Set(extras.map((e) => e.key));
+  const byAppMatch = brightMissing(gcnsMissing, dedup.stars).leftOut.filter((l) => extraNames.has(l.name) && /^DR4 has it: /.test(l.reason)).map((l) => ({ key: l.name, id: l.reason.replace(/^DR4 has it: /, ''), via: 'brightMissing (the app: 10 arcsec at J2000, G < 7.5, parallax within 20 %)' }));
+  const links = appHipLinks(sources); const tileIdSet = new Set(dedup.stars.map((s) => s.id));
+  const byIdentifier = identifierCounterparts(extras, links, tileIdSet).map((c) => ({ ...c, via: 'HIP -> Gaia identifier lists of the app' }));
+  // By place: every Gaia star of the tiles within 10 arcsec of one of the 88 is listed; those of samePlace (1 arcsec, G within
+  // 1.5 mag) are the same star. The stars at 100-300 pc have no proper motion in the raw answers: their place is that of J2017.5.
+  const step = SELECTION.brightMatch.arcsec / 3600; const bands = new Set(extras.flatMap((e) => [-3, -2, -1, 0, 1, 2, 3].map((d) => Math.floor(e.dec / step) + d)));
+  const place = placeCounterparts(extras, dedup.stars.filter((s) => bands.has(Math.floor(s.dec / step))), SELECTION.brightMatch.arcsec);
+  const byPlace = samePlace(place).map((c) => ({ key: c.key, hip: c.hip, id: c.id, separationArcsec: c.separationArcsec, gMag: c.gMag, extraGMag: c.extraGMag, via: `place: within ${SAME_PLACE.arcsec} arcsec, G within ${SAME_PLACE.maxDeltaG} mag` }));
+  const found = [...byAppMatch, ...byIdentifier, ...byPlace]; const inAppToo = [...new Map(found.filter((c) => appIds.has(c.id)).map((c) => [c.id, c])).values()];
+  const dropIds = new Set(found.filter((c) => !appIds.has(c.id)).map((c) => c.id));
+  let gaiaStars = dedup.stars.filter((s) => !dropIds.has(s.id));
+  log(`3b before writing: ${byAppMatch.length} by the app's match, ${byIdentifier.length} by identifier, ${byPlace.length} by place (${dropIds.size} dropped; ${inAppToo.length} are stars of the app, kept)`);
+
   const i = process.argv.indexOf('--leaf-max'); const leafMax = i > 0 ? Number(process.argv[i + 1]) : TILES.leafMax;
-  const blocks = partition([...inner.stars, ...far.stars], { leafMax });
+  const blocks = partition([...gaiaStars, ...extras], { leafMax }); gaiaStars = null;
   const near = blocks[0].stars; const leaves = blocks.slice(1);
-  const parts = []; let offset = 0; const index = [];
+  const total = blocks.reduce((s, b) => s + b.stars.length, 0);
+  const ids = new BigInt64Array(total); const passes = new Uint8Array(total); const nonGaia = [];
+  const sourceNames = readApp().sourceNames;
+  const parts = []; let offset = 0; const index = []; let k = 0;
   let maxErr = 0; let maxRatio = 0; const ratios = []; let clampedAbsG = 0; let clampedBpRp = 0; let leafBelowNear = 0; let leafBelowNearDecoded = 0; let over10 = 0; let over100 = 0;
-  for (const b of blocks) {
+  blocks.forEach((b, bi) => {
     const buf = encodeBlock(b.stars, b.center, b.half); const pad = (4 - (buf.length % 4)) % 4;
     const back = decodeBlock(buf, b.stars.length, b.center, b.half);
-    b.stars.forEach((s, i) => {
-      const e = Math.hypot(back.x[i] - s.x, back.y[i] - s.y, back.z[i] - s.z); maxErr = Math.max(maxErr, e);
-      const r = e / (s.relErr * s.dist); maxRatio = Math.max(maxRatio, r); if (r > 0.1) over10 += 1; if (r > 1) over100 += 1; if (i % 16 === 0) ratios.push(r);
+    b.stars.forEach((s, j) => {
+      const e = Math.hypot(back.x[j] - s.x, back.y[j] - s.y, back.z[j] - s.z); maxErr = Math.max(maxErr, e);
+      if (s.relErr !== null) { const r = e / (s.relErr * s.dist); maxRatio = Math.max(maxRatio, r); if (r > 0.1) over10 += 1; if (r > 1) over100 += 1; if (j % 16 === 0) ratios.push(r); }
       if (b.kind === 'leaf' && s.dist < TILES.nearPc) leafBelowNear += 1;
-      if (b.kind === 'leaf' && Math.hypot(back.x[i], back.y[i], back.z[i]) < TILES.nearPc) leafBelowNearDecoded += 1;
+      if (b.kind === 'leaf' && Math.hypot(back.x[j], back.y[j], back.z[j]) < TILES.nearPc) leafBelowNearDecoded += 1;
       if (s.absG !== null && (s.absG < BYTE.absG.min || s.absG > BYTE.absG.min + 254 * BYTE.absG.step)) clampedAbsG += 1;
       if (s.bpRp !== null && (s.bpRp < BYTE.bpRp.min || s.bpRp > BYTE.bpRp.min + 254 * BYTE.bpRp.step)) clampedBpRp += 1;
+      if (s.id === null) {
+        passes[k] = 1;
+        nonGaia.push({ block: bi, index: j, key: s.key, mainId: s.mainId, hip: s.hip, source: s.source, sourceName: sourceNames[s.source], parallaxMas: s.parallax, parallaxErrorMas: s.error, uncertainty: s.relErr === null ? 'unknown' : 'known', relErr: s.relErr, gMag: s.gMag, absG: s.absG, bV: s.bV, raJ2000: s.ra, decJ2000: s.dec, distPc: s.dist });
+      } else {
+        ids[k] = BigInt(s.id); passes[k] = s.parallax >= SELECTION.minParallaxMas && s.poe >= SELECTION.minParallaxOverError ? 1 : 0;
+      }
+      k += 1;
     });
-    index.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.stars.length, offset, bytes: buf.length });
+    index.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.stars.length, protected: b.protected, offset, bytes: buf.length });
     parts.push(Buffer.from(buf.buffer, buf.byteOffset, buf.length), Buffer.alloc(pad)); offset += buf.length + pad;
-  }
+  });
   ratios.sort((a, b) => a - b);
   const bin = Buffer.concat(parts);
-  const total = blocks.reduce((s, b) => s + b.stars.length, 0);
   const meta = {
-    format: TILES.format, note: 'COS-V2-03 probe data, not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
+    format: TILES.format, note: 'COS-V2-03/04 probe data, not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
     builtAt: new Date().toISOString(), tiles: { ...TILES, leafMax }, doubtful: DOUBTFUL, byte: BYTE, bytesPerStar: BYTES_PER_STAR, matrixIcrsToGalactic: GALACTIC_MATRIX,
-    counts: { stars: total, near: near.length, leafStarsBelowNearPc: leafBelowNear, leafStarsBelowNearPcAfterQuantisation: leafBelowNearDecoded, leaves: leaves.length, blocks: blocks.length, inner: inner.counts, innerRejected: inner.rejected, far: far.counts, maxLeaf: Math.max(...leaves.map((l) => l.stars.length)), depths: Object.fromEntries([...new Set(leaves.map((l) => l.depth))].sort((a, b) => a - b).map((d) => [d, leaves.filter((l) => l.depth === d).length])) },
+    sources: { values: sourceNames, note: 'the source of a star not from Gaia (nonGaia[].source), as binary.flags.source of cosmos-meta.json; every other star is from Gaia DR4' },
+    counts: { stars: total, gaia: total - nonGaia.length, nonGaia: nonGaia.length, near: near.length, leafStarsBelowNearPc: leafBelowNear, leafStarsBelowNearPcAfterQuantisation: leafBelowNearDecoded, leaves: leaves.length, blocks: blocks.length, inner: inner.counts, innerRejected: inner.rejected, far: far.counts, maxLeaf: Math.max(...leaves.map((l) => l.stars.length)), depths: Object.fromEntries([...new Set(leaves.map((l) => l.depth))].sort((a, b) => a - b).map((d) => [d, leaves.filter((l) => l.depth === d).length])) },
+    duplicates: { droppedAsTheAppDoes: inner.stars.length - innerKept.length, droppedByTheSameRule: dedup.removed.length, pairKinds, sample: dedup.removed.slice(0, 20),
+      gaiaCounterpartsOfTheNonGaia: found, droppedAsCounterparts: dropIds.size, counterpartsThatAreStarsOfTheApp: inAppToo,
+      byPlace: { rule: `listed: Gaia stars of the tiles within ${SELECTION.brightMatch.arcsec} arcsec of a star not from Gaia (J2000; taken back by their proper motion when known; the stars at 100-300 pc have none in the raw answers); the same star (dropped): within ${SAME_PLACE.arcsec} arcsec and G within ${SAME_PLACE.maxDeltaG} mag (G < ${SAME_PLACE.brightG} when the star's G is unknown)`, listed: place } },
+    nonGaiaChain: { leftOut: listed.leftOut, excluded: hipparcos.excluded, incomplete: hipparcos.incomplete, failedSolutions: hipparcos.failedSolutions },
     sizes: { bin: bin.length, perStar: bin.length / total },
-    quantisation: { positionMaxPc: maxErr, positionStepPcLargestCube: (2 * Math.max(...blocks.map((b) => b.half))) / 65535, positionBoundPcLargestCube: coordErrorMax(Math.max(...blocks.map((b) => b.half))), ofMeasurementErrorMax: maxRatio, ofMeasurementErrorMedian: ratios[Math.floor(ratios.length / 2)], ofMeasurementErrorP99: ratios[Math.floor(ratios.length * 0.99)], starsOver10PercentOfMeasurementError: over10, starsOverMeasurementError: over100, absGStep: BYTE.absG.step, bpRpStep: BYTE.bpRp.step, absGClamped: clampedAbsG, bpRpClamped: clampedBpRp },
-    blocks: index,
+    quantisation: { positionMaxPc: maxErr, positionStepPcLargestCube: (2 * Math.max(...blocks.map((b) => b.half))) / 65535, positionBoundPcLargestCube: coordErrorMax(Math.max(...blocks.map((b) => b.half))), ofMeasurementErrorMax: maxRatio, ofMeasurementErrorMedian: ratios[Math.floor(ratios.length / 2)], ofMeasurementErrorP99: ratios[Math.floor(ratios.length * 0.99)], starsOver10PercentOfMeasurementError: over10, starsOverMeasurementError: over100, absGStep: BYTE.absG.step, bpRpStep: BYTE.bpRp.step, absGClamped: clampedAbsG, bpRpClamped: clampedBpRp, uncertaintyUnknownNotCounted: nonGaia.filter((e) => e.uncertainty === 'unknown').length },
+    nonGaia, blocks: index,
   };
+  const check = Buffer.alloc(total * 9); Buffer.from(ids.buffer).copy(check, 0); Buffer.from(passes.buffer).copy(check, total * 8);
+  const marker = markerCheck(meta, ids, bin);
+  const checks = { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) };
+  meta.checks = checks;
   fs.mkdirSync(OUT, { recursive: true });
   fs.writeFileSync(path.join(OUT, 'tiles.bin'), bin);
+  fs.writeFileSync(path.join(OUT, 'tiles-check.bin'), check);
   fs.writeFileSync(path.join(OUT, 'tiles.json'), `${JSON.stringify(meta)}\n`);
-  console.log(JSON.stringify({ counts: meta.counts, sizes: meta.sizes, quantisation: meta.quantisation }, null, 1));
+  log('written');
+  console.log(JSON.stringify({ counts: meta.counts, sizes: { ...meta.sizes, check: check.length }, duplicates: { ...meta.duplicates, sample: undefined }, quantisation: meta.quantisation, checks }, null, 1));
+  for (const w of warnings(checks)) console.error(`WARNING ${w}`);
+  if (!allPass(checks)) { console.error('CHECKS FAILED'); process.exitCode = 1; }
+}
+
+/** --check: the checks on the files alone (tiles.json, tiles.bin, tiles-check.bin; the app's files; the identifier lists). */
+function checkFiles() {
+  const meta = JSON.parse(fs.readFileSync(path.join(OUT, 'tiles.json'), 'utf8'));
+  if (meta.format !== TILES.format) throw new Error(`tiles: format ${meta.format}, expected ${TILES.format}`);
+  const bin = fs.readFileSync(path.join(OUT, 'tiles.bin')); const raw = fs.readFileSync(path.join(OUT, 'tiles-check.bin')); const n = meta.counts.stars;
+  if (raw.length !== n * 9) throw new Error(`tiles-check.bin: ${raw.length} bytes, expected ${n * 9}`);
+  const ids = new BigInt64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + n * 8)); const passes = new Uint8Array(raw.buffer.slice(raw.byteOffset + n * 8, raw.byteOffset + n * 9));
+  const marker = markerCheck(meta, ids, bin);
+  const links = appHipLinks(openSources(SOURCE, LINK_FILES));
+  const checks = { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) };
+  fs.writeFileSync(path.join(OUT, 'checks.json'), `${JSON.stringify(checks, null, 1)}\n`);
+  console.log(JSON.stringify(checks, null, 1));
+  for (const w of warnings(checks)) console.error(`WARNING ${w}`);
+  if (!allPass(checks)) { console.error('CHECKS FAILED'); process.exitCode = 1; }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  (process.argv.includes('--fetch') ? fetchFar() : Promise.resolve(build())).catch((e) => { console.error(e); process.exitCode = 1; });
+  const run = process.argv.includes('--fetch') ? fetchFar : process.argv.includes('--check') ? checkFiles : build;
+  Promise.resolve().then(run).catch((e) => { console.error(e); process.exitCode = 1; });
 }

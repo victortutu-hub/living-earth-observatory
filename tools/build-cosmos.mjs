@@ -347,7 +347,7 @@ function gaiaStar(r) {
 }
 
 /** Gaia's own rule (two sources within 120 mas are one); the known issue says that some pairs remain in gaia_source. */
-function dropDuplicates(stars) {
+export function dropDuplicates(stars) {
   const step = SELECTION.duplicateMas / 3.6e6; const rows = new Map();
   for (const s of stars) { const k = Math.floor(s.dec / step); if (!rows.has(k)) rows.set(k, []); rows.get(k).push(s); }
   const rank = (s) => ({ all_source_astrometry: 0, gaia_source_environment: 2, crowded_field_source: 3 }[s.origin] ?? 1);
@@ -364,7 +364,7 @@ function dropDuplicates(stars) {
 const DOUBTFUL = new Set(['gaia_source_environment', 'crowded_field_source']);
 
 /** gcnsDistance: DR4 source_id -> distance in GCNS (pc), by identifier. */
-function selectGaia(src, gcnsDistance) {
+export function selectGaia(src, gcnsDistance) {
   const take = (name, ok = () => true) => src.csv(name).filter(ok).map(gaiaStar).filter((s) => s.parallax >= SELECTION.minParallaxMas && s.error > 0 && s.parallax / s.error >= SELECTION.minParallaxOverError);
   const groups = {
     reliable: take('dr4-selection.csv', (r) => r.unreliable_astrometry === 'false'),

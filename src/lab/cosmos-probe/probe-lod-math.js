@@ -157,8 +157,9 @@ export function levelFor(levels, c) {
  * Chooses, for every leaf, how many of its stars are drawn as stars: c = clamp(kappa P^2, K_min, n), P the cube's size on screen
  * (px; half side over the distance to the cube), kappa the largest value that keeps the stars drawn within the budget. K_min:
  * the first level whose stars are all faint (light <= UNRESOLVED_LIGHT even at the nearest point of the cube), so a summed light
- * never stands for a star the screen would show as a disc. The near block (within 25 pc) is never summed: always all its stars.
- * leaves: [{ summary, half, count }]; returns { kappa, stars, instances, mandatory, overBudget, choice: [{ j, f, visible }] }.
+ * never stands for a star the screen would show as a disc, and at least the leaf's `protected` stars (COS-V2-04: the stars not
+ * from Gaia, first in the block). The near block (within 25 pc) is never summed: always all its stars.
+ * leaves: [{ summary, half, count, protected? }]; returns { kappa, stars, instances, mandatory, overBudget, choice: [{ j, f, visible }] }.
  */
 export function chooseLevels(leaves, frame, { budget, nearCount = 0, lightLimit = UNRESOLVED_LIGHT }) {
   const n = leaves.length; const P2 = new Float64Array(n); const cMin = new Float64Array(n); const visible = new Uint8Array(n);
@@ -171,10 +172,13 @@ export function chooseLevels(leaves, frame, { budget, nearCount = 0, lightLimit 
     if (d <= 0) { P2[i] = Infinity; cMin[i] = count; mandatory += count; continue; }
     P2[i] = ((half * frame.focalPx) / d) ** 2;
     const dPow = d ** -D_POWER; let j = 0;
-    while (j < summary.levels.length - 1 && summary.brightest[j] * dPow > lightLimit) j += 1;
+    const keep = leaves[i].protected ?? 0;
+    while (j < summary.levels.length - 1 && (summary.levels[j] < keep || summary.brightest[j] * dPow > lightLimit)) j += 1;
     cMin[i] = summary.levels[j]; mandatory += cMin[i];
   }
-  const total = (kappa) => { let s = nearCount; for (let i = 0; i < n; i += 1) if (visible[i]) s += Math.min(leaves[i].count, Math.max(cMin[i], kappa * P2[i])); return s; };
+  // COS-V2-04: kappa 0 (over budget) times P^2 = Infinity (the camera inside the cube) is NaN, which made such a cube all summed light.
+  const want = (i, kappa) => Math.min(leaves[i].count, Math.max(cMin[i], kappa > 0 ? kappa * P2[i] : 0));
+  const total = (kappa) => { let s = nearCount; for (let i = 0; i < n; i += 1) if (visible[i]) s += want(i, kappa); return s; };
   let kappa = 0;
   if (mandatory < budget) {
     let lo = -30; let hi = 30; // log10 kappa
@@ -184,7 +188,7 @@ export function chooseLevels(leaves, frame, { budget, nearCount = 0, lightLimit 
   const choice = new Array(n); let stars = nearCount; let instances = nearCount;
   for (let i = 0; i < n; i += 1) {
     if (!visible[i]) { choice[i] = { j: 0, f: 0, visible: false, c: 0 }; continue; }
-    const c = Math.min(leaves[i].count, Math.max(cMin[i], kappa * P2[i]));
+    const c = want(i, kappa);
     const { j, f } = levelFor(leaves[i].summary.levels, c);
     choice[i] = { j, f, visible: true, c }; stars += c;
     instances += f > 0 ? leaves[i].summary.levels[j + 1] : leaves[i].summary.levels[j];

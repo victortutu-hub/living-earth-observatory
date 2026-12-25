@@ -39,9 +39,10 @@ async function loadTiles() {
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', ASSETS), 'json');
   const meta = await get('tiles-json', new URL('tiles.json', TILES), 'json');
   const bin = await get('tiles-bin', new URL('tiles.bin', TILES), 'arrayBuffer');
-  const points = cosmosMeta.temperature.relation.points;
-  // COS-02: the colour from BP-RP only (the relation of cosmos-meta.json), neutral without it.
-  return { meta, stars: readTiles(meta, bin, (bpRp) => starColour(relationTeff(points, bpRp))) };
+  const points = cosmosMeta.temperature.relation.points; const pointsBV = cosmosMeta.temperature.relationBV.points;
+  // COS-02: the colour from BP-RP only (the relation of cosmos-meta.json), neutral without it; COS-V2-04: the Hipparcos stars
+  // (no BP-RP) from their B-V, through relationBV, as the app does.
+  return { meta, stars: readTiles(meta, bin, (bpRp) => starColour(relationTeff(points, bpRp)), (bV) => starColour(relationTeff(pointsBV, bV))) };
 }
 
 export async function runLod({ q, say, state, $ }) {
@@ -53,14 +54,14 @@ export async function runLod({ q, say, state, $ }) {
   const width = innerWidth; const height = innerHeight; const dpr = Math.min(Math.round((devicePixelRatio || 1) * 100) / 100, 2);
   Object.assign(state, { task: 'COS-V2-03', mode, budget });
   say(`COS-V2-03 level-of-detail probe · ${backend} · ${width}x${height} CSS px, DPR ${dpr} · ${mode === 'lod' ? `LOD on, budget ${budget.toLocaleString('en-US')} stars` : 'LOD off: every star'}`);
-  say('LOCAL PROBE DATA (tmp/cos-v2-03, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5');
+  say('LOCAL PROBE DATA (tmp/cos-v2-03, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the stars of the app not from Gaia (Hipparcos, GCNS missing list, Kervella)');
   const t0 = performance.now();
   const { meta, stars } = await loadTiles();
   const tLoad = performance.now();
   const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1' });
   r.setTiles(stars);
   const tReady = performance.now();
-  state.info = { ...r.info, stars: stars.count, near: meta.counts.near, unresolvedLight: UNRESOLVED_LIGHT, loadMs: tLoad - t0, prepareMs: tReady - tLoad };
+  state.info = { ...r.info, stars: stars.count, near: meta.counts.near, nonGaia: meta.counts.nonGaia ?? 0, unresolvedLight: UNRESOLVED_LIGHT, loadMs: tLoad - t0, prepareMs: tReady - tLoad };
   say(`stars: ${stars.count.toLocaleString('en-US')} in ${meta.counts.blocks} blocks (${meta.counts.near} within 25 pc, always stars); load ${(tLoad - t0).toFixed(0)} ms, sums ${(tReady - tLoad).toFixed(0)} ms`);
   say(`renderer: ${r.backend}; adapter ${JSON.stringify(r.info.adapter)}; light measured in a ${r.info.floatTarget} target`);
 
@@ -97,7 +98,7 @@ export async function runLod({ q, say, state, $ }) {
           choice: { stars: lod.stars, instances: lod.instances, mandatory: lod.mandatory, overBudget: lod.overBudget, blobs: lod.blobs, kappa: lod.kappa } };
         entry.lightByBudget.push(row);
         if (b === budget) { entry.light = row; entry.near25 = near25; entry.choice = row.choice; }
-        say(`${name} budget ${b.toLocaleString('en-US')}: light LOD ${lodLight.total.toFixed(1)} vs all ${all.total.toFixed(1)}: ${row.diffPercent >= 0 ? '+' : ''}${row.diffPercent.toFixed(2)} % (summed light ${row.summedShareOfLodPercent.toFixed(1)} % of the frame); ${describe(lod)}; summed stars nearer than 25 pc: ${near25.found} of ${near25.summedStars.toLocaleString('en-US')}`);
+        say(`${name} budget ${b.toLocaleString('en-US')}: light LOD ${lodLight.total.toFixed(1)} vs all ${all.total.toFixed(1)}: ${row.diffPercent >= 0 ? '+' : ''}${row.diffPercent.toFixed(2)} % (summed light ${row.summedShareOfLodPercent.toFixed(1)} % of the frame); ${describe(lod)}; summed stars nearer than 25 pc: ${near25.found} of ${near25.summedStars.toLocaleString('en-US')}; summed stars not from Gaia: ${near25.protectedSummed}`);
       }
       for (const m of ['lod', 'all']) {
         choose(m, view); r.render(); await r.finish();

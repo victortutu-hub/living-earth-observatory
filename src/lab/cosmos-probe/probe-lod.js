@@ -103,7 +103,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     full = meshOf(allBlock); full.mesh.visible = false;
     blocks = stars.blocks.map(meshOf);
     near = blocks.find((b) => b.kind === 'near') ?? null;
-    leaves = blocks.filter((b) => b.kind === 'leaf').map((b) => ({ block: b, half: b.half, count: b.count, summary: summariseBlock(stars, b.first, b.count, b.center) }));
+    leaves = blocks.filter((b) => b.kind === 'leaf').map((b) => ({ block: b, half: b.half, count: b.count, protected: b.protected ?? 0, summary: summariseBlock(stars, b.first, b.count, b.center) }));
     const cap = leaves.length * 8;
     blobArrays = { center: new Float32Array(cap * 3), light: new Float32Array(cap * 3), sigma: new Float32Array(cap) };
     blobGeometry = new THREE.InstancedBufferGeometry();
@@ -185,16 +185,22 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     return lastChoice;
   }
 
-  /** The stars of the leaves that went into the summed light although nearer than `pc` to the Sun (the 25 pc rule: 0). */
+  /**
+   * The stars of the leaves that went into the summed light although nearer than `pc` to the Sun (the 25 pc rule: 0), and
+   * (COS-V2-04) those of them not from Gaia, the protected stars at the start of their block (must be 0 too).
+   */
   function summedNearerThan(stars, pc) {
-    let found = 0; let summedStars = 0;
-    if (!lastChoice?.choice) return { found, summedStars };
+    let found = 0; let summedStars = 0; let protectedSummed = 0;
+    if (!lastChoice?.choice) return { found, summedStars, protectedSummed };
     leaves.forEach((leaf, i) => {
       const c = lastChoice.choice[i]; if (!c.visible) return;
       const L = leaf.summary.levels; const from = leaf.block.first + L[c.j]; const to = leaf.block.first + leaf.count;
-      for (let k = from; k < to; k += 1) { summedStars += 1; if (Math.hypot(stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]) < pc) found += 1; }
+      for (let k = from; k < to; k += 1) {
+        summedStars += 1; if (k - leaf.block.first < leaf.protected) protectedSummed += 1;
+        if (Math.hypot(stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]) < pc) found += 1;
+      }
     });
-    return { found, summedStars };
+    return { found, summedStars, protectedSummed };
   }
 
   let floatTarget = null;
