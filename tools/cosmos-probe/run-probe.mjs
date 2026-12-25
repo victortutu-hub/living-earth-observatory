@@ -13,56 +13,33 @@
 // the same with the server answering every Range with 200 and the whole file (the fallback of the probe), and captures. Its own
 // server answers Range (one range: 206 and Content-Range; otherwise 200), on --port (8767 by default), stopped at the end.
 // Writes tmp/cos-v2-06/results.json and *.png.
+// COS-V2-07: --certainty measures the stars soft after their certainty (?certainty=1) against today's streaks (?certainty=0) on
+// the level format, in Edge, WebGPU: per view and mode the frame times and the light of the frame (from a cold start), then the
+// captures of the 3 views in both modes and of one chosen star with its streak (a click in empty space and on the star tested
+// too). Its server is tools/dev-server.mjs (Range: 206) on --port (8768 by default), stopped at the end. Writes tmp/cos-v2-07/.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDevServer } from '../dev-server.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const LEVELS = process.argv.includes('--levels');
+const CERTAINTY = process.argv.includes('--certainty');
+const LEVELS = process.argv.includes('--levels') || CERTAINTY;
 const LOD = process.argv.includes('--lod') || LEVELS;
-const OUT = path.join(ROOT, 'tmp', LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
+const OUT = path.join(ROOT, 'tmp', CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const PORT = Number(arg('port', LEVELS ? 8767 : 8798));
+const PORT = Number(arg('port', CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
 const BROWSERS = {
   edge: { exe: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', debug: 9491 },
   chrome: { exe: 'C:/Program Files/Google/Chrome/Application/chrome.exe', debug: 9492 },
 };
 const WANT = arg('browsers', LOD ? 'edge' : 'edge,chrome').split(',');
 const SIZE = { width: 1920, height: 1080 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.bin': 'application/octet-stream', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * The static server of the probe. COS-V2-06: one byte range (bytes=a-b, a-, -n) is answered 206 with Content-Range, unless
- * server.noRange (then 200 and the whole file, as a server that ignores Range); every answer is logged (server.log).
- */
-export function rangeOf(header, size) {
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? ''); if (!m || (m[1] === '' && m[2] === '')) return null;
-  let start; let end;
-  if (m[1] === '') { start = Math.max(0, size - Number(m[2])); end = size - 1; } else { start = Number(m[1]); end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
-  return start > end || start >= size ? { unsatisfiable: true } : { start, end };
-}
-function serve() {
-  const log = [];
-  const server = http.createServer((req, res) => {
-    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname).replace(/^\/+/, '');
-    const file = path.resolve(ROOT, rel || 'index.html');
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end('not found'); log.push({ path: rel, status: 404, bytes: 0 }); return; }
-    const size = fs.statSync(file).size; const headers = { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store', 'accept-ranges': server.noRange ? 'none' : 'bytes' };
-    const r = server.noRange ? null : rangeOf(req.headers.range, size);
-    if (r?.unsatisfiable) { res.writeHead(416, { ...headers, 'content-range': `bytes */${size}` }); res.end(); log.push({ path: rel, range: req.headers.range, status: 416, bytes: 0 }); return; }
-    if (r) {
-      res.writeHead(206, { ...headers, 'content-range': `bytes ${r.start}-${r.end}/${size}`, 'content-length': r.end - r.start + 1 });
-      fs.createReadStream(file, { start: r.start, end: r.end }).pipe(res); log.push({ path: rel, range: req.headers.range, status: 206, bytes: r.end - r.start + 1 }); return;
-    }
-    res.writeHead(200, { ...headers, 'content-length': size });
-    fs.createReadStream(file).pipe(res); log.push({ path: rel, range: req.headers.range ?? null, status: 200, bytes: size });
-  });
-  server.log = log; server.noRange = false;
-  return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
-}
+/** The static server of the probe: tools/dev-server.mjs (one byte range answered 206; server.noRange: 200 and the whole file). */
+const serve = () => createDevServer({ root: ROOT, port: PORT });
 /** What the server sent for the tiles since entry `from` of its log: requests, bytes of bodies, statuses. */
 function served(server, from) {
   const list = server.log.slice(from).filter((e) => /^tmp\/cos-v2-0[36]\//.test(e.path));
@@ -195,10 +172,80 @@ async function runLevels(b, entry, server) {
   }
 }
 
+/** COS-V2-07: ?certainty=1 against ?certainty=0 on the level format: frame times and light per view, captures, a chosen star. */
+async function runCertainty(b, entry, server) {
+  const reps = Number(arg('reps', 2)); const budget = arg('budget', '1500000');
+  entry.runs = []; entry.errors = entry.errors ?? [];
+  const one = async (params, label) => {
+    b.events.length = 0; const from = server.log.length;
+    await b.goto(probeUrl({ backend: 'webgpu', lod: '1', format: 'levels', budget, ...params }));
+    const done = await b.waitFor("['done','drawn','error'].includes(window.__probe?.status) && window.__probe.status", 900000);
+    const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
+    const thrown = b.events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(e.params.type))).map((e) => (e.method === 'Runtime.exceptionThrown' ? `exception: ${e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text}` : `${e.params.type}: ${e.params.args.map((x) => x.value ?? x.description).join(' ')}`).slice(0, 500));
+    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
+    entry.runs.push(row);
+    const m = row.measure; const f = (s) => (s ? `${s.median.toFixed(2)} / ${s.p95.toFixed(2)}` : '–');
+    if (done === 'error') { console.log(`  ${label}: ERROR ${probe.error}`); entry.errors.push(`${label}: ${probe.error}`); }
+    else if (m?.light) console.log(`  ${label}: light ${m.light.total.toFixed(3)} (${m.light.target}); frame ${f(m.frames?.wall)} ms, GPU ${f(m.frames?.gpu)} ms; drawn ${Math.round(m.drawn.stars)} (missing ${m.drawn.missing}, light missing ${m.drawn.lightMissing}); loader ${m.loader?.mode}${row.rangeFallback ? `; FALLBACK: ${row.rangeFallback}` : ''}`);
+    else console.log(`  ${label}: ${done} ${JSON.stringify(row.drawn)}`);
+    for (const c of thrown) console.log(`    console ${c}`);
+    return row;
+  };
+  const VIEWS = [['near', 'near-sun'], ['out150', '150pc-outward'], ['outside', 'outside-300pc']];
+  if (!process.argv.includes('--captures-only')) {
+    for (let rep = 1; rep <= reps; rep += 1) for (const [view] of VIEWS) for (const certainty of ['1', '0']) await one({ measure: '1', view, certainty }, `rep ${rep} certainty=${certainty} ${view}`);
+    entry.light = {};
+    for (const [view] of VIEWS) {
+      const at = (c) => entry.runs.filter((r) => r.params.view === view && r.params.certainty === c && r.measure).map((r) => r.measure.light.total);
+      const l1 = at('1'); const l0 = at('0');
+      const summed = (c) => entry.runs.find((r) => r.params.view === view && r.params.certainty === c && r.measure)?.measure.drawn.summedLight ?? null;
+      const s1 = summed('1'); const s0 = summed('0');
+      if (l1.length && l0.length) entry.light[view] = { certainty1: l1, certainty0: l0, deviationPercent: (100 * (l1[0] - l0[0])) / l0[0], repeatSpreadPercent: [l1, l0].map((xs) => (100 * (Math.max(...xs) - Math.min(...xs))) / Math.min(...xs)), summedLightCpu: { certainty1: s1, certainty0: s0, identical: JSON.stringify(s1) === JSON.stringify(s0) } };
+      console.log(`  light ${view}: certainty=1 vs 0: ${entry.light[view] ? `${entry.light[view].deviationPercent.toFixed(4)} %; summed light of the unresolved stars identical: ${entry.light[view].summedLightCpu.identical}` : '–'}`);
+    }
+  }
+  if (process.argv.includes('--no-captures')) return;
+  entry.captures = {};
+  for (const [view, file] of VIEWS) for (const certainty of ['1', '0']) {
+    const name = `certainty-${certainty}-${file}`;
+    const row = await one({ view, certainty, panel: '0' }, `capture ${name}`); await sleep(500);
+    await b.capture(path.join(OUT, `${name}.png`)); entry.captures[name] = row.drawn ?? row.error;
+  }
+  // One chosen star with its streak (the longest on the screen of the bright stars), then a click in empty space and on it.
+  for (const [view, file] of [['near', 'near-sun'], ['out150', '150pc-outward']]) {
+    const name = `selected-star-${file}`;
+    await one({ view, certainty: '1', panel: '0' }, `capture ${name}`);
+    const sel = await b.evaluate("window.__probeSelect('auto').then((s) => JSON.parse(JSON.stringify(s)))"); await sleep(800);
+    const after = await b.evaluate('JSON.parse(JSON.stringify(window.__probe.selection ?? null))');
+    await b.capture(path.join(OUT, `${name}.png`));
+    const click = async (x, y) => {
+      for (const type of ['mousePressed', 'mouseReleased']) await b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      await sleep(800); return b.evaluate('JSON.parse(JSON.stringify(window.__probe.selection ?? null))');
+    };
+    const empty = await b.evaluate(`(() => { const r = window.__probeEmptySpot?.(); return r ?? null; })()`);
+    const emptyClick = empty ? await click(empty.x, empty.y) : 'no empty spot found';
+    const starClick = after?.screen ? await click(Math.round(after.screen.x), Math.round(after.screen.y)) : null;
+    entry.captures[name] = { selection: sel, sourceId: after?.sourceId ?? null, emptySpot: empty, afterEmptyClick: emptyClick, afterStarClick: starClick ? { k: starClick.k, lines: starClick.lines, streakPx: starClick.streakPx } : null };
+    console.log(`  ${name}: ${JSON.stringify(after?.lines)} streak ${after?.streakPx?.toFixed(1)} px; empty click at ${JSON.stringify(empty)} -> ${JSON.stringify(emptyClick)}; click on the star -> k ${starClick?.k} (chosen ${after?.k})`);
+    // The two stars whose uncertainty is unknown, chosen by index when drawn in this view: their box (a ring, no streak).
+    for (const key of ['* mu. Ori B', '* gam02 Leo']) {
+      const k = await b.evaluate(`window.__probeKeyOf(${JSON.stringify(key)})`);
+      if (k === null) { console.log(`  ${view}: ${key} not drawn in this view`); continue; }
+      const s = await b.evaluate(`window.__probeSelect({ k: ${k} }).then((s) => JSON.parse(JSON.stringify(s)))`);
+      entry.captures[`unknown ${key} (${view})`] = s; console.log(`  ${view}: ${key}: k ${k}: ${JSON.stringify(s?.lines)} streak ${JSON.stringify(s?.streak)} at ${JSON.stringify(s?.screen)}`);
+      // its ring, closely: the camera turned towards it (3 degrees), the rest of the view as drawn there
+      const at = await b.evaluate(`window.__probeLookAt(${k}, 3).then((p) => JSON.parse(JSON.stringify(p)))`);
+      const ring = `unknown-ring-${key.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}`; await sleep(500); await b.capture(path.join(OUT, `${ring}.png`));
+      Object.assign(entry.captures[`unknown ${key} (${view})`], { capture: `${ring}.png`, lookAt: { fovDeg: 3, screen: at } });
+      console.log(`    ${ring}.png: the star at ${JSON.stringify(at)}`);
+    }
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
+  const results = { task: CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);
@@ -206,6 +253,7 @@ async function main() {
       results.browsers[name] = entry;
       console.log(`${name}: ${b.version}`);
       try {
+        if (CERTAINTY) { await runCertainty(b, entry, server); b.close(); await sleep(1500); continue; }
         if (LEVELS) { await runLevels(b, entry, server); b.close(); await sleep(1500); continue; }
         if (LOD) { await runLod(b, entry); b.close(); await sleep(1500); continue; }
         if (process.argv.includes('--smoke')) { // one view per backend, the console errors shown: to debug the page

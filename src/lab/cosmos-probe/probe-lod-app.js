@@ -12,6 +12,12 @@
 //                            answer: then whole packs are loaded, and that is said on the screen and in the console.
 //            ?measure=1      (either format, with ?view=) one view from a cold start: the bytes and requests of the tiles, the
 //                            time to the first complete frame, the frame times, a digest of the stars drawn (window.__probe.measure).
+// COS-V2-07: ?certainty=1 (the default)  the stars soft after the certainty of their distance (probe-math.js certaintySpread:
+//                            sharp below 5 % relative error, softer up to 20 %), round, never stretched; the stars whose
+//                            uncertainty is unknown as thin rings; a legend (?legend=0 hides it). A click on a star shows its
+//                            streak (dist16 .. dist84 on the Sun-star line) and what it is; a click in empty space hides it.
+//                            window.__probeSelect('auto' | { x, y } | { k } | null) does the same for the runner.
+//            ?certainty=0    today's drawing: every star a streak of its 68 % interval (for comparison).
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { starColour } from '../../cosmos/cosmos-colour.js';
@@ -20,6 +26,7 @@ import { readTiles, starArrays, starTables } from './probe-tiles.js';
 import { createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
+import { PICK_MAX_MAG, PICK_RADIUS_PX, apparentMag, describeStar, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
 const ASSETS = new URL('../../../assets/cosmos/', import.meta.url);
 const TILES = new URL('../../../tmp/cos-v2-03/', import.meta.url);
@@ -90,7 +97,7 @@ function warnOnScreen(text) {
  * COS-V2-06: the level format. The index (and cosmos-meta.json for the colours), the renderer with empty arrays, then per view
  * the ranges its choice needs. Returns { index, stars, r, loader, show(view) }: show loads what the view draws and sets it.
  */
-async function openLevels({ canvas, backend, dpr, width, height, debug, budget, state, say }) {
+async function openLevels({ canvas, backend, dpr, width, height, debug, certainty, budget, state, say }) {
   const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime);
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', ASSETS), 'json');
   const index = await get('levels-index', new URL('index.json', LEVELS), 'json');
@@ -99,7 +106,7 @@ async function openLevels({ canvas, backend, dpr, width, height, debug, budget, 
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
   const stars = { count: index.counts.stars, ...out, blocks };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty });
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
   const fetchRange = (file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, LEVELS), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' });
   const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, LEVELS), 'arrayBuffer', { cache: 'no-store' });
@@ -120,7 +127,97 @@ async function openLevels({ canvas, backend, dpr, width, height, debug, budget, 
     const c = r.update('lod', budget);
     return { ...c, requests: loaded.requests };
   }
-  return { index, stars, r, loader, show };
+  /** COS-V2-07: the Gaia DR4 source_id of star k, one range of 8 bytes of tiles-check.bin (only once ranges are known to work). */
+  async function sourceIdOf(k) {
+    if (loader.mode !== 'range') return null;
+    const buf = await fetchRange('tiles-check.bin', k * 8, k * 8 + 8);
+    if (buf.byteLength !== 8) return null;
+    const id = new DataView(buf).getBigInt64(0, true); return id === 0n ? null : id.toString();
+  }
+  return { index, stars, r, loader, show, sourceIdOf };
+}
+
+/** COS-V2-07: the legend of the certainty drawing (from JS: the page is not changed), bottom left; stays with ?panel=0. */
+function showLegend(certainty) {
+  const el = document.createElement('div'); el.id = 'probeLegend';
+  Object.assign(el.style, { position: 'fixed', left: '12px', bottom: '12px', padding: '8px 12px', font: '13px/1.5 system-ui, sans-serif', color: '#e5e7eb', background: 'rgba(10, 12, 20, 0.8)', border: '1px solid #374151', borderRadius: '6px', zIndex: 9, pointerEvents: 'none' });
+  if (!certainty) { el.textContent = 'certainty=0: every star a streak of its 68 % distance interval (the drawing before COS-V2-07)'; document.body.append(el); return; }
+  const svg = (body) => `<svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:6px">${body}</svg>`;
+  el.innerHTML = `<div>${svg('<circle cx="7" cy="7" r="2.2" fill="#fff"/>')}sharp = distance measured to better than 5 %</div>`
+    + `<div>${svg('<defs><radialGradient id="probeSoft"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><circle cx="7" cy="7" r="6.5" fill="url(#probeSoft)"/>')}soft = less certain</div>`
+    + `<div>${svg('<circle cx="7" cy="7" r="4.5" fill="none" stroke="#fff" stroke-width="1.2"/>')}ring = uncertainty unknown</div>`
+    + '<div style="color:#9ca3af;margin-top:4px">click a star: its distance interval as a streak towards Earth</div>';
+  document.body.append(el);
+}
+
+/**
+ * COS-V2-07: click picking on the drawn stars. A click on a star (the brightest within PICK_RADIUS_PX, not fainter than PICK_MAX_MAG) sets its streak and the box (bottom right)
+ * with its name or ID; a click in empty space hides both. window.__probeSelect does the same for the runner.
+ */
+function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null }) {
+  let view = firstView;
+  const box = document.createElement('div'); box.id = 'probeSelection';
+  Object.assign(box.style, { position: 'fixed', right: '12px', bottom: '12px', maxWidth: '560px', padding: '8px 12px', font: '13px/1.45 system-ui, sans-serif', color: '#fde68a', background: 'rgba(10, 12, 20, 0.85)', border: '1px solid #b45309', borderRadius: '6px', zIndex: 9, display: 'none', pointerEvents: 'none' });
+  document.body.append(box);
+  const byPlace = new Map(); for (const e of nonGaia ?? []) byPlace.set(`${e.block}:${e.index}`, e);
+  const blockOf = (k) => { let b = -1; stars.blocks.forEach((bl, i) => { if (k >= bl.first && k < bl.first + bl.count) b = i; }); return b; };
+  const frame = () => ({ stars, ranges: r.drawnRanges(), vp: r.viewProjection(), width, height, eye: view.position });
+  let token = 0;
+  async function choose(k) {
+    token += 1; const mine = token;
+    if (k === null || k === undefined) { r.setSelection(null); box.style.display = 'none'; r.render(); state.selection = null; return null; }
+    const facts = starFacts(stars, k); const b = blockOf(k); const entry = byPlace.get(`${b}:${k - stars.blocks[b].first}`) ?? null;
+    r.setSelection(facts.streak ? { near: facts.streak.near, far: facts.streak.far } : null); r.render();
+    let lines = describeStar(facts, { nonGaia: entry }); box.textContent = ''; box.style.display = 'block';
+    const paint = () => { box.replaceChildren(...lines.map((t, i) => Object.assign(document.createElement('div'), { textContent: t, style: i === 0 ? 'font-weight:600' : '' }))); };
+    paint();
+    const sourceId = !entry && sourceIdOf ? await sourceIdOf(k) : null;
+    if (mine !== token) return null; // another choice came meanwhile
+    if (sourceId) { lines = describeStar(facts, { sourceId }); paint(); }
+    let streakPx = null; const { vp } = frame(); const at = projectPoint(vp, ...facts.position, width, height);
+    if (facts.streak) { const a = projectPoint(vp, ...facts.streak.near, width, height); const c = projectPoint(vp, ...facts.streak.far, width, height); if (a && c) streakPx = Math.hypot(c.x - a.x, c.y - a.y); }
+    state.selection = { k, block: b, nonGaia: entry?.key ?? null, sourceId, known: facts.known, distPc: facts.distPc, relErr: facts.relErr, streak: facts.streak, streakPx, screen: at ? { x: at.x, y: at.y } : null, lines };
+    return state.selection;
+  }
+  canvas.addEventListener('click', (ev) => { const hit = pickStar({ ...frame(), x: ev.clientX, y: ev.clientY }); choose(hit ? hit.k : null); });
+  window.__probeSelect = async (arg) => {
+    if (arg === null) return choose(null);
+    if (arg === 'auto') { const best = longestStreak(frame()); return best ? choose(best.k) : null; }
+    if (typeof arg?.k === 'number') return choose(arg.k);
+    const hit = pickStar({ ...frame(), x: arg.x, y: arg.y }); return choose(hit ? hit.k : null);
+  };
+  /**
+   * For the runner (level format): turns the camera from where it is towards star k (field fovDeg), loads what that view draws
+   * and draws it; the choice is kept. To look at one star closely (the ring of a star whose uncertainty is unknown).
+   */
+  window.__probeLookAt = async (k, fovDeg = 3) => {
+    if (!show) throw new Error('__probeLookAt needs the level format');
+    const p = [stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]]; const d = p.map((v, i) => v - view.position[i]);
+    view = { position: view.position, forward: unit(d), fovDeg }; await show(view);
+    if (state.selection?.k !== undefined) await choose(state.selection.k); else r.render();
+    const at = projectPoint(r.viewProjection(), ...p, width, height); return at ? { x: at.x, y: at.y } : null;
+  };
+  /** For the runner: star k of a star not from Gaia (its key), when it is drawn now; null otherwise (not loaded or not in view). */
+  window.__probeKeyOf = (key) => {
+    const e = (nonGaia ?? []).find((x) => x.key === key); if (!e) return null;
+    const k = stars.blocks[e.block].first + e.index;
+    return r.drawnRanges().some((p) => k >= p.first && k < p.first + p.count) ? k : null;
+  };
+  /** For the runner: a point of the screen with no clickable star (PICK_MAX_MAG) within PICK_RADIUS_PX (a click there clears), or null. */
+  window.__probeEmptySpot = () => {
+    const { ranges, vp } = frame(); const cell = PICK_RADIUS_PX; const cw = Math.ceil(width / cell); const ch = Math.ceil(height / cell);
+    const used = new Uint8Array(cw * ch);
+    for (const part of ranges) for (let k = part.first; k < part.first + part.count; k += 1) {
+      if (apparentMag(stars, k, view.position) > PICK_MAX_MAG) continue;
+      const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
+      if (p && p.x >= 0 && p.x < width && p.y >= 0 && p.y < height) used[Math.floor(p.y / cell) * cw + Math.floor(p.x / cell)] = 1;
+    }
+    for (let y = 2; y < ch - 2; y += 1) for (let x = 2; x < cw - 2; x += 1) {
+      let free = true; for (let dy = -1; dy <= 1 && free; dy += 1) for (let dx = -1; dx <= 1; dx += 1) if (used[(y + dy) * cw + x + dx]) { free = false; break; }
+      if (free) return { x: Math.round((x + 0.5) * cell), y: Math.round((y + 0.5) * cell) };
+    }
+    return null;
+  };
 }
 
 /** Frame times of the current drawing: render + wait for the GPU, as ?auto=1. */
@@ -146,38 +243,44 @@ export async function runLod({ q, say, state, $ }) {
   const format = q.get('format') === 'levels' ? 'levels' : 'planes';
   const measure = q.get('measure') === '1';
   const viewName = LOD_VIEWS[q.get('view')] ? q.get('view') : 'near';
+  const certainty = q.get('certainty') !== '0';
+  if (q.get('legend') !== '0') showLegend(certainty);
   performance.setResourceTimingBufferSize?.(100_000);
   if (format === 'levels' || measure) {
     // COS-V2-06: the level format (and, for the comparison, the same measurement on format /2).
-    Object.assign(state, { task: 'COS-V2-06', mode: 'lod', budget, format });
+    Object.assign(state, { task: 'COS-V2-06', mode: 'lod', budget, format, certainty });
     if (mode === 'all' || q.get('auto') === '1' || q.get('path') === '1') throw new Error('?format=levels / ?measure=1 draw one view with LOD: ?lod=0, ?auto=1 and ?path=1 need every star (format /2)');
     say(`COS-V2-06 probe · ${backend} · ${width}x${height} CSS px, DPR ${dpr} · format ${format === 'levels' ? 'levels (ranges)' : '/2 (whole file)'} · view ${viewName} · budget ${budget.toLocaleString('en-US')}`);
     say(`LOCAL PROBE DATA (${format === 'levels' ? 'tmp/cos-v2-06' : 'tmp/cos-v2-03'}, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the stars of the app not from Gaia`);
-    let r; let stars; let c; let loader = null;
+    let r; let stars; let c; let loader = null; let nonGaia = null; let sourceIdOf = null; let levelShow = null;
     if (format === 'levels') {
-      const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', budget, state, say });
-      ({ r, stars, loader } = lv); c = await lv.show(LOD_VIEWS[viewName]);
+      const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say });
+      ({ r, stars, loader, sourceIdOf } = lv); nonGaia = lv.index.nonGaia; levelShow = lv.show; c = await lv.show(LOD_VIEWS[viewName]);
     } else {
-      const loaded = await loadTiles(); stars = loaded.stars;
-      r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1' });
+      const loaded = await loadTiles(); stars = loaded.stars; nonGaia = loaded.meta.nonGaia;
+      r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty });
       r.setTiles(stars, { reference: false }); r.setCamera(LOD_VIEWS[viewName]); c = r.update('lod', budget);
     }
     await r.compile(); r.render(); await r.finish();
     const firstFrameMs = performance.now(); // since the navigation started
     const net = tileNetwork(); const digest = drawnDigest(stars, drawnParts(stars, c));
     const m = { format, view: viewName, budget, firstFrameMs, network: net, loader: loader ? { mode: loader.mode, ...loader.stats } : null, rangeFallback: state.rangeFallback ?? null,
-      drawn: { stars: c.stars, instances: c.instances, blobs: c.blobs, missing: c.missing, lightMissing: c.lightMissing, overBudget: c.overBudget }, digest };
+      drawn: { stars: c.stars, instances: c.instances, blobs: c.blobs, summedLight: c.summedLight, missing: c.missing, lightMissing: c.lightMissing, overBudget: c.overBudget }, digest };
     state.measure = m; state.info = r.info;
     say(`first complete frame at ${firstFrameMs.toFixed(0)} ms after navigation; tiles: ${net.requests} requests, ${net.transferBytes.toLocaleString('en-US')} bytes on the wire (${net.bodyBytes.toLocaleString('en-US')} of bodies)${loader ? `; loader: ${loader.mode}, ${loader.stats.requests} requests` : ''}`);
     say(`drawn: ${Math.round(c.stars).toLocaleString('en-US')} stars, ${c.instances.toLocaleString('en-US')} instances, ${c.blobs} light blobs; missing stars ${c.missing}, cubes without their light ${c.lightMissing}; digest ${digest.digest} (${digest.stars.toLocaleString('en-US')} stars)`);
     if (measure) {
       state.status = 'measuring';
+      // COS-V2-07: the light of the frame summed over its pixels, to compare ?certainty=1 with ?certainty=0.
+      m.certainty = certainty; const light = await r.screenLight(); m.light = { total: light.total, rgb: light.rgb, max: light.max, target: light.type };
+      say(`light of the frame (certainty ${certainty ? 1 : 0}): ${light.total.toFixed(2)} (${light.type} target)`);
       m.frames = await frameTimes(r, () => r.update('lod', budget), FRAMES);
       const f = (s) => (s ? `${s.median.toFixed(2)} / ${s.p95.toFixed(2)}` : '–');
       say(`frame ${f(m.frames.wall)} ms (choice on the CPU ${f(m.frames.cpuChoice)}), GPU ${f(m.frames.gpu)} ms`);
       state.status = 'done';
     } else {
-      state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
+      state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
+      enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia, sourceIdOf, state, show: levelShow });
     }
     return;
   }
@@ -187,7 +290,7 @@ export async function runLod({ q, say, state, $ }) {
   const t0 = performance.now();
   const { meta, stars } = await loadTiles();
   const tLoad = performance.now();
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1' });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty });
   r.setTiles(stars);
   const tReady = performance.now();
   state.info = { ...r.info, stars: stars.count, near: meta.counts.near, nonGaia: meta.counts.nonGaia ?? 0, unresolvedLight: UNRESOLVED_LIGHT, loadMs: tLoad - t0, prepareMs: tReady - tLoad };
@@ -251,6 +354,7 @@ export async function runLod({ q, say, state, $ }) {
     return;
   }
   const c = choose(mode, LOD_VIEWS[viewName]); await r.compile(); r.render(); await r.finish();
-  state.status = 'drawn'; state.drawn = { view: viewName, mode, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false };
+  state.status = 'drawn'; state.drawn = { view: viewName, mode, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false };
   say(`drawn: view ${viewName}, ${describe(c)}`);
+  enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia: meta.nonGaia, sourceIdOf: null, state });
 }

@@ -28,7 +28,11 @@ const DEBUG_EDGE_WHOLE = [0.3, 1.0, 0.35];
 const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
 const BOX_LIGHT = 0.8;
 
-export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false }) {
+/**
+ * COS-V2-07: certainty — true: a star whose distance is uncertain is drawn soft and spread by its relative error (probe-math.js
+ * certaintySpread), not elongated; false: today's streaks (?certainty=0, for comparison).
+ */
+export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false }) {
   if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: true, powerPreference: 'high-performance' });
   await renderer.init();
@@ -54,6 +58,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     position: attribute('i_position', 'vec3'), range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'),
     viewport: uViewport, dpr: uDpr, weight: select(whole, float(1), uFade),
     debugTint: debug ? select(whole, vec3(...DEBUG_TINT.whole), vec3(...DEBUG_TINT.fading)) : null,
+    certainty,
   });
   const quadPos = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); const quadIndex = new THREE.Uint16BufferAttribute([0, 1, 2, 0, 2, 3], 1);
 
@@ -219,6 +224,16 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     return { found, summedStars, protectedSummed };
   }
 
+  // COS-V2-07: the chosen star's streak, a line along the Sun-star direction from its 16th to its 84th distance percentile.
+  let selection = null;
+  function setSelection(points) {
+    if (selection) { scene.remove(selection); selection.geometry.dispose(); selection.material.dispose(); selection = null; }
+    if (!points) return;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...points.near, ...points.far], 3));
+    const m = new THREE.LineBasicNodeMaterial({ color: 0xffd27a, transparent: true, depthTest: false, depthWrite: false });
+    selection = new THREE.Line(g, m); selection.frustumCulled = false; selection.renderOrder = 10; scene.add(selection);
+  }
+
   let floatTarget = null;
   const floatType = () => {
     if (actual === 'webgpu') return renderer.backend.device.features.has('float32-blendable') ? THREE.FloatType : THREE.HalfFloatType;
@@ -231,6 +246,16 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     update,
     refresh,
     summedNearerThan,
+    setSelection,
+    certainty,
+    /** COS-V2-07, to pick a star: the parts of the star arrays drawn now (first, count), and the camera's view-projection (column-major). */
+    drawnRanges() {
+      const list = [];
+      if (full?.mesh.visible) list.push({ first: 0, count: totalStars });
+      for (const b of blocks) if (b.mesh.visible && b.geometry.instanceCount > 0) list.push({ first: b.first, count: b.geometry.instanceCount, block: b.index });
+      return list;
+    },
+    viewProjection() { return new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements.slice(); },
     get leafCount() { return leaves.length; },
     setCamera(v) {
       view = v; camera.fov = v.fovDeg; camera.aspect = width / height; camera.position.fromArray(v.position);

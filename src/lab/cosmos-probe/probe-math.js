@@ -29,6 +29,54 @@ export function streakLight({ peak, corePx, lengthPx, step = 0.25 }) {
   return sum;
 }
 
+// ---- COS-V2-07: the stars soft after their certainty (the rule "predicted = diffuse"), in the probe.
+/**
+ * The one transition from the relative error of the distance (e = sigma_d / d, read from the relErr byte) to how much a star's
+ * profile is widened (its spread g, x its core and its edge; its peak / g^2, so its light stays):
+ *   e <= sharpBelow (0.05, the threshold of the app: parallax_over_error >= 20)  -> g = 1: a sharp point, as today;
+ *   sharpBelow < e < fullAt (0.20)                                               -> g = 1 + (maxSpread - 1) S(t), t = (e - 0.05) / 0.15,
+ *                                                                                    S(t) = 3 t^2 - 2 t^3 (smoothstep: continuous, flat at both ends);
+ *   e >= fullAt                                                                  -> g = maxSpread (4).
+ * A star whose uncertainty is unknown gets no spread: it is drawn as a thin ring (ringInnerCores x its core inside: no light),
+ * its light kept by an area-preserving map (rho = sqrt(r^2 - r0^2)).
+ */
+export const CERTAINTY = Object.freeze({ sharpBelow: 0.05, fullAt: 0.2, maxSpread: 4, ringInnerCores: 3 });
+/** Plain numbers for certaintySpread (the shader passes its own node operations: the same formula, written once). */
+export const NUMBER_OPS = Object.freeze({ sub: (a, b) => a - b, div: (a, b) => a / b, mul: (a, b) => a * b, add: (a, b) => a + b, clamp: (a, lo, hi) => Math.min(hi, Math.max(lo, a)) });
+export function certaintySpread(e, k = NUMBER_OPS) {
+  const { sharpBelow, fullAt, maxSpread } = CERTAINTY;
+  const t = k.clamp(k.div(k.sub(e, sharpBelow), fullAt - sharpBelow), 0, 1);
+  return k.add(1, k.mul(maxSpread - 1, k.mul(k.mul(t, t), k.sub(3, k.mul(2, t)))));
+}
+/** The relative error from the range attribute (dist16 / dist50 = 1 / (1 + e)). */
+export const relErrOfRange = (rangeLow) => 1 / rangeLow - 1;
+
+/**
+ * The light of a star's drawn profile summed over the screen (numerically, rings of width `step` px), as the fragment of the
+ * probe draws it: peak x exp(-(rho / c)^2) x smoothstep(0, 0.3, 1 - rho / R), nothing beyond R; widened by `spread` (core and
+ * edge x g, peak / g^2); with ringInner > 0, rho = sqrt(r^2 - r0^2) outside r0 and nothing inside. To check that neither the
+ * spread nor the ring adds or removes light.
+ */
+export function profileLight({ peak = 1, core, radius, spread = 1, ringInner = 0, step = 0.002 }) {
+  const c = core * spread; const R = radius * spread; const p = peak / (spread * spread);
+  const edge = (x) => { const t = Math.min(1, Math.max(0, x / 0.3)); return t * t * (3 - 2 * t); };
+  let sum = 0; const rMax = Math.sqrt(R * R + ringInner * ringInner);
+  for (let r = step / 2; r < rMax; r += step) {
+    if (r < ringInner) continue;
+    const rho = ringInner > 0 ? Math.sqrt(r * r - ringInner * ringInner) : r; if (rho > R) continue;
+    sum += p * Math.exp(-((rho / c) ** 2)) * edge(1 - rho / R) * 2 * Math.PI * r * step;
+  }
+  return sum;
+}
+/**
+ * The streak of a chosen star: from dist16 to dist84 on the line from the Sun through the star (the 68 % interval of its parallax,
+ * 1000 / (parallax + error) .. 1000 / (parallax - error), as drawn by today's streaks), not lengthened. position: its dist50 place.
+ */
+export function selectionStreak(position, rangeLow, rangeHigh) {
+  const d = Math.hypot(...position);
+  return { near: position.map((v) => v * rangeLow), far: position.map((v) => v * rangeHigh), nearPc: d * rangeLow, farPc: d * rangeHigh, lengthPc: d * (rangeHigh - rangeLow) };
+}
+
 /** A small deterministic generator (mulberry32): the same stress test on every run. */
 export function prng(seed) {
   let a = seed >>> 0;

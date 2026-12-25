@@ -14,6 +14,7 @@
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
 import { ETA, RHO } from './probe-lod-math.js';
+import { CERTAINTY, certaintySpread } from './probe-math.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, instancedBufferAttribute,
   exp, exp2, log2, sqrt, min, max, clamp, mix, smoothstep, length, dot, PI } = THREE.TSL;
@@ -26,7 +27,8 @@ const NEAR_W = 1e-4; // an end behind this (clip w) is moved onto it along the s
  * linear sRGB), absG (float), viewport (uniform vec2, px), dpr (uniform float); weight (float node, 1 by default): the share of
  * the star's light drawn; debugTint (vec3 node or null): when given, the colour of the star is replaced by it (same light).
  */
-export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null }) {
+export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null, certainty = false }) {
+  if (certainty) return certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint });
   const vAlong = varying(float(0), 'vAlong'); const vAcross = varying(float(0), 'vAcross'); const vLength = varying(float(0), 'vLength');
   const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
   const m = new THREE.NodeMaterial();
@@ -68,6 +70,56 @@ export function streakMaterial({ position: aPos, range: aRange, colour: aColour,
     const dist = length(vec2(dx, vAcross)); const rb = dist.div(vBase);
     // STAR_FRAGMENT, its core term: exp(-(r / core)^2) x smoothstep(0, 0.3, 1 - rb); nothing beyond the disc.
     const k = exp(dist.div(vCore).mul(dist.div(vCore)).negate()).mul(smoothstep(0, 0.3, float(1).sub(rb))).mul(select(rb.greaterThan(1), float(0), float(1)));
+    return vec4(vTint.mul(k), 1);
+  })();
+  return m;
+}
+
+/**
+ * COS-V2-07 (?certainty=1, the default of the level-of-detail probe): every star a round point at its dist50 place, never
+ * stretched (no streak, so no "warp" when the camera is away from the Sun), widened after its certainty by certaintySpread
+ * (probe-math.js: sharp below 5 % relative distance error, as soft as it gets from 20 %): core and edge x g, peak / g^2, the
+ * light of the point kept exactly. A star whose uncertainty is unknown (colour.w = 0) is a thin ring: nothing inside
+ * CERTAINTY.ringInnerCores x its core, outside the profile at rho = sqrt(r^2 - r0^2) (an area-preserving map: the same light).
+ */
+const asNode = (x) => (typeof x === 'number' ? float(x) : x);
+const NODE_OPS = Object.freeze({ sub: (a, b) => asNode(a).sub(b), div: (a, b) => asNode(a).div(b), mul: (a, b) => asNode(a).mul(b), add: (a, b) => asNode(a).add(b), clamp: (a, lo, hi) => clamp(asNode(a), lo, hi) });
+function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint }) {
+  const vX = varying(float(0), 'vCertX'); const vY = varying(float(0), 'vCertY'); const vRing = varying(float(0), 'vRing');
+  const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
+  const m = new THREE.NodeMaterial();
+  m.transparent = true; m.depthTest = false; m.depthWrite = false;
+  m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
+  m.vertexNode = Fn(() => {
+    const eye = modelViewMatrix.mul(vec4(aPos, 1));
+    // The light, size, core and peak of STAR_VERTEX, as streakMaterial.
+    const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eye.xyz), 1e-6).div(10))));
+    const lightRaw = select(aAbsG.greaterThan(90), float(BRIGHTNESS.unknown), exp2(float((-0.4 * BRIGHTNESS.exponent) / LOG10).mul(mag.sub(BRIGHTNESS.zero))));
+    const light = min(lightRaw, DISC_LIGHT);
+    const size = clamp(sqrt(light).mul(POINT_PX.scale), POINT_PX.min, POINT_PX.max);
+    const core = uDpr.mul(min(sqrt(light).add(0.6), 6));
+    const radius = max(size.mul(0.5).mul(uDpr), core.mul(RHO));
+    const peak = min(light.mul(HALO.peak), 5);
+    // The certainty: e = sigma_d / d from the range (dist16 / dist50 = 1 / (1 + e)); unknown (colour.w = 0): no spread, a ring.
+    const known = aColour.w.greaterThan(0.5);
+    const g = select(known, certaintySpread(float(1).div(max(aRange.x, 1e-6)).sub(1), NODE_OPS), float(1));
+    const ring = select(known, float(0), core.mul(CERTAINTY.ringInnerCores));
+    const coreG = core.mul(g); const radiusG = radius.mul(g); const reach = sqrt(radiusG.mul(radiusG).add(ring.mul(ring)));
+    const clip = cameraProjectionMatrix.mul(eye); const hidden = clip.w.lessThan(NEAR_W);
+    const s = clip.xy.div(clip.w).mul(0.5).add(0.5).mul(uViewport);
+    const offset = positionGeometry.xy.mul(reach); const p = s.add(offset);
+    vX.assign(offset.x); vY.assign(offset.y); vRing.assign(ring); vCore.assign(coreG); vBase.assign(radiusG);
+    const tint = debugTint ? debugTint.mul(dot(aColour.xyz, vec3(0.2126, 0.7152, 0.0722))) : aColour.xyz;
+    const shown = select(hidden, float(0), float(1)).mul(weight ?? float(1));
+    vTint.assign(tint.mul(peak.div(g.mul(g))).mul(shown));
+    const ndc = p.div(uViewport).mul(2).sub(1);
+    return select(hidden.or(shown.lessThanEqual(0)), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
+  })();
+  m.fragmentNode = Fn(() => {
+    const r2 = vX.mul(vX).add(vY.mul(vY));
+    const rho = sqrt(max(r2.sub(vRing.mul(vRing)), 0)); const inside = r2.lessThan(vRing.mul(vRing));
+    const rb = rho.div(vBase);
+    const k = exp(rho.div(vCore).mul(rho.div(vCore)).negate()).mul(smoothstep(0, 0.3, float(1).sub(rb))).mul(select(rb.greaterThan(1).or(inside), float(0), float(1)));
     return vec4(vTint.mul(k), 1);
   })();
   return m;

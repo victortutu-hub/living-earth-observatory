@@ -7,7 +7,7 @@ import { PER_LEVEL, levelsOf, summariseBlock } from '../src/lab/cosmos-probe/pro
 import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, createLevelLoader, cubeLayout, decodeLight, decodeRecords, drawnDigest, encodeLight, encodeRecords, interleave, levelStarSink, lightFrom, packKeys, planRanges, recordAt, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
 import { inBlock, partition, toLevels } from '../tools/cosmos-tiles-build.mjs';
 import { packs as estimatePacks } from '../tools/cosmos-hosting-estimate.mjs';
-import { rangeOf } from '../tools/cosmos-probe/run-probe.mjs';
+import { rangeOf } from '../tools/dev-server.mjs';
 
 const grey = () => [0.5, 0.5, 0.5];
 const COLOURS = { colourOf: (bpRp) => (bpRp === null ? [0.5, 0.5, 0.5] : [Math.min(1, 0.2 + bpRp / 4), 0.5, 0.4]), colourOfBV: () => [1, 0.2, 0.1] };

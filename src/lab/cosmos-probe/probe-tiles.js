@@ -95,7 +95,9 @@ export function starTables(colourOf) {
 /** Puts star k from its quantised values (x, y, z on 16 bits in the cube [c - h, c + h]; the bytes of BP-RP, M_G, relErr). */
 export function putStar(out, k, t, center, half, xq, yq, zq, bpRpB, absGB, relErrB) {
   out.position[k * 3] = decodeCoord(xq, center[0], half); out.position[k * 3 + 1] = decodeCoord(yq, center[1], half); out.position[k * 3 + 2] = decodeCoord(zq, center[2], half);
-  const c = t.colourByte[bpRpB]; out.colour[k * 4] = c[0]; out.colour[k * 4 + 1] = c[1]; out.colour[k * 4 + 2] = c[2]; out.colour[k * 4 + 3] = 255;
+  // COS-V2-07: the fourth colour byte says whether the distance uncertainty is known (255) or not (0: relErr byte missing; the
+  // probe draws such a star as a ring, never with an invented spread). Not a colour: the shaders use only the first three.
+  const c = t.colourByte[bpRpB]; out.colour[k * 4] = c[0]; out.colour[k * 4 + 1] = c[1]; out.colour[k * 4 + 2] = c[2]; out.colour[k * 4 + 3] = relErrB === BYTE.missing ? 0 : 255;
   out.absG[k] = t.absByte[absGB];
   const e = t.errByte[relErrB]; // dist16 / dist50 = parallax / (parallax + error) = 1 / (1 + e); dist84: 1 / (1 - e)
   out.range[k * 2] = e === null ? 1 : 1 / (1 + e); out.range[k * 2 + 1] = e === null || e >= 1 ? 1 : 1 / (1 - e);
