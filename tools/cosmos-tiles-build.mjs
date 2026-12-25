@@ -21,7 +21,8 @@
 //     dropped (the app keeps the Hipparcos star). Checks: tools/cosmos-tiles-checks.mjs (3a, 3b, 3c), after the build and --check.
 //   - In every block the stars not from Gaia come first ("protected": always drawn as stars, never summed), then by luminosity.
 //   - The 9 bytes per star do not change: the source, the HIP number and B-V of the 88 are a table of tiles.json (nonGaia).
-//   - tiles-check.bin (next to the tiles, for the checks only, not read by the probe): the source_id of every star (BigInt64 LE,
+//   - tiles-check.bin (next to the tiles, for the checks; COS-V2-07: the level-format probe also reads it, 8 bytes at k x 8, the
+//     Gaia DR4 source_id of a star the visitor chooses, only when the server answers ranges): the source_id of every star (BigInt64 LE,
 //     0 = not from Gaia), then one byte per star: 1 if the star passes the app's criterion (one of the 88, or a Gaia star with
 //     parallax >= 10 and parallax_over_error >= 20 that the app does not drop).
 // Tree:a cube of 600 pc around the Sun, each cube cut in 8 while it holds more than leafMax stars (65 536: with 16 384 the cubes were 1 170 draws, and the

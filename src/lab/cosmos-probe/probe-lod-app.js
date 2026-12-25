@@ -14,7 +14,8 @@
 //                            time to the first complete frame, the frame times, a digest of the stars drawn (window.__probe.measure).
 // COS-V2-07: ?certainty=1 (the default)  the stars soft after the certainty of their distance (probe-math.js certaintySpread:
 //                            sharp below 5 % relative error, softer up to 20 %), round, never stretched; the stars whose
-//                            uncertainty is unknown as thin rings; a legend (?legend=0 hides it). A click on a star shows its
+//                            uncertainty is unknown marked by a ring drawn over the image (COS-V2-07b: an annotation, not
+//                            light; no light at all when their magnitude is unknown too); a legend (?legend=0 hides it). A click on a star shows its
 //                            streak (dist16 .. dist84 on the Sun-star line) and what it is; a click in empty space hides it.
 //                            window.__probeSelect('auto' | { x, y } | { k } | null) does the same for the runner.
 //            ?certainty=0    today's drawing: every star a streak of its 68 % interval (for comparison).
@@ -26,7 +27,7 @@ import { readTiles, starArrays, starTables } from './probe-tiles.js';
 import { createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
-import { PICK_MAX_MAG, PICK_RADIUS_PX, apparentMag, describeStar, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
+import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, describeStar, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
 const ASSETS = new URL('../../../assets/cosmos/', import.meta.url);
 const TILES = new URL('../../../tmp/cos-v2-03/', import.meta.url);
@@ -145,7 +146,7 @@ function showLegend(certainty) {
   const svg = (body) => `<svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:6px">${body}</svg>`;
   el.innerHTML = `<div>${svg('<circle cx="7" cy="7" r="2.2" fill="#fff"/>')}sharp = distance measured to better than 5 %</div>`
     + `<div>${svg('<defs><radialGradient id="probeSoft"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><circle cx="7" cy="7" r="6.5" fill="url(#probeSoft)"/>')}soft = less certain</div>`
-    + `<div>${svg('<circle cx="7" cy="7" r="4.5" fill="none" stroke="#fff" stroke-width="1.2"/>')}ring = uncertainty unknown</div>`
+    + `<div>${svg('<circle cx="7" cy="7" r="5.5" fill="none" stroke="#ebeef5" stroke-width="1.5"/>')}ring = uncertainty unknown</div>`
     + '<div style="color:#9ca3af;margin-top:4px">click a star: its distance interval as a streak towards Earth</div>';
   document.body.append(el);
 }
@@ -154,8 +155,22 @@ function showLegend(certainty) {
  * COS-V2-07: click picking on the drawn stars. A click on a star (the brightest within PICK_RADIUS_PX, not fainter than PICK_MAX_MAG) sets its streak and the box (bottom right)
  * with its name or ID; a click in empty space hides both. window.__probeSelect does the same for the runner.
  */
-function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null }) {
+function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null, certainty = false }) {
   let view = firstView;
+  // COS-V2-07b: the rings of the stars whose uncertainty is unknown, an annotation on a 2D layer over the image (never light).
+  const layer = document.createElement('canvas'); layer.id = 'probeAnnotations';
+  const ratio = window.devicePixelRatio || 1; layer.width = Math.round(width * ratio); layer.height = Math.round(height * ratio);
+  Object.assign(layer.style, { position: 'fixed', left: '0', top: '0', width: `${width}px`, height: `${height}px`, pointerEvents: 'none', zIndex: 8 });
+  document.body.append(layer);
+  function drawRings() {
+    const ctx = layer.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
+    if (!certainty) { state.rings = []; return; }
+    const marks = ringMarks({ stars, ranges: r.drawnRanges(), vp: r.viewProjection(), width, height, nonGaia });
+    ctx.strokeStyle = RING_ANNOTATION.colour; ctx.lineWidth = RING_ANNOTATION.lineWidthPx;
+    for (const m of marks) { ctx.beginPath(); ctx.arc(m.x, m.y, RING_ANNOTATION.radiusPx, 0, 2 * Math.PI); ctx.stroke(); }
+    state.rings = marks;
+  }
+  drawRings();
   const box = document.createElement('div'); box.id = 'probeSelection';
   Object.assign(box.style, { position: 'fixed', right: '12px', bottom: '12px', maxWidth: '560px', padding: '8px 12px', font: '13px/1.45 system-ui, sans-serif', color: '#fde68a', background: 'rgba(10, 12, 20, 0.85)', border: '1px solid #b45309', borderRadius: '6px', zIndex: 9, display: 'none', pointerEvents: 'none' });
   document.body.append(box);
@@ -195,8 +210,11 @@ function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGa
     const p = [stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]]; const d = p.map((v, i) => v - view.position[i]);
     view = { position: view.position, forward: unit(d), fovDeg }; await show(view);
     if (state.selection?.k !== undefined) await choose(state.selection.k); else r.render();
+    drawRings();
     const at = projectPoint(r.viewProjection(), ...p, width, height); return at ? { x: at.x, y: at.y } : null;
   };
+  /** For the captures: the brightest drawn star with a large known uncertainty and a clear colour (probe-select.js brightestDiffuse). */
+  window.__probeFindDiffuse = (opts = {}) => brightestDiffuse({ ...frame(), ...opts });
   /** For the runner: star k of a star not from Gaia (its key), when it is drawn now; null otherwise (not loaded or not in view). */
   window.__probeKeyOf = (key) => {
     const e = (nonGaia ?? []).find((x) => x.key === key); if (!e) return null;
@@ -280,7 +298,7 @@ export async function runLod({ q, say, state, $ }) {
       state.status = 'done';
     } else {
       state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
-      enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia, sourceIdOf, state, show: levelShow });
+      enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia, sourceIdOf, state, show: levelShow, certainty });
     }
     return;
   }
@@ -356,5 +374,5 @@ export async function runLod({ q, say, state, $ }) {
   const c = choose(mode, LOD_VIEWS[viewName]); await r.compile(); r.render(); await r.finish();
   state.status = 'drawn'; state.drawn = { view: viewName, mode, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false };
   say(`drawn: view ${viewName}, ${describe(c)}`);
-  enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia: meta.nonGaia, sourceIdOf: null, state });
+  enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia: meta.nonGaia, sourceIdOf: null, state, certainty });
 }

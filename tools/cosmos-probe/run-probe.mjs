@@ -17,6 +17,8 @@
 // the level format, in Edge, WebGPU: per view and mode the frame times and the light of the frame (from a cold start), then the
 // captures of the 3 views in both modes and of one chosen star with its streak (a click in empty space and on the star tested
 // too). Its server is tools/dev-server.mjs (Range: 206) on --port (8768 by default), stopped at the end. Writes tmp/cos-v2-07/.
+// COS-V2-07b: --certainty-b the same measurements, then the captures of the corrections (the near view with theta Sco, the view
+// from 150 pc, the brightest soft coloured star, the rings of mu Ori B and gam02 Leo seen closely); writes tmp/cos-v2-07b/.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,10 +26,11 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../dev-server.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const CERTAINTY = process.argv.includes('--certainty');
+const CERTAINTY_B = process.argv.includes('--certainty-b');
+const CERTAINTY = process.argv.includes('--certainty') || CERTAINTY_B;
 const LEVELS = process.argv.includes('--levels') || CERTAINTY;
 const LOD = process.argv.includes('--lod') || LEVELS;
-const OUT = path.join(ROOT, 'tmp', CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
+const OUT = path.join(ROOT, 'tmp', CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORT = Number(arg('port', CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
 const BROWSERS = {
@@ -206,6 +209,7 @@ async function runCertainty(b, entry, server) {
   }
   if (process.argv.includes('--no-captures')) return;
   entry.captures = {};
+  if (CERTAINTY_B) { await capturesB(b, entry, one); return; }
   for (const [view, file] of VIEWS) for (const certainty of ['1', '0']) {
     const name = `certainty-${certainty}-${file}`;
     const row = await one({ view, certainty, panel: '0' }, `capture ${name}`); await sleep(500);
@@ -242,10 +246,33 @@ async function runCertainty(b, entry, server) {
   }
 }
 
+/** COS-V2-07b: the captures of the corrections (certainty=1). */
+async function capturesB(b, entry, one) {
+  const shot = async (name) => { await sleep(600); await b.capture(path.join(OUT, `${name}.png`)); return `${name}.png`; };
+  const state = () => b.evaluate('JSON.parse(JSON.stringify({ rings: window.__probe.rings ?? null, selection: window.__probe.selection ?? null }))');
+  for (const [view, name] of [['near', 'near-sun-certainty-1'], ['out150', '150pc-outward-certainty-1'], ['outside', 'outside-300pc-certainty-1']]) {
+    const row = await one({ view, certainty: '1', panel: '0' }, `capture ${name}`);
+    const capture = await shot(name); const st = await state();
+    const diffuse = view === 'near' ? await b.evaluate('JSON.parse(JSON.stringify(window.__probeFindDiffuse()))') : null;
+    entry.captures[name] = { capture, drawn: row.drawn ?? row.error, rings: st.rings, diffuse };
+    console.log(`  ${capture}: rings ${JSON.stringify(st.rings)}${diffuse ? `; brightest soft coloured star ${JSON.stringify(diffuse)}` : ''}`);
+  }
+  // The rings, closely: the camera of the near view turned towards each star (3 degrees).
+  for (const key of ['* mu. Ori B', '* gam02 Leo']) {
+    await one({ view: 'near', certainty: '1', panel: '0' }, `capture ring ${key}`);
+    const k = await b.evaluate(`window.__probeKeyOf(${JSON.stringify(key)})`);
+    if (k === null) { console.log(`  ${key}: not drawn in the near view`); entry.captures[`ring ${key}`] = null; continue; }
+    const at = await b.evaluate(`window.__probeLookAt(${k}, 3).then((p) => JSON.parse(JSON.stringify(p)))`);
+    const name = `ring-${key.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}`; const capture = await shot(name); const st = await state();
+    entry.captures[`ring ${key}`] = { k, capture, screen: at, rings: st.rings };
+    console.log(`  ${capture}: star at ${JSON.stringify(at)}; rings ${JSON.stringify(st.rings)}`);
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
+  const results = { task: CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);

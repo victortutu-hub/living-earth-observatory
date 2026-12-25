@@ -82,11 +82,51 @@ export function describeStar(facts, { nonGaia = null, sourceId = null } = {}) {
   const lines = [name];
   if (!facts.known) {
     lines.push(`distance ${facts.distPc.toFixed(1)} pc; its uncertainty is unknown${nonGaia ? ` (${nonGaia.sourceName} gives a parallax of ${nonGaia.parallaxMas} mas, no error)` : ''}`);
-    lines.push('Drawn as a ring: no spread and no streak are invented for it.');
+    lines.push('Marked by a ring: no spread, no streak and no light are invented for it.');
     return lines;
   }
   const s = facts.streak;
   lines.push(`distance ${facts.distPc.toFixed(1)} pc; 68 % interval ${s.nearPc.toFixed(1)} – ${s.farPc.toFixed(1)} pc (relative error ${(100 * facts.relErr).toFixed(1)} %)`);
   lines.push(nonGaia ? `The streak points to Earth: that is the line along which the distance was measured (${nonGaia.sourceName}, not Gaia).` : STREAK_EXPLANATION);
   return lines;
+}
+
+/**
+ * COS-V2-07b: the ring of a star whose uncertainty is unknown is an annotation over the image (a 2D layer of the page, never in the
+ * accumulated light): a thin circle of fixed contrast, always visible, the same on every star.
+ */
+export const RING_ANNOTATION = Object.freeze({ radiusPx: 7, lineWidthPx: 1.5, colour: 'rgba(235, 238, 245, 0.95)' });
+/**
+ * Where the rings go: every star not from Gaia whose uncertainty is unknown (nonGaia entries), when it is drawn now (one of the
+ * ranges) and in front of the camera, inside the screen. [{ k, key, x, y }] in CSS px.
+ */
+export function ringMarks({ stars, ranges, vp, width, height, nonGaia }) {
+  const marks = [];
+  for (const e of nonGaia ?? []) {
+    if (e.uncertainty !== 'unknown') continue;
+    const k = stars.blocks[e.block].first + e.index;
+    if (!ranges.some((p) => k >= p.first && k < p.first + p.count)) continue;
+    const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
+    if (p && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height) marks.push({ k, key: e.key, x: p.x, y: p.y });
+  }
+  return marks;
+}
+
+/**
+ * For the captures: the drawn star with a known, large uncertainty (relErr >= minRelErr) and a clear colour (red / blue >=
+ * minRedOverBlue in its colour bytes) that is brightest as seen from `eye`, inside the screen (margin px). null when none.
+ */
+export function brightestDiffuse({ stars, ranges, vp, width, height, eye, minRelErr = 0.12, minRedOverBlue = 1.8, margin = 60 }) {
+  let best = null;
+  for (const part of ranges) {
+    for (let k = part.first; k < part.first + part.count; k += 1) {
+      if (stars.colour[k * 4 + 3] === 0 || relErrOfRange(stars.range[k * 2]) < minRelErr) continue;
+      if (stars.colour[k * 4] < minRedOverBlue * Math.max(1, stars.colour[k * 4 + 2])) continue;
+      const mag = apparentMag(stars, k, eye); if (best && mag >= best.mag) continue;
+      const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
+      if (!p || p.x < margin || p.x > width - margin || p.y < margin || p.y > height - margin) continue;
+      best = { k, mag, x: p.x, y: p.y, colour: [stars.colour[k * 4], stars.colour[k * 4 + 1], stars.colour[k * 4 + 2]], relErr: relErrOfRange(stars.range[k * 2]) };
+    }
+  }
+  return best;
 }

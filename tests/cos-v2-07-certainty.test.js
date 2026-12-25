@@ -1,32 +1,35 @@
 // COS-V2-07: the stars soft after the certainty of their distance, in the probe. The one transition function (relative error of
-// the distance -> spread), the light kept by the spread and by the ring, the stars whose uncertainty is unknown (no invented
-// spread, no streak), the streak of a chosen star (dist16 .. dist84 on the Sun-star line, not lengthened), the click picking and
+// the distance -> spread; COS-V2-07b: at most 2.5), the light and the colour kept by the spread, the stars whose uncertainty is
+// unknown (no invented spread, streak or light; their ring an annotation over the image, not light), the streak of a chosen star (dist16 .. dist84 on the Sun-star line, not lengthened), the click picking and
 // the dev server's paths. Pure functions; the drawing itself is measured in the browser (tools/cosmos-probe/run-probe.mjs --certainty).
 import { describe, expect, it } from 'vitest';
-import { CERTAINTY, NUMBER_OPS, certaintySpread, profileLight, relErrOfRange, selectionStreak } from '../src/lab/cosmos-probe/probe-math.js';
+import { CERTAINTY, NUMBER_OPS, certaintySpread, certaintyStyle, profileAt, profileLight, relErrOfRange, selectionStreak } from '../src/lab/cosmos-probe/probe-math.js';
 import { BYTE, encodeRelErr, decodeRelErr, putStar, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { RHO } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { PICK_MAX_MAG, STREAK_EXPLANATION, describeStar, longestStreak, pickStar, projectPoint, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
+import { PICK_MAX_MAG, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
 import { fileOf } from '../tools/dev-server.mjs';
 
 const close = (a, b, rel) => Math.abs(a - b) <= rel * Math.abs(b);
 
 describe('COS-V2-07 the transition function (relative distance error -> spread)', () => {
-  it('is sharp up to 5 %, at its maximum from 20 %, a smoothstep between', () => {
-    expect(CERTAINTY).toEqual({ sharpBelow: 0.05, fullAt: 0.2, maxSpread: 4, ringInnerCores: 3 });
+  it('is sharp up to 5 %, at its maximum (COS-V2-07b: 2.5) from 20 %, g = 1 + 1.5 S(t) between', () => {
+    expect(CERTAINTY).toEqual({ sharpBelow: 0.05, fullAt: 0.2, maxSpread: 2.5 });
     expect(certaintySpread(0)).toBe(1);
     expect(certaintySpread(0.01)).toBe(1);
     expect(certaintySpread(0.05)).toBe(1);
-    expect(certaintySpread(0.125)).toBeCloseTo(2.5, 12); // the middle: S(1/2) = 1/2
-    expect(certaintySpread(0.2)).toBe(4);
-    expect(certaintySpread(0.3)).toBe(4);
-    expect(certaintySpread(1)).toBe(4);
-    const t = 0.25; expect(certaintySpread(0.05 + 0.15 * t)).toBeCloseTo(1 + 3 * (3 * t * t - 2 * t * t * t), 12);
+    expect(certaintySpread(0.125)).toBeCloseTo(1.75, 12); // the middle: S(1/2) = 1/2
+    expect(certaintySpread(0.2)).toBe(2.5);
+    expect(certaintySpread(0.3)).toBe(2.5);
+    expect(certaintySpread(1)).toBe(2.5);
+    const t = 0.25; expect(certaintySpread(0.05 + 0.15 * t)).toBeCloseTo(1 + 1.5 * (3 * t * t - 2 * t * t * t), 12);
+  });
+  it('never goes above the cap of 2.5 nor below 1, whatever the error', () => {
+    for (let e = -0.5; e <= 3; e += 0.001) { const g = certaintySpread(e); expect(g).toBeGreaterThanOrEqual(1); expect(g).toBeLessThanOrEqual(2.5); }
   });
   it('grows monotonically and continuously, flat at both thresholds', () => {
     let prev = certaintySpread(0); let maxJump = 0;
     for (let e = 0; e <= 0.3; e += 1e-4) { const g = certaintySpread(e); expect(g).toBeGreaterThanOrEqual(prev - 1e-12); maxJump = Math.max(maxJump, g - prev); prev = g; }
-    expect(maxJump).toBeLessThan(4e-3); // at most 1.5 x 3 / 0.15 x 1e-4 per step
+    expect(maxJump).toBeLessThan(2e-3); // at most 1.5 x 1.5 / 0.15 x 1e-4 per step
     const h = 1e-6;
     expect((certaintySpread(0.05 + h) - certaintySpread(0.05)) / h).toBeLessThan(1e-3);
     expect((certaintySpread(0.2) - certaintySpread(0.2 - h)) / h).toBeLessThan(1e-3);
@@ -43,19 +46,20 @@ describe('COS-V2-07 the transition function (relative distance error -> spread)'
   });
 });
 
-describe('COS-V2-07 the light is kept (the spread and the ring spread it, they neither add nor remove it)', () => {
+describe('COS-V2-07 the light and the colour are kept (the spread spreads them, it neither adds nor removes nor washes)', () => {
   // The cores and edges of the probe: a faint star (core 0.6 px, edge RHO x core), a brighter one (core 2 px, edge 9 px).
   const cases = [{ core: 0.6, radius: 0.6 * RHO }, { core: 2, radius: 9 }, { core: 4.5, radius: 4.5 * RHO }];
-  it('spread 1 .. 4: the same light within 1e-4', () => {
+  it('spread 1 .. 2.5: the same light within 1e-4', () => {
     for (const c of cases) {
       const point = profileLight({ ...c, spread: 1 });
-      for (const g of [1.3, 2.5, 4]) expect(Math.abs(profileLight({ ...c, spread: g }) / point - 1)).toBeLessThan(1e-4);
+      for (const g of [1.3, 1.75, 2.2, 2.5]) expect(Math.abs(profileLight({ ...c, spread: g }) / point - 1)).toBeLessThan(1e-4);
     }
   });
-  it('the ring of a star whose uncertainty is unknown: the same light as its point within 1e-4', () => {
-    for (const c of cases) {
-      const point = profileLight({ ...c }); const ring = profileLight({ ...c, ringInner: CERTAINTY.ringInnerCores * c.core });
-      expect(Math.abs(ring / point - 1)).toBeLessThan(1e-4);
+  it('the colour of a soft star is the same at its centre and at its edge, as for the sharp point (one factor on the three channels)', () => {
+    const red = [1, 0.566, 0.245]; // BP-RP 2.5 in the relation of the probe (linear sRGB)
+    for (const g of [1, 1.75, 2.5]) for (const r of [0, 1, 3, 6, 10]) {
+      const f = profileAt({ core: 2, radius: 9, spread: g }, r); if (f === 0) continue;
+      const rgb = red.map((c) => c * f); expect(rgb[1] / rgb[0]).toBeCloseTo(red[1], 12); expect(rgb[2] / rgb[0]).toBeCloseTo(red[2], 12);
     }
   });
 });
@@ -69,13 +73,29 @@ describe('COS-V2-07 stars whose uncertainty is unknown (mu Ori B, gam02 Leo)', (
     expect(out.colour[3]).toBe(255); expect(out.colour[7]).toBe(0);
     expect([out.range[2], out.range[3]]).toEqual([1, 1]);
   });
+  it('get no spread, no streak, and no invented light: their own light when their magnitude is known, none when it is not', () => {
+    expect(certaintyStyle({ uncertaintyKnown: false, magnitudeKnown: false })).toEqual({ spread: 1, light: 'none', ring: true });
+    expect(certaintyStyle({ uncertaintyKnown: false, magnitudeKnown: true })).toEqual({ spread: 1, light: 'own', ring: true });
+    expect(certaintyStyle({ uncertaintyKnown: true, magnitudeKnown: true, relErr: 0.3 })).toEqual({ spread: 2.5, light: 'own', ring: false });
+  });
+  it('their ring is an annotation of fixed contrast (~1.5 px), placed only on them, only when drawn and on the screen', () => {
+    expect(RING_ANNOTATION.lineWidthPx).toBe(1.5); expect(RING_ANNOTATION.radiusPx).toBeGreaterThan(4);
+    const stars = { ...starArrays(3), blocks: [{ first: 0, count: 3 }] };
+    stars.position.set([0, 0, -10, 1, 0, -10, 0, 0, 10]);
+    const vp = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0];
+    const nonGaia = [{ block: 0, index: 0, key: 'a', uncertainty: 'unknown' }, { block: 0, index: 1, key: 'b', uncertainty: 'known' }, { block: 0, index: 2, key: 'c', uncertainty: 'unknown' }];
+    const marks = ringMarks({ stars, ranges: [{ first: 0, count: 3 }], vp, width: 200, height: 200, nonGaia });
+    expect(marks.map((m) => m.key)).toEqual(['a']); // b: known; c: behind the camera
+    expect(marks[0].x).toBeCloseTo(100, 9); expect(marks[0].y).toBeCloseTo(100, 9);
+    expect(ringMarks({ stars, ranges: [{ first: 1, count: 2 }], vp, width: 200, height: 200, nonGaia })).toEqual([]); // not drawn
+  });
   it('get no spread, no streak, and say so', () => {
     const out = starArrays(1); putStar(out, 0, t, [0, 0, 0], 100, 40000, 32768, 32768, 10, 100, BYTE.missing);
     const f = starFacts(out, 0);
     expect(f.known).toBe(false); expect(f.relErr).toBeNull(); expect(f.streak).toBeNull();
     const lines = describeStar(f, { nonGaia: { key: '* mu. Ori B', mainId: '* mu. Ori B', hip: null, sourceName: 'GCNS missing list', parallaxMas: 21.69 } });
     expect(lines[0]).toBe('* mu. Ori B');
-    expect(lines.join(' ')).toMatch(/uncertainty is unknown/); expect(lines.join(' ')).toMatch(/ring/);
+    expect(lines.join(' ')).toMatch(/uncertainty is unknown/); expect(lines.join(' ')).toMatch(/ring/); expect(lines.join(' ')).toMatch(/no light are invented/);
     expect(lines.join(' ')).not.toMatch(/streak points/);
   });
 });
@@ -126,6 +146,13 @@ describe('COS-V2-07 picking a star with a click', () => {
     expect(PICK_MAX_MAG).toBe(8);
     expect(pickStar({ ...frame, x: 100, y: 100, maxMag: 4 }).k).toBe(1); // star 1: mag 2; star 0: mag 5
     expect(pickStar({ ...frame, x: 100, y: 100, maxMag: 1 })).toBeNull();
+  });
+  it('brightestDiffuse finds the brightest soft, clearly coloured star (for the captures)', () => {
+    const s = starArrays(2);
+    s.position.set([0, 0, -10, 0.5, 0, -10]); s.absG.set([1, 0]); s.range.set([1 / 1.15, 1 / 0.85, 1 / 1.15, 1 / 0.85]);
+    s.colour.set([255, 144, 62, 255, 200, 210, 255, 255]); // a red one and a white one
+    const best = brightestDiffuse({ stars: s, ranges: [{ first: 0, count: 2 }], vp: frame.vp, width: 200, height: 200, eye: [0, 0, 0], margin: 0 });
+    expect(best.k).toBe(0); expect(best.relErr).toBeCloseTo(0.15, 6);
   });
   it('longestStreak skips the stars whose uncertainty is unknown', () => {
     put(3, [5, 5, -10], 1, false);

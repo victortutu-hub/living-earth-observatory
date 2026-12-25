@@ -36,11 +36,12 @@ export function streakLight({ peak, corePx, lengthPx, step = 0.25 }) {
  *   e <= sharpBelow (0.05, the threshold of the app: parallax_over_error >= 20)  -> g = 1: a sharp point, as today;
  *   sharpBelow < e < fullAt (0.20)                                               -> g = 1 + (maxSpread - 1) S(t), t = (e - 0.05) / 0.15,
  *                                                                                    S(t) = 3 t^2 - 2 t^3 (smoothstep: continuous, flat at both ends);
- *   e >= fullAt                                                                  -> g = maxSpread (4).
- * A star whose uncertainty is unknown gets no spread: it is drawn as a thin ring (ringInnerCores x its core inside: no light),
- * its light kept by an area-preserving map (rho = sqrt(r^2 - r0^2)).
+ *   e >= fullAt                                                                  -> g = maxSpread.
+ * COS-V2-07b: maxSpread 2.5 (was 4: a bright star at 4 x looked like a nebula), so g = 1 + 1.5 S(t).
+ * The spread scales the whole profile, the same factor on the three channels: the colour of the star is kept.
+ * A star whose uncertainty is unknown gets no spread (certaintyStyle) and its ring is an annotation over the image, not light.
  */
-export const CERTAINTY = Object.freeze({ sharpBelow: 0.05, fullAt: 0.2, maxSpread: 4, ringInnerCores: 3 });
+export const CERTAINTY = Object.freeze({ sharpBelow: 0.05, fullAt: 0.2, maxSpread: 2.5 });
 /** Plain numbers for certaintySpread (the shader passes its own node operations: the same formula, written once). */
 export const NUMBER_OPS = Object.freeze({ sub: (a, b) => a - b, div: (a, b) => a / b, mul: (a, b) => a * b, add: (a, b) => a + b, clamp: (a, lo, hi) => Math.min(hi, Math.max(lo, a)) });
 export function certaintySpread(e, k = NUMBER_OPS) {
@@ -50,22 +51,29 @@ export function certaintySpread(e, k = NUMBER_OPS) {
 }
 /** The relative error from the range attribute (dist16 / dist50 = 1 / (1 + e)). */
 export const relErrOfRange = (rangeLow) => 1 / rangeLow - 1;
+/**
+ * How the certainty drawing treats one star (the shader of probe-streaks.js certaintyMaterial makes the same choice, written with
+ * its node operations): uncertainty known -> spread certaintySpread(e), its light; unknown -> spread 1 (no invented spread), its
+ * light when its magnitude is known, NO light when it is not (no fixed stand-in light: only the ring annotation shows it).
+ */
+export function certaintyStyle({ uncertaintyKnown, magnitudeKnown, relErr = 0 }) {
+  if (uncertaintyKnown) return { spread: certaintySpread(relErr), light: magnitudeKnown ? 'own' : 'fixed (as before)', ring: false };
+  return { spread: 1, light: magnitudeKnown ? 'own' : 'none', ring: true };
+}
 
+/** The drawn profile at r px of the centre, per unit of the star's colour: peak / g^2 x exp(-(r / gc)^2) x smoothstep(0, 0.3, 1 - r / gR). */
+export function profileAt({ peak = 1, core, radius, spread = 1 }, r) {
+  const c = core * spread; const R = radius * spread; const x = 1 - r / R; if (x <= 0) return 0;
+  const t = Math.min(1, x / 0.3);
+  return (peak / (spread * spread)) * Math.exp(-((r / c) ** 2)) * t * t * (3 - 2 * t);
+}
 /**
  * The light of a star's drawn profile summed over the screen (numerically, rings of width `step` px), as the fragment of the
- * probe draws it: peak x exp(-(rho / c)^2) x smoothstep(0, 0.3, 1 - rho / R), nothing beyond R; widened by `spread` (core and
- * edge x g, peak / g^2); with ringInner > 0, rho = sqrt(r^2 - r0^2) outside r0 and nothing inside. To check that neither the
- * spread nor the ring adds or removes light.
+ * probe draws it (profileAt). To check that the spread neither adds nor removes light.
  */
-export function profileLight({ peak = 1, core, radius, spread = 1, ringInner = 0, step = 0.002 }) {
-  const c = core * spread; const R = radius * spread; const p = peak / (spread * spread);
-  const edge = (x) => { const t = Math.min(1, Math.max(0, x / 0.3)); return t * t * (3 - 2 * t); };
-  let sum = 0; const rMax = Math.sqrt(R * R + ringInner * ringInner);
-  for (let r = step / 2; r < rMax; r += step) {
-    if (r < ringInner) continue;
-    const rho = ringInner > 0 ? Math.sqrt(r * r - ringInner * ringInner) : r; if (rho > R) continue;
-    sum += p * Math.exp(-((rho / c) ** 2)) * edge(1 - rho / R) * 2 * Math.PI * r * step;
-  }
+export function profileLight({ peak = 1, core, radius, spread = 1, step = 0.002 }) {
+  let sum = 0;
+  for (let r = step / 2; r < radius * spread; r += step) sum += profileAt({ peak, core, radius, spread }, r) * 2 * Math.PI * r * step;
   return sum;
 }
 /**

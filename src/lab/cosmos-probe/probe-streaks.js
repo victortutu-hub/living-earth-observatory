@@ -14,7 +14,7 @@
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
 import { ETA, RHO } from './probe-lod-math.js';
-import { CERTAINTY, certaintySpread } from './probe-math.js';
+import { certaintySpread } from './probe-math.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, instancedBufferAttribute,
   exp, exp2, log2, sqrt, min, max, clamp, mix, smoothstep, length, dot, PI } = THREE.TSL;
@@ -78,14 +78,16 @@ export function streakMaterial({ position: aPos, range: aRange, colour: aColour,
 /**
  * COS-V2-07 (?certainty=1, the default of the level-of-detail probe): every star a round point at its dist50 place, never
  * stretched (no streak, so no "warp" when the camera is away from the Sun), widened after its certainty by certaintySpread
- * (probe-math.js: sharp below 5 % relative distance error, as soft as it gets from 20 %): core and edge x g, peak / g^2, the
- * light of the point kept exactly. A star whose uncertainty is unknown (colour.w = 0) is a thin ring: nothing inside
- * CERTAINTY.ringInnerCores x its core, outside the profile at rho = sqrt(r^2 - r0^2) (an area-preserving map: the same light).
+ * (probe-math.js: sharp below 5 % relative distance error, as soft as it gets from 20 %): core and edge x g, peak / g^2 on the
+ * three channels alike, so the light and the colour of the point are kept.
+ * COS-V2-07b: a star whose uncertainty is unknown (colour.w = 0) is a plain point (no spread), drawn with its own light when its
+ * magnitude is known and not at all when it is not (no fixed stand-in light); its ring is an annotation drawn over the image by
+ * the probe page, never light (probe-math.js certaintyStyle).
  */
 const asNode = (x) => (typeof x === 'number' ? float(x) : x);
 const NODE_OPS = Object.freeze({ sub: (a, b) => asNode(a).sub(b), div: (a, b) => asNode(a).div(b), mul: (a, b) => asNode(a).mul(b), add: (a, b) => asNode(a).add(b), clamp: (a, lo, hi) => clamp(asNode(a), lo, hi) });
 function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint }) {
-  const vX = varying(float(0), 'vCertX'); const vY = varying(float(0), 'vCertY'); const vRing = varying(float(0), 'vRing');
+  const vX = varying(float(0), 'vCertX'); const vY = varying(float(0), 'vCertY');
   const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
   const m = new THREE.NodeMaterial();
   m.transparent = true; m.depthTest = false; m.depthWrite = false;
@@ -100,15 +102,15 @@ function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weig
     const core = uDpr.mul(min(sqrt(light).add(0.6), 6));
     const radius = max(size.mul(0.5).mul(uDpr), core.mul(RHO));
     const peak = min(light.mul(HALO.peak), 5);
-    // The certainty: e = sigma_d / d from the range (dist16 / dist50 = 1 / (1 + e)); unknown (colour.w = 0): no spread, a ring.
+    // The certainty: e = sigma_d / d from the range (dist16 / dist50 = 1 / (1 + e)); unknown (colour.w = 0): no spread.
     const known = aColour.w.greaterThan(0.5);
     const g = select(known, certaintySpread(float(1).div(max(aRange.x, 1e-6)).sub(1), NODE_OPS), float(1));
-    const ring = select(known, float(0), core.mul(CERTAINTY.ringInnerCores));
-    const coreG = core.mul(g); const radiusG = radius.mul(g); const reach = sqrt(radiusG.mul(radiusG).add(ring.mul(ring)));
-    const clip = cameraProjectionMatrix.mul(eye); const hidden = clip.w.lessThan(NEAR_W);
+    const invented = known.not().and(aAbsG.greaterThan(90)); // unknown uncertainty and unknown magnitude: no light at all
+    const coreG = core.mul(g); const radiusG = radius.mul(g);
+    const clip = cameraProjectionMatrix.mul(eye); const hidden = clip.w.lessThan(NEAR_W).or(invented);
     const s = clip.xy.div(clip.w).mul(0.5).add(0.5).mul(uViewport);
-    const offset = positionGeometry.xy.mul(reach); const p = s.add(offset);
-    vX.assign(offset.x); vY.assign(offset.y); vRing.assign(ring); vCore.assign(coreG); vBase.assign(radiusG);
+    const offset = positionGeometry.xy.mul(radiusG); const p = s.add(offset);
+    vX.assign(offset.x); vY.assign(offset.y); vCore.assign(coreG); vBase.assign(radiusG);
     const tint = debugTint ? debugTint.mul(dot(aColour.xyz, vec3(0.2126, 0.7152, 0.0722))) : aColour.xyz;
     const shown = select(hidden, float(0), float(1)).mul(weight ?? float(1));
     vTint.assign(tint.mul(peak.div(g.mul(g))).mul(shown));
@@ -116,10 +118,9 @@ function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weig
     return select(hidden.or(shown.lessThanEqual(0)), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
   })();
   m.fragmentNode = Fn(() => {
-    const r2 = vX.mul(vX).add(vY.mul(vY));
-    const rho = sqrt(max(r2.sub(vRing.mul(vRing)), 0)); const inside = r2.lessThan(vRing.mul(vRing));
-    const rb = rho.div(vBase);
-    const k = exp(rho.div(vCore).mul(rho.div(vCore)).negate()).mul(smoothstep(0, 0.3, float(1).sub(rb))).mul(select(rb.greaterThan(1).or(inside), float(0), float(1)));
+    // STAR_FRAGMENT, its core term, widened: exp(-(r / gc)^2) x smoothstep(0, 0.3, 1 - r / gR); nothing beyond the edge.
+    const r = sqrt(vX.mul(vX).add(vY.mul(vY))); const rb = r.div(vBase);
+    const k = exp(r.div(vCore).mul(r.div(vCore)).negate()).mul(smoothstep(0, 0.3, float(1).sub(rb))).mul(select(rb.greaterThan(1), float(0), float(1)));
     return vec4(vTint.mul(k), 1);
   })();
   return m;
