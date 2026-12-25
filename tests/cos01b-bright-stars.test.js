@@ -21,10 +21,12 @@ describe('COS-01b: the 92 bright stars', () => {
     const h = meta.hipparcos;
     const placed = stars.map((s, i) => ({ ...s, i })).filter((s) => s.source !== 'Gaia DR4');
     expect(h.stars).toBe(92);
-    expect(placed.length + h.excluded.length).toBe(92);
+    // COS-DUP-01: a star of the list that is one star with a Gaia star whose record is kept (theta1 Eri) is not placed as Hipparcos.
+    const asGaia = meta.sameStar.pairs.filter((p) => p.keep === 'gaia').length; expect(asGaia).toBe(1);
+    expect(placed.length + h.excluded.length + asGaia).toBe(92);
     const whole = placed.filter((s) => s.source !== 'GCNS missing list' && s.gMag !== null && s.dist16 !== null && s.dist84 !== null && s.colorSource === 'bV');
     expect(whole.length).toBe(h.complete);
-    expect(h.complete + h.excluded.length + h.incomplete.length).toBe(92);
+    expect(h.complete + h.excluded.length + h.incomplete.length + asGaia).toBe(92);
     for (const x of h.excluded) { expect(x.parallaxMas).toBeLessThan(10); expect(x.reason).toContain('beyond 100 pc'); expect(full.byName(x.name.slice(2))).toBeNull(); }
     for (const x of h.incomplete) { expect(x.missing.length).toBeGreaterThan(0); expect(x.reason.length).toBeGreaterThan(20); expect(full.byName(x.name.slice(2))).not.toBeNull(); }
     expect(h.parallaxEqualToTheList).toBe(76); // every star whose list parallax cites van Leeuwen 2007 has that very value under its HIP number

@@ -37,7 +37,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FIGURES_RECORDED, GALACTIC_MATRIX, MOTION_RECORDED, RECORDED, SELECTION, addHipparcos, brightMissing, counterparts, dropDuplicates, icrsToGalactic, openSources, parseCsv, readVizier, selectGaia } from './build-cosmos.mjs';
+import { FIGURES_RECORDED, GALACTIC_MATRIX, MOTION_RECORDED, RECORDED, SELECTION, addHipparcos, brightMissing, counterparts, dropDuplicates, icrsToGalactic, oneRecordPerStar, openSources, parseCsv, readVizier, selectGaia } from './build-cosmos.mjs';
 import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
 import { SAME_PLACE, compareIds, duplicateIds, hipLinks, identifierCounterparts, matchExtras, placeCounterparts, samePlace } from './cosmos-tiles-checks.mjs';
@@ -297,12 +297,14 @@ function build() {
   const sources = openSources(SOURCE, { ...RECORDED, ...LINK_FILES });
   const gcns = gcnsDistances(sources);
   // The app's own set (build-cosmos, the same functions on the same files): its Gaia stars, the pairs it drops, the 88 not from Gaia.
-  const app = selectGaia(sources, gcns); const appIds = new Set(app.stars.map((s) => s.id));
+  const app = selectGaia(sources, gcns);
   const gcnsMissing = sources.csv('gcns-missing.csv');
   const listed = brightMissing(gcnsMissing, app.stars);
   const hipparcos = addHipparcos(listed.kept, { index: readVizier(sources.text('bayer-flamsteed-hip.tsv')), newReduction: readVizier(sources.text('hip-new-reduction.tsv')), main: readVizier(sources.text('hip-main.tsv')) });
-  const extras = hipparcos.kept.map(extraStar);
-  log(`app: ${app.stars.length} Gaia stars (${app.dropped.size} dropped as duplicates), ${extras.length} not from Gaia`);
+  // COS-DUP-01: one record per star, as the app (a Gaia record the app drops is not a star of the app; it goes as a counterpart below).
+  const one = oneRecordPerStar(app.stars, hipparcos.kept, sources); const appIds = new Set(one.gaiaStars.map((s) => s.id));
+  const extras = one.aux.map(extraStar);
+  log(`app: ${one.gaiaStars.length} Gaia stars (${app.dropped.size} dropped as duplicates, ${one.dropGaia.size} as the same star as a Hipparcos one), ${extras.length} not from Gaia (${one.dropHip.size} kept as Gaia)`);
   const inner = selectInner(sources, gcns); const far = selectFar(); for (const s of far.stars) s.far = true;
   log(`tiles before the duplicates: ${inner.stars.length} within 100 pc, ${far.stars.length} at 100-300 pc`);
 

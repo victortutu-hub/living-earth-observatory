@@ -62,6 +62,16 @@ function nameless(star, { id, state }) {
   return { title: state === 'loading' ? 'Gaia DR4 …' : 'Gaia DR4 star', subtitle: NO_NAME, note: state === 'loading' ? 'Its number is loading.' : state === 'failed' ? 'Its number could not be loaded. Choose the star again to retry.' : null };
 }
 
+/**
+ * COS-DUP-01: the star is one of a pair (Hipparcos, Gaia DR4) whose parallaxes differ by more than 3 sigma, in a known multiple
+ * system; one record is kept by the rule of the build (cosmos-meta.json sameStar) and the other is told here. null otherwise.
+ */
+export function disputedDistance(entry) {
+  const d = entry?.distanceDisputed; if (!d?.other) return null;
+  const o = d.other; const pc = 1000 / o.parallaxMas;
+  return `Distance disputed: ${o.source} gives ${pc.toFixed(1)} pc (parallax ${o.parallaxMas.toFixed(2)} ± ${o.errorMas.toFixed(2)} mas${o.ruwe ? `, RUWE ${o.ruwe.toFixed(1)}` : ''}), ${d.sigma.toFixed(1)} σ from the value used here. A known multiple star: one record is kept by a fixed rule.`;
+}
+
 /** Everything the panel shows. star: cosmos-data.js; entry: its names and planets, or null; i: its index (0 is the nearest). */
 export function starFacts(star, entry, i, relation, gaia = { id: null, state: null }) {
   const title = starTitle(entry); const type = starType(star, relation); const distance = formatDistance(star);
@@ -77,6 +87,7 @@ export function starFacts(star, entry, i, relation, gaia = { id: null, state: nu
     type, nearest: i === 0, distance, lightYears: formatLightYears(star.dist50), colour,
     temperature: { ...temperature, kelvin: star.colorTeff, gaia: fromGaia === null ? null : `${thousands(fromGaia)} K` },
     warning: star.teffConflict ? `The two temperatures disagree by more than 25 %: ${temperature.value} from the colour, ${thousands(fromGaia)} K from Gaia DR4. Neither is certain.` : null,
+    distanceDisputed: disputedDistance(entry),
     source: star.source, together: Boolean(entry?.combinedLight), onDiagram: star.bpRp !== null && star.absG !== null,
     planets: (entry?.planets || []).map(planetLine), hostMatch: entry?.planets?.length ? HOST_MATCH[entry.hostMatch] ?? entry.hostMatch : null,
   };

@@ -29,7 +29,8 @@ describe('COS-04c: the file of the Gaia numbers', () => {
   it('0 exactly for the stars that DR4 does not give, all the others different, and the same as in the names', () => {
     const seen = new Set(); let none = 0; const wrong = [];
     for (let i = 0; i < total; i += 1) { const id = ids.at(i); const fromGaia = full.columns.flags[i] >> meta.binary.flags.source.shift & meta.binary.flags.source.mask; if ((id === null) !== (fromGaia !== 0)) wrong.push(i); if (id === null) none += 1; else seen.add(id); }
-    expect(wrong).toEqual([]); expect(none).toBe(88); expect(about.withoutId).toBe(88); expect(seen.size).toBe(total - 88);
+    // COS-DUP-01: 87 (was 88): theta1 Eri is kept as its Gaia record (cosmos-meta.json sameStar).
+    expect(wrong).toEqual([]); expect(none).toBe(87); expect(about.withoutId).toBe(87); expect(seen.size).toBe(total - 87);
     for (const e of names.entries) expect(ids.at(e.i), e.name).toBe(e.gaiaDr4 ?? null);
   });
 

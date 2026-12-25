@@ -110,19 +110,19 @@
   "files": {
    "stars-100pc": {
     "file": "stars-100pc.bin",
-    "count": 304176,
-    "bytes": 6083520,
-    "sha256": "396160f5ea9e9d52790a929d2b02fb01cf3de7857e789bab81066272431633a2",
+    "count": 304173,
+    "bytes": 6083460,
+    "sha256": "c7707d6c74f72b88f1b5a695c822d91b562fae63e4ba665efa57d6db0b84acb4",
     "offsets": {
      "dist50": 0,
-     "dirU": 1216704,
-     "dirV": 1825056,
-     "relErr": 2433408,
-     "gMag": 2737584,
-     "bpRp": 3345936,
-     "teff": 3954288,
-     "flags": 4562640,
-     "nameIndex": 4866816
+     "dirU": 1216692,
+     "dirV": 1825038,
+     "relErr": 2433384,
+     "gMag": 2737557,
+     "bpRp": 3345903,
+     "teff": 3954249,
+     "flags": 4562595,
+     "nameIndex": 4866768
     }
    },
    "stars-25pc": {
@@ -168,37 +168,37 @@
   "epoch": "Gaia DR4 positions at J2017.5; the stars of the GCNS missing list at J2000 (SIMBAD)"
  },
  "counts": {
-  "total": 304176,
+  "total": 304173,
   "byRadiusPc": {
    "10": 351,
    "25": 5324,
-   "50": 41240,
-   "100": 304176
+   "50": 41239,
+   "100": 304173
   },
   "bySource": {
-   "Gaia DR4": 304088,
+   "Gaia DR4": 304086,
    "GCNS missing list": 2,
-   "Hipparcos (van Leeuwen 2007)": 84,
+   "Hipparcos (van Leeuwen 2007)": 83,
    "Kervella et al. 2016": 2
   },
   "temperature": {
    "none (no colour)": 7041,
-   "Gaia DR4 teff": 291357,
+   "Gaia DR4 teff": 291355,
    "colour relation (dwarf)": 4524,
    "colour relation (star far from the dwarf sequence)": 1112,
    "none (colour outside the relation)": 56,
-   "colour relation B-V (dwarf)": 60,
+   "colour relation B-V (dwarf)": 59,
    "colour relation B-V (star far from the dwarf sequence)": 26
   },
   "teffConflict": 22120,
   "colorSource": {
    "none": 8153,
-   "bpRp": 292304,
-   "bV": 86,
+   "bpRp": 292302,
+   "bV": 85,
    "outside-relation": 3633
   },
   "noGmag": 3,
-  "named": 1534,
+  "named": 1533,
   "iauNames": 212
  },
  "selection": {
@@ -1086,7 +1086,7 @@
  },
  "auxiliary": {
   "source": "gcns.missing_10mas",
-  "rule": "entries with a Bayer or Flamsteed name (the list has no magnitudes), brown dwarfs left out. A star is left out when DR4 has it: same place at epoch 2000 within 10 arcsec, G < 7.5 and parallax within 20 %. The place is used only to leave out, never to identify.",
+  "rule": "entries with a Bayer or Flamsteed name (the list has no magnitudes), brown dwarfs left out. A star is left out when DR4 has it: same place at epoch 2000 within 10 arcsec, G < 7.5 and parallax within 20 %. The place is used only to leave out, never to identify. COS-DUP-01: a star kept here can still be one star with a Gaia star whose parallax differs more (see sameStar): one record is kept.",
   "listed": 1259,
   "used": 92,
   "leftOut": [
@@ -1382,7 +1382,7 @@
   "match": "by name: the Bayer or Flamsteed name of the list -> HIP in the index of Kostjuk; a component letter must be the AstroRef of the entry; never by position",
   "parallaxEqualToTheList": 76,
   "stars": 92,
-  "complete": 85,
+  "complete": 84,
   "excluded": [
    {
     "name": "* 1 Ari A",
@@ -1536,12 +1536,131 @@
     "* mu. Ori",
     "* tau02 Lup",
     "* tet Sco",
-    "* tet01 Eri",
     "* zet Sge",
     "* zet Sgr"
    ]
   },
   "positions": "those of the list (J2000)"
+ },
+ "sameStar": {
+  "rule": "a star of the list (Hipparcos) and a Gaia DR4 star are the same star when their places at epoch 2000 (the Gaia place taken back by its proper motion) are within 1 arcsec and their G within 1.5 mag (the G of the Hipparcos star from V and V-I). One record is kept: the Gaia one if its RUWE <= 1.4 and its relative parallax error is smaller than that of Hipparcos, otherwise the Hipparcos one (a Gaia solution without RUWE, as the binary ones, keeps Hipparcos). When the two parallaxes differ by more than 3 sigma (the two errors in quadrature) and the star is a known double or multiple in the Hipparcos catalogue (MultFlag or CCDM set), the record kept is marked \"distance disputed\".",
+  "thresholds": {
+   "arcsec": 1,
+   "maxDeltaG": 1.5,
+   "maxRuwe": 1.4,
+   "disputedSigma": 3
+  },
+  "multiplicitySource": "VizieR I/239/hip_main (HIP, MultFlag, CCDM, Ncomp)",
+  "pairs": [
+   {
+    "name": "* 14 Ari",
+    "hip": "10053",
+    "gaiaDr4": "106209872601324672",
+    "separationArcsec": 0.24298004174184992,
+    "gGaia": 4.903285,
+    "gHipparcos": 4.928674976000001,
+    "gaia": {
+     "parallaxMas": 13.763568273314831,
+     "errorMas": 0.37603512,
+     "relErr": 0.02732104876676979,
+     "ruwe": 7.1686864
+    },
+    "hipparcos": {
+     "parallaxMas": 11.3,
+     "errorMas": 1.07,
+     "relErr": 0.09469026548672567,
+     "source": "Hipparcos (van Leeuwen 2007)"
+    },
+    "multiplicity": {
+     "HIP": "10053",
+     "MultFlag": "G",
+     "CCDM": "02094+2557",
+     "Ncomp": "1"
+    },
+    "knownDouble": true,
+    "sigma": 2.1721662448935084,
+    "keep": "hipparcos",
+    "distanceDisputed": false,
+    "i": 214179
+   },
+   {
+    "name": "* tet01 Eri",
+    "hip": "13847",
+    "gaiaDr4": "5044368071870093312",
+    "separationArcsec": 0.4856853283420737,
+    "gGaia": 3.206308,
+    "gHipparcos": 2.8659240717621,
+    "gaia": {
+     "parallaxMas": 19.617636621746573,
+     "errorMas": 0.058391638,
+     "relErr": 0.0029764868789174947,
+     "ruwe": 0.6042116
+    },
+    "hipparcos": {
+     "parallaxMas": 20.23,
+     "errorMas": 0.55,
+     "relErr": 0.027187345526445875,
+     "source": "Hipparcos (van Leeuwen 2007)"
+    },
+    "multiplicity": {
+     "HIP": "13847",
+     "MultFlag": "C",
+     "CCDM": "02583-4018",
+     "Ncomp": "2"
+    },
+    "knownDouble": true,
+    "sigma": 1.107165817576418,
+    "keep": "gaia",
+    "distanceDisputed": false,
+    "i": 43669
+   },
+   {
+    "name": "* zet Sge",
+    "hip": "97496",
+    "gaiaDr4": "1824681297718628480",
+    "separationArcsec": 0.16566973977078597,
+    "gGaia": 5.5967836,
+    "gHipparcos": 5.0012736900140995,
+    "gaia": {
+     "parallaxMas": 10.099401531245446,
+     "errorMas": 0.11483711,
+     "relErr": 0.011370684653414155,
+     "ruwe": 4.3243694
+    },
+    "hipparcos": {
+     "parallaxMas": 12.79,
+     "errorMas": 0.67,
+     "relErr": 0.05238467552775607,
+     "source": "Hipparcos (van Leeuwen 2007)"
+    },
+    "multiplicity": {
+     "HIP": "97496",
+     "MultFlag": "C",
+     "CCDM": "19490+1909",
+     "Ncomp": "3"
+    },
+    "knownDouble": true,
+    "sigma": 3.958099900468485,
+    "keep": "hipparcos",
+    "distanceDisputed": true,
+    "i": 150314
+   }
+  ],
+  "distanceDisputed": [
+   {
+    "i": 150314,
+    "name": "* zet Sge",
+    "gaiaDr4": null,
+    "other": {
+     "source": "Gaia DR4",
+     "gaiaDr4": "1824681297718628480",
+     "parallaxMas": 10.099401531245446,
+     "errorMas": 0.11483711,
+     "ruwe": 4.3243694
+    },
+    "sigma": 3.958099900468485
+   }
+  ]
  },
  "control": [
   {
@@ -1745,7 +1864,7 @@
   },
   {
    "name": "Canopus",
-   "i": 261067,
+   "i": 261065,
    "source": "Hipparcos (van Leeuwen 2007)",
    "gaiaDr4": null,
    "raDeg": 95.987958,
@@ -1793,7 +1912,7 @@
    "10": 44,
    "25": 284,
    "50": 1699,
-   "100": 11836
+   "100": 11834
   },
   "radiusNote": "GCNS counts use the GCNS distance (dist_50), DR4-only counts the DR4 distance",
   "onlyGcnsReasonsWithin100pc": {
@@ -1962,6 +2081,16 @@
    "date": "2026-12-20",
    "sha256": "5eb6e4234f607cbf1190fc5ca36a8e460f296476d0ade3dd514b3b0bf3c54ffc",
    "bytes": 10251,
+   "citation": "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200 (VizieR I/239, table hip_main)",
+   "credit": "Credit: ESA",
+   "license": "CC BY-NC 3.0 IGO"
+  },
+  {
+   "name": "hip-multiplicity.tsv",
+   "url": "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,MultFlag,CCDM,Ncomp&-out.max=unlimited",
+   "date": "2026-12-25",
+   "sha256": "37212faf36d8584292a0b0d1dee99e7830ad817237fb1b8eef6cb24119fe345c",
+   "bytes": 6355,
    "citation": "ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200 (VizieR I/239, table hip_main)",
    "credit": "Credit: ESA",
    "license": "CC BY-NC 3.0 IGO"

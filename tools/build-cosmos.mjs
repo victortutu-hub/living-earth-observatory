@@ -114,6 +114,8 @@ function dependentQueries() {
   return [
     { name: 'hip-new-reduction.tsv', url: vizier('I/311/hip2', 'HIP,Sn,Plx,e_Plx,F2', bright) },
     { name: 'hip-main.tsv', url: vizier('I/239/hip_main', 'HIP,AstroRef,Vmag,B-V,V-I,CombMag,Plx,e_Plx', bright) },
+    // COS-DUP-01: the double/multiple notes of the Hipparcos catalogue (MultFlag: the Double and Multiple Systems Annex; CCDM).
+    { name: 'hip-multiplicity.tsv', url: vizier('I/239/hip_main', 'HIP,MultFlag,CCDM,Ncomp', bright) },
     gaia('dr4-hosts-rows.csv', `SELECT ${gsCols()} FROM gaiadr4.gaia_source AS g WHERE g.source_id IN (${ids([...pick('gaia_dr4_id'), ...pick('gaia_dr3_id')])})`, ['source_id']),
     // Known issue "Incorrect astrophysical parameters in gaia_source for 71,213 sources": ESA's own replacement query.
     gaia('dr4-hot-teff.csv', `SELECT h.source_id, h.flags_esphs, x.teff_gspphot FROM gaiadr4.ap_hot AS h JOIN gaiadr4.ap_xp AS x ON x.source_id = h.source_id WHERE h.source_id IN (${ids(hot)})`, ['source_id']),
@@ -219,6 +221,7 @@ export const RECORDED = Object.freeze({
   'bayer-flamsteed-hip.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=IV/27A/catalog&-out=HD,HIP,HR,Bayer,Fl,Cst,Vmag&-out.max=unlimited', date: '2026-12-20', bytes: 145900, sha256: 'a4f556dda24d86bfec0d0a986400e92797905944c3ad365a38bd98bc4c35dfa8' },
   'hip-new-reduction.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/311/hip2&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,Sn,Plx,e_Plx,F2&-out.max=unlimited', date: '2026-12-20', bytes: 7889, sha256: '7dda8951640a17450a61d0543eafb60da7cbbce46a04dbbb8ca2e4413c32582b' },
   'hip-main.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,AstroRef,Vmag,B-V,V-I,CombMag,Plx,e_Plx&-out.max=unlimited', date: '2026-12-20', bytes: 10251, sha256: '5eb6e4234f607cbf1190fc5ca36a8e460f296476d0ade3dd514b3b0bf3c54ffc' },
+  'hip-multiplicity.tsv': { url: 'https://vizier.cfa.harvard.edu/viz-bin/asu-tsv?-source=I/239/hip_main&HIP=677,746,2487,2762,3093,3419,5447,6815,7588,8544,8796,8903,9236,9487,9727,9836,9884,10053,10064,10306,10535,10819,10826,11484,11548,12390,12719,13209,13702,13847,14135,14354,14576,15382,16852,21281,21421,23879,24608,25336,25428,27468,28358,28360,28380,28614,28734,30343,30438,31681,32349,32607,33449,36188,36850,37279,37826,38382,42913,45238,46390,46454,48002,48273,48356,48437,49641,49669,49841,49929,50583,51233,52401,53423,54061,54872,55203,57565,57632,57936,58001,59803,60718,61084,61585,61932,62434,62956,64241,65109,65378,65474,67301,67457,67927,68933,69415,69481,69673,70576,71352,71681,71683,71795,72607,72622,74785,75312,76852,76952,77516,78662,81693,82396,84012,85792,86032,86228,87833,88964,89908,89937,90185,91262,92041,92855,93506,93825,95261,95501,97496,97649,98066,98636,100591,100751,101769,102488,103569,104858,105199,106942,107089,107310,107354,107608,109268,109427,110778,110960,111200,112029,112122,112405,113368,113881,113963,115404&-out=HIP,MultFlag,CCDM,Ncomp&-out.max=unlimited', date: '2026-12-25', bytes: 6355, sha256: '37212faf36d8584292a0b0d1dee99e7830ad817237fb1b8eef6cb24119fe345c' }, // COS-DUP-01
   'dr3-hosts-dr2.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-20', bytes: 503, rows: 5, sha256: 'f246fe07d38a5ec5a52607879128712dfcbd556cfde9766e844d2cae55a61d00' },
   'dr4-bright-astrometry.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-20', bytes: 5272, rows: 49, sha256: '089ba57bbc35d84ac029dda0926caea3c0c212b7e07de047c244e8dbec97ceff' },
   'dr4-counts.csv': { url: 'https://gea.esac.esa.int/tap-server/tap', date: '2026-12-20', bytes: 1076, rows: 28, sha256: 'f91dc9e92a26387ee1541c03e93a16384bdbe38fa241cd37c7355ce76b879602' },
@@ -343,7 +346,7 @@ const separationMas = (a, b) => { const d = Math.abs(a.ra - b.ra); return Math.h
 
 function gaiaStar(r) {
   const parallax = num(r.parallax); const error = num(r.parallax_error);
-  return { id: r.source_id, ra: num(r.ra), dec: num(r.dec), pmra: num(r.pmra), pmdec: num(r.pmdec), parallax, error, relErr: error / parallax, dist: 1000 / parallax, gMag: num(r.phot_g_mean_mag), bpRp: num(r.bp_rp), gaiaTeff: num(r.teff), origin: r.astrometry_origin, source: 0, bias: num(r.tentative_parallax_bias) };
+  return { id: r.source_id, ra: num(r.ra), dec: num(r.dec), pmra: num(r.pmra), pmdec: num(r.pmdec), parallax, error, relErr: error / parallax, dist: 1000 / parallax, gMag: num(r.phot_g_mean_mag), bpRp: num(r.bp_rp), gaiaTeff: num(r.teff), origin: r.astrometry_origin, source: 0, bias: num(r.tentative_parallax_bias), ruwe: num(r.ruwe) };
 }
 
 /** Gaia's own rule (two sources within 120 mas are one); the known issue says that some pairs remain in gaia_source. */
@@ -444,6 +447,51 @@ export function addHipparcos(list, { index, newReduction, main, published = PUBL
     kept.push({ ...s, hip, parallax, error, relErr: error / parallax, dist: 1000 / parallax, gMag, vMag, bV, vI, combined: cat.CombMag === '*', source });
   }
   return { kept, excluded, incomplete, failedSolutions, confirmed };
+}
+
+// ---- COS-DUP-01: a Hipparcos star of the list that DR4 has too, with a parallax more than 20 % away (brightMissing keeps it).
+export const SAME_STAR = Object.freeze({ arcsec: 1, maxDeltaG: 1.5, maxRuwe: 1.4, disputedSigma: 3,
+  rule: 'a star of the list (Hipparcos) and a Gaia DR4 star are the same star when their places at epoch 2000 (the Gaia place taken back by its proper motion) are within 1 arcsec and their G within 1.5 mag (the G of the Hipparcos star from V and V-I). One record is kept: the Gaia one if its RUWE <= 1.4 and its relative parallax error is smaller than that of Hipparcos, otherwise the Hipparcos one (a Gaia solution without RUWE, as the binary ones, keeps Hipparcos). When the two parallaxes differ by more than 3 sigma (the two errors in quadrature) and the star is a known double or multiple in the Hipparcos catalogue (MultFlag or CCDM set), the record kept is marked "distance disputed".' });
+const at2000 = (b) => ({ ra: b.ra - (17.5 * b.pmra) / 3.6e6 / Math.cos(b.dec * RAD), dec: b.dec - (17.5 * b.pmdec) / 3.6e6 });
+/**
+ * The pairs (Hipparcos star of the list, Gaia star) that are one star by SAME_STAR, and which record is kept.
+ * multiplicity: Map(HIP -> { MultFlag, CCDM, Ncomp }) of hip-multiplicity.tsv.
+ */
+export function sameStars(aux, gaiaStars, multiplicity, rule = SAME_STAR) {
+  const step = rule.arcsec / 3600; const rows = new Map();
+  for (const g of gaiaStars) { if (g.pmra === null || g.pmdec === null || g.gMag === null) continue; const p = at2000(g); const k = Math.floor(p.dec / step); if (!rows.has(k)) rows.set(k, []); rows.get(k).push({ g, p }); }
+  const pairs = [];
+  for (const h of aux) {
+    const k = Math.floor(h.dec / step);
+    for (const kk of [k - 1, k, k + 1]) for (const { g, p } of rows.get(kk) ?? []) {
+      const sep = separationMas(h, p) / 1000; if (sep > rule.arcsec) continue;
+      if (h.gMag === null ? g.gMag >= SELECTION.brightMatch.maxG : Math.abs(g.gMag - h.gMag) > rule.maxDeltaG) continue;
+      const m = multiplicity.get(h.hip) ?? null; const knownDouble = Boolean(m && (m.MultFlag || m.CCDM));
+      const known = h.error !== undefined && h.error !== null; // the stars of the list without a Hipparcos entry have no parallax error
+      const sigma = known ? Math.abs(g.parallax - h.parallax) / Math.hypot(g.error, h.error) : null;
+      const keep = !known ? null : g.ruwe !== null && g.ruwe <= rule.maxRuwe && g.relErr < h.relErr ? 'gaia' : 'hipparcos';
+      pairs.push({ name: h.mainId, hip: h.hip, gaiaDr4: g.id, separationArcsec: sep, gGaia: g.gMag, gHipparcos: h.gMag,
+        gaia: { parallaxMas: g.parallax, errorMas: g.error, relErr: g.relErr, ruwe: g.ruwe }, hipparcos: { parallaxMas: h.parallax, errorMas: h.error, relErr: h.relErr, source: STAR_SOURCES[h.source] },
+        multiplicity: m, knownDouble, sigma, keep, distanceDisputed: known && sigma > rule.disputedSigma && knownDouble, hipStar: h, gaiaStar: g });
+    }
+  }
+  return pairs;
+}
+
+/**
+ * COS-DUP-01: the stars of the set with one record per star. gaia: the Gaia stars (selectGaia), hip: the stars of the list
+ * (addHipparcos .kept), src: openSources (hip-multiplicity.tsv). The record kept by the rule of SAME_STAR stays, the other goes;
+ * a kept record over 3 sigma in a known multiple gets distanceDisputed. Refuses a pair the rule cannot decide.
+ */
+export function oneRecordPerStar(gaia, hip, src) {
+  const multiplicity = new Map(readVizier(src.text('hip-multiplicity.tsv')).map((r) => [r.HIP, r]));
+  const pairs = sameStars(hip, gaia, multiplicity);
+  const twice = (key) => { const seen = new Set(); for (const p of pairs) { if (seen.has(p[key])) throw new Error(`same star: ${p[key]} is in two pairs; nothing written`); seen.add(p[key]); } };
+  twice('name'); twice('gaiaDr4');
+  const undecided = pairs.filter((p) => p.keep === null); if (undecided.length) throw new Error(`same star without a Hipparcos parallax error, the rule cannot choose: ${undecided.map((p) => `${p.name} = ${p.gaiaDr4}`).join('; ')}; nothing written`);
+  const dropGaia = new Set(pairs.filter((p) => p.keep === 'hipparcos').map((p) => p.gaiaDr4)); const dropHip = new Set(pairs.filter((p) => p.keep === 'gaia').map((p) => p.name));
+  for (const p of pairs.filter((x) => x.distanceDisputed)) (p.keep === 'gaia' ? p.gaiaStar : p.hipStar).distanceDisputed = { other: p.keep === 'gaia' ? { source: p.hipparcos.source, hip: p.hip, parallaxMas: p.hipparcos.parallaxMas, errorMas: p.hipparcos.errorMas } : { source: 'Gaia DR4', gaiaDr4: p.gaiaDr4, parallaxMas: p.gaia.parallaxMas, errorMas: p.gaia.errorMas, ruwe: p.gaia.ruwe }, sigma: p.sigma };
+  return { gaiaStars: gaia.filter((s) => !dropGaia.has(s.id)), aux: hip.filter((s) => !dropHip.has(s.mainId)), pairs, dropGaia, dropHip };
 }
 
 /** Johnson B-V of a Hipparcos star: the same rule as BP-RP, on the B-V column of the same table. */
@@ -605,7 +653,7 @@ const CREDITS = {
   hipparcosNewReduction: { citation: 'van Leeuwen, F. 2007, Validation of the new Hipparcos reduction, A&A 474, 653 (VizieR I/311, table hip2)', credit: 'F. van Leeuwen; ESA Hipparcos mission', doi: '10.1051/0004-6361:20078357' },
   kostjuk: { citation: 'Kostjuk, N. D. 2002, HD-DM-GC-HR-HIP-Bayer-Flamsteed Cross Index (VizieR IV/27A)', credit: 'N. D. Kostjuk; VizieR, CDS Strasbourg' },
 };
-const creditOf = (name) => CREDITS[/^hip-new/.test(name) ? 'hipparcosNewReduction' : /^hip-main/.test(name) ? 'hipparcos' : /^bayer/.test(name) ? 'kostjuk' : /^dr[34]-/.test(name) ? 'gaia' : /^gcns/.test(name) ? 'gcns' : /^nasa/.test(name) ? 'nasaExoplanetArchive' : /^mamajek/.test(name) ? 'mamajek' : 'iau'];
+const creditOf = (name) => CREDITS[/^hip-new/.test(name) ? 'hipparcosNewReduction' : /^hip-(main|multiplicity)/.test(name) ? 'hipparcos' : /^bayer/.test(name) ? 'kostjuk' : /^dr[34]-/.test(name) ? 'gaia' : /^gcns/.test(name) ? 'gcns' : /^nasa/.test(name) ? 'nasaExoplanetArchive' : /^mamajek/.test(name) ? 'mamajek' : 'iau'];
 
 // ---- COS-06b: the stars in time. Their motions, in files of their own (cosmos-motion.bin and .json); the files above stay as they
 // are, byte for byte, and so do the sources recorded above (the meta lists them).
@@ -1077,22 +1125,25 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
   const link = counterparts(src.csv('dr4-gcns-match.csv'), 'dr3_source_id');
   const gcnsPc = new Map(src.csv('gcns-main.csv').map((r) => [r.source_id, Number(r.dist_50) * 1000])); const gcnsDistance = new Map();
   for (const [id, rows] of link.groups) for (const r of rows) if (gcnsPc.has(id)) gcnsDistance.set(r.source_id, gcnsPc.get(id));
-  const { stars: gaiaStars, dropped, added, rejected } = selectGaia(src, gcnsDistance);
-  const gaiaById = new Map(gaiaStars.map((s) => [s.id, s]));
-  const { kept: listed, leftOut } = brightMissing(src.csv('gcns-missing.csv'), gaiaStars);
+  const selected = selectGaia(src, gcnsDistance); const { dropped, added, rejected } = selected;
+  const { kept: listed, leftOut } = brightMissing(src.csv('gcns-missing.csv'), selected.stars);
   const hipparcos = addHipparcos(listed, { index: readVizier(src.text('bayer-flamsteed-hip.tsv')), newReduction: readVizier(src.text('hip-new-reduction.tsv')), main: readVizier(src.text('hip-main.tsv')) });
-  const aux = hipparcos.kept; const tableBV = readDwarfTable(src.text('mamajek-dwarfs.txt'), 'B-V', 'Mv');
+  // COS-DUP-01: one record per star, by SAME_STAR.
+  const { gaiaStars, aux, pairs } = oneRecordPerStar(selected.stars, hipparcos.kept, src);
+  const gaiaById = new Map(gaiaStars.map((s) => [s.id, s])); const tableBV = readDwarfTable(src.text('mamajek-dwarfs.txt'), 'B-V', 'Mv');
   const hot = new Map(src.csv('dr4-hot-teff.csv').filter((r) => r.flags_esphs !== '0' && num(r.teff_gspphot) !== null).map((r) => [r.source_id, Number(r.teff_gspphot)]));
   const key = (s) => s.id ?? s.mainId;
   const stars = [...gaiaStars, ...aux].sort((a, b) => a.dist - b.dist || (key(a) < key(b) ? -1 : 1));
   stars.forEach((s, i) => { s.i = i; s.oct = unitToOct(icrsToGalactic(s.ra, s.dec)); s.nameIndex = 0; if (s.hip) assignColourBV(s, tableBV); else assignTemperature(s, table, hot); });
 
   const { names, add, iau } = collectNames(src, gaiaById, aux);
+  // COS-DUP-01: the name of the list stays with the star when its Gaia record is the one kept (an alias: θ¹ Eri of Acamar).
+  for (const p of pairs.filter((x) => x.keep === 'gaia')) add(p.gaiaStar, p.hipStar.mainId, 'GCNS missing list (SIMBAD name)');
   const planets = matchPlanets(src, gaiaById, dropped, rejected, aux);
   for (const h of planets.matched) { add(h.star, h.host, 'NASA Exoplanet Archive (host name)'); (h.star.planets ||= []).push(...h.planets); h.star.hostMatch ??= h.match; }
   const entries = [...names].sort((a, b) => a[0].i - b[0].i).map(([star, n], k) => {
     star.nameIndex = k + 1;
-    return { i: star.i, name: n.name, ...(n.aliases.length ? { aliases: n.aliases } : {}), nameSource: n.nameSource, ...(star.id ? { gaiaDr4: star.id } : star.hip ? { hip: star.hip, vMag: star.vMag, bV: star.bV, vI: star.vI, ...(star.combined ? { combinedLight: true } : {}) } : { parallaxBibcode: star.bibcode }), ...(star.planets ? { hostMatch: star.hostMatch, planets: star.planets } : {}) };
+    return { i: star.i, name: n.name, ...(n.aliases.length ? { aliases: n.aliases } : {}), nameSource: n.nameSource, ...(star.id ? { gaiaDr4: star.id } : star.hip ? { hip: star.hip, vMag: star.vMag, bV: star.bV, vI: star.vI, ...(star.combined ? { combinedLight: true } : {}) } : { parallaxBibcode: star.bibcode }), ...(star.planets ? { hostMatch: star.hostMatch, planets: star.planets } : {}), ...(star.distanceDisputed ? { distanceDisputed: star.distanceDisputed } : {}) };
   });
 
   const figureMatch = figureMatcher(stars, src); // COS-06g
@@ -1143,12 +1194,14 @@ export function build({ sourceDir = SOURCE_DIR, outDir = OUT_DIR, force = false,
       relationBV: { columns: ['B-V', 'Teff [K]', 'M_V'], rangeBV: [tableBV[0].bpRp, tableBV.at(-1).bpRp], types: [tableBV[0].type, tableBV.at(-1).type], points: tableBV.map((r) => [r.bpRp, r.teff, r.absG]), system: 'Johnson', limit: 'made for dwarfs: for the giants (Arcturus, Aldebaran) the temperature is an approximation' },
       nonDwarf: `a star more than ${SELECTION.nonDwarfMag} mag from the sequence at its colour is marked (white dwarfs, giants): the relation is made for dwarfs`, correctedKnownIssue: gaiaStars.filter((s) => hot.has(s.id)).length },
     sun: SUN,
-    auxiliary: { source: 'gcns.missing_10mas', rule: 'entries with a Bayer or Flamsteed name (the list has no magnitudes), brown dwarfs left out. A star is left out when DR4 has it: same place at epoch 2000 within 10 arcsec, G < 7.5 and parallax within 20 %. The place is used only to leave out, never to identify.', listed: src.csv('gcns-missing.csv').length, used: listed.length, leftOut, limit: 'the list has no magnitude, colour or parallax error: they come from Hipparcos (next section); a star without an entry of its own there keeps these fields empty' },
+    auxiliary: { source: 'gcns.missing_10mas', rule: 'entries with a Bayer or Flamsteed name (the list has no magnitudes), brown dwarfs left out. A star is left out when DR4 has it: same place at epoch 2000 within 10 arcsec, G < 7.5 and parallax within 20 %. The place is used only to leave out, never to identify. COS-DUP-01: a star kept here can still be one star with a Gaia star whose parallax differs more (see sameStar): one record is kept.', listed: src.csv('gcns-missing.csv').length, used: listed.length, leftOut, limit: 'the list has no magnitude, colour or parallax error: they come from Hipparcos (next section); a star without an entry of its own there keeps these fields empty' },
     hipparcos: { tables: { parallax: 'VizieR I/311/hip2 (HIP, Sn, Plx, e_Plx, F2)', photometry: 'VizieR I/239/hip_main (HIP, AstroRef, Vmag, B-V, V-I, CombMag, Plx, e_Plx)', names: 'VizieR IV/27A/catalog (HIP, Bayer, Fl, Cst)' },
       match: 'by name: the Bayer or Flamsteed name of the list -> HIP in the index of Kostjuk; a component letter must be the AstroRef of the entry; never by position', parallaxEqualToTheList: hipparcos.confirmed,
       stars: listed.length, complete: aux.filter((s) => s.hip && s.gMag !== null && s.bV !== null).length, excluded: hipparcos.excluded, incomplete: hipparcos.incomplete,
       failedSolutions: { rule: `F2 = ${FAILED_F2} (the limit of the column) means that the new reduction has no valid solution; a parallax published for the star is used instead, and the source says so; V, B-V and V-I stay those of Hipparcos`, stars: hipparcos.failedSolutions },
       gMag: G_FROM_V, combinedLight: { note: 'CombMag = *: V, B-V and V-I are of the components together', stars: aux.filter((s) => s.combined).map((s) => s.mainId) }, positions: 'those of the list (J2000)' },
+    sameStar: { rule: SAME_STAR.rule, thresholds: { arcsec: SAME_STAR.arcsec, maxDeltaG: SAME_STAR.maxDeltaG, maxRuwe: SAME_STAR.maxRuwe, disputedSigma: SAME_STAR.disputedSigma }, multiplicitySource: 'VizieR I/239/hip_main (HIP, MultFlag, CCDM, Ncomp)',
+      pairs: pairs.map(({ hipStar, gaiaStar, ...p }) => ({ ...p, i: (p.keep === 'gaia' ? gaiaStar : hipStar).i })), distanceDisputed: stars.filter((s) => s.distanceDisputed).map((s) => ({ i: s.i, name: s.mainId ?? null, gaiaDr4: s.id ?? null, ...s.distanceDisputed })) },
     control, gcns: comparison.summary,
     planets: { source: 'NASA Exoplanet Archive, pscomppars, sy_dist <= 100 pc', hosts: planets.hosts, planets: planets.planets, matchedHosts: planets.matched.length, matchedPlanets: planets.matched.reduce((n, h) => n + h.planets.length, 0), identifierRule: DR3_RULE, matchedVia: planets.via, hostMatch: { 'gaia-id': 'a Gaia identifier of the archive', 'gaia-id-dpac': 'gaiadr4.nearest_stars_dynamics: the DR3 identifier or the Gliese name of the host gives the DR4 source', 'hip-name': 'the HIP number of the archive, for a star taken from Hipparcos' }, dr4IdDiffersFromNeighbourhood: planets.differ, unmatched: planets.unmatched },
     sources: Object.entries(recorded).map(([name, r]) => { const c = creditOf(name); const q = QUERIES.find((x) => x.name === name)?.queries; return { name, url: r.url, date: r.date, sha256: r.sha256, bytes: r.bytes, ...(r.rows ? { rows: r.rows } : {}), ...(q ? { query: queryText(q[0]) } : {}), citation: c.citation, credit: c.credit, ...(c.license ? { license: c.license } : {}) }; }),

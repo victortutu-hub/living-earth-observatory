@@ -24,7 +24,8 @@ export function createStarPanel({ doc }) {
         fact(`Colour, ${f.colour.index}`, f.colour.value, f.together ? 'the light of the pair together' : null),
         fact('Temperature', f.temperature.value, [f.temperature.source, f.temperature.gaia && !f.warning && `Gaia DR4: ${f.temperature.gaia}`].filter(Boolean).join(' · ')),
       );
-      $('cosmosStarWarning').textContent = f.warning ?? ''; $('cosmosStarWarning').hidden = !f.warning;
+      const warning = [f.warning, f.distanceDisputed].filter(Boolean).join(' '); // COS-DUP-01: the disputed distance too
+      $('cosmosStarWarning').textContent = warning; $('cosmosStarWarning').hidden = !warning;
       $('cosmosStarFastText').textContent = f.fast ?? ''; $('cosmosStarFast').hidden = !f.fast; // COS-06d: INTERPRETIVE, only in the Time mode
       $('cosmosStarPlanets').hidden = !f.planets.length;
       $('cosmosStarPlanetCount').textContent = f.planets.length === 1 ? '1 planet' : `${f.planets.length} planets`;
