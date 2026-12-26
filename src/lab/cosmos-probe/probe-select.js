@@ -11,8 +11,31 @@ export const PICK_RADIUS_PX = 8;
  */
 export const PICK_MAX_MAG = 8;
 const NO_MAG = 99;
-/** The panel's line for each missing measurement (COS-V2-07c): built from the data of the star, never written on a star by hand. */
-export const MISSING_TEXT = Object.freeze({ magnitude: 'Brightness: not measured', distanceUncertainty: 'Distance uncertainty: not given by the catalogue' });
+/**
+ * The panel's line for each missing measurement (COS-V2-07c): built from the data of the star, never written on a star by hand.
+ * COS-V2-07d: the brightness line comes from the app's own record of why the star has no G (brightnessLine); this fallback says
+ * only what the probe knows when there is no such record, never "not measured".
+ */
+export const MISSING_TEXT = Object.freeze({ magnitude: 'Brightness: no Gaia G magnitude in the data of the probe', distanceUncertainty: 'Distance uncertainty: not given by the catalogue' });
+
+/**
+ * COS-V2-07d: the brightness line of a star from the app's record of what its Hipparcos values lack (cosmos-meta.json
+ * hipparcos.incomplete, the same list in the probe index as nonGaiaChain.incomplete: { name, missing, reason }), as written by
+ * tools/build-cosmos.mjs addHipparcos. Its two forms:
+ *   missing 'G', reason "V-I <vi> is outside the range of the transformation (<lo> to <hi>); V = <v>"  (the V of Hipparcos is
+ *     measured; the conversion gFromV to Gaia G does not hold for that colour);
+ *   missing 'all the Hipparcos values', reason "no Hipparcos entry of its own ..." / "... shares the entry of its companion"
+ *     (the light was measured for the pair, not for this star alone).
+ * Any other record is quoted as it is. null without a record.
+ */
+const G_RANGE_REASON = /^V-I (-?[\d.]+) is outside the range of the transformation \((-?[\d.]+) to (-?[\d.]+)\); V = (-?[\d.]+)$/;
+export function brightnessLine(record) {
+  if (!record) return null;
+  const m = record.missing === 'G' ? G_RANGE_REASON.exec(record.reason ?? '') : null;
+  if (m) return `Brightness: measured by Hipparcos (V = ${m[4]}), but outside the range of the conversion to Gaia G (V−I = ${m[1]}; the conversion holds from ${m[2]} to ${m[3]}), so it is not drawn`;
+  if (record.missing === 'all the Hipparcos values' && /no Hipparcos entry of its own|shares the entry of its companion/.test(record.reason ?? '')) return 'Brightness: measured only together with its companion, not on its own';
+  return `Brightness: ${record.missing} missing in the Hipparcos values of the app (${record.reason})`;
+}
 
 /** What star k of the arrays lacks (probe-math.js missingMeasurements): its magnitude (absG >= 90), its distance error (colour.w = 0). */
 export const missingOf = (stars, k) => missingMeasurements({ magnitudeKnown: stars.absG[k] < 90, uncertaintyKnown: stars.colour[k * 4 + 3] > 0 });
@@ -86,16 +109,17 @@ export function longestStreak({ stars, ranges, vp, width, height, eye, maxMag = 
 }
 
 /**
- * The lines of the box under a chosen star. nonGaia: its entry of the index (null for a Gaia star); sourceId: string or null.
+ * The lines of the box under a chosen star. nonGaia: its entry of the index (null for a Gaia star); sourceId: string or null;
+ * incomplete: the app's record of what its Hipparcos values lack (COS-V2-07d, brightnessLine) or null.
  * COS-V2-07c: what is missing comes from facts.missing (the data of the star), one line each (MISSING_TEXT). Nothing is said about
  * variability: the sources of the app at hand (Hipparcos I/239 as downloaded) carry no variability indicator.
  */
-export function describeStar(facts, { nonGaia = null, sourceId = null } = {}) {
+export function describeStar(facts, { nonGaia = null, sourceId = null, incomplete = null } = {}) {
   const name = nonGaia ? `${nonGaia.mainId ?? nonGaia.key}${nonGaia.hip ? ` (HIP ${nonGaia.hip})` : ''}` : sourceId ? `Gaia DR4 ${sourceId}` : `Gaia DR4 star #${facts.k} (source_id not loaded)`;
   const lines = [name];
   const s = facts.streak;
   lines.push(s ? `distance ${facts.distPc.toFixed(1)} pc; 68 % interval ${s.nearPc.toFixed(1)} – ${s.farPc.toFixed(1)} pc (relative error ${(100 * facts.relErr).toFixed(1)} %)` : `distance ${facts.distPc.toFixed(1)} pc`);
-  for (const m of facts.missing ?? []) lines.push(MISSING_TEXT[m]);
+  for (const m of facts.missing ?? []) lines.push(m === 'magnitude' ? (brightnessLine(incomplete) ?? MISSING_TEXT.magnitude) : MISSING_TEXT[m]);
   if (s) lines.push(nonGaia ? `The streak points to Earth: that is the line along which the distance was measured (${nonGaia.sourceName}, not Gaia).` : STREAK_EXPLANATION);
   if ((facts.missing ?? []).length) lines.push('Marked by a ring: nothing is invented for what is missing.');
   return lines;

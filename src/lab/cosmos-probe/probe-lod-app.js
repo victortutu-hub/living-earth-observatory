@@ -157,7 +157,8 @@ function showLegend(certainty) {
  * COS-V2-07: click picking on the drawn stars. A click on a star (the brightest within PICK_RADIUS_PX, not fainter than PICK_MAX_MAG) sets its streak and the box (bottom right)
  * with its name or ID; a click in empty space hides both. window.__probeSelect does the same for the runner.
  */
-function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null, certainty = false }) {
+function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null, certainty = false, incomplete = [] }) {
+  const incompleteOf = (entry) => (entry ? (incomplete ?? []).find((x) => x.name === entry.key || x.name === entry.mainId) ?? null : null);
   let view = firstView;
   // COS-V2-07b: the rings of the stars whose uncertainty is unknown, an annotation on a 2D layer over the image (never light).
   const layer = document.createElement('canvas'); layer.id = 'probeAnnotations';
@@ -185,7 +186,7 @@ function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGa
     if (k === null || k === undefined) { r.setSelection(null); box.style.display = 'none'; r.render(); state.selection = null; return null; }
     const facts = starFacts(stars, k); const b = blockOf(k); const entry = byPlace.get(`${b}:${k - stars.blocks[b].first}`) ?? null;
     r.setSelection(facts.streak ? { near: facts.streak.near, far: facts.streak.far } : null); r.render();
-    let lines = describeStar(facts, { nonGaia: entry }); box.textContent = ''; box.style.display = 'block';
+    let lines = describeStar(facts, { nonGaia: entry, incomplete: incompleteOf(entry) }); box.textContent = ''; box.style.display = 'block';
     const paint = () => { box.replaceChildren(...lines.map((t, i) => Object.assign(document.createElement('div'), { textContent: t, style: i === 0 ? 'font-weight:600' : '' }))); };
     paint();
     const sourceId = !entry && sourceIdOf ? await sourceIdOf(k) : null;
@@ -272,10 +273,10 @@ export async function runLod({ q, say, state, $ }) {
     if (mode === 'all' || q.get('auto') === '1' || q.get('path') === '1') throw new Error('?format=levels / ?measure=1 draw one view with LOD: ?lod=0, ?auto=1 and ?path=1 need every star (format /2)');
     say(`COS-V2-06 probe · ${backend} · ${width}x${height} CSS px, DPR ${dpr} · format ${format === 'levels' ? 'levels (ranges)' : '/2 (whole file)'} · view ${viewName} · budget ${budget.toLocaleString('en-US')}`);
     say(`LOCAL PROBE DATA (${format === 'levels' ? 'tmp/cos-v2-06' : 'tmp/cos-v2-03'}, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the stars of the app not from Gaia`);
-    let r; let stars; let c; let loader = null; let nonGaia = null; let sourceIdOf = null; let levelShow = null;
+    let r; let stars; let c; let loader = null; let nonGaia = null; let sourceIdOf = null; let levelShow = null; let levelIncomplete = [];
     if (format === 'levels') {
       const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say });
-      ({ r, stars, loader, sourceIdOf } = lv); nonGaia = lv.index.nonGaia; levelShow = lv.show; c = await lv.show(LOD_VIEWS[viewName]);
+      ({ r, stars, loader, sourceIdOf } = lv); nonGaia = lv.index.nonGaia; levelShow = lv.show; levelIncomplete = lv.index.nonGaiaChain?.incomplete ?? []; c = await lv.show(LOD_VIEWS[viewName]);
     } else {
       const loaded = await loadTiles(); stars = loaded.stars; nonGaia = loaded.meta.nonGaia;
       r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty });
@@ -300,7 +301,7 @@ export async function runLod({ q, say, state, $ }) {
       state.status = 'done';
     } else {
       state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
-      enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia, sourceIdOf, state, show: levelShow, certainty });
+      enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia, sourceIdOf, state, show: levelShow, certainty, incomplete: levelIncomplete });
     }
     return;
   }
@@ -376,5 +377,5 @@ export async function runLod({ q, say, state, $ }) {
   const c = choose(mode, LOD_VIEWS[viewName]); await r.compile(); r.render(); await r.finish();
   state.status = 'drawn'; state.drawn = { view: viewName, mode, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false };
   say(`drawn: view ${viewName}, ${describe(c)}`);
-  enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia: meta.nonGaia, sourceIdOf: null, state, certainty });
+  enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia: meta.nonGaia, sourceIdOf: null, state, certainty, incomplete: meta.nonGaiaChain?.incomplete ?? [] });
 }

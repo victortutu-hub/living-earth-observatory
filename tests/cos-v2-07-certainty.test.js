@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { CERTAINTY, MEASUREMENTS, NUMBER_OPS, certaintySpread, certaintyStyle, missingMeasurements, profileAt, profileLight, relErrOfRange, selectionStreak } from '../src/lab/cosmos-probe/probe-math.js';
 import { BYTE, encodeRelErr, decodeRelErr, putStar, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { RHO } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { MISSING_TEXT, PICK_MAX_MAG, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, missingOf, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
+import { MISSING_TEXT, PICK_MAX_MAG, brightnessLine, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, missingOf, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
 import { fileOf } from '../tools/dev-server.mjs';
 import { ringCensus } from '../tools/cosmos-ring-census.mjs';
 
@@ -114,7 +114,7 @@ describe('COS-V2-07 stars whose uncertainty is unknown (mu Ori B, gam02 Leo)', (
     const mu = describeStar(starFacts(out, 0), { nonGaia: { key: '* mu. Ori B', mainId: '* mu. Ori B', hip: null, sourceName: 'GCNS missing list' } });
     expect(mu[0]).toBe('* mu. Ori B');
     expect(mu).toContain(MISSING_TEXT.magnitude); expect(mu).toContain(MISSING_TEXT.distanceUncertainty);
-    expect(MISSING_TEXT).toEqual({ magnitude: 'Brightness: not measured', distanceUncertainty: 'Distance uncertainty: not given by the catalogue' });
+    expect(MISSING_TEXT).toEqual({ magnitude: 'Brightness: no Gaia G magnitude in the data of the probe', distanceUncertainty: 'Distance uncertainty: not given by the catalogue' });
     expect(mu.join(' ')).not.toMatch(/streak points|variable/);
     const mira = describeStar(starFacts(out, 1), { nonGaia: { key: '* omi Cet', mainId: '* omi Cet', hip: '10826', sourceName: 'Hipparcos (van Leeuwen 2007)' } });
     expect(mira[0]).toBe('* omi Cet (HIP 10826)');
@@ -210,6 +210,34 @@ describe('COS-V2-07 the dev server serves the repository, never dot paths', () =
     for (const p of ['/.env', '/.git/config', '/.claude/settings.local.json', '/a/../../x', '/%2e%2e/secret', '/lab/.hidden/x.js']) expect(fileOf(root, p)).toBeNull();
     expect(fileOf(root, '/lab/cosmos-webgpu-probe.html').rel).toBe('lab/cosmos-webgpu-probe.html');
     expect(fileOf(root, '/').rel).toBe('');
+  });
+});
+
+describe('COS-V2-07d the brightness line comes from the app\'s record of why the star has no G', () => {
+  // The records as they are in assets/cosmos/cosmos-meta.json hipparcos.incomplete (and the probe index nonGaiaChain.incomplete).
+  const RECORDS = [
+    { name: '* gam02 Leo', missing: 'all the Hipparcos values', reason: 'no HIP number of its own in the index (the star shares the entry of its companion)' },
+    { name: '* mu. Ori B', missing: 'all the Hipparcos values', reason: 'no Hipparcos entry of its own: component B is not the reference star of an entry' },
+    { name: '* omi Cet', hip: '10826', missing: 'G', reason: 'V-I 5.71 is outside the range of the transformation (-0.3 to 4); V = 6.47' },
+  ];
+  const tt = starTables(() => [0.5, 0.5, 0.5]);
+  const panel = (relErrByte, record, nonGaia) => { const out = starArrays(1); putStar(out, 0, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, relErrByte); return describeStar(starFacts(out, 0), { nonGaia, incomplete: record }); };
+  it('Mira: V measured by Hipparcos, outside the range of the conversion to G, the values taken from the reason', () => {
+    expect(brightnessLine(RECORDS[2])).toBe('Brightness: measured by Hipparcos (V = 6.47), but outside the range of the conversion to Gaia G (V−I = 5.71; the conversion holds from -0.3 to 4), so it is not drawn');
+    // the numbers follow the record, not the star
+    expect(brightnessLine({ missing: 'G', reason: 'V-I 4.2 is outside the range of the transformation (-0.3 to 4); V = 9.1' })).toMatch(/V = 9\.1.*V−I = 4\.2/);
+  });
+  it('mu Ori B, gam02 Leo: measured only with the companion (both forms of the record)', () => {
+    for (const r of RECORDS.slice(0, 2)) expect(brightnessLine(r)).toBe('Brightness: measured only together with its companion, not on its own');
+  });
+  it('another record is quoted as it is; no record: what the probe knows; never "not measured"', () => {
+    expect(brightnessLine({ missing: 'B-V', reason: 'not in the catalogue' })).toBe('Brightness: B-V missing in the Hipparcos values of the app (not in the catalogue)');
+    expect(brightnessLine(null)).toBeNull();
+    const mira = panel(encodeRelErr(0.11), RECORDS[2], { key: '* omi Cet', mainId: '* omi Cet', hip: '10826', sourceName: 'Hipparcos (van Leeuwen 2007)' });
+    const mu = panel(BYTE.missing, RECORDS[1], { key: '* mu. Ori B', mainId: '* mu. Ori B', hip: null, sourceName: 'GCNS missing list' });
+    const gam = panel(BYTE.missing, RECORDS[0], { key: '* gam02 Leo', mainId: '* gam02 Leo', hip: null, sourceName: 'GCNS missing list' });
+    for (const lines of [mira, mu, gam, panel(BYTE.missing, null, null)]) { expect(lines.join(' ')).not.toMatch(/not measured/); expect(lines).toContain('Marked by a ring: nothing is invented for what is missing.'); }
+    expect(mira).toContain(brightnessLine(RECORDS[2])); expect(mu).toContain(brightnessLine(RECORDS[1])); expect(gam).toContain(MISSING_TEXT.distanceUncertainty);
   });
 });
 

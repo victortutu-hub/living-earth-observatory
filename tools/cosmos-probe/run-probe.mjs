@@ -28,12 +28,13 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../dev-server.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const CERTAINTY_C = process.argv.includes('--certainty-c');
+const CERTAINTY_D = process.argv.includes('--certainty-d'); // COS-V2-07d: the captures of --certainty-c, in tmp/cos-v2-07d
+const CERTAINTY_C = process.argv.includes('--certainty-c') || CERTAINTY_D;
 const CERTAINTY_B = process.argv.includes('--certainty-b');
 const CERTAINTY = process.argv.includes('--certainty') || CERTAINTY_B || CERTAINTY_C;
 const LEVELS = process.argv.includes('--levels') || CERTAINTY;
 const LOD = process.argv.includes('--lod') || LEVELS;
-const OUT = path.join(ROOT, 'tmp', CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
+const OUT = path.join(ROOT, 'tmp', CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORT = Number(arg('port', CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
 const BROWSERS = {
@@ -295,7 +296,7 @@ async function capturesC(b, entry, one) {
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: CERTAINTY_C ? 'COS-V2-07c' : CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
+  const results = { task: CERTAINTY_D ? 'COS-V2-07d' : CERTAINTY_C ? 'COS-V2-07c' : CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);
