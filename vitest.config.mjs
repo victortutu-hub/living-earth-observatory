@@ -25,7 +25,10 @@ export default defineConfig({
       NASA_PROXY_NO_LISTEN: '1',
     },
     projects: [
-      { extends: true, test: { name: 'unit', include: ['tests/**/*.test.js'], exclude: [...configDefaults.exclude, ...HEAVY], sequence: { groupOrder: 0 } } },
+      // TEST-02: at most 4 workers (the default was 7 on 8 cores). Measured in COS-V2-07d (tmp/cos-v2-07d): the gate
+      // failed when the whole suite slowed under load, not one test; with 4 workers each test had more room
+      // (summed test time 198 -> 164 s) for ~13 s more in total. The 15 s limit is unchanged.
+      { extends: true, test: { name: 'unit', include: ['tests/**/*.test.js'], exclude: [...configDefaults.exclude, ...HEAVY], maxWorkers: 4, sequence: { groupOrder: 0 } } },
       { extends: true, test: { name: 'heavy', include: HEAVY, fileParallelism: false, sequence: { groupOrder: 1 } } },
     ],
   },
