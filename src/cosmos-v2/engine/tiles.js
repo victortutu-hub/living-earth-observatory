@@ -1,5 +1,5 @@
 // COS-V2-03: the format of the probe tiles (tools/cosmos-tiles-build.mjs writes them to tmp/cos-v2-03/, not versioned) and
-// its reading. Pure (no DOM, no Node API): the tool and the lab probe use the same code. LAB ONLY.
+// its reading. Pure (no DOM, no Node API): the tool and the lab probe use the same code. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10).
 //
 // One block per cube: the stars within 25 pc (a block of their own, always drawn as stars) and the leaves of a tree of cubes
 // around the Sun (each cube cut in 8). In a block the stars are sorted by luminosity (M_G, brightest first; a star without M_G
@@ -81,7 +81,7 @@ export function readTiles(meta, buffer, colourOf, colourOfBV = null) {
   return { count: total, ...out, blocks };
 }
 
-// ---- Shared by readTiles and the level format (probe-levels.js, COS-V2-06): the same values from the same bytes.
+// ---- Shared by readTiles and the level format (levels.js, COS-V2-06): the same values from the same bytes.
 /** The arrays the GPU takes, for `total` stars. */
 export const starArrays = (total) => ({ position: new Float32Array(total * 3), range: new Float32Array(total * 2), colour: new Uint8Array(total * 4), absG: new Float32Array(total) });
 /** The tables per byte: colour (linear sRGB on 8 bits) from BP-RP, M_G (NO_ABS_G when missing), relErr (null when missing). */

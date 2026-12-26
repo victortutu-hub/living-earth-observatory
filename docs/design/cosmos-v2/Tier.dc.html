@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Living Cosmos v2 — depth tier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#05060e}
+a{color:#eef1ff}a:hover{color:#ffffff}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;position:relative;overflow:hidden;background:#05060e;font-family:Inter,system-ui,sans-serif;color:#eef1ff">
+
+<svg width="1440" height="900" viewBox="0 0 1440 900" style="position:absolute;inset:0" aria-hidden="true">
+<defs>
+<radialGradient id="fog" cx="900" cy="470" r="520" gradientUnits="userSpaceOnUse">
+<stop offset="0.70" stop-color="#05060e" stop-opacity="0"/>
+<stop offset="0.82" stop-color="#9aa3c8" stop-opacity="0.07"/>
+<stop offset="0.92" stop-color="#05060e" stop-opacity="0.75"/>
+<stop offset="1" stop-color="#05060e" stop-opacity="0.96"/>
+</radialGradient>
+</defs>
+<sc-for list="{{stars}}" as="s" hint-placeholder-count="40">
+<line x1="{{s.x1}}" y1="{{s.y1}}" x2="{{s.x2}}" y2="{{s.y2}}" stroke="{{s.c}}" stroke-opacity="{{s.o}}" stroke-width="{{s.w}}" stroke-linecap="round"/>
+</sc-for>
+<sc-for list="{{cluster}}" as="s" hint-placeholder-count="20">
+<line x1="{{s.x1}}" y1="{{s.y1}}" x2="{{s.x2}}" y2="{{s.y2}}" stroke="#cfdcff" stroke-opacity="{{s.o}}" stroke-width="{{s.w}}" stroke-linecap="round"/>
+</sc-for>
+<ellipse cx="900" cy="470" rx="190" ry="118" fill="none" stroke="#eef1ff" stroke-opacity="0.22" stroke-width="1"/>
+<ellipse cx="900" cy="470" rx="380" ry="236" fill="none" stroke="#eef1ff" stroke-opacity="0.22" stroke-width="1"/>
+<rect x="0" y="0" width="1440" height="900" fill="url(#fog)"/>
+<circle cx="900" cy="470" r="4" fill="#fff4e0"/>
+<ellipse cx="1112" cy="300" rx="34" ry="22" fill="none" stroke="#eef1ff" stroke-opacity="0.55" stroke-width="1"/>
+</svg>
+
+<div style="position:absolute;left:912px;top:476px;font-size:12px">Sun</div>
+<div style="position:absolute;left:1000px;top:386px;font-size:12px;color:#b9bfdc;white-space:nowrap"><span style="font-weight:500;color:#eef1ff">100 pc</span> · light that left in 1700</div>
+<div style="position:absolute;left:1186px;top:268px;font-size:12px;color:#b9bfdc;white-space:nowrap"><span style="font-weight:500;color:#eef1ff">200 pc</span> · light that left in 1374</div>
+<div style="position:absolute;left:1060px;top:236px;font-size:13px;font-style:italic;color:#d8dcf0">Pleiades</div>
+<div style="position:absolute;left:1162px;top:430px;width:220px;font-size:12px;line-height:17px;color:#8a90b4">The fog is the edge of this tier. Farther stars are longer streaks: Gaia knows their distance less well.</div>
+
+<div style="position:absolute;left:40px;top:36px;display:flex;flex-direction:column;gap:6px">
+<div style="font-size:13px;letter-spacing:0.14em;text-transform:uppercase;color:#8a90b4">Living Cosmos</div>
+<div style="font-size:28px;font-weight:300;line-height:34px">Going deeper: 200 parsecs</div>
+</div>
+
+<section aria-label="Tier sheet" style="position:absolute;left:40px;top:118px;width:440px;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">What it adds</div>
+<div style="font-size:14px;line-height:20px"><span style="font-weight:600">[from data] stars</span> <span style="color:#b9bfdc">between 100 and 200 pc. New: the Pleiades, about 136 pc away.</span></div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">How good the data are</div>
+<div style="font-size:14px;line-height:20px;color:#b9bfdc">Typical distance error <span style="color:#eef1ff;font-weight:600">[from data] %</span>, against <span style="color:#eef1ff">[from data] %</span> within 100 pc. Radial velocity for <span style="color:#eef1ff">[from data] %</span> of the stars. Faintest star still seen: absolute magnitude <span style="color:#eef1ff">[from data]</span>, so the faintest red dwarfs start to be missing.</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">Risks</div>
+<ul style="margin:0;padding-left:18px;font-size:14px;line-height:21px;color:#b9bfdc">
+<li>Distances less certain: streaks grow longer.</li>
+<li>Faint stars missing, so the tier looks emptier than it is.</li>
+<li>Interstellar dust dims and reddens some stars.</li>
+<li>Close pairs Gaia cannot split appear as one star.</li>
+</ul>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">Cost</div>
+<div style="font-size:14px;line-height:20px;color:#b9bfdc">Download <span style="color:#eef1ff">[from data] MB</span> · <span style="color:#eef1ff">[measured] ms</span> per frame on a mid-range phone</div>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">Sources</div>
+<div style="font-size:14px;line-height:20px;color:#b9bfdc">ESA Gaia DR4 · <a href="#">every number on this sheet, recomputed from the data</a></div>
+</div>
+<div style="display:flex;gap:10px;margin-top:4px">
+<button style="height:44px;padding:0 22px;border-radius:22px;border:1px solid #eef1ff;background:#eef1ff;color:#05060e;font-size:14px;font-weight:500;cursor:pointer">Add this tier</button>
+<button style="height:44px;padding:0 22px;border-radius:22px;border:1px solid rgba(238,241,255,0.22);background:transparent;color:#eef1ff;font-size:14px;cursor:pointer">Not now</button>
+</div>
+</section>
+
+<div style="position:absolute;left:50%;transform:translateX(-50%);bottom:34px;display:flex;gap:6px">
+<sc-for list="{{tiers}}" as="t" hint-placeholder-count="6">
+<button style="min-width:64px;height:44px;padding:0 12px;border-radius:22px;border:1px solid {{t.border}};background:{{t.bg}};color:{{t.fg}};font-size:13px;cursor:pointer">{{t.label}}</button>
+</sc-for>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    let seed = 23; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const pal = ['#ffb46b','#ffc98d','#ffd9ae','#ffe4c4','#fff1e0','#f4f4ff','#dfe6ff','#c8d6ff'];
+    const cx = 900, cy = 470, stars = [];
+    for (let i = 0; i < 640; i++) {
+      const ang = rnd() * Math.PI * 2, rad = Math.pow(rnd(), 0.45) * 560;
+      const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad * 0.62;
+      const far = Math.min(1, rad / 380);
+      const len = 1 + Math.pow(far, 2.2) * 34 * (0.3 + rnd());
+      const d = Math.hypot(x - cx, y - cy) || 1, ux = (x - cx) / d, uy = (y - cy) / d;
+      const b = Math.pow(rnd(), 2.6);
+      stars.push({ x1: (x - ux * len / 2).toFixed(1), y1: (y - uy * len / 2).toFixed(1), x2: (x + ux * len / 2).toFixed(1), y2: (y + uy * len / 2).toFixed(1), c: pal[Math.floor(rnd() * pal.length)], w: (1 + b * 2.4).toFixed(2), o: Math.max(0.16, 0.3 + b * 0.6 - far * 0.2).toFixed(2) });
+    }
+    const cluster = [];
+    for (let i = 0; i < 26; i++) {
+      const x = 1112 + (rnd() - 0.5) * 56, y = 300 + (rnd() - 0.5) * 34;
+      const d = Math.hypot(x - cx, y - cy), ux = (x - cx) / d, uy = (y - cy) / d, len = 10 + rnd() * 8;
+      cluster.push({ x1: (x - ux * len / 2).toFixed(1), y1: (y - uy * len / 2).toFixed(1), x2: (x + ux * len / 2).toFixed(1), y2: (y + uy * len / 2).toFixed(1), w: (1.2 + rnd() * 1.6).toFixed(2), o: (0.45 + rnd() * 0.45).toFixed(2) });
+    }
+    const tiers = [100,200,300,500,750,1000].map((t, i) => ({ label: t + ' pc', bg: i <= 1 ? '#eef1ff' : 'transparent', fg: i <= 1 ? '#05060e' : '#b9bfdc', border: i <= 1 ? '#eef1ff' : 'rgba(238,241,255,0.22)' }));
+    return { stars, cluster, tiers };
+  }
+}
+</script>
+</body>
+</html>

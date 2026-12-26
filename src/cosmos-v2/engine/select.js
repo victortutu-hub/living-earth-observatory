@@ -1,8 +1,8 @@
-// COS-V2-07: choosing one star of the level-of-detail probe (a click), its streak and its explanation. LAB ONLY: not linked from
+// COS-V2-07: choosing one star of the level-of-detail probe (a click), its streak and its explanation. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10): not linked from
 // any page. Pure functions (no DOM, no three.js): the probe gives the star arrays, the parts drawn and the view-projection matrix.
-import { missingMeasurements, relErrOfRange, selectionStreak } from './probe-math.js';
-import { BYTE, decodeLinear } from './probe-tiles.js';
-import { LAW, decodeAg, decodeDustFlags, dustLines, intrinsicOf } from './probe-dust.js';
+import { missingMeasurements, relErrOfRange, selectionStreak } from './math.js';
+import { BYTE, decodeLinear } from './tiles.js';
+import { LAW, decodeAg, decodeDustFlags, dustLines, intrinsicOf } from './dust.js';
 
 /** The sentence the visitor reads under a chosen Gaia star (the design decision of 25 December). */
 export const STREAK_EXPLANATION = 'The streak points to Earth: that is the line along which Gaia measured the distance.';
@@ -39,7 +39,7 @@ export function brightnessLine(record) {
   return `Brightness: ${record.missing} missing in the Hipparcos values of the app (${record.reason})`;
 }
 
-/** What star k of the arrays lacks (probe-math.js missingMeasurements): its magnitude (absG >= 90), its distance error (colour.w = 0). */
+/** What star k of the arrays lacks (math.js missingMeasurements): its magnitude (absG >= 90), its distance error (colour.w = 0). */
 export const missingOf = (stars, k) => missingMeasurements({ magnitudeKnown: stars.absG[k] < 90, uncertaintyKnown: stars.colour[k * 4 + 3] > 0 });
 
 /** Star k projected with the column-major view-projection `vp`: CSS px (x right, y down) and clip w; null behind the camera. */
@@ -81,7 +81,7 @@ export function pickStar({ stars, ranges, vp, width, height, eye, x, y, radiusPx
 
 /**
  * What the probe knows of star k: its distance (dist50, from the decoded place), its 68 % interval (dist16 .. dist84, from the
- * relErr byte) and whether its uncertainty is known (the fourth colour byte, probe-tiles.js putStar). The streak only when known.
+ * relErr byte) and whether its uncertainty is known (the fourth colour byte, tiles.js putStar). The streak only when known.
  */
 export function starFacts(stars, k) {
   const position = [stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]];

@@ -3,9 +3,9 @@
 // (a star nearer than 25 pc is never in a leaf, the near block is never summed), and the probe stays a lab page.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BYTE, BYTES_PER_STAR, NO_ABS_G, TILES_FORMAT, coordErrorMax, decodeBlock, decodeCoord, decodeLinear, decodeRelErr, encodeBlock, encodeCoord, encodeLinear, encodeRelErr, readTiles } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { ETA, RHO, TERMS, UNRESOLVED_LIGHT, boxDistance, cameraFrame, chooseLevels, diffuseAt, exactLight, faintScreenLight, levelFor, levelsOf, starLightAt, sphereInView, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { prng, streakPeakScale } from '../src/lab/cosmos-probe/probe-math.js';
+import { BYTE, BYTES_PER_STAR, NO_ABS_G, TILES_FORMAT, coordErrorMax, decodeBlock, decodeCoord, decodeLinear, decodeRelErr, encodeBlock, encodeCoord, encodeLinear, encodeRelErr, readTiles } from '../src/cosmos-v2/engine/tiles.js';
+import { ETA, RHO, TERMS, UNRESOLVED_LIGHT, boxDistance, cameraFrame, chooseLevels, diffuseAt, exactLight, faintScreenLight, levelFor, levelsOf, starLightAt, sphereInView, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
+import { prng, streakPeakScale } from '../src/cosmos-v2/engine/math.js';
 import { BRIGHTNESS, HALO, POINT_PX } from '../src/cosmos/cosmos-scene.js';
 import { TILES, buildTree, byLuminosity, partition } from '../tools/cosmos-tiles-build.mjs';
 

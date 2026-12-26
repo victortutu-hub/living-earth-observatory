@@ -3,10 +3,10 @@
 // unknown (no invented spread, streak or light; their ring an annotation over the image, not light), the streak of a chosen star (dist16 .. dist84 on the Sun-star line, not lengthened), the click picking and
 // the dev server's paths. Pure functions; the drawing itself is measured in the browser (tools/cosmos-probe/run-probe.mjs --certainty).
 import { describe, expect, it } from 'vitest';
-import { CERTAINTY, MEASUREMENTS, NUMBER_OPS, certaintySpread, certaintyStyle, missingMeasurements, profileAt, profileLight, relErrOfRange, selectionStreak } from '../src/lab/cosmos-probe/probe-math.js';
-import { BYTE, encodeRelErr, decodeRelErr, putStar, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { RHO } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { MISSING_TEXT, PICK_MAX_MAG, brightnessLine, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, missingOf, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
+import { CERTAINTY, MEASUREMENTS, NUMBER_OPS, certaintySpread, certaintyStyle, missingMeasurements, profileAt, profileLight, relErrOfRange, selectionStreak } from '../src/cosmos-v2/engine/math.js';
+import { BYTE, encodeRelErr, decodeRelErr, putStar, starArrays, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { RHO } from '../src/cosmos-v2/engine/lod-math.js';
+import { MISSING_TEXT, PICK_MAX_MAG, brightnessLine, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, missingOf, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/cosmos-v2/engine/select.js';
 import { fileOf } from '../tools/dev-server.mjs';
 import { ringCensus } from '../tools/cosmos-ring-census.mjs';
 

@@ -1,13 +1,13 @@
 // COS-V2-09: the dust as a volume — the extinction along the line from the camera to a star, through a Cartesian grid of the
 // Edenhofer et al. 2024 map (its posterior mean, resampled by tools/cosmos_dust/grid.py: A0 per pc, the cube [-300, 300] pc around
 // the Sun, Galactic axes as the tiles). Pure (no DOM, no three.js): the probe (CPU side: the summed light, the checks), the shader
-// (probe-streaks.js does the same steps in TSL) and the tools use the same code. LAB ONLY.
+// (streaks.js does the same steps in TSL) and the tools use the same code. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10).
 //
 // The integral: the segment camera -> star, clipped to the cube (outside it the grid holds no dust: from a camera beyond 300 pc the
 // dust between the camera and the cube is not counted), cut into STEPS equal parts, the density read in the middle of each
 // (trilinear, as the GPU's linear filter with clamp-to-edge), times the length of a part. The A0 found gives A_G and the reddening by
-// the Gaia EDR3 law (probe-dust.js kExt, tangent above 2.5) at the star's intrinsic colour, as COS-V2-08b.
-import { LAW, kExt } from './probe-dust.js';
+// the Gaia EDR3 law (dust.js kExt, tangent above 2.5) at the star's intrinsic colour, as COS-V2-08b.
+import { LAW, kExt } from './dust.js';
 
 export const GRID_FORMAT = 'luminomorphism.cosmos-dust-grid/1';
 export const GRID_HALF = 300;
@@ -210,7 +210,7 @@ export function createLineCache(integrate, perFrame) {
 
 /**
  * COS-V2-09b: the part [t0, t1] (t >= 0) of the ray a + t dir (dir of unit length) inside the sphere of radius `radius` around the Sun,
- * or null when it misses it: the same formula as the density view's shader (probe-dust-gpu.js densityMesh), for the checks.
+ * or null when it misses it: the same formula as the density view's shader (dust-gpu.js densityMesh), for the checks.
  */
 export function raySphere(a, dir, radius) {
   const b = a[0] * dir[0] + a[1] * dir[1] + a[2] * dir[2]; const disc = b * b - (a[0] * a[0] + a[1] * a[1] + a[2] * a[2] - radius * radius);
@@ -249,7 +249,7 @@ export const agAt = (x0, a0, top) => (a0 > 0 ? kExt(fit(top).kG, x0, a0) * a0 : 
 export const reddeningAt = (x0, a0, top) => (a0 > 0 ? (kExt(fit(top).kBP, x0, a0) - kExt(fit(top).kRP, x0, a0)) * a0 : 0);
 
 /**
- * The colour table of the shader: linear sRGB at every BP-RP byte centre (probe-tiles.js BYTE.bpRp: -0.6 + 0.028 b, b = 0 .. 254),
+ * The colour table of the shader: linear sRGB at every BP-RP byte centre (tiles.js BYTE.bpRp: -0.6 + 0.028 b, b = 0 .. 254),
  * read between the centres (held at the ends): the reddened colour of a star is colourAt(x0 + E(BP-RP)).
  */
 export function colourTable(colourOf, min = -0.6, step = 0.028, count = 255) {

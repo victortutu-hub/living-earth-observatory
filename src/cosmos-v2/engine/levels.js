@@ -1,12 +1,12 @@
 // COS-V2-06: the level format of the probe tiles (format /3) and its reading by HTTP ranges. Pure (no DOM, no Node API): the
-// tiles tool and the lab probe use the same code. LAB ONLY.
+// tiles tool and the lab probe use the same code. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10).
 //
-// The same stars, in the same order and with the same 9 quantised bytes as format /2 (probe-tiles.js), laid out so that the
+// The same stars, in the same order and with the same 9 quantised bytes as format /2 (tiles.js), laid out so that the
 // start of a cube is enough to draw it:
 // - a star is one record of 9 bytes (x, y, z on 16 bits LE relative to its cube, then the bytes of BP-RP, M_G and relErr; 11 from /4), and
 //   in a cube the stars go brightest first (the stars not from Gaia, `protected`, before them), so ANY prefix of a cube is a set
 //   of whole stars, and the prefix up to a level boundary is exactly the stars of that level;
-// - before its stars, a cube holds the summed light of the stars from each level on (probe-lod-math.js summariseBlock: PER_LEVEL
+// - before its stars, a cube holds the summed light of the stars from each level on (lod-math.js summariseBlock: PER_LEVEL
 //   Float32 LE per level), from `lightFrom` (the first level that starts at or after its protected stars: those are never summed,
 //   their light is not even stored) to the level before the last (the last level, n, holds no star);
 // - the cubes are in packs: a pack is the largest subtree of the octree whose cubes take at most PACK_TARGET bytes (the rule of
@@ -17,13 +17,13 @@
 // A visitor asks, per cube in view, one range: the light and the stars up to the level drawn (later views: only what is missing).
 // A server that ignores Range (answers 200 with the whole file) is detected by the length of its answer: the probe then loads
 // whole packs and says so.
-// COS-V2-08b (format /4): every record has two more bytes, the interstellar dust of the star (probe-dust.js: A_G and its flags), so a
+// COS-V2-08b (format /4): every record has two more bytes, the interstellar dust of the star (dust.js: A_G and its flags), so a
 // record is RECORD_BYTES = 11; and a cube's light is stored twice, one after the other: the light as observed (with the dust, as
 // before), then the light with the dust taken away (?dust=0). Missing dust (a set built without it): A_G byte 255, flags 0.
-import { BYTE, BYTES_PER_STAR, decodeCoord, decodeLinear, decodeRelErr, encodeBlock, putColourBV, putStar } from './probe-tiles.js';
-import { PER_LEVEL, levelsOf } from './probe-lod-math.js';
-import { DUST_BYTES, LAW, createIntrinsicColours, createIntrinsicX0, decodeAg, decodeDustFlags, removeDust } from './probe-dust.js';
-import { codeOf } from './probe-dust-grid.js';
+import { BYTE, BYTES_PER_STAR, decodeCoord, decodeLinear, decodeRelErr, encodeBlock, putColourBV, putStar } from './tiles.js';
+import { PER_LEVEL, levelsOf } from './lod-math.js';
+import { DUST_BYTES, LAW, createIntrinsicColours, createIntrinsicX0, decodeAg, decodeDustFlags, removeDust } from './dust.js';
+import { codeOf } from './dust-grid.js';
 
 export const LEVELS_FORMAT = 'luminomorphism.cosmos-tiles-levels/4';
 export const RECORD_BYTES = BYTES_PER_STAR + DUST_BYTES;
@@ -38,7 +38,7 @@ const pad4 = (n) => Math.ceil(n / 4) * 4;
 // ---- Records.
 /**
  * The records of a block from its planes (format /2, encodeBlock): the same bytes, star by star, then the two dust bytes of each star
- * (dust: { ag, flags } Uint8Arrays of n, the bytes of probe-dust.js; null: missing, A_G 255 and flags 0).
+ * (dust: { ag, flags } Uint8Arrays of n, the bytes of dust.js; null: missing, A_G 255 and flags 0).
  */
 export function interleave(planes, n, dust = null) {
   const out = new Uint8Array(n * RECORD_BYTES);
@@ -249,7 +249,7 @@ export function drawnDigest(stars, parts) {
 /**
  * The arrays of readTiles for the level format, filled as records arrive (index blocks in order; first: the first star of each).
  * COS-V2-08b: out.dust (Uint8Array, DUST_STRIDE per star: A_G byte, flags byte, BP-RP byte for the panel) is filled too; dust: true
- * draws the stars as observed (with the dust), false takes it away (probe-dust.js removeDust).
+ * draws the stars as observed (with the dust), false takes it away (dust.js removeDust).
  */
 /** COS-V2-09b: the floats per star of out.dustAttr (x0, DUST_CODE, A_G of 08b, E(BP-RP) of 08b). */
 export const DUST_ATTR = 4;

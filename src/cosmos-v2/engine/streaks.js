@@ -1,5 +1,5 @@
 // COS-V2-02: the stars as streaks of uncertainty, three.js WebGPURenderer + TSL (the same renderer forced to WebGL2 for the
-// comparison). LAB ONLY: not linked from any page.
+// comparison). NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10): not linked from any page.
 //
 // Each star is one instanced quad, stretched on screen between its two ends on the line of sight: the distances of the 68 %
 // interval of its parallax, 1000 / (parallax + error) .. 1000 / (parallax - error) (dist16 .. dist84 of cosmos-data.js).
@@ -7,14 +7,14 @@
 // POINT_PX, HALO) by the same steps as STAR_VERTEX / STAR_FRAGMENT: magnitude for the distance from the camera (to the
 // middle of the interval, dist50) -> light -> the disc capped at magnitude 0 -> size, core, peak. Not drawn here: the halo
 // term, the glare, the bloom and the final tone mapping of the page (the task asks for the stars only). The total light of a
-// star is kept: its peak is scaled by streakPeakScale (probe-math.js), the light spread evenly along the streak.
+// star is kept: its peak is scaled by streakPeakScale (math.js), the light spread evenly along the streak.
 // COS-V2-03: the material is exported (streakMaterial) for the level-of-detail probe, with a weight (the fade between summed
 // light and stars) and a debug tint; the peak scale counts the light the soft edge keeps (ETA), so a streak of any length gives
 // exactly the light of the point with its edge.
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
-import { ETA, RHO } from './probe-lod-math.js';
-import { certaintySpread } from './probe-math.js';
+import { ETA, RHO } from './lod-math.js';
+import { certaintySpread } from './math.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, instancedBufferAttribute,
   exp, exp2, log2, sqrt, min, max, clamp, mix, smoothstep, length, dot, PI } = THREE.TSL;
@@ -29,7 +29,7 @@ const NEAR_W = 1e-4; // an end behind this (clip w) is moved onto it along the s
  */
 export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null, certainty = false, dust = null }) {
   if (certainty) return certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint, dust });
-  // COS-V2-09: dust ({ nodes(aColour) -> { ag, rgb } }, probe-lod.js over probe-dust-gpu.js createDustCompute): the A_G kept for the
+  // COS-V2-09: dust ({ nodes(aColour) -> { ag, rgb } }, lod.js over dust-gpu.js createDustCompute): the A_G kept for the
   // star (COS-V2-09b: computed by the camera pass, not here) added to the magnitude, the colour reddened.
   const vAlong = varying(float(0), 'vAlong'); const vAcross = varying(float(0), 'vAcross'); const vLength = varying(float(0), 'vLength');
   const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
@@ -82,11 +82,11 @@ export function streakMaterial({ position: aPos, range: aRange, colour: aColour,
 /**
  * COS-V2-07 (?certainty=1, the default of the level-of-detail probe): every star a round point at its dist50 place, never
  * stretched (no streak, so no "warp" when the camera is away from the Sun), widened after its certainty by certaintySpread
- * (probe-math.js: sharp below 5 % relative distance error, as soft as it gets from 20 %): core and edge x g, peak / g^2 on the
+ * (math.js: sharp below 5 % relative distance error, as soft as it gets from 20 %): core and edge x g, peak / g^2 on the
  * three channels alike, so the light and the colour of the point are kept.
  * COS-V2-07b/c: a star whose uncertainty is unknown (colour.w = 0) is a plain point (no spread); a star whose magnitude is
  * unknown (absG > 90) is not drawn at all — no fixed stand-in light, for any star (COS-V2-07c, ?certainty=0 keeps it); the ring
- * of either is an annotation drawn over the image by the probe page, never light (probe-math.js certaintyStyle).
+ * of either is an annotation drawn over the image by the probe page, never light (math.js certaintyStyle).
  */
 const asNode = (x) => (typeof x === 'number' ? float(x) : x);
 const NODE_OPS = Object.freeze({ sub: (a, b) => asNode(a).sub(b), div: (a, b) => asNode(a).div(b), mul: (a, b) => asNode(a).mul(b), add: (a, b) => asNode(a).add(b), clamp: (a, lo, hi) => clamp(asNode(a), lo, hi) });

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Living Cosmos v2 · the Sun among its neighbours (local, not published)</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #05060e; overflow: hidden; }
+    body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: #eef1ff; }
+    button { font-family: inherit; }
+    #cv2Stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
+    #cv2Fog { position: fixed; inset: 0; pointer-events: none; z-index: 6;
+      background: radial-gradient(ellipse 62% 62% at 50% 50%, rgba(5, 6, 14, 0) 62%, rgba(5, 6, 14, 0.55) 86%, rgba(5, 6, 14, 0.92) 100%); }
+    #cv2Rings { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 7; }
+    #cv2RingLabels { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+    .cv2-ring-label { position: absolute; font-size: 12px; line-height: 16px; color: #b9bfdc; white-space: nowrap; }
+    .cv2-ring-label b { font-weight: 500; color: #eef1ff; }
+    .cv2-sun-label { position: absolute; font-size: 12px; color: #eef1ff; }
+    .cv2-caps { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a90b4; }
+    #cv2Head { position: fixed; left: 40px; top: 36px; display: flex; flex-direction: column; gap: 6px; z-index: 9; pointer-events: none; }
+    #cv2Head .cv2-caps { font-size: 13px; letter-spacing: 0.14em; }
+    #cv2Title { font-size: 28px; font-weight: 300; line-height: 34px; margin: 0; }
+    #cv2Lede { font-size: 14px; color: #b9bfdc; max-width: 420px; line-height: 20px; margin: 0; }
+    #cv2Top { position: fixed; right: 40px; top: 36px; display: flex; gap: 10px; z-index: 9; }
+    .cv2-pill { height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid rgba(238, 241, 255, 0.22); background: transparent; color: #eef1ff; font-size: 13px; cursor: pointer; }
+    #cv2Sources { position: fixed; right: 40px; top: 92px; width: 360px; padding: 14px 16px; font-size: 13px; line-height: 19px; color: #d8dcf0;
+      background: rgba(11, 13, 26, 0.94); border: 1px solid rgba(238, 241, 255, 0.14); border-radius: 12px; z-index: 10; }
+    #cv2Sources ul { margin: 6px 0 8px; padding-left: 18px; }
+    #cv2Depth { position: fixed; left: 50%; transform: translateX(-50%); bottom: 34px; display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 9; }
+    #cv2Tiers { display: flex; gap: 6px; }
+    .cv2-tier { min-width: 64px; height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid rgba(238, 241, 255, 0.22); background: transparent; color: #b9bfdc; font-size: 13px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 15px; }
+    .cv2-tier[aria-pressed="true"] { background: #eef1ff; color: #05060e; border-color: #eef1ff; }
+    .cv2-tier[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+    .cv2-tier small { font-size: 10px; }
+    #cv2Caption { font-size: 12px; color: #8a90b4; max-width: 560px; text-align: center; }
+    #cv2Legend { position: fixed; left: 40px; bottom: 34px; width: 300px; z-index: 9; }
+    #cv2Legend summary { list-style: none; cursor: pointer; margin-bottom: 10px; }
+    #cv2Legend summary::-webkit-details-marker { display: none; }
+    .cv2-legend-row { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; margin-bottom: 8px; }
+    .cv2-legend-row svg { flex: none; }
+    .cv2-legend-note { font-size: 12px; line-height: 17px; color: #8a90b4; margin-top: 4px; }
+    #cv2Status { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); font-size: 12px; color: #8a90b4; z-index: 9; pointer-events: none; }
+    #cv2Debug { position: fixed; left: 8px; right: 8px; top: 8px; max-height: 38vh; overflow: auto; margin: 0; padding: 8px 10px; z-index: 20;
+      font: 12px/1.45 ui-monospace, Consolas, monospace; color: #e5e7eb; background: rgba(0, 0, 0, 0.78); white-space: pre-wrap; word-break: break-word; }
+    #cv2Error { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 560px; padding: 16px 20px; z-index: 30;
+      color: #fecaca; background: rgba(60, 12, 12, 0.92); border: 1px solid #f87171; border-radius: 10px; font-size: 14px; line-height: 20px; }
+    @media (max-width: 899px) {
+      #cv2Head { left: 20px; top: 20px; right: 20px; }
+      #cv2Title { font-size: 20px; line-height: 26px; }
+      #cv2Lede { display: none; }
+      #cv2Top { right: 20px; top: 20px; }
+      #cv2Sources { left: 20px; right: 20px; width: auto; top: 76px; }
+      #cv2Depth { bottom: 20px; width: calc(100% - 40px); }
+      #cv2Legend { left: 20px; bottom: 150px; width: calc(100% - 40px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- COS-V2-10: Living Cosmos v2, the app skeleton. Local only: not linked from any page, not in the deploy archive (tools/build-deploy.mjs). -->
+  <canvas id="cv2Stage" aria-label="The stars around the Sun"></canvas>
+  <div id="cv2Fog" aria-hidden="true"></div>
+  <canvas id="cv2Rings" aria-hidden="true"></canvas>
+  <div id="cv2RingLabels" aria-hidden="true"></div>
+  <header id="cv2Head">
+    <div class="cv2-caps">Living Cosmos</div>
+    <h1 id="cv2Title">The Sun among its neighbours</h1>
+    <p id="cv2Lede">Each star is drawn as sure as its distance: a sharp point is well measured, a soft one less so. Click a star to see its distance interval.</p>
+  </header>
+  <div id="cv2Top"><button id="cv2SourcesButton" class="cv2-pill" aria-expanded="false" aria-controls="cv2Sources">Sources</button></div>
+  <section id="cv2Sources" hidden aria-label="Sources"></section>
+  <div id="cv2Status" role="status">Loading the stars…</div>
+  <details id="cv2Legend" open>
+    <summary class="cv2-caps">How sure is it</summary>
+    <div id="cv2LegendRows"></div>
+  </details>
+  <nav id="cv2Depth" aria-label="Depth">
+    <div class="cv2-caps">Depth</div>
+    <div id="cv2Tiers"></div>
+    <div id="cv2Caption"></div>
+  </nav>
+  <script type="module" src="./src/cosmos-v2/app/main.js"></script>
+</body>
+</html>

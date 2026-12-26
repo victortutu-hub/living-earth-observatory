@@ -11,7 +11,7 @@
 // C. Every tiles star, from the near view's camera (1.2, 2.0, 0.5 pc from the Sun), with the shader's steps: against COS-V2-08b.
 import fs from 'node:fs';
 import path from 'node:path';
-import { DUST_VIEWS, agAt, decodeGrid, integrateA0, integrateA0Fine, makeGrid } from '../src/lab/cosmos-probe/probe-dust-grid.js';
+import { DUST_VIEWS, agAt, decodeGrid, integrateA0, integrateA0Fine, makeGrid } from '../src/cosmos-v2/engine/dust-grid.js';
 
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : def; };
 const SIZES = arg('sizes', '128,192,256').split(',').map(Number);

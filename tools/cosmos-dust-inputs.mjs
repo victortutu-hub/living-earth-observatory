@@ -2,7 +2,7 @@
 // Local only, explicitly invoked; reads tmp/ (tmp/cos-v2-08/input, tmp/cos-v2-08b/extinction, a grid, a truth of `grid.py truth`).
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeGrid, makeGrid } from '../src/lab/cosmos-probe/probe-dust-grid.js';
+import { decodeGrid, makeGrid } from '../src/cosmos-v2/engine/dust-grid.js';
 
 export function readInput(name) {
   const meta = JSON.parse(fs.readFileSync(`tmp/cos-v2-08/input/${name}.json`, 'utf8')); const n = meta.count;

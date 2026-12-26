@@ -41,7 +41,9 @@ export const DEPLOY_PAGES = Object.freeze(DEPLOY_ROOTS.filter((root) => root.end
 export const DEPLOY_EXCLUDE = Object.freeze([
   Object.freeze({ match: 'src/lab/', reason: 'lab probes (COS-V2-02, COS-V2-03): local measurements, no public page' }),
   Object.freeze({ match: 'lab/', reason: 'lab pages (not a deployed root; listed so the rule holds if one is ever added)' }),
-  Object.freeze({ match: 'lib/three@0.185.1/build/three.webgpu.js', reason: 'WebGPU build of three, used only by the lab probes' }),
+  Object.freeze({ match: 'lib/three@0.185.1/build/three.webgpu.js', reason: 'WebGPU build of three, used only by the lab probes and the v2 app (not shipped)' }),
+  Object.freeze({ match: 'src/cosmos-v2/', reason: 'Living Cosmos v2 (COS-V2-10): engine and app, local only until launch; its data are in tmp/' }),
+  Object.freeze({ match: 'living-cosmos-v2.html', reason: 'the v2 app page (COS-V2-10; not a deployed root; listed so the rule holds if it is ever added)' }),
 ]);
 export const isExcluded = (name, exclude = DEPLOY_EXCLUDE) => exclude.some(({ match }) => (match.endsWith('/') ? name.startsWith(match) : name === match));
 /** @param {{path: string}[]} entries  @returns {{kept: object[], excluded: object[]}} */

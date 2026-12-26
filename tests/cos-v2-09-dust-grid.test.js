@@ -4,11 +4,11 @@
 // conservation of the light (absorption only), the typical colour and the per-star dust of the shader.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GRID_HALF, STEPS, agAt, clipSegment, codeOf, colourAt, colourTable, decodeGrid, fromHalf, integrateA0, integrateA0Fine, makeGrid, nearestColour, reddeningAt, sampleGrid, toHalf, typicalColourOf } from '../src/lab/cosmos-probe/probe-dust-grid.js';
-import { agOf, encodeAg, encodeDustFlags, intrinsicAtA0 } from '../src/lab/cosmos-probe/probe-dust.js';
-import { diffuseAt, dimming, faintScreenLight, screenLightOf, summariseBlock, UNRESOLVED_LIGHT } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { BYTE, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { DUST_ATTR, encodeRecords, levelStarSink } from '../src/lab/cosmos-probe/probe-levels.js';
+import { GRID_HALF, STEPS, agAt, clipSegment, codeOf, colourAt, colourTable, decodeGrid, fromHalf, integrateA0, integrateA0Fine, makeGrid, nearestColour, reddeningAt, sampleGrid, toHalf, typicalColourOf } from '../src/cosmos-v2/engine/dust-grid.js';
+import { agOf, encodeAg, encodeDustFlags, intrinsicAtA0 } from '../src/cosmos-v2/engine/dust.js';
+import { diffuseAt, dimming, faintScreenLight, screenLightOf, summariseBlock, UNRESOLVED_LIGHT } from '../src/cosmos-v2/engine/lod-math.js';
+import { BYTE, starArrays, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { DUST_ATTR, encodeRecords, levelStarSink } from '../src/cosmos-v2/engine/levels.js';
 
 /** A grid whose voxel centres hold f(x, y, z). */
 function gridOf(n, f, half = GRID_HALF) {

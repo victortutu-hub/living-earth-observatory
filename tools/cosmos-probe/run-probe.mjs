@@ -38,6 +38,7 @@
 // COS-V2-09c: --volume-c, the same measurement with the method chosen by the camera's place and the absorption of the summed light
 // spread over frames, plus the WebGL2 fallback (?backend=webgl2 with the dust: the Sun line, no error) and its capture. Its server on
 // --port (8773 by default; 8772 is taken on this machine). Writes tmp/cos-v2-09c/; the captures are compared with those of tmp/cos-v2-09b.
+// COS-V2-10: --out <folder under the repository> writes there instead (the same measurement after the engine moved to src/cosmos-v2/engine/).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,7 +56,8 @@ const CERTAINTY_B = process.argv.includes('--certainty-b');
 const CERTAINTY = process.argv.includes('--certainty') || CERTAINTY_B || CERTAINTY_C;
 const LEVELS = process.argv.includes('--levels') || CERTAINTY || DUST;
 const LOD = process.argv.includes('--lod') || LEVELS;
-const OUT = path.join(ROOT, 'tmp', VOLUME_C ? 'cos-v2-09c' : VOLUME_B ? 'cos-v2-09b' : VOLUME ? 'cos-v2-09' : DUST ? 'cos-v2-08b' : CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
+const outArg = (() => { const i = process.argv.indexOf('--out'); return i > 0 ? process.argv[i + 1] : null; })(); // COS-V2-10: another folder (the check after the engine moved)
+const OUT = outArg ? path.resolve(ROOT, outArg) : path.join(ROOT, 'tmp', VOLUME_C ? 'cos-v2-09c' : VOLUME_B ? 'cos-v2-09b' : VOLUME ? 'cos-v2-09' : DUST ? 'cos-v2-08b' : CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORT = Number(arg('port', VOLUME_C ? 8773 : VOLUME_B ? 8771 : VOLUME ? 8770 : DUST ? 8769 : CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
 const BROWSERS = {
@@ -505,7 +507,8 @@ async function runVolumeB(b, entry, server) {
     await b.capture(path.join(OUT, `${shot}.png`)); entry.captures[shot] = row.drawn ?? row.error;
   }
   // the captures of the lot before (COS-V2-09 for 09b, COS-V2-09b for 09c) against these, pixel by pixel (decoded by the browser)
-  entry.imageDiff = {}; const prev = VOLUME_C ? 'cos-v2-09b' : 'cos-v2-09'; const cur = path.basename(OUT);
+  // COS-V2-10 (--out): the same lot's captures before the engine moved (tmp/cos-v2-09c) against those after it
+  entry.imageDiff = {}; const prev = outArg && VOLUME_C ? 'cos-v2-09c' : VOLUME_C ? 'cos-v2-09b' : 'cos-v2-09'; const cur = path.relative(path.join(ROOT, 'tmp'), OUT).split(path.sep).join('/');
   const pairs = [['outside-towards-galactic-centre-dust', 'outside-towards-galactic-centre-dust'], ['outside-towards-galactic-centre-density', 'outside-towards-galactic-centre-density'], ['near-dust', 'near-dust'],
     // the WebGL2 fallback against the Sun line drawn on WebGPU (?dustpath=sun): the same drawing
     ...(VOLUME_C ? [['near-sunpath', 'near-webgl2'], ['outside-towards-galactic-centre-sunpath', 'outside-towards-galactic-centre-webgl2']] : [])];

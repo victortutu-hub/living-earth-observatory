@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   METHOD_FAR_PC, METHOD_NEAR_PC, agAt, correctedDust, createLineCache, methodWeight, reddeningAt,
-} from '../src/lab/cosmos-probe/probe-dust-grid.js';
-import { ABSORB_PER_FRAME, GPU_STARS_PER_FRAME, rangesPart } from '../src/lab/cosmos-probe/probe-lod.js';
-import { dustLegend, dustPlan } from '../src/lab/cosmos-probe/probe-lod-app.js';
+} from '../src/cosmos-v2/engine/dust-grid.js';
+import { ABSORB_PER_FRAME, GPU_STARS_PER_FRAME, rangesPart } from '../src/cosmos-v2/engine/lod.js';
+import { dustLegend, dustPlan } from '../src/cosmos-v2/engine/session.js';
 
 const SUN = [0, 0, 0];
 const at = (d) => [0, 0, d]; // hypot(0, 0, d) is d exactly
@@ -53,9 +53,9 @@ describe('COS-V2-09c: the method chosen by the place of the camera', () => {
     }
   });
   it('the GPU pass uses the same formula and the same weight', () => {
-    const gpu = fs.readFileSync('src/lab/cosmos-probe/probe-dust-gpu.js', 'utf8');
+    const gpu = fs.readFileSync('src/cosmos-v2/engine/dust-gpu.js', 'utf8');
     expect(gpu).toMatch(/d4\.y\.mul\(uW\)\.add\(agNode\(x0, a0, top\)\.sub\(agNode\(x0, a0s, top\)\.mul\(uW\)\)\)/);
-    expect(fs.readFileSync('src/lab/cosmos-probe/probe-lod.js', 'utf8')).toMatch(/w: methodWeight\(schedule\.camera\)/);
+    expect(fs.readFileSync('src/cosmos-v2/engine/lod.js', 'utf8')).toMatch(/w: methodWeight\(schedule\.camera\)/);
   });
 });
 
@@ -108,7 +108,7 @@ describe('COS-V2-09c: the work spread over frames', () => {
   });
   it('the probe keeps a budget of lines per frame and turns between the leaves', () => {
     expect(ABSORB_PER_FRAME).toBeGreaterThan(0);
-    const src = fs.readFileSync('src/lab/cosmos-probe/probe-lod.js', 'utf8');
+    const src = fs.readFileSync('src/cosmos-v2/engine/lod.js', 'utf8');
     expect(src).toMatch(/createLineCache\(\(from, to\) => integrateA0Path\(dust\.grid, from, to, maxSteps\), ABSORB_PER_FRAME\)/);
     expect(src).toMatch(/absorbCursor = stopped >= 0 \? stopped : start/);
   });
@@ -125,7 +125,7 @@ describe('COS-V2-09c: the work spread over frames', () => {
     expect(GPU_STARS_PER_FRAME).toBeGreaterThan(0);
   });
   it('a star not reached yet shows 08b (the Sun pass writes it), never an empty value', () => {
-    const gpu = fs.readFileSync('src/lab/cosmos-probe/probe-dust-gpu.js', 'utf8');
+    const gpu = fs.readFileSync('src/cosmos-v2/engine/dust-gpu.js', 'utf8');
     expect(gpu).toMatch(/if \(writesSun\) \{ sDust\.element\(k\)\.assign\(vec4\(d4\.xyz, a0\)\); sOut\.element\(k\)\.assign\(vec2\(0, p4\.w\.add\(d4\.z\)\)\); return; \}/);
   });
 });
@@ -151,7 +151,7 @@ describe('COS-V2-09c: the zone and the words come from the measurement (skipped 
   const file = 'tmp/cos-v2-09c/method-sweep.json';
   (fs.existsSync(file) ? it : it.skip)('METHOD_NEAR_PC / METHOD_FAR_PC around the crossing, the legend words of the sweep', async () => {
     const r = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const { CAMERA_PATH_ERROR_WORDS } = await import('../src/lab/cosmos-probe/probe-dust-grid.js');
+    const { CAMERA_PATH_ERROR_WORDS } = await import('../src/cosmos-v2/engine/dust-grid.js');
     expect(METHOD_NEAR_PC).toBe(r.nearPc); expect(METHOD_FAR_PC).toBe(r.farPc);
     expect(r.crossingPc).toBeGreaterThan(METHOD_NEAR_PC); expect(r.crossingPc).toBeLessThan(METHOD_FAR_PC);
     expect(CAMERA_PATH_ERROR_WORDS).toBe(r.legend.words);

@@ -162,7 +162,7 @@ describe('LOT 106: never overwrites', () => {
 
 describe('DEPLOY-PREP-01: lab files and the unused WebGPU build stay out of the archive', () => {
   it('lists the exclusions explicitly: src/lab/, lab/ and the WebGPU build of three@0.185.1', () => {
-    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/', 'lib/three@0.185.1/build/three.webgpu.js']);
+    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/', 'lib/three@0.185.1/build/three.webgpu.js', 'src/cosmos-v2/', 'living-cosmos-v2.html']); // COS-V2-10: the v2 app
     expect(DEPLOY_EXCLUDE.every((e) => e.reason.length > 10)).toBe(true);
   });
 

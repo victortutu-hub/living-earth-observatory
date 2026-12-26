@@ -1,10 +1,10 @@
-// COS-V2-02: the WebGPU probe. The pure part (probe-math.js): a streak keeps the light of the star, the stress copies are
+// COS-V2-02: the WebGPU probe. The pure part (engine/math.js): a streak keeps the light of the star, the stress copies are
 // deterministic and marked, the statistics and the budget; the vendored WebGPU build of three@0.185.1 matches its manifest; the
 // probe page is not linked from any public page.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FRAME_60_MS, STRESS_SHIFT_PC, budgetAt, frameStats, prng, streakLight, streakPeakScale, stressInstances } from '../src/lab/cosmos-probe/probe-math.js';
+import { FRAME_60_MS, STRESS_SHIFT_PC, budgetAt, frameStats, prng, streakLight, streakPeakScale, stressInstances } from '../src/cosmos-v2/engine/math.js';
 import { importSpecifiers } from '../tools/vendor-libs.mjs';
 
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));

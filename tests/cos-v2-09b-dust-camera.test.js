@@ -6,8 +6,8 @@
 // accuracy against the map by tools/cosmos-dust-camera-compare.mjs (docs/cosmos-dust-validation.md).
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { GRID_HALF, MOVE_VOXELS, STEPS, agAt, correctedDust, createDustSchedule, integrateA0, integrateA0Fine, integrateA0Path, makeGrid, movedEnough, raySphere, reddeningAt, stepsFor } from '../src/lab/cosmos-probe/probe-dust-grid.js';
-import { diffuseAt, dimming, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
+import { GRID_HALF, MOVE_VOXELS, STEPS, agAt, correctedDust, createDustSchedule, integrateA0, integrateA0Fine, integrateA0Path, makeGrid, movedEnough, raySphere, reddeningAt, stepsFor } from '../src/cosmos-v2/engine/dust-grid.js';
+import { diffuseAt, dimming, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
 
 function gridOf(n, f, half = GRID_HALF) {
   const size = (2 * half) / n; const data = new Float32Array(n * n * n);
@@ -102,10 +102,10 @@ describe('COS-V2-09b the density view inside the sphere of the stars', () => {
     expect(raySphere([0, 0, 0], [1, 0, 0], 300)[1]).toBeLessThan(Math.hypot(300, 300, 300));
   });
   it('the shader cuts the march at the sphere (densityMesh: the radius is required; the sphere drawn barely larger)', () => {
-    const src = fs.readFileSync('src/lab/cosmos-probe/probe-dust-gpu.js', 'utf8');
+    const src = fs.readFileSync('src/cosmos-v2/engine/dust-gpu.js', 'utf8');
     expect(src).toMatch(/throw new Error\('densityMesh: the radius of the sphere of the stars is needed'\)/);
     expect(src).toMatch(/SphereGeometry\(radius \* 1\.002/);
-    expect(fs.readFileSync('src/lab/cosmos-probe/probe-lod-app.js', 'utf8')).toMatch(/sphereRadius: index\.tiles\?\.radiusPc/);
+    expect(fs.readFileSync('src/cosmos-v2/engine/session.js', 'utf8')).toMatch(/sphereRadius: index\.tiles\?\.radiusPc/);
   });
 });
 

@@ -1,5 +1,5 @@
 // COS-V2-02: the pure part of the WebGPU probe (no DOM, no three.js): the light of a streak, the stress copies, the statistics
-// of the frame times and the budget at 60 frames per second. LAB ONLY: lab/cosmos-webgpu-probe.html is not linked from any page.
+// of the frame times and the budget at 60 frames per second. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10): lab/cosmos-webgpu-probe.html is not linked from any page.
 
 /** A stress copy is placed at most this far (pc, on each axis) from the star it copies. */
 export const STRESS_SHIFT_PC = 2;
@@ -11,7 +11,7 @@ export const FRAME_60_MS = 1000 / 60;
  * A star of today is a gaussian point of core c (px): its light on screen is peak x pi c^2. As a streak of length L (px), the
  * same profile around a segment (distance to the segment) holds peak' x (pi c^2 + sqrt(pi) c L). The factor peak' / peak keeps
  * the total light of the star: the light is spread evenly along its interval of distance.
- * COS-V2-03: eta, the light the soft edge keeps of the disc and of the line (ETA of probe-lod-math.js; 1 and 1: no edge), so the
+ * COS-V2-03: eta, the light the soft edge keeps of the disc and of the line (ETA of lod-math.js; 1 and 1: no edge), so the
  * light of the streak is that of the point with its edge, whatever the length.
  */
 export function streakPeakScale(corePx, lengthPx, eta = { disc: 1, line: 1 }) {
@@ -64,7 +64,7 @@ export function missingMeasurements({ magnitudeKnown, uncertaintyKnown }) {
   return missing;
 }
 /**
- * How the certainty drawing treats one star (the shader of probe-streaks.js certaintyMaterial makes the same choice, written with
+ * How the certainty drawing treats one star (the shader of streaks.js certaintyMaterial makes the same choice, written with
  * its node operations): its light only when its magnitude is known (COS-V2-07c: never a fixed stand-in light, for any star); a
  * spread only when the error of its distance is known; a ring (an annotation, not light) when a measurement is missing.
  */

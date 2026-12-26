@@ -10,8 +10,8 @@ import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { createCosmosData } from '../../cosmos/cosmos-data.js';
 import { createStarArrays, fillStarArrays } from '../../cosmos/cosmos-scene.js';
 import { FOV_DEG, cameraPosition, direction, finalView } from '../../cosmos/cosmos-camera.js';
-import { FRAME_60_MS, STRESS_COUNTS, STRESS_SHIFT_PC, budgetAt, frameStats, stressInstances } from './probe-math.js';
-import { createStreakRenderer } from './probe-streaks.js';
+import { FRAME_60_MS, STRESS_COUNTS, STRESS_SHIFT_PC, budgetAt, frameStats, stressInstances } from '../../cosmos-v2/engine/math.js';
+import { createStreakRenderer } from '../../cosmos-v2/engine/streaks.js';
 
 const BASE = new URL('../../../assets/cosmos/', import.meta.url);
 const NO_CACHE = Object.freeze({ get: async () => null, set: async (key, value, meta = {}) => ({ key, value, storedAt: Date.now(), ...meta }), touch: async () => null }); // as cosmos-app.js

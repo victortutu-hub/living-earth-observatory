@@ -223,7 +223,7 @@ def _dir(l, b):
     return np.array([np.cos(b * r) * np.cos(l * r), np.cos(b * r) * np.sin(l * r), np.sin(b * r)])
 
 
-# COS-V2-09b: the cameras of the comparison (probe-lod-app.js LOD_VIEWS, probe-dust-grid.js DUST_VIEWS), pc, Galactic heliocentric.
+# COS-V2-09b: the cameras of the comparison (probe-lod-app.js LOD_VIEWS, engine/dust-grid.js DUST_VIEWS), pc, Galactic heliocentric.
 CAMERAS = {
     'sun': np.zeros(3),
     'near': np.array([-1.2, -2.0, 0.5]),

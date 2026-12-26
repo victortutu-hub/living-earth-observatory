@@ -1,4 +1,4 @@
-// COS-V2-09: the dust on the GPU (three.js TSL), the same steps as probe-dust-grid.js on the CPU. LAB ONLY.
+// COS-V2-09: the dust on the GPU (three.js TSL), the same steps as dust-grid.js on the CPU. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10).
 // - dustTexture: the grid (A0 per pc, half floats) as a 3D texture, linear filter, clamp-to-edge (as sampleGrid).
 // - densityMesh: ?dustview=density, the dust drawn as a faint green haze (not light: a colour no star has), COS-V2-09b: inside the
 //   sphere of the stars only (the radius of the tiles loaded), nothing drawn outside it.
@@ -6,15 +6,15 @@
 // but in compute passes whose result is kept (createDustCompute), and only when needed:
 //   - the Sun pass, once per star when its record arrives: A0 of the grid line Sun -> star (gDust.w);
 //   - the camera pass, when the camera has moved by more than MOVE_VOXELS of a voxel or the stars drawn change: A0 of the grid line
-//     camera -> star, then the differential correction (probe-dust-grid.js correctedDust):
+//     camera -> star, then the differential correction (dust-grid.js correctedDust):
 //       A_G = A_G(08b) + [A_G(grid, camera) - A_G(grid, Sun)], E the same, clipped at 0 (marked below), kept in gOut;
 //   - the star materials read gOut (starNodes): nothing is integrated while the camera stands still.
 // The steps of a line are proportional to its length inside the cube (STEP_VOXELS voxel each, at most STEPS, as stepsFor).
 // Absorption only: a star is never brighter than with its dust taken away (A_G >= 0), the reddening moves the colour along the
 // table of star colours.
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
-import { LAW } from './probe-dust.js';
-import { GRID_HALF, STEPS, STEP_VOXELS } from './probe-dust-grid.js';
+import { LAW } from './dust.js';
+import { GRID_HALF, STEPS, STEP_VOXELS } from './dust-grid.js';
 
 const { Fn, If, float, int, uint, vec2, vec3, vec4, select, clamp, min, max, abs, floor, ceil, length, normalize, exp, sqrt, dot, Loop,
   texture3DLevel, uniformArray, uniform, storage, instanceIndex, cameraPosition, positionWorld } = THREE.TSL;
@@ -31,14 +31,14 @@ export function dustTexture(n, halfBits) {
 const poly = (c, x, a) => float(c[0]).add(x.mul(c[1])).add(x.mul(x).mul(c[2])).add(x.mul(x).mul(x).mul(c[3])).add(a.mul(c[4])).add(a.mul(a).mul(c[5])).add(a.mul(a).mul(a).mul(c[6]))
   .add(a.mul(x).mul(c[7])).add(a.mul(x).mul(x).mul(c[8])).add(x.mul(a).mul(a).mul(c[9]));
 const slope = (c, x, a) => float(c[1]).add(x.mul(2 * c[2])).add(x.mul(x).mul(3 * c[3])).add(a.mul(c[7])).add(a.mul(x).mul(2 * c[8])).add(a.mul(a).mul(c[9]));
-/** probe-dust.js kExt in TSL: the polynomial inside [xMin, xMax], its edge below, its tangent above. */
+/** dust.js kExt in TSL: the polynomial inside [xMin, xMax], its edge below, its tangent above. */
 const kExtNode = (c, x, a) => poly(c, clamp(x, LAW.xMin, LAW.xMax), a).add(select(x.greaterThan(LAW.xMax), slope(c, float(LAW.xMax), a).mul(x.sub(LAW.xMax)), float(0)));
 const kBoth = (band, x, a, top) => select(top, kExtNode(LAW.HRDTop[band], x, a), kExtNode(LAW.MainSequence[band], x, a));
 const agNode = (x0, a0, top) => kBoth('kG', x0, a0, top).mul(a0);
 const reddeningNode = (x0, a0, top) => kBoth('kBP', x0, a0, top).sub(kBoth('kRP', x0, a0, top)).mul(a0);
 
 /**
- * The A0 of the segment a -> b through the texture (probe-dust-grid.js integrateA0Path): clipped to the cube, in n equal parts, n
+ * The A0 of the segment a -> b through the texture (dust-grid.js integrateA0Path): clipped to the cube, in n equal parts, n
  * proportional to the clipped length (one per stepVoxels voxel, 1 .. maxSteps), the density in the middle of each. Inside an Fn.
  */
 export function segmentA0Path(tex, a, b, { maxSteps = STEPS, stepPc, half = GRID_HALF } = {}) {
@@ -59,7 +59,7 @@ export function segmentA0Path(tex, a, b, { maxSteps = STEPS, stepPc, half = GRID
 
 /** The uniform array of the colour table (vec3 per entry). */
 export const lutNode = (lut) => uniformArray(Array.from({ length: lut.count }, (_, b) => new THREE.Vector3(lut.rgb[b * 3], lut.rgb[b * 3 + 1], lut.rgb[b * 3 + 2])), 'vec3');
-/** The colour of the table at BP-RP x (between the entries, held at the ends), as probe-dust-grid.js colourAt. */
+/** The colour of the table at BP-RP x (between the entries, held at the ends), as dust-grid.js colourAt. */
 const colourAtNode = (lut, node, x) => {
   const f = clamp(x.sub(lut.min).div(lut.step), 0, lut.count - 1); const i = min(floor(f), lut.count - 2); const t = f.sub(i);
   const c0 = node.element(int(i)); const c1 = node.element(int(i).add(1));
@@ -71,7 +71,7 @@ export const MAX_RANGES = 1024;
 const RANGE_HALVINGS = 10; // log2(MAX_RANGES): the binary search of a thread's range
 
 /**
- * COS-V2-09b: the dust of every star kept on the GPU. total: the stars of the arrays; grid: { n, half, size } (probe-dust-grid.js);
+ * COS-V2-09b: the dust of every star kept on the GPU. total: the stars of the arrays; grid: { n, half, size } (dust-grid.js);
  * texture: dustTexture; lut: colourTable. Per star (global index k, the order of the star arrays):
  *   gPos  vec4 (x, y, z, x0: the intrinsic BP-RP, or the typical one)          written by the CPU (setStars)
  *   gDust vec4 (DUST_CODE, A_G of 08b, E(BP-RP) of 08b, A0 grid Sun -> star)    x..z by the CPU, w by the Sun pass
@@ -87,7 +87,7 @@ export function createDustCompute({ total, grid, texture, lut, maxSteps = STEPS,
   const pass = (writesSun) => {
     const ranges = new THREE.StorageBufferAttribute(new Uint32Array(MAX_RANGES * 2), 2);
     const uCount = uniform(0, 'uint'); const uRanges = uniform(1, 'uint'); const uFrom = uniform(new THREE.Vector3());
-    const uW = uniform(1); // COS-V2-09c: the weight of the correction (probe-dust-grid.js methodWeight)
+    const uW = uniform(1); // COS-V2-09c: the weight of the correction (dust-grid.js methodWeight)
     const sRanges = storage(ranges, 'uvec2', MAX_RANGES).toReadOnly();
     const sPos = storage(gPos, 'vec4', total).toReadOnly(); const sDust = storage(gDust, 'vec4', total); const sOut = storage(gOut, 'vec2', total);
     const node = Fn(() => {
@@ -104,7 +104,7 @@ export function createDustCompute({ total, grid, texture, lut, maxSteps = STEPS,
           // COS-V2-09c: the Sun pass also writes the 08b values as the star's drawn dust, until a camera pass reaches it (spread over frames)
           if (writesSun) { sDust.element(k).assign(vec4(d4.xyz, a0)); sOut.element(k).assign(vec2(0, p4.w.add(d4.z))); return; }
           const x0 = p4.w; const a0s = d4.w; const top = code.greaterThan(1.5).and(code.lessThan(2.5)).or(code.greaterThan(3.5));
-          // probe-dust-grid.js correctedDust: w A_G(08b) + [A_G(camera) - w A_G(Sun)] (w = 1: the correction; w = 0: the grid alone)
+          // dust-grid.js correctedDust: w A_G(08b) + [A_G(camera) - w A_G(Sun)] (w = 1: the correction; w = 0: the grid alone)
           const agRaw = d4.y.mul(uW).add(agNode(x0, a0, top).sub(agNode(x0, a0s, top).mul(uW)));
           const eRaw = d4.z.mul(uW).add(reddeningNode(x0, a0, top).sub(reddeningNode(x0, a0s, top).mul(uW)));
           // CLIP (COS-V2-09b): a corrected A_G or E below 0 is drawn as 0 (no dust), never as light added; how many and by how much:

@@ -3,9 +3,9 @@
 // ranges of the loader and its fallback when the server does not answer Range with 206. Pure functions on small made-up sets.
 // COS-V2-08b: format /4, records of RECORD_BYTES (the 9 bytes of format /2, then the 2 dust bytes) and both lights of a cube.
 import { describe, expect, it } from 'vitest';
-import { BYTES_PER_STAR, decodeBlock, encodeBlock, readTiles, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { PER_LEVEL, levelsOf, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, RECORD_BYTES, createLevelLoader, cubeLayout, decodeLight, decodeRecords, drawnDigest, encodeLight, encodeLights, encodeRecords, interleave, levelStarSink, lightFrom, packKeys, planRanges, recordAt, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
+import { BYTES_PER_STAR, decodeBlock, encodeBlock, readTiles, starArrays, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { PER_LEVEL, levelsOf, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
+import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, RECORD_BYTES, createLevelLoader, cubeLayout, decodeLight, decodeRecords, drawnDigest, encodeLight, encodeLights, encodeRecords, interleave, levelStarSink, lightFrom, packKeys, planRanges, recordAt, summaryOf, wantOf } from '../src/cosmos-v2/engine/levels.js';
 import { inBlock, partition, toLevels } from '../tools/cosmos-tiles-build.mjs';
 import { packs as estimatePacks } from '../tools/cosmos-hosting-estimate.mjs';
 import { rangeOf } from '../tools/dev-server.mjs';

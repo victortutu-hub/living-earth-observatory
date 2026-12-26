@@ -1,0 +1,17 @@
+// COS-V2-10: where the v2 app reads its data. THE ONE PLACE to change at launch (the tiers will then come from the server, not tmp/).
+// Today: the local builds in tmp/ (not versioned, not published), served by any static server of the repository root
+// (tools/dev-server.mjs: it answers HTTP ranges with 206, which the level format needs).
+export const DATA = Object.freeze({
+  /** The tiers: the level format of tools/cosmos-tiles-build.mjs --format levels (Gaia DR4 within 300 pc, dust format /4). */
+  levels: new URL('../../../tmp/cos-v2-06/', import.meta.url),
+  /** The dust grid of the camera line (tools/cosmos_dust/grid.py, Edenhofer et al. 2024). */
+  dustGrid: new URL('../../../tmp/cos-v2-09/grid/', import.meta.url),
+  /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
+  assets: new URL('../../../assets/cosmos/', import.meta.url),
+  /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */
+  provenance: 'local build (tmp/, not published): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the bright or near stars Gaia lacks (Hipparcos, GCNS, Kervella et al. 2016)',
+});
+/** The stars drawn one by one at most (as the probe: the rest of each cube as its summed light). */
+export const BUDGET = 1_500_000;
+/** Below this width (CSS px) the screen is narrow (a phone): the 300 pc tier is not offered there. */
+export const NARROW_MAX_PX = 899;

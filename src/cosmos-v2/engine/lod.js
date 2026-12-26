@@ -1,20 +1,21 @@
 // COS-V2-03: the level-of-detail drawing of the probe (three.js WebGPURenderer + TSL; the same renderer forced to WebGL2 for
-// the comparison). LAB ONLY: not linked from any page.
+// the comparison). NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10): not linked from any page.
 //
-// Every block of the tiles (probe-tiles.js) is one instanced mesh over its own part of the star arrays, uploaded once. Each
-// frame the CPU chooses (probe-lod-math.js chooseLevels) how many stars of each cube are drawn as streaks: stars [0, K_j)
+// Every block of the tiles (tiles.js) is one instanced mesh over its own part of the star arrays, uploaded once. Each
+// frame the CPU chooses (lod-math.js chooseLevels) how many stars of each cube are drawn as streaks: stars [0, K_j)
 // whole, [K_j, K_j+1) at the weight f (the fade), the rest as their summed light, one soft gaussian per octant of the cube, its
 // light exactly (1 - f) x the light of the stars from K_j on + f x the light of the stars from K_j+1 on. The near block (25 pc)
 // is always drawn star by star. mode 'all': every star as a streak, no summed light (the reference).
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
-import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, dimming, screenLightOf, starLightAt, summariseBlock } from './probe-lod-math.js';
-import { streakMaterial } from './probe-streaks.js';
-import { agAt, colourAt, correctedDust, createDustSchedule, createLineCache, integrateA0Path, methodWeight, nearestColour, raySphere, reddeningAt } from './probe-dust-grid.js';
-import { createDustCompute, densityMesh, dustTexture } from './probe-dust-gpu.js';
-import { DUST_ATTR } from './probe-levels.js';
+import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, dimming, screenLightOf, starLightAt, summariseBlock } from './lod-math.js';
+import { streakMaterial } from './streaks.js';
+import { agAt, colourAt, correctedDust, createDustSchedule, createLineCache, integrateA0Path, methodWeight, nearestColour, raySphere, reddeningAt } from './dust-grid.js';
+import { createDustCompute, densityMesh, dustTexture } from './dust-gpu.js';
+import { DUST_ATTR } from './levels.js';
+import { TIERS_PC, allOn, cubeState, tierOfDistance } from './tiers.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
-  exp, max, dot } = THREE.TSL;
+  exp, max, dot, length } = THREE.TSL;
 const SUN = Object.freeze([0, 0, 0]);
 /**
  * COS-V2-09c: the lines camera -> octant centre of the summed light integrated again in one frame, at most (the rest keep the line of
@@ -56,21 +57,23 @@ const EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [
 const BOX_LIGHT = 0.8;
 
 /**
- * COS-V2-07: certainty — true: a star whose distance is uncertain is drawn soft and spread by its relative error (probe-math.js
+ * COS-V2-07: certainty — true: a star whose distance is uncertain is drawn soft and spread by its relative error (math.js
  * certaintySpread), not elongated; false: today's streaks (?certainty=0, for comparison).
  */
 /**
- * COS-V2-09: dust (null: none, the stars as their attributes say) — { grid (probe-dust-grid.js makeGrid, the same values as the
+ * COS-V2-09: dust (null: none, the stars as their attributes say) — { grid (dust-grid.js makeGrid, the same values as the
  * texture), halfBits (Uint16Array: the grid as half floats, the GPU copy), lut (colourTable), steps (the most steps of a line) }:
  * COS-V2-09b: the stars are as observed (the dust of the Sun-star line, 08b; stars.dustAttr: x0, DUST_CODE, A_G and E of 08b); every
- * star gets the differential correction of the line from the camera (probe-dust-gpu.js createDustCompute: computed only when the
+ * star gets the differential correction of the line from the camera (dust-gpu.js createDustCompute: computed only when the
  * camera moves by more than MOVE_VOXELS of a voxel or the stars drawn change), and the summed light of a cube (observed) the same
  * correction on the line to the centre of each octant (diffuseAt absorb, kept until the camera moves), clipped at the light with the
  * dust taken away. setDustOn(false) draws the same stars without the dust (the conservation check). densityView: the haze of
- * ?dustview=density (probe-dust-gpu.js densityMesh) inside the sphere of the stars (sphereRadius: the radius of the tiles loaded).
+ * ?dustview=density (dust-gpu.js densityMesh) inside the sphere of the stars (sphereRadius: the radius of the tiles loaded).
  * The camera line needs the WebGPU backend (compute passes).
+ * COS-V2-10, shells (true: the app of v2; the probe never asks it, so its shader and its choice stay as they were): setShells(on) keeps
+ * only the stars whose distance from the Sun is in a tier that is on (tiers.js), in the shader, and marks the cubes hidden or whole.
  */
-export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null }) {
+export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null, shells = false }) {
   if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
   if (dust && backend !== 'webgpu') throw new Error('the dust of the camera line is computed in compute passes: it needs ?backend=webgpu (use ?dustpath=sun or ?dust=0 with webgl2)');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: true, powerPreference: 'high-performance' });
@@ -100,18 +103,27 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
   const maxSteps = dust?.steps;
   let dustGpu = null; let starMaterial = null;
+  // COS-V2-10: which tiers are on (1 / 0, one per tier of TIERS_PC), for the shader's test of every star's distance from the Sun.
+  const uTierOn = shells ? TIERS_PC.map(() => uniform(1)) : null;
+  const tierKeep = (pos) => {
+    const d = length(pos); let keep = uTierOn[TIERS_PC.length - 1];
+    for (let i = TIERS_PC.length - 2; i >= 0; i -= 1) keep = select(d.lessThan(TIERS_PC[i]), uTierOn[i], keep);
+    return keep;
+  };
   const makeStarMaterial = () => {
     const k = instanceIndex.add(uFirst);
+    const position = dustGpu ? dustGpu.positionNode(k) : attribute('i_position', 'vec3');
+    const weight = shells ? select(whole, float(1), uFade).mul(tierKeep(position)) : select(whole, float(1), uFade);
     return streakMaterial({
-      position: dustGpu ? dustGpu.positionNode(k) : attribute('i_position', 'vec3'), range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'),
-      viewport: uViewport, dpr: uDpr, weight: select(whole, float(1), uFade),
+      position, range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'),
+      viewport: uViewport, dpr: uDpr, weight,
       debugTint: debug ? select(whole, vec3(...DEBUG_TINT.whole), vec3(...DEBUG_TINT.fading)) : null,
       certainty, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null,
     });
   };
   // with dust the place of a star is read from the dust buffers (gPos), not from a per-block attribute
   const STAR_ATTRS = dust ? [['i_range', 2], ['i_colour', 4], ['i_absG', 1]] : [['i_position', 3], ['i_range', 2], ['i_colour', 4], ['i_absG', 1]];
-  // ---- COS-V2-09b: when the dust is computed again (probe-dust-grid.js createDustSchedule; schedule.camera: the place of the camera
+  // ---- COS-V2-09b: when the dust is computed again (dust-grid.js createDustSchedule; schedule.camera: the place of the camera
   // pass, null before the first). sunPending: ranges of stars whose records arrived, their Sun line not computed yet.
   const schedule = dust ? createDustSchedule(dust.grid) : null; let sunPending = [];
   const dustStats = { cameraPasses: 0, cameraDispatches: 0, sunPasses: 0, cameraThreads: 0, sunThreads: 0, blobsClipped: 0, blobsBrightened: 0 };
@@ -119,7 +131,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let camJob = null;
   /**
    * The summed light of an octant (COS-V2-09b, COS-V2-09c). Per (leaf, level, octant) key:
-   *   lines   the A0 of the grid line dust camera -> octant centre and Sun -> octant centre (probe-dust-grid.js createLineCache):
+   *   lines   the A0 of the grid line dust camera -> octant centre and Sun -> octant centre (dust-grid.js createLineCache):
    *           after a move the camera lines are integrated again at most ABSORB_PER_FRAME a frame (stale meanwhile: counted)
    * diff (the correction, on the observed light): dA = A_G(grid, camera) - A_G(grid, Sun), dE the same, at the colour of the observed
    *   light: light x dimming(dA) (above 1 when the camera's line holds less dust), colour x colourAt(x + dE) / colourAt(x);
@@ -209,7 +221,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let totalStars = 0;
 
   /**
-   * The stars: readTiles(...) of probe-tiles.js. Builds one mesh per block and the sums of every leaf (a few seconds).
+   * The stars: readTiles(...) of tiles.js. Builds one mesh per block and the sums of every leaf (a few seconds).
    * COS-V2-06 (the level format, loaded by ranges): summaries — per block index, the summaries made from the stored light (then
    * nothing is summed here); reference: false — no mesh of every star (mode 'all' is then refused: not every star is loaded);
    * loaded — per block index, how many of its stars are in the arrays (setLoaded / refresh as more arrive).
@@ -278,6 +290,31 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     col.needsUpdate = true;
   }
 
+  // COS-V2-10: the tiers that are on, and the blocks cut by an edge between a tier on and one off (their stars are tested one by one)
+  let tierOn = TIERS_PC.map(() => true); let nearHidden = false; let cutBlocks = new Set();
+  function setShells(on) {
+    if (!shells) throw new Error('setShells: the renderer was made without shells');
+    tierOn = TIERS_PC.map((_, i) => Boolean(on[i])); tierOn.forEach((v, i) => { uTierOn[i].value = v ? 1 : 0; });
+    cutBlocks = new Set();
+    for (const leaf of leaves) {
+      const s = cubeState(leaf.summary.center, leaf.half, tierOn); leaf.hidden = s === 'hidden'; leaf.whole = s === 'whole';
+      if (leaf.whole) cutBlocks.add(leaf.block.index);
+    }
+    nearHidden = Boolean(near) && cubeState(near.center, near.half, tierOn) === 'hidden';
+    if (near && !nearHidden && cubeState(near.center, near.half, tierOn) === 'whole') cutBlocks.add(near.index);
+    blobCache.clear(); clipCache.clear();
+  }
+  /** The stars of [first, first + count) inside the tiers that are on, as runs of consecutive stars. */
+  function keptRuns(first, count, block) {
+    const out = []; let start = -1; const p = starsRef.position;
+    for (let k = first; k < first + count; k += 1) {
+      const keep = tierOn[tierOfDistance(Math.hypot(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]))];
+      if (keep && start < 0) start = k;
+      if (!keep && start >= 0) { out.push({ first: start, count: k - start, block }); start = -1; }
+    }
+    if (start >= 0) out.push({ first: start, count: first + count - start, block });
+    return out;
+  }
   let view = null; let lastChoice = null;
   const outA = new Float64Array(56); const outB = new Float64Array(56); const outRA = new Float64Array(56); const outRB = new Float64Array(56);
   const outGA = new Float64Array(56); const outGB = new Float64Array(56);
@@ -308,10 +345,11 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     }
     if (full) full.mesh.visible = false;
     const frame = cameraFrame(view, width / height, bufferH);
-    const choice = chooseLevels(leaves, frame, { budget, nearCount: near ? near.count : 0 });
+    const choice = chooseLevels(leaves, frame, { budget, nearCount: near && !nearHidden ? near.count : 0 });
     // COS-V2-06: a star the choice draws but that is not loaded yet is not drawn, and is counted (missing: must be 0 once loaded).
     let missing = 0; let lightMissing = 0;
-    if (near) { const n = Math.min(near.count, near.loaded); missing += near.count - n; near.mesh.visible = n > 0; near.geometry.instanceCount = n; near.mesh.userData.kFull = n; near.mesh.userData.fade = 1; }
+    if (near && nearHidden) { near.mesh.visible = false; near.geometry.instanceCount = 0; }
+    else if (near) { const n = Math.min(near.count, near.loaded); missing += near.count - n; near.mesh.visible = n > 0; near.geometry.instanceCount = n; near.mesh.userData.kFull = n; near.mesh.userData.fade = 1; }
     let blobs = 0; const summed = [0, 0, 0]; const pos = view.position;
     // COS-V2-09b: the drawn stars (ranges of the arrays) and the camera place decide whether the dust is computed again.
     let blobsClipped = 0; let blobsBrightened = 0;
@@ -445,7 +483,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   };
 
   /**
-   * COS-V2-09, the conservation check: the light of the frame as the CPU predicts it from the same model (probe-lod-math.js
+   * COS-V2-09, the conservation check: the light of the frame as the CPU predicts it from the same model (lod-math.js
    * screenLightOf for every star drawn whose centre is on the screen, with its weight; the summed light of every blob whose centre is
    * on the screen), with or without the dust as set now (setDustOn). Linear rgb summed over r + g + b, as screenLight.
    * COS-V2-09b: a star's dust by the CPU's own steps (integrateA0Path from the dust camera and from the Sun, correctedDust), not read
@@ -483,6 +521,11 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     backend: actual,
     setTiles,
     update,
+    setShells,
+    /** COS-V2-10: the tiers on (booleans), the near block hidden (its tier off), the blocks drawn whole because a tier edge cuts them. */
+    get tiersOn() { return tierOn.slice(); },
+    get nearHidden() { return nearHidden; },
+    get cutBlocks() { return [...cutBlocks]; },
     refresh,
     predictLight,
     /** COS-V2-09: the dust drawn (true) or not (false: the same stars at their intrinsic light and colour); call update() after. */
@@ -495,7 +538,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     drawnRanges() {
       const list = [];
       if (full?.mesh.visible) list.push({ first: 0, count: totalStars });
-      for (const b of blocks) if (b.mesh.visible && b.geometry.instanceCount > 0) list.push({ first: b.first, count: b.geometry.instanceCount, block: b.index });
+      for (const b of blocks) {
+        if (!(b.mesh.visible && b.geometry.instanceCount > 0)) continue;
+        // COS-V2-10: a block cut by the edge of a tier gives only its stars inside the tiers that are on (the others are not drawn)
+        if (shells && cutBlocks.has(b.index)) list.push(...keptRuns(b.first, b.geometry.instanceCount, b.index));
+        else list.push({ first: b.first, count: b.geometry.instanceCount, block: b.index });
+      }
       return list;
     },
     viewProjection() { return new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements.slice(); },

@@ -19,15 +19,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TILES, buildTree } from './cosmos-tiles-build.mjs';
-import { BYTES_PER_STAR, decodeBlock, readTiles } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { PER_LEVEL, boxDistance, cameraFrame, chooseLevels, levelFor, levelsOf, sphereInView, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
+import { BYTES_PER_STAR, decodeBlock, readTiles } from '../src/cosmos-v2/engine/tiles.js';
+import { PER_LEVEL, boxDistance, cameraFrame, chooseLevels, levelFor, levelsOf, sphereInView, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
 import { DEFAULT_BUDGET, LOD_VIEWS, PATH_STEPS, pathViews } from '../src/lab/cosmos-probe/probe-lod-app.js';
-import { PACK_TARGET, packKeys } from '../src/lab/cosmos-probe/probe-levels.js';
+import { PACK_TARGET, packKeys } from '../src/cosmos-v2/engine/levels.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 export const TIERS = Object.freeze([100, 200, 300, 500, 750, 1000]);
 export const SHELL = 50; // pc: the bins of the survey
-export { PACK_TARGET }; // bytes: a pack is the largest subtree of the octree that fits (probe-levels.js, COS-V2-06)
+export { PACK_TARGET }; // bytes: a pack is the largest subtree of the octree that fits (engine/levels.js, COS-V2-06)
 export const DISC_SCALE_HEIGHT = 300; // pc, model B (the thin disc near the Sun, order of magnitude)
 export const SIM_MAX = 3_000_000; // simulated places at most (k = the smallest power of 2 that keeps N / k below)
 /** The summed light of one level of a cube, stored: PER_LEVEL Float32 sums, the brightest (Float32) and the level (Int32). */
@@ -166,7 +166,7 @@ export function renderDoc(r) {
   L.push('- The star counts of COS-V2-01 (`tmp/cosmos-tiers-survey.json`, summarised in `docs/cosmos-tiers-survey.md`).');
   L.push('- The real probe tiles of 0–300 pc at poe ≥ 5 (`tmp/cos-v2-03`, as rebuilt by COS-DUP-01).');
   L.push(`- The parameters of \`tools/cosmos-tiles-build.mjs\`: at most ${num(P.leafMax)} stars per cube, octree depth at most ${P.maxDepth}, the stars nearer than ${P.nearPc} pc in a block of their own, ${P.bytesPerStar} bytes per star (padded to 4 per cube).`);
-  L.push(`- The summed light of the probe (\`probe-lod-math.js\`): ${P.perLevel} sums per level of a cube. Stored as Float32, with the brightest star and the level size, that is ${P.lightBytesPerLevel} bytes per level. The levels of a cube are 0, 16, 32, … doubling, then its count.`);
+  L.push(`- The summed light of the probe (\`engine/lod-math.js\`): ${P.perLevel} sums per level of a cube. Stored as Float32, with the brightest star and the level size, that is ${P.lightBytesPerLevel} bytes per level. The levels of a cube are 0, 16, 32, … doubling, then its count.`);
   L.push(`- What a visitor downloads: the levels the probe's chooseLevels draws, with a budget of ${num(P.budget)} stars in a ${P.view.heightPx}-pixel frame of aspect 16:9.`);
   L.push('  - The **first view** is the probe\'s view "near", at the Sun.');
   L.push(`  - The **exploration** is the probe's approach of \`?path=1\`: ${P.pathSteps} steps from 700 pc out to 2.4 pc, counting every cube or range once.`);

@@ -13,9 +13,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readTiles, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, exactLight, levelsOf, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { RECORD_BYTES, decodeLight, drawnDigest, interleave, levelStarSink, planRanges, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
+import { readTiles, starArrays, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, exactLight, levelsOf, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
+import { RECORD_BYTES, decodeLight, drawnDigest, interleave, levelStarSink, planRanges, summaryOf, wantOf } from '../src/cosmos-v2/engine/levels.js';
 import { LIGHT_BUDGETS, LOD_VIEWS } from '../src/lab/cosmos-probe/probe-lod-app.js';
 import { OUT_LEVELS, probeColours, readLevelsFiles } from './cosmos-tiles-build.mjs';
 

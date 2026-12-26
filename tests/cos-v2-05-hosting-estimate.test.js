@@ -2,7 +2,7 @@
 // light, the stars per tier, the thinning, the packs, what a view downloads, and pathViews of the probe (unchanged approach).
 import { describe, expect, it } from 'vitest';
 import { LIGHT_BYTES_PER_LEVEL, PACK_TARGET, TIERS, blockBytes, downloads, lightBytes, packs, renderDoc, simulatePlaces, simulatedLeaves, thinning, tierStars } from '../tools/cosmos-hosting-estimate.mjs';
-import { PER_LEVEL, levelsOf } from '../src/lab/cosmos-probe/probe-lod-math.js';
+import { PER_LEVEL, levelsOf } from '../src/cosmos-v2/engine/lod-math.js';
 import { LOD_VIEWS, PATH_STEPS, pathViews } from '../src/lab/cosmos-probe/probe-lod-app.js';
 
 describe('COS-V2-05 bytes', () => {

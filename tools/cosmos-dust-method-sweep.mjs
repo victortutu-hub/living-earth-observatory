@@ -5,14 +5,14 @@
 //
 //   node --max-old-space-size=8192 tools/cosmos-dust-method-sweep.mjs [--grid tmp/cos-v2-09/grid/grid-192] [--near <pc> --far <pc>]
 //
-// Methods (A_G of a star, the probe's steps: one per voxel, at most 48; probe-dust-grid.js correctedDust):
+// Methods (A_G of a star, the probe's steps: one per voxel, at most 48; engine/dust-grid.js correctedDust):
 //   grid  (COS-V2-09):  A_G(grid, camera -> star)                                   = correctedDust(..., w = 0)
 //   diff  (COS-V2-09b): A_G(08b) + [A_G(grid, camera -> star) - A_G(grid, Sun -> star)] = correctedDust(..., w = 1)
 //   blend (COS-V2-09c): w = methodWeight(camera, near, far)
 // Error: |A_G - A_G of the truth| (A0 camera -> star through the map within 300 pc, at the star's intrinsic colour), p99 over the sample.
 // The zone: the crossing distance of the mean p99 (over the directions) of grid and diff, between the two sweep distances around it.
 import fs from 'node:fs';
-import { STEPS, agAt, correctedDust, integrateA0Path, methodWeight, reddeningAt } from '../src/lab/cosmos-probe/probe-dust-grid.js';
+import { STEPS, agAt, correctedDust, integrateA0Path, methodWeight, reddeningAt } from '../src/cosmos-v2/engine/dust-grid.js';
 import { loadGrid, loadStars, loadTruth, stats } from './cosmos-dust-inputs.mjs';
 
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : def; };

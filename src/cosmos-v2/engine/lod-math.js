@@ -1,11 +1,11 @@
-// COS-V2-03: the pure part of the level-of-detail probe (no DOM, no three.js). LAB ONLY.
+// COS-V2-03: the pure part of the level-of-detail probe (no DOM, no three.js). NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10).
 //
 // The stars a cube does not draw one by one are drawn as their summed light. That light must equal, on screen, the light the
 // omitted stars would have given as streaks, from where the camera stands. A star of light l (cosmos-scene.js: l = 10^(-0.26
 // (m - 5.2)), m = M_G + 5 log10(d / 10)) is a gaussian of core c = dpr (0.6 + sqrt l) and peak 1.5 l, cut by a soft edge at
 // RHO x c (smoothstep(0, 0.3, 1 - r / (RHO c))). Its light on screen is 1.5 l pi c^2 ETA.disc, as long as l <= UNRESOLVED_LIGHT
 // (beyond it the disc is larger than RHO x c and the edge moves). A streak of length L keeps that light exactly: its peak is
-// scaled by pi c^2 ETA.disc / (pi c^2 ETA.disc + sqrt(pi) c L ETA.line) (probe-math.js streakPeakScale).
+// scaled by pi c^2 ETA.disc / (pi c^2 ETA.disc + sqrt(pi) c L ETA.line) (math.js streakPeakScale).
 //
 // So, with l = A d^-1.3 (A = 10^(-0.26 (M_G - 10.2))), the light of a faint star is a sum of three powers of the distance:
 //   1.5 pi ETA.disc dpr^2 (0.36 A d^-1.3 + 1.2 A^1.5 d^-1.95 + A^2 d^-2.6),
@@ -188,15 +188,17 @@ export function levelFor(levels, c) {
  * the first level whose stars are all faint (light <= UNRESOLVED_LIGHT even at the nearest point of the cube), so a summed light
  * never stands for a star the screen would show as a disc, and at least the leaf's `protected` stars (COS-V2-04: the stars not
  * from Gaia, first in the block). The near block (within 25 pc) is never summed: always all its stars.
- * leaves: [{ summary, half, count, protected? }]; returns { kappa, stars, instances, mandatory, overBudget, choice: [{ j, f, visible }] }.
+ * leaves: [{ summary, half, count, protected?, hidden?, whole? }]; returns { kappa, stars, instances, mandatory, overBudget, choice: [{ j, f, visible }] }.
+ * COS-V2-10 (the tiers, tiers.js): a leaf marked hidden is never chosen; a leaf marked whole is drawn with all its stars (never summed).
  */
 export function chooseLevels(leaves, frame, { budget, nearCount = 0, lightLimit = UNRESOLVED_LIGHT }) {
   const n = leaves.length; const P2 = new Float64Array(n); const cMin = new Float64Array(n); const visible = new Uint8Array(n);
   let mandatory = nearCount;
   for (let i = 0; i < n; i += 1) {
     const { summary, half, count } = leaves[i];
-    visible[i] = sphereInView(frame, summary.center, half * Math.sqrt(3)) ? 1 : 0;
+    visible[i] = !leaves[i].hidden && sphereInView(frame, summary.center, half * Math.sqrt(3)) ? 1 : 0;
     if (!visible[i]) continue;
+    if (leaves[i].whole) { P2[i] = 0; cMin[i] = count; mandatory += count; continue; }
     const d = boxDistance(frame.position, summary.center, half);
     if (d <= 0) { P2[i] = Infinity; cMin[i] = count; mandatory += count; continue; }
     P2[i] = ((half * frame.focalPx) / d) ** 2;

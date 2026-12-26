@@ -7,13 +7,13 @@
 // (grid.py truth: the radial derivative of dustmaps' interpolated E, integrated in parts of 0.1 pc), inside the sphere of 300 pc; the
 // dust beyond the sphere (the grid holds none) is reported apart. A_G by the Gaia law at the star's intrinsic colour (08b x0_mean).
 //   before (COS-V2-09): A_G of the grid line camera -> star, 48 equal steps;
-//   after  (COS-V2-09b): A_G(08b) + [A_G(grid, camera -> star) - A_G(grid, Sun -> star)], clipped at 0 (probe-dust-grid.js
+//   after  (COS-V2-09b): A_G(08b) + [A_G(grid, camera -> star) - A_G(grid, Sun -> star)], clipped at 0 (engine/dust-grid.js
 //          correctedDust), with the steps of each rule tried: 48 equal steps, proportional (one per voxel, or per half voxel, at most
 //          48), fine (quarter voxel parts, the limit of the grid).
 // Then, on every tiles star from every camera with the chosen rule: how many corrected values are below 0 before the clip, and how far.
 import fs from 'node:fs';
 import path from 'node:path';
-import { STEPS, agAt, correctedDust, integrateA0, integrateA0Fine, integrateA0Path, reddeningAt } from '../src/lab/cosmos-probe/probe-dust-grid.js';
+import { STEPS, agAt, correctedDust, integrateA0, integrateA0Fine, integrateA0Path, reddeningAt } from '../src/cosmos-v2/engine/dust-grid.js';
 import { loadGrid, loadStars, stats } from './cosmos-dust-inputs.mjs';
 
 const arg = (name, def) => { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] : def; };

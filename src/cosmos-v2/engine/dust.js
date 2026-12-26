@@ -1,5 +1,5 @@
 // COS-V2-08b: the interstellar dust of the probe stars (Edenhofer et al. 2024 3D dust map, computed by tools/cosmos_dust, COS-V2-08a/b).
-// Pure (no DOM, no Node API): the tiles tool and the lab probe use the same code. LAB ONLY.
+// Pure (no DOM, no Node API): the tiles tool and the lab probe use the same code. NOT DEPLOYED (the engine of Living Cosmos v2, COS-V2-10).
 //
 // What a star of the tiles holds is what Gaia observed: its M_G and BP-RP already carry the dust between the Sun and the star. So the
 // sky drawn as today IS the sky with the dust (seen from near the Sun: exactly what was observed). Two more bytes per star let the
@@ -16,7 +16,7 @@
 //   layer spread evenly from the Sun); bits 4-7 an upper bound of the extra uncertainty of A_G beyond the map's own (the difference
 //   between the two extensions of the law, and the range of plausible colours of a star without BP-RP): Y = EXTRA_MAX (c / 15)^2,
 //   rounded up (so "up to Y" holds), c = 15 when it is EXTRA_MAX or more.
-import { BYTE, decodeLinear, encodeLinear } from './probe-tiles.js';
+import { BYTE, decodeLinear, encodeLinear } from './tiles.js';
 
 export const DUST_BYTES = 2;
 export const AG_MAX = 4;
@@ -111,7 +111,7 @@ export function createIntrinsicX0() {
 }
 
 /**
- * ?dust=0 for star k of the probe arrays (probe-tiles.js starArrays, already filled by putStar from the same record): the dust taken
+ * ?dust=0 for star k of the probe arrays (tiles.js starArrays, already filled by putStar from the same record): the dust taken
  * away. absG -> absG - A_G; the colour -> that of the intrinsic colour byte (t: starTables; intrinsic: createIntrinsicColours()).
  * A star without M_G or without A_G is left as it is.
  */

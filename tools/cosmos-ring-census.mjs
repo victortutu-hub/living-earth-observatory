@@ -1,7 +1,7 @@
 // COS-V2-07c: the census of the rings on ALL the probe stars (the level format, tmp/cos-v2-06; local probe data, not versioned).
-// Local only, explicitly invoked. Decodes every star as the probe does (probe-levels.js levelStarSink -> probe-tiles.js putStar)
-// and applies the probe's own rules: the ring when a measurement is missing (probe-select.js missingOf -> probe-math.js
-// missingMeasurements); the light of the certainty drawing (probe-math.js certaintyStyle, the choice the shader makes).
+// Local only, explicitly invoked. Decodes every star as the probe does (engine/levels.js levelStarSink -> engine/tiles.js putStar)
+// and applies the probe's own rules: the ring when a measurement is missing (engine/select.js missingOf -> engine/math.js
+// missingMeasurements); the light of the certainty drawing (engine/math.js certaintyStyle, the choice the shader makes).
 // Fails (exit 1) when any star would get a fixed stand-in light, or when a star without magnitude or distance error has no ring.
 //
 // Usage: node --max-old-space-size=8000 tools/cosmos-ring-census.mjs   -> prints JSON, writes tmp/cos-v2-07c/ring-census.json
@@ -9,10 +9,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLevelsFiles } from './cosmos-tiles-build.mjs';
-import { RECORD_BYTES, levelStarSink } from '../src/lab/cosmos-probe/probe-levels.js';
-import { starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { certaintyStyle } from '../src/lab/cosmos-probe/probe-math.js';
-import { missingOf } from '../src/lab/cosmos-probe/probe-select.js';
+import { RECORD_BYTES, levelStarSink } from '../src/cosmos-v2/engine/levels.js';
+import { starArrays, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { certaintyStyle } from '../src/cosmos-v2/engine/math.js';
+import { missingOf } from '../src/cosmos-v2/engine/select.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const OUT = path.join(ROOT, 'tmp', 'cos-v2-07c');

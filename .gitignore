@@ -36,6 +36,9 @@ docs/*
 !docs/cosmos-tiers-survey.md
 !docs/cosmos-hosting-estimate.md
 !docs/cosmos-dust-validation.md
+!docs/design/
+docs/design/*
+!docs/design/cosmos-v2/
 *.pdf
 *.docx
 LEO-documentation-*.md

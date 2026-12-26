@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Living Cosmos v2 — neighbourhood</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#05060e}
+a{color:#eef1ff}a:hover{color:#ffffff}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width:1440px;height:900px;position:relative;overflow:hidden;background:#05060e;font-family:Inter,system-ui,sans-serif;color:#eef1ff">
+
+<svg width="1440" height="900" viewBox="0 0 1440 900" style="position:absolute;inset:0" aria-hidden="true">
+<defs>
+<radialGradient id="edge" cx="50%" cy="50%" r="62%">
+<stop offset="0.62" stop-color="#05060e" stop-opacity="0"/>
+<stop offset="0.86" stop-color="#05060e" stop-opacity="0.55"/>
+<stop offset="1" stop-color="#05060e" stop-opacity="0.92"/>
+</radialGradient>
+<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2"/></filter>
+</defs>
+<g>
+<sc-for list="{{rings}}" as="r" hint-placeholder-count="4">
+<ellipse cx="720" cy="470" rx="{{r.rx}}" ry="{{r.ry}}" fill="none" stroke="#eef1ff" stroke-opacity="0.16" stroke-width="1"/>
+</sc-for>
+</g>
+<g>
+<sc-for list="{{stars}}" as="s" hint-placeholder-count="40">
+<line x1="{{s.x1}}" y1="{{s.y1}}" x2="{{s.x2}}" y2="{{s.y2}}" stroke="{{s.c}}" stroke-opacity="{{s.o}}" stroke-width="{{s.w}}" stroke-linecap="round"/>
+</sc-for>
+</g>
+<rect x="0" y="0" width="1440" height="900" fill="url(#edge)"/>
+<circle cx="720" cy="470" r="5" fill="#fff4e0"/>
+<circle cx="720" cy="470" r="14" fill="#fff4e0" opacity="0.12"/>
+<line x1="1078" y1="606" x2="1104" y2="619" stroke="#ffc98d" stroke-width="3.2" stroke-linecap="round"/>
+<circle cx="1091" cy="612" r="22" fill="none" stroke="#eef1ff" stroke-opacity="0.55" stroke-width="1"/>
+</svg>
+
+<sc-for list="{{ringLabels}}" as="r" hint-placeholder-count="4">
+<div style="position:absolute;left:{{r.lx}}px;top:{{r.ly}}px;font-size:12px;line-height:16px;color:#b9bfdc;white-space:nowrap">
+<span style="font-weight:500;color:#eef1ff">{{r.pc}}</span> · light that left in {{r.year}}
+</div>
+</sc-for>
+
+<div style="position:absolute;left:734px;top:478px;font-size:12px;color:#eef1ff">Sun</div>
+
+<div style="position:absolute;left:1122px;top:596px;display:flex;flex-direction:column;gap:2px">
+<div style="font-size:14px;font-weight:500;color:#eef1ff">Gliese 667 C</div>
+<div style="font-size:12px;color:#b9bfdc">7.2 ± [from data] pc · light left in 2003</div>
+<div style="font-size:12px;color:#8a90b4">Click to open its light</div>
+</div>
+
+<div style="position:absolute;left:40px;top:36px;display:flex;flex-direction:column;gap:6px">
+<div style="font-size:13px;letter-spacing:0.14em;text-transform:uppercase;color:#8a90b4">Living Cosmos</div>
+<div style="font-size:28px;font-weight:300;line-height:34px">The Sun among its neighbours</div>
+<div style="font-size:14px;color:#b9bfdc;max-width:420px;line-height:20px">Each star is drawn as long as its distance is uncertain. A sharp point is well measured; a long streak is not.</div>
+</div>
+
+<div style="position:absolute;right:40px;top:36px;display:flex;gap:10px">
+<button aria-label="Search stars" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(238,241,255,0.22);background:transparent;color:#eef1ff;display:flex;align-items:center;justify-content:center;cursor:pointer">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+</button>
+<button style="height:44px;padding:0 18px;border-radius:22px;border:1px solid rgba(238,241,255,0.22);background:transparent;color:#eef1ff;font-size:13px;cursor:pointer">Sources</button>
+</div>
+
+<div style="position:absolute;left:50%;transform:translateX(-50%);bottom:34px;display:flex;flex-direction:column;align-items:center;gap:10px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">Depth</div>
+<div style="display:flex;gap:6px">
+<sc-for list="{{tiers}}" as="t" hint-placeholder-count="6">
+<button style="min-width:64px;height:44px;padding:0 12px;border-radius:22px;border:1px solid {{t.border}};background:{{t.bg}};color:{{t.fg}};font-size:13px;cursor:pointer">{{t.label}}</button>
+</sc-for>
+</div>
+<div style="font-size:12px;color:#8a90b4">Beyond 100 pc this tier holds no stars: the fog is the edge of the data.</div>
+</div>
+
+<div style="position:absolute;left:40px;bottom:34px;display:flex;flex-direction:column;gap:10px;width:260px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">How sure is it</div>
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="28" height="16" aria-hidden="true"><circle cx="14" cy="8" r="4.5" fill="#eef1ff"/></svg>
+<div style="font-size:13px;line-height:18px"><span style="font-weight:600">Measured</span> <span style="color:#b9bfdc">— solid light</span></div>
+</div>
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="28" height="16" aria-hidden="true"><line x1="2" y1="8" x2="26" y2="8" stroke="#eef1ff" stroke-width="1"/></svg>
+<div style="font-size:13px;line-height:18px"><span style="font-weight:400">Computed</span> <span style="color:#b9bfdc">— a fine line</span></div>
+</div>
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="28" height="16" aria-hidden="true"><defs><filter id="lg" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="2.4"/></filter></defs><ellipse cx="14" cy="8" rx="10" ry="4" fill="#eef1ff" opacity="0.8" filter="url(#lg)"/></svg>
+<div style="font-size:13px;line-height:18px"><span>Predicted</span> <span style="color:#b9bfdc">— diffuse, wider with doubt</span></div>
+</div>
+<div style="display:flex;align-items:center;gap:12px">
+<svg width="28" height="16" aria-hidden="true"><circle cx="14" cy="8" r="5" fill="none" stroke="#eef1ff" stroke-width="1.2"/></svg>
+<div style="font-size:13px;line-height:18px"><span style="font-style:italic;color:#b9bfdc">Interpreted</span> <span style="color:#8a90b4">— outline only</span></div>
+</div>
+</div>
+
+<div style="position:absolute;right:40px;bottom:34px;display:flex;flex-direction:column;align-items:flex-end;gap:8px">
+<div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#8a90b4">Time</div>
+<div style="display:flex;align-items:center;gap:10px">
+<button style="height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(238,241,255,0.22);background:transparent;color:#eef1ff;font-size:13px;cursor:pointer">Today</button>
+<button aria-label="Play time" style="width:44px;height:44px;border-radius:22px;border:1px solid rgba(238,241,255,0.22);background:transparent;color:#eef1ff;display:flex;align-items:center;justify-content:center;cursor:pointer">
+<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 2 L12 7 L3 12 Z" fill="currentColor"/></svg>
+</button>
+</div>
+<div style="font-size:12px;color:#8a90b4">Night light here: [from data] lux</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    const pal = ['#ffb46b','#ffc98d','#ffd9ae','#ffe4c4','#fff1e0','#f4f4ff','#dfe6ff','#c8d6ff'];
+    const weights = [0.30,0.22,0.14,0.11,0.09,0.07,0.04,0.03];
+    const pick = () => { let r = rnd(), a = 0; for (let i = 0; i < weights.length; i++) { a += weights[i]; if (r <= a) return pal[i]; } return pal[0]; };
+    const cx = 720, cy = 470, stars = [];
+    for (let i = 0; i < 520; i++) {
+      const ang = rnd() * Math.PI * 2;
+      const rad = Math.pow(rnd(), 0.55) * 760;
+      const x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad * 0.62;
+      const far = Math.min(1, rad / 700);
+      const doubt = (0.15 + rnd() * 0.85) * far;
+      const len = 1 + doubt * doubt * 46 * (0.4 + rnd());
+      const dx = (x - cx), dy = (y - cy), d = Math.hypot(dx, dy) || 1;
+      const ux = dx / d, uy = dy / d;
+      const bright = Math.pow(rnd(), 2.4);
+      const w = 1.1 + bright * 2.8;
+      const o = Math.max(0.18, (0.35 + bright * 0.65) * (1 - 0.55 * Math.min(1, len / 40)));
+      stars.push({ x1: (x - ux * len / 2).toFixed(1), y1: (y - uy * len / 2).toFixed(1), x2: (x + ux * len / 2).toFixed(1), y2: (y + uy * len / 2).toFixed(1), c: pick(), w: w.toFixed(2), o: o.toFixed(2) });
+    }
+    const ringsPc = [10, 25, 50, 100];
+    const k = 3.6;
+    const rings = ringsPc.map(pc => ({ rx: (pc * k * 1.9).toFixed(0), ry: (pc * k * 1.9 * 0.62).toFixed(0) }));
+    const now = 2026, ly = 3.26156;
+    const ringLabels = ringsPc.map(pc => {
+      const rx = pc * k * 1.9;
+      return { pc: pc + ' pc', year: Math.round(now - pc * ly), lx: Math.round(cx + rx * 0.72 + 6), ly: Math.round(cy - rx * 0.62 * 0.70 - 18) };
+    });
+    const tiers = [100,200,300,500,750,1000].map((t, i) => ({ label: t + ' pc', bg: i === 0 ? '#eef1ff' : 'transparent', fg: i === 0 ? '#05060e' : '#b9bfdc', border: i === 0 ? '#eef1ff' : 'rgba(238,241,255,0.22)' }));
+    return { stars, rings, ringLabels, tiers };
+  }
+}
+</script>
+</body>
+</html>

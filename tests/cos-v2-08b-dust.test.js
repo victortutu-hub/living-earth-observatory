@@ -2,10 +2,10 @@
 // 68.81 pc on a synthetic map, the stars without colour, the consistency flag, the tangent of the Gaia law) are Python:
 // tools/cosmos_dust/check_08b.py, check_gaia_law.py, check_continuity.py (the real map). Here: the JavaScript side.
 import { describe, expect, it } from 'vitest';
-import { AG_MAX, EXTRA_MAX, LAW, agOf, agStepAt, createIntrinsicColours, decodeAg, decodeDustFlags, decodeExtra, dustLines, encodeAg, encodeDustFlags, encodeExtra, intrinsicAtA0, intrinsicOf, kExt, removeDust } from '../src/lab/cosmos-probe/probe-dust.js';
-import { BYTE, decodeLinear, encodeLinear, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { RECORD_BYTES, encodeRecords, levelStarSink, recordAt } from '../src/lab/cosmos-probe/probe-levels.js';
-import { apparentMag, describeStar, dustOf, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
+import { AG_MAX, EXTRA_MAX, LAW, agOf, agStepAt, createIntrinsicColours, decodeAg, decodeDustFlags, decodeExtra, dustLines, encodeAg, encodeDustFlags, encodeExtra, intrinsicAtA0, intrinsicOf, kExt, removeDust } from '../src/cosmos-v2/engine/dust.js';
+import { BYTE, decodeLinear, encodeLinear, starArrays, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { RECORD_BYTES, encodeRecords, levelStarSink, recordAt } from '../src/cosmos-v2/engine/levels.js';
+import { apparentMag, describeStar, dustOf, starFacts } from '../src/cosmos-v2/engine/select.js';
 import { dustBytes } from '../tools/cosmos-tiles-build.mjs';
 
 // gaia_law.ag_from_a0(red='tangent') in Python: [observed BP-RP, A0, observed M_G, (BP-RP)0, A_G]

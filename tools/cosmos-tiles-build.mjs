@@ -31,11 +31,11 @@
 // (M_G, brightest first). Format per star (9 bytes): x, y, z relative to the cube on 16 bits each, then one byte each for the
 // colour (BP-RP), M_G and the relative error of the distance (parallax_error / parallax).
 //
-// COS-V2-06: --format levels writes the same stars in the level format instead (src/lab/cosmos-probe/probe-levels.js): records of
+// COS-V2-06: --format levels writes the same stars in the level format instead (src/cosmos-v2/engine/levels.js): records of
 // 9 bytes star by star, the summed light of every level before the stars of each cube, the cubes in packs of at most 16 MiB
 // (the largest subtree of the octree that fits, COS-V2-05), and index.json; to tmp/cos-v2-06/ (format /2 stays the default, in
 // tmp/cos-v2-03/, for the comparison).
-// COS-V2-08b: the level format /4 adds the interstellar dust of every star (src/lab/cosmos-probe/probe-dust.js: A_G and its flags,
+// COS-V2-08b: the level format /4 adds the interstellar dust of every star (src/cosmos-v2/engine/dust.js: A_G and its flags,
 // 2 bytes; records of 11), from tmp/cos-v2-08b/extinction/tiles.bin (tools/cosmos_dust/extinction.py, the same stars in the same
 // order: checked by source_id), and stores the light of every cube twice: as observed, and with the dust taken away.
 //
@@ -48,10 +48,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIGURES_RECORDED, GALACTIC_MATRIX, MOTION_RECORDED, RECORDED, SELECTION, addHipparcos, brightMissing, counterparts, dropDuplicates, icrsToGalactic, oneRecordPerStar, openSources, parseCsv, readVizier, selectGaia } from './build-cosmos.mjs';
-import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock, readTiles, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, PACK_TARGET, RECORD_BYTES, cubeLayout, decodeRecords, encodeLights, interleave, packKeys } from '../src/lab/cosmos-probe/probe-levels.js';
-import { AG_MAX, DUST_FLAG, EXTRA_MAX, MAP_START_PC, createIntrinsicColours, decodeAg, decodeExtra, encodeAg, encodeDustFlags, removeDust } from '../src/lab/cosmos-probe/probe-dust.js';
-import { PER_LEVEL, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
+import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock, readTiles, starTables } from '../src/cosmos-v2/engine/tiles.js';
+import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, PACK_TARGET, RECORD_BYTES, cubeLayout, decodeRecords, encodeLights, interleave, packKeys } from '../src/cosmos-v2/engine/levels.js';
+import { AG_MAX, DUST_FLAG, EXTRA_MAX, MAP_START_PC, createIntrinsicColours, decodeAg, decodeExtra, encodeAg, encodeDustFlags, removeDust } from '../src/cosmos-v2/engine/dust.js';
+import { PER_LEVEL, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
 import { createCosmosData, relationTeff } from '../src/cosmos/cosmos-data.js';
 import { starColour } from '../src/cosmos/cosmos-colour.js';
 import { SAME_PLACE, compareIds, duplicateIds, hipLinks, identifierCounterparts, matchExtras, placeCounterparts, samePlace } from './cosmos-tiles-checks.mjs';
@@ -333,7 +333,7 @@ export function readExtinction(dir = DUST_DIR, set = 'tiles') {
   return { meta, n, ids, col, flags: new Uint8Array(buf, at, n), flags2: new Uint8Array(buf, at + n, n) };
 }
 /**
- * The two dust bytes of every star (probe-dust.js) from the output of extinction.py, in the order of `ids` (the build's own:
+ * The two dust bytes of every star (engine/dust.js) from the output of extinction.py, in the order of `ids` (the build's own:
  * BigInt64, 0 for a star not from Gaia), which must be that of the extinction (checked). extra: |tangent - edge| + the colour range.
  */
 export function dustBytes(ext, ids) {
@@ -359,7 +359,7 @@ export function dustBytes(ext, ids) {
     extraMaxMag: q.extraMax, extraScaleMaxMag: EXTRA_MAX, extraCapped: q.extraCapped };
   return { ag, flags, counts: q.counts, quantisation };
 }
-/** The arrays with the dust taken away (probe-dust.js removeDust on a copy of readTiles' arrays; positions and ranges shared). */
+/** The arrays with the dust taken away (engine/dust.js removeDust on a copy of readTiles' arrays; positions and ranges shared). */
 function withoutDust(meta, bin, arrays, dust, colours) {
   const out = { ...arrays, colour: arrays.colour.slice(), absG: arrays.absG.slice() };
   const t = starTables(colours.colourOf); const intrinsic = createIntrinsicColours(); let k = 0;
@@ -404,12 +404,12 @@ export function toLevels(meta, bin, colours, { target = PACK_TARGET, builtAt = n
   const packs = parts.map((list) => Buffer.concat(list));
   const { blocks: _b, checks: _c, sizes: _s, note: _n, builtAt: _t, format: _f, ...rest } = meta;
   const index = {
-    format: LEVELS_FORMAT, note: 'COS-V2-06 probe data in the level format (src/lab/cosmos-probe/probe-levels.js), not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
+    format: LEVELS_FORMAT, note: 'COS-V2-06 probe data in the level format (src/cosmos-v2/engine/levels.js), not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
     builtAt, fromFormat: TILES_FORMAT, ...rest,
-    light: { perLevel: PER_LEVEL, bytesPerLevel: LIGHT_BYTES_PER_LEVEL, layout: 'per cube, before its stars, twice (COS-V2-08b: as observed, then with the dust taken away, probe-dust.js removeDust): Float32 LE, levels lightFrom .. lightFrom + lightLevels - 1, each 8 octants x 4 terms x 13 sums (probe-lod-math.js summariseBlock)', colours: 'BP-RP through temperature.relation of assets/cosmos/cosmos-meta.json, B-V of the stars not from Gaia through temperature.relationBV, starColour (cosmos-colour.js): as the probe', protectedNeverSummed: 'lightFrom is the first level at or after the protected stars: their light is not stored' },
+    light: { perLevel: PER_LEVEL, bytesPerLevel: LIGHT_BYTES_PER_LEVEL, layout: 'per cube, before its stars, twice (COS-V2-08b: as observed, then with the dust taken away, engine/dust.js removeDust): Float32 LE, levels lightFrom .. lightFrom + lightLevels - 1, each 8 octants x 4 terms x 13 sums (engine/lod-math.js summariseBlock)', colours: 'BP-RP through temperature.relation of assets/cosmos/cosmos-meta.json, B-V of the stars not from Gaia through temperature.relationBV, starColour (cosmos-colour.js): as the probe', protectedNeverSummed: 'lightFrom is the first level at or after the protected stars: their light is not stored' },
     packTarget: target,
     recordBytes: RECORD_BYTES,
-    dust: dust ? { source: 'Edenhofer et al. 2024 3D dust map (Zenodo 8187943, 12 posterior samples), tools/cosmos_dust/extinction.py; A_G by the Gaia EDR3 extinction law (tangent above (BP-RP)0 = 2.5)', bytes: 'probe-dust.js: A_G = AG_MAX (q / 254)^2 (255: none); flags: colourUnknown 1, outsideLaw 2, doubtful 4, nearerThanMap 8, bits 4-7 extra uncertainty EXTRA_MAX (c / 15)^2 rounded up', agMax: AG_MAX, extraMax: EXTRA_MAX, mapStartPc: MAP_START_PC, flagBits: DUST_FLAG, counts: dust.counts, quantisation: dust.quantisation } : null,
+    dust: dust ? { source: 'Edenhofer et al. 2024 3D dust map (Zenodo 8187943, 12 posterior samples), tools/cosmos_dust/extinction.py; A_G by the Gaia EDR3 extinction law (tangent above (BP-RP)0 = 2.5)', bytes: 'engine/dust.js: A_G = AG_MAX (q / 254)^2 (255: none); flags: colourUnknown 1, outsideLaw 2, doubtful 4, nearerThanMap 8, bits 4-7 extra uncertainty EXTRA_MAX (c / 15)^2 rounded up', agMax: AG_MAX, extraMax: EXTRA_MAX, mapStartPc: MAP_START_PC, flagBits: DUST_FLAG, counts: dust.counts, quantisation: dust.quantisation } : null,
     packs: packs.map((buf, p) => ({ file: `pack-${String(p).padStart(3, '0')}.bin`, bytes: buf.length, blocks: packOf.filter((x) => x === p).length })),
     sizes: { packs: packs.reduce((s, b) => s + b.length, 0), light: blocks.reduce((s, b) => s + b.lightBytes, 0), stars: blocks.reduce((s, b) => s + b.count, 0) * RECORD_BYTES },
     blocks,

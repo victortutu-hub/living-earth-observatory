@@ -2,8 +2,8 @@
 // and the three checks: 3a no Gaia source_id twice, 3b no star not from Gaia with a Gaia counterpart in the tiles, 3c the stars
 // of the tiles within 100 pc that pass the app's criterion are the app's stars. Pure functions on small made-up sets.
 import { describe, expect, it } from 'vitest';
-import { BYTE, TILES_FORMAT, decodeBlock, encodeBlock, readTiles } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { cameraFrame, chooseLevels, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
+import { BYTE, TILES_FORMAT, decodeBlock, encodeBlock, readTiles } from '../src/cosmos-v2/engine/tiles.js';
+import { cameraFrame, chooseLevels, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
 import { SAME_PLACE, compareIds, duplicateIds, hipLinks, identifierCounterparts, matchExtras, placeAt2000, placeCounterparts, samePlace, separationArcsec } from '../tools/cosmos-tiles-checks.mjs';
 import { dropTileDuplicates, extraStar, inBlock, markerCheck, partition, tileChecks } from '../tools/cosmos-tiles-build.mjs';
 import { icrsToGalactic } from '../tools/build-cosmos.mjs';
