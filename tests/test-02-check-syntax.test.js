@@ -33,7 +33,7 @@ describe('TEST-02: limited parallelism', () => {
     const r = await checkSyntax(FILES, { check });
     expect(state.peak).toBe(6);
     expect(state.started.length).toBe(FILES.length);
-    expect(r).toEqual({ checked: 20, failures: [] });
+    expect(r).toEqual({ checked: 20, modules: 0, scripts: 0, failures: [] });
   });
 
   it('a smaller limit is respected; fewer files than the limit start them all', async () => {
@@ -92,10 +92,10 @@ describe('TEST-02: exit code', () => {
 
   it('0 only when every file passes', async () => {
     const ok = await run({ list: () => ({ files: FILES }), check: trackedCheck().check });
-    expect(ok).toEqual({ code: 0, out: ['syntax checked=20 failed=0'], err: [] });
+    expect(ok).toEqual({ code: 0, out: ['syntax checked=20 module=0 script=0 failed=0'], err: [] });
     const one = await run({ list: () => ({ files: FILES }), check: trackedCheck({ fails: (f) => f === 'src/f19.js' }).check });
     expect(one.code).toBe(1);
-    expect(one.out).toEqual(['syntax checked=20 failed=1']);
+    expect(one.out).toEqual(['syntax checked=20 module=0 script=0 failed=1']);
     expect(one.err).toEqual(['src/f19.js: src/f19.js:1\nSyntaxError: Unexpected token']);
   });
 
@@ -120,7 +120,7 @@ describe('TEST-02: the real node --check', () => {
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("SyntaxError: Unexpected token ';'");
     expect((await checkOne('bad.mjs', { cwd: dir })).status).toBe(1);
-    expect(await checkOne('good.js', { cwd: dir })).toEqual({ file: 'good.js', status: 0, error: undefined, stderr: '' });
+    expect(await checkOne('good.js', { cwd: dir })).toEqual({ file: 'good.js', mode: 'script', status: 0, error: undefined, stderr: '' });
     const r = await checkSyntax(['good.js', 'bad.mjs', 'bad.js'], { check: (f) => checkOne(f, { cwd: dir }) });
     expect(r.failures.map((m) => m.split(':')[0])).toEqual(['bad.js', 'bad.mjs']);
   });
