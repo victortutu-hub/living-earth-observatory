@@ -1,6 +1,8 @@
 // COS-V2-07: choosing one star of the level-of-detail probe (a click), its streak and its explanation. LAB ONLY: not linked from
 // any page. Pure functions (no DOM, no three.js): the probe gives the star arrays, the parts drawn and the view-projection matrix.
 import { missingMeasurements, relErrOfRange, selectionStreak } from './probe-math.js';
+import { BYTE, decodeLinear } from './probe-tiles.js';
+import { LAW, decodeAg, decodeDustFlags, dustLines, intrinsicOf } from './probe-dust.js';
 
 /** The sentence the visitor reads under a chosen Gaia star (the design decision of 25 December). */
 export const STREAK_EXPLANATION = 'The streak points to Earth: that is the line along which Gaia measured the distance.';
@@ -85,7 +87,22 @@ export function starFacts(stars, k) {
   const position = [stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]];
   const known = stars.colour[k * 4 + 3] > 0; const low = stars.range[k * 2]; const high = stars.range[k * 2 + 1];
   const distPc = Math.hypot(...position);
-  return { k, position, distPc, known, magnitudeKnown: stars.absG[k] < 90, missing: missingOf(stars, k), relErr: known ? relErrOfRange(low) : null, streak: known ? selectionStreak(position, low, high) : null };
+  return { k, position, distPc, known, magnitudeKnown: stars.absG[k] < 90, missing: missingOf(stars, k), relErr: known ? relErrOfRange(low) : null, streak: known ? selectionStreak(position, low, high) : null, dust: dustOf(stars, k) };
+}
+/**
+ * COS-V2-08b: the dust of star k (the level format: stars.dust, 3 bytes per star) for the panel: { ag, flags, red } (red: its
+ * intrinsic colour above the range of the Gaia law, from its BP-RP and A_G; null without BP-RP). null without dust data.
+ */
+export function dustOf(stars, k, { red = true } = {}) {
+  if (!stars.dust) return null;
+  const agByte = stars.dust[k * 3]; const flags = decodeDustFlags(stars.dust[k * 3 + 1]); const cb = stars.dust[k * 3 + 2];
+  if (agByte === 255 && stars.dust[k * 3 + 1] === 255) return null; // not loaded (a record never has flags 255: "doubtful" needs a colour)
+  const ag = decodeAg(agByte);
+  // the fit of the law goes by the observed M_G (stars.dustRemoved: the arrays hold M_G - A_G)
+  const obs = decodeLinear(cb, BYTE.bpRp); const absG = stars.absG[k] < 90 ? stars.absG[k] + (stars.dustRemoved && ag !== null ? ag : 0) : null;
+  // only the panel needs it (a few hundred steps of the law): not for every star of a search
+  const isRed = !red || obs === null || ag === null || !flags.outsideLaw ? null : intrinsicOf(obs, ag, absG).x0 > LAW.xMax;
+  return { ag, flags, red: isRed };
 }
 
 /**
@@ -122,6 +139,7 @@ export function describeStar(facts, { nonGaia = null, sourceId = null, incomplet
   for (const m of facts.missing ?? []) lines.push(m === 'magnitude' ? (brightnessLine(incomplete) ?? MISSING_TEXT.magnitude) : MISSING_TEXT[m]);
   if (s) lines.push(nonGaia ? `The streak points to Earth: that is the line along which the distance was measured (${nonGaia.sourceName}, not Gaia).` : STREAK_EXPLANATION);
   if ((facts.missing ?? []).length) lines.push('Marked by a ring: nothing is invented for what is missing.');
+  lines.push(...dustLines(facts.dust));
   return lines;
 }
 
@@ -161,6 +179,29 @@ export function brightestDiffuse({ stars, ranges, vp, width, height, eye, minRel
       const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
       if (!p || p.x < margin || p.x > width - margin || p.y < margin || p.y > height - margin) continue;
       best = { k, mag, x: p.x, y: p.y, colour: [stars.colour[k * 4], stars.colour[k * 4 + 1], stars.colour[k * 4 + 2]], relErr: relErrOfRange(stars.range[k * 2]) };
+    }
+  }
+  return best;
+}
+
+/**
+ * COS-V2-08b, for the captures: of the drawn stars inside the screen (margin px), the brightest seen from `eye` whose dust has
+ * A_G >= minAg and, if flag is given, that flag (decodeDustFlags: 'outsideLaw', 'colourUnknown', 'doubtful', 'nearerThanMap').
+ * redOnly: of the stars outside the law's range, only those redder than it (outsideLaw also marks the bluer ones); the law is
+ * inverted only for a star that would be the new brightest, so the search stays cheap.
+ * { k, mag, x, y, ag } or null.
+ */
+export function brightestWithDust({ stars, ranges, vp, width, height, eye, minAg = 0.3, flag = null, redOnly = false, margin = 60 }) {
+  let best = null;
+  for (const part of ranges) {
+    for (let k = part.first; k < part.first + part.count; k += 1) {
+      const d = dustOf(stars, k, { red: false }); if (!d || d.ag === null || d.ag < minAg || (flag && !d.flags[flag])) continue;
+      if (redOnly && !d.flags.outsideLaw) continue;
+      const mag = apparentMag(stars, k, eye); if (best && mag >= best.mag) continue;
+      if (redOnly && dustOf(stars, k).red !== true) continue;
+      const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
+      if (!p || p.x < margin || p.x > width - margin || p.y < margin || p.y > height - margin) continue;
+      best = { k, mag, x: p.x, y: p.y, ag: d.ag };
     }
   }
   return best;

@@ -19,9 +19,14 @@ Only published relations, no invented constant factor:
    - The intrinsic colour: the X with X + A0 (k_BP(X, A0) - k_RP(X, A0)) = (BP-RP)obs, solved by bisection (a fixed-point iteration
      oscillates for red stars and large A0), on a bracket checked at both ends; the slope of the left side at the solution is
      checked to be positive (one solution), else the star is flagged.
-   - X outside [-0.06, 2.5]: the polynomial is evaluated at the nearest edge (no extrapolation) and the star is flagged.
+   - X outside [-0.06, 2.5]: the star is flagged (FLAG_X_CLAMPED: "outside the Gaia extinction-law range"). With red='edge' the
+     polynomial is evaluated at the nearest edge (COS-V2-08a). COS-V2-08b, red='tangent' (the main value from then on, the user's
+     choice after the comparison of the two): above X = 2.5 every k (kG, kBP, kRP alike, so the intrinsic colour too) follows the
+     straight line that touches the polynomial at X = 2.5 (its value and its slope in X there, at the star's A0); below -0.06 the edge.
+     The edge on the red side overestimates A_G for the reddest stars (kG falls with X: the G band moves to longer wavelengths, where
+     the dust absorbs less); the tangent keeps that trend going. The difference between the two is kept as an uncertainty.
    - A0 < 0.01: the polynomial is evaluated as it is (A_G < 0.01 mag there; the A0 terms vanish) and the star is flagged.
-   - No BP-RP: no A_G (NaN), flagged; A0 is still given.
+   - No BP-RP: ag_from_a0 gives no A_G (NaN), flagged; COS-V2-08b: ag_typical gives one for a typical colour (colour_domain.py).
 """
 import numpy as np
 
@@ -68,12 +73,28 @@ def k_poly(c, x, a0):
             + c[7] * a0 * x + c[8] * a0 * x ** 2 + c[9] * x * a0 ** 2)
 
 
+def k_slope(c, x, a0):
+    """d k / d X of k_poly."""
+    return c[1] + 2 * c[2] * x + 3 * c[3] * x ** 2 + c[7] * a0 + 2 * c[8] * a0 * x + c[9] * a0 ** 2
+
+
+def k_ext(c, x, a0, red='edge'):
+    """k_poly inside [X_MIN, X_MAX]; the edge below X_MIN; above X_MAX the edge (red='edge') or the tangent at X_MAX (red='tangent')."""
+    xc = np.clip(x, X_MIN, X_MAX)
+    k = k_poly(c, xc, a0)
+    if red == 'tangent':
+        k = k + k_slope(c, X_MAX, a0) * np.maximum(x - X_MAX, 0.0)
+    elif red != 'edge':
+        raise ValueError(red)
+    return k
+
+
 def a0_from_e(e):
     return R_550 * np.asarray(e, dtype=np.float64)
 
 
-def ag_from_a0(a0, bprp_obs, absg, tol=1e-11):
-    """(A_G, flags, X0) for arrays a0, observed BP-RP (NaN: none) and observed M_G (NaN: none; MainSequence fit then)."""
+def ag_from_a0(a0, bprp_obs, absg, tol=1e-11, red='edge'):
+    """(A_G, flags, X0) for arrays a0, observed BP-RP (NaN: none) and observed M_G (NaN: none; MainSequence fit then). red: k_ext."""
     a0 = np.asarray(a0, dtype=np.float64)
     bprp_obs = np.broadcast_to(np.asarray(bprp_obs, dtype=np.float64), a0.shape)
     absg = np.broadcast_to(np.asarray(absg, dtype=np.float64), a0.shape)
@@ -86,17 +107,11 @@ def ag_from_a0(a0, bprp_obs, absg, tol=1e-11):
     flags[a0 < A0_MIN] |= FLAG_A0_BELOW_RANGE
     flags[a0 > A0_MAX] |= FLAG_A0_ABOVE_RANGE
 
-    def coeffs(name):
-        ms = np.array(COEFFS['MainSequence'][name])
-        top = np.array(COEFFS['HRDTop'][name])
-        return np.where(hrd[None, ...], top.reshape((10,) + (1,) * a0.ndim), ms.reshape((10,) + (1,) * a0.ndim))
-
-    cg, cbp, crp = coeffs('kG'), coeffs('kBP'), coeffs('kRP')
+    cg, cbp, crp = coeffs_for(hrd, 'kG'), coeffs_for(hrd, 'kBP'), coeffs_for(hrd, 'kRP')
     obs = np.where(nocol, 0.0, bprp_obs)
 
     def lhs(x):
-        xc = np.clip(x, X_MIN, X_MAX)
-        return x + a0 * (k_poly(cbp, xc, a0) - k_poly(crp, xc, a0))
+        return x + a0 * (k_ext(cbp, x, a0, red) - k_ext(crp, x, a0, red))
     lo = obs - 2.0 * a0 - 1.0
     hi = obs + 1.0
     if not ((lhs(lo) < obs).all() and (lhs(hi) > obs).all()):
@@ -113,6 +128,47 @@ def ag_from_a0(a0, bprp_obs, absg, tol=1e-11):
     flags[(~nocol) & (slope <= 0)] |= FLAG_NOT_UNIQUE
     clamped = (~nocol) & ((x < X_MIN) | (x > X_MAX))
     flags[clamped] |= FLAG_X_CLAMPED
-    ag = k_poly(cg, np.clip(x, X_MIN, X_MAX), a0) * a0
+    ag = k_ext(cg, x, a0, red) * a0
     ag = np.where(nocol, np.nan, ag)
     return ag, flags, np.where(nocol, np.nan, x)
+
+
+def coeffs_for(hrd, name):
+    """The coefficient rows (10, *shape): HRDTop where hrd, else MainSequence."""
+    ms = np.array(COEFFS['MainSequence'][name])
+    top = np.array(COEFFS['HRDTop'][name])
+    return np.where(hrd[None, ...], top.reshape((10,) + (1,) * hrd.ndim), ms.reshape((10,) + (1,) * hrd.ndim))
+
+
+def ag_typical(a0, absg, typical, domain_at, red='tangent', tol=1e-12, max_iterations=200):
+    """COS-V2-08b, a star without BP-RP: (A_G, X, dCol). X: the typical intrinsic colour (typical: M_G -> BP-RP, colour_domain.py)
+    at the star's intrinsic M_G (M_G - A_G: iterated from the observed one until A_G moves by less than tol; it converges, the
+    change of A_G per iteration being about A0 |dkG/dX| |dX/dM_G| < 1 over the range; not converging stops the run); A_G = kG(X, A0) A0 (k_ext). dCol: the largest
+    change of A_G when X goes to either end of the plausible colours at that M_G (domain_at: M_G -> (lo, hi), NaN where undefined:
+    then FALLBACK_RANGE); kG is monotonic in X over the range, so the ends bound it. The fit (HRDTop / MainSequence) by the observed
+    M_G, as ag_from_a0."""
+    a0 = np.asarray(a0, dtype=np.float64)
+    absg = np.broadcast_to(np.asarray(absg, dtype=np.float64), a0.shape)
+    hrd = absg < HRDTOP_ABSG
+    cg = coeffs_for(hrd, 'kG')
+    ag = np.zeros(a0.shape)
+    for _ in range(max_iterations):
+        x = typical(absg - ag)
+        nxt = k_ext(cg, x, a0, red) * a0
+        moved = np.abs(nxt - ag)
+        ag = nxt
+        if not np.any(moved > tol):
+            break
+    else:
+        raise RuntimeError(f'ag_typical: no fixed point after {max_iterations} iterations (largest step {float(np.nanmax(moved)):.3g})')
+    x = typical(absg - ag)
+    lo, hi = domain_at(absg - ag)
+    lo = np.where(np.isfinite(lo), lo, FALLBACK_RANGE[0])
+    hi = np.where(np.isfinite(hi), hi, FALLBACK_RANGE[1])
+    d_col = np.maximum(np.abs(k_ext(cg, lo, a0, red) * a0 - ag), np.abs(k_ext(cg, hi, a0, red) * a0 - ag))
+    return ag, x, d_col
+
+
+# the colours of the whole nearby HR diagram (GCNS, the 0.5 .. 99.5 percentiles over every M_G bin, rounded outwards): the range used
+# for dCol where the domain of the M_G is undefined
+FALLBACK_RANGE = (-0.25, 5.1)

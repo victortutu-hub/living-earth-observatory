@@ -176,3 +176,109 @@ The 9 bytes per star of the tiles do not change. For A_G + σ, error is the abso
 - **The inner layer jumps at 68.81 pc:** 0 just inside, ~0.01 mag just outside. Without it, the 0–100 pc values are ~0.
 - **The map's resolution** (~14′, radial smoothing) gives cloud extinction to stars just in front of a cloud front (case 5).
 - **σ is the map's sample spread only**; it does not include the law or the distance.
+
+# COS-V2-08b: corrections, format and the probe
+
+Data in `tmp/cos-v2-08b/` (not versioned). The script for each result is named next to it.
+
+## 1. Stars nearer than the map (≤ 68.81 pc)
+
+- **What dustmaps does:** `_interp_hpxr2lbd` finds the radius with `searchsorted` and gives NaN to every distance ≤ the first radius r0, including r0 itself. dustmaps has no rule for this case.
+- **The rule used here:** the dust density is constant from the Sun to r0. So E(d) = E(r0⁺) · d / r0, where E(r0⁺) is the value of the map just above r0: `nextafter(float64(r0), +inf)`. r0 is stored as float32, and a float32 step would miss by 7.6·10⁻⁶ pc.
+- **Why this rule:** Edenhofer et al. 2024, §2 and appendix (main.tex lines 509–512 and 922–935):
+  - the inner ~69 pc are "effectively free of dust" (Leike et al. 2020);
+  - the inner layer is the integral of the map up to r0, mostly spurious, but kept for consistency with ZGR23.
+  
+  Constant density spreads that integral evenly in distance. It is the least-assumption choice: no structure the map does not resolve.
+- **Proof:**
+  - `check_08b.py`, on a synthetic map, over 600 directions: the value just below r0 equals the value just above it to 4.8·10⁻¹⁰ relative. The result is monotonic, E(0) = 0, and beyond r0 it is bit-equal to dustmaps.
+  - `check_continuity.py` gives A_G on the real map (12 samples, a star with BP−RP = 1.0 and M_G = 6):
+
+| Direction (l, b) | 60 pc | 65 pc | 68 pc | 68.81 pc | 70 pc | 75 pc |
+|---|---:|---:|---:|---:|---:|---:|
+| ρ Oph (354, +17) | 0.0100 | 0.0108 | 0.0113 | 0.0115 | 0.0117 | 0.0130 |
+| Taurus (171.6, −14.5) | 0.0135 | 0.0147 | 0.0153 | 0.0155 | 0.0156 | 0.0159 |
+| High latitude (90, +60) | 0.0126 | 0.0136 | 0.0142 | 0.0144 | 0.0146 | 0.0151 |
+
+- **Stars affected:** 105,133 tiles stars lie under r0. Their A_G was 0 in COS-V2-08a; now it is p50 0.009, p99 0.032, max 0.14 mag.
+
+## 2. Stars without BP−RP (287,285)
+
+- **Typical colour:** read from the Mamajek dwarf sequence ("A Modern Mean Dwarf Stellar Color and Effective Temperature Sequence", columns Bp-Rp and M_G), inverted in M_G. 60 rows are used; 1 non-monotonic row is dropped.
+- **Iteration:** the dust changes M_G and the typical colour depends on M_G0, so the solution iterates M_G0 = M_G − A_G(typical(M_G0)) to a fixed point. The tolerance is 10⁻¹²; the iteration stops with an error rather than give a value that has not converged.
+- **Uncertainty (d_col):** the largest |A_G(colour) − A_G(typical)| over the plausible colours. Those are the GCNS 0.5–99.5 % range at M_G0, or −0.25…5.1 where GCNS has too few stars.
+- **Results** (`analyse_08b.py`):
+  - no star is left at 0;
+  - 3 stars have no A_G, because they have no M_G either;
+  - A_G: p50 0.070, p99 0.74, max 2.65 mag;
+  - d_col: p50 0.031, p99 0.40, max 1.05 mag.
+- **Flag:** "colour unknown".
+
+## 3. Consistency of the intrinsic colour ("extinction doubtful")
+
+- **Domain:** the Gaia Catalogue of Nearby Stars HR diagram (Smart et al. 2021, A&A 649, A6), with gcns_prob ≥ 0.38 and RUWE < 1.4 (269,969 stars).
+  - For every 0.25 mag of M_G, the domain is the 0.5–99.5 % range of BP−RP.
+  - A bin with fewer than 50 stars is widened.
+  - These are stars within 100 pc, practically free of dust.
+- **The flag:** set when the star is inside the domain as observed, and outside it after the dust is removed ((BP−RP)0 at M_G − A_G). The value is not changed.
+  - A star already outside before the correction (240,870) is not tested: the doubt there is not about the dust.
+  - Nor is a star at an M_G without a domain (1,841), or a star without colour.
+- **Results:**
+  - 15,467 doubtful stars out of 5,822,148 tested (0.27 %): 387 at 0–100 pc, 3,712 at 100–200 pc and 11,368 at 200–300 pc.
+  - In the dark clouds the share is no higher than elsewhere: 0.33 % in ρ Ophiuchi (110 of 32,861) and 0.23 % in the Pipe (96 of 41,442).
+  - The densest cells are along the Galactic plane towards the centre, e.g. (l, b) = (0.0, −4.8): 99 of 28,198.
+  - **The COS-V2-08a case 5 star (Gaia DR3/DR4 4061669143575008256, A_G 2.29) is not flagged.** Its intrinsic colour (−0.12) stays inside the domain at its M_G0. The test therefore does not catch every star placed by the map's resolution in front of a cloud.
+
+## 4. Redder than the Gaia law's range (variant 1, the user's choice)
+
+- **Above (BP−RP)0 = 2.5:** the law is extended by its tangent at 2.5, in G, BP and RP. This becomes the main value, with the flag "outside the Gaia extinction-law range".
+- **The fixed edge (COS-V2-08a):** used only for the uncertainty, d_ext = |tangent − edge|.
+- **Results:**
+  - 3,412,304 stars (3,177,734 with an observed colour, the rest from their typical colour);
+  - d_ext: p50 0.002, p90 0.012, p99 0.048, p99.9 0.12, max 0.81 mag;
+  - 12.4 % of them have d_ext ≥ 0.01 mag;
+  - the edge value equals COS-V2-08a exactly;
+  - the 2,841,404 other stars are unchanged against COS-V2-08a (maximum difference 0).
+- **Checks:** `check_gaia_law.py` §5 covers continuity at 2.5, equality with the polynomial inside the range, and a round trip on 20,000 red stars.
+- **Not done:** synthetic photometry for cool stars (a separate lot, COS-V2-08c).
+
+## 5. Format (levels `/4`)
+
+- **Record:** 11 bytes per star, the 9 of format `/2` plus 2 more:
+  - **A_G byte:** A_G = 4 · (q/254)², with q = 255 meaning none.
+  - **Flags byte:**
+    - bit 0: colour unknown;
+    - bit 1: outside the law's range (redder or bluer);
+    - bit 2: extinction doubtful;
+    - bit 3: nearer than the map;
+    - bits 4–7: the extra uncertainty d_ext + d_col, as 1 · (c/15)², rounded up so that it is never understated. c = 15 means 1 mag or more.
+- **σ:** not stored.
+- **Summed light:** each cube's summed light is stored twice, as observed and with the dust removed.
+- **Cost for 0–300 pc:** 81.2 MB, of which 69.9 MB is stars and 11.4 MB summed light, against 62.8 MB for format `/2`.
+- **Quantisation of A_G:** median 0.0008, p99 0.0048, max 0.053 mag; the max is at the top of the scale, where A_G is 3.04 mag. Nothing is clipped.
+- **Extra uncertainty:** 2 stars are above 1 mag (1.20 mag), and are stored as "1 mag or more".
+- **Checks:** `--check` 3a, 3b and 3c all pass.
+
+## 6. The probe (`?lod=1&format=levels`)
+
+- **The tiles hold the observed M_G and BP−RP**, so they already contain the dust between the Sun and the star.
+  - `dust=1` (default): the star as observed, which is the rendering before this lot.
+  - `?dust=0`: the star with the dust taken away. Brightness is M_G0 = M_G − A_G, so m = M_G0 + 5 log10(d/10) and with dust m = M_G0 + 5 log10(d/10) + A_G. The colour is the intrinsic (BP−RP)0. Its inverse, the reddening, is E(BP−RP) = (k_BP − k_RP)(X0, A0) · A0, from the same Gaia law (tangent above 2.5). In the probe, X0 is solved from the stored bytes; for a star without colour it is the typical colour.
+  - The summed light of the unresolved stars uses the matching half of the stored pair.
+  - Away from the Sun, the dust applied is still that of the Sun–star line. The legend says so ("away from the Sun an approximation").
+- **Light of the frame taken by the dust** (`run-probe.mjs --dust`, Edge 159, 3 repetitions):
+  - near the Sun: 12.3 %;
+  - 150 pc outside: 14.2 %;
+  - outside the 300 pc sphere: 8.0 %.
+- **Panel:**
+  - "Interstellar dust: A_G = X mag (Edenhofer et al. 2024 3D map)";
+  - for a star redder than the law's range: "…; the Gaia extinction law is extrapolated for a star this red (uncertain by up to Y mag)";
+  - one plain line for each other flag.
+
+## Risks (COS-V2-08b)
+
+- **The inner-layer dust is probably spurious** (the authors' own words). It is kept for consistency only, at ≤ 0.14 mag.
+- **The tangent extension is not a measured law.** For the reddest stars it can differ from the edge by up to 0.81 mag. That difference is the stored uncertainty, not an error bar of the law.
+- **The doubtful flag catches only a star whose correction moves it out of the domain.** A star in front of a cloud whose colour stays plausible (case 5) is not caught.
+- **In the probe, the intrinsic colour is solved from quantised bytes**, both the colour byte and the A_G byte. It is a display value, not a catalogue value.
+- **The JS port of the law is pinned to Python values** by tests (`tests/cos-v2-08b-dust.test.js`).

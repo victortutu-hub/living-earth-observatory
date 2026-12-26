@@ -35,18 +35,22 @@
 // 9 bytes star by star, the summed light of every level before the stars of each cube, the cubes in packs of at most 16 MiB
 // (the largest subtree of the octree that fits, COS-V2-05), and index.json; to tmp/cos-v2-06/ (format /2 stays the default, in
 // tmp/cos-v2-03/, for the comparison).
+// COS-V2-08b: the level format /4 adds the interstellar dust of every star (src/lab/cosmos-probe/probe-dust.js: A_G and its flags,
+// 2 bytes; records of 11), from tmp/cos-v2-08b/extinction/tiles.bin (tools/cosmos_dust/extinction.py, the same stars in the same
+// order: checked by source_id), and stores the light of every cube twice: as observed, and with the dust taken away.
 //
 // Usage:
 //   node tools/cosmos-tiles-build.mjs --fetch    download 100-300 pc (raw answers kept in tmp/cos-v2-03/raw, reused)
 //   node tools/cosmos-tiles-build.mjs            build tmp/cos-v2-03/tiles.bin, tiles.json, tiles-check.bin  [--leaf-max <stars per cube>]
-//   node tools/cosmos-tiles-build.mjs --format levels   build tmp/cos-v2-06/index.json, pack-*.bin, tiles-check.bin
+//   node tools/cosmos-tiles-build.mjs --format levels   build tmp/cos-v2-06/index.json, pack-*.bin, tiles-check.bin (needs the dust)
 //   node tools/cosmos-tiles-build.mjs --check [--format levels]   the checks 3a, 3b (by identifier), 3c on the files alone -> checks.json
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FIGURES_RECORDED, GALACTIC_MATRIX, MOTION_RECORDED, RECORDED, SELECTION, addHipparcos, brightMissing, counterparts, dropDuplicates, icrsToGalactic, oneRecordPerStar, openSources, parseCsv, readVizier, selectGaia } from './build-cosmos.mjs';
-import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock, readTiles } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, PACK_TARGET, cubeLayout, decodeRecords, encodeLight, interleave, packKeys } from '../src/lab/cosmos-probe/probe-levels.js';
+import { BYTE, BYTES_PER_STAR, TILES_FORMAT, coordErrorMax, decodeBlock, encodeBlock, readTiles, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
+import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, PACK_TARGET, RECORD_BYTES, cubeLayout, decodeRecords, encodeLights, interleave, packKeys } from '../src/lab/cosmos-probe/probe-levels.js';
+import { AG_MAX, DUST_FLAG, EXTRA_MAX, MAP_START_PC, createIntrinsicColours, decodeAg, decodeExtra, encodeAg, encodeDustFlags, removeDust } from '../src/lab/cosmos-probe/probe-dust.js';
 import { PER_LEVEL, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
 import { createCosmosData, relationTeff } from '../src/cosmos/cosmos-data.js';
 import { starColour } from '../src/cosmos/cosmos-colour.js';
@@ -56,6 +60,7 @@ const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const SOURCE = path.join(ROOT, 'tmp', 'cos01', 'source');
 const OUT = path.join(ROOT, 'tmp', 'cos-v2-03');
 export const OUT_LEVELS = path.join(ROOT, 'tmp', 'cos-v2-06');
+export const DUST_DIR = path.join(ROOT, 'tmp', 'cos-v2-08b', 'extinction');
 const RAW = path.join(OUT, 'raw');
 const formatArg = () => { const i = process.argv.indexOf('--format'); return i > 0 ? process.argv[i + 1] : 'planes'; };
 const TAP = 'https://gea.esac.esa.int/tap-server/tap';
@@ -310,13 +315,70 @@ export function probeColours(cosmosMeta) {
   const points = cosmosMeta.temperature.relation.points; const pointsBV = cosmosMeta.temperature.relationBV.points;
   return { colourOf: (bpRp) => starColour(relationTeff(points, bpRp)), colourOfBV: (bV) => starColour(relationTeff(pointsBV, bV)) };
 }
+// ---- COS-V2-08b: the dust.
+// The flags of tools/cosmos_dust/extinction.py (<set>.json flags / flags2) that the two bytes carry.
+const EXT_FLAG = Object.freeze({ NO_COLOUR: 1, X_CLAMPED: 2, UNDER_MAP: 64 });
+const EXT_FLAG2 = Object.freeze({ DOUBTFUL: 2 });
+/** The output of extinction.py for one set: ids, the float32 columns by name, flags, flags2 (checked against its json). */
+export function readExtinction(dir = DUST_DIR, set = 'tiles') {
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, `${set}.json`), 'utf8')); const n = meta.count; const cols = meta.columns;
+  const raw = fs.readFileSync(path.join(dir, `${set}.bin`));
+  if (raw.length !== n * (8 + 4 * cols.length + 2)) throw new Error(`${set}.bin: ${raw.length} bytes, expected ${n * (8 + 4 * cols.length + 2)}`);
+  for (const [k, v] of Object.entries(EXT_FLAG)) if (meta.flags[k] !== v) throw new Error(`${set}.json: flag ${k} is ${meta.flags[k]}, expected ${v}`);
+  for (const [k, v] of Object.entries(EXT_FLAG2)) if (meta.flags2[k] !== v) throw new Error(`${set}.json: flags2 ${k} is ${meta.flags2[k]}, expected ${v}`);
+  const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length);
+  const ids = new BigInt64Array(buf, 0, n); const col = {};
+  cols.forEach((c, i) => { col[c] = new Float32Array(buf, n * 8 + i * n * 4, n); });
+  const at = n * 8 + cols.length * n * 4;
+  return { meta, n, ids, col, flags: new Uint8Array(buf, at, n), flags2: new Uint8Array(buf, at + n, n) };
+}
 /**
- * Format /2 (tiles.json and tiles.bin, here in memory) to the level format: the same bytes of every star as records, the summed
- * light of the probe (summariseBlock on the arrays of readTiles, as the probe computes it) stored per level from lightFrom, the
- * cubes in packs (packKeys, at most `target` bytes; the near block a pack of its own). Returns { index, packs: [Buffer] }.
+ * The two dust bytes of every star (probe-dust.js) from the output of extinction.py, in the order of `ids` (the build's own:
+ * BigInt64, 0 for a star not from Gaia), which must be that of the extinction (checked). extra: |tangent - edge| + the colour range.
  */
-export function toLevels(meta, bin, colours, { target = PACK_TARGET, builtAt = new Date().toISOString() } = {}) {
+export function dustBytes(ext, ids) {
+  if (ext.n !== ids.length) throw new Error(`dust: ${ext.n} stars, the tiles have ${ids.length}`);
+  for (let k = 0; k < ids.length; k += 1) if (ext.ids[k] !== ids[k]) throw new Error(`dust: star ${k} is ${ext.ids[k]} in the extinction, ${ids[k]} in the tiles (not the same order)`);
+  const ag = new Uint8Array(ids.length); const flags = new Uint8Array(ids.length);
+  const q = { agMax: 0, agClipped: 0, agMissing: 0, errMax: 0, errs: [], extraMax: 0, extraCapped: 0, counts: { colourUnknown: 0, outsideLaw: 0, doubtful: 0, nearerThanMap: 0, extra: 0 } };
+  for (let k = 0; k < ids.length; k += 1) {
+    const a = ext.col.ag_mean[k]; const f = ext.flags[k]; const f2 = ext.flags2[k];
+    ag[k] = encodeAg(Number.isFinite(a) ? a : null);
+    if (Number.isFinite(a)) {
+      q.agMax = Math.max(q.agMax, a); if (a > AG_MAX) q.agClipped += 1;
+      const e = Math.abs(decodeAg(ag[k]) - Math.min(a, AG_MAX)); q.errMax = Math.max(q.errMax, e); if (k % 16 === 0) q.errs.push(e);
+    } else q.agMissing += 1;
+    const extra = (ext.col.d_ext[k] || 0) + (ext.col.d_col[k] || 0);
+    const bits = { colourUnknown: (f & EXT_FLAG.NO_COLOUR) !== 0, outsideLaw: (f & EXT_FLAG.X_CLAMPED) !== 0 || (ext.flags2[k] & 1) !== 0, doubtful: (f2 & EXT_FLAG2.DOUBTFUL) !== 0, nearerThanMap: (f & EXT_FLAG.UNDER_MAP) !== 0, extra };
+    flags[k] = encodeDustFlags(bits);
+    for (const key of ['colourUnknown', 'outsideLaw', 'doubtful', 'nearerThanMap']) if (bits[key]) q.counts[key] += 1;
+    if (extra > 0) { q.counts.extra += 1; q.extraMax = Math.max(q.extraMax, extra); if (extra >= EXTRA_MAX) q.extraCapped += 1; else if (decodeExtra(flags[k] >> 4) < extra) throw new Error(`dust: the extra bound of star ${k} is below its value`); }
+  }
+  q.errs.sort((x, y) => x - y);
+  const quantisation = { agMaxMag: q.agMax, agScaleMaxMag: AG_MAX, agClipped: q.agClipped, agMissing: q.agMissing, agErrorMaxMag: q.errMax, agErrorMedianMag: q.errs[Math.floor(q.errs.length / 2)], agErrorP99Mag: q.errs[Math.floor(q.errs.length * 0.99)],
+    extraMaxMag: q.extraMax, extraScaleMaxMag: EXTRA_MAX, extraCapped: q.extraCapped };
+  return { ag, flags, counts: q.counts, quantisation };
+}
+/** The arrays with the dust taken away (probe-dust.js removeDust on a copy of readTiles' arrays; positions and ranges shared). */
+function withoutDust(meta, bin, arrays, dust, colours) {
+  const out = { ...arrays, colour: arrays.colour.slice(), absG: arrays.absG.slice() };
+  const t = starTables(colours.colourOf); const intrinsic = createIntrinsicColours(); let k = 0;
+  for (const b of meta.blocks) {
+    const n = b.count; const planes = new Uint8Array(bin.buffer, bin.byteOffset + b.offset, n * BYTES_PER_STAR);
+    for (let i = 0; i < n; i += 1, k += 1) removeDust(out, k, t, intrinsic, planes[6 * n + i], planes[7 * n + i], dust.ag[k]);
+  }
+  return out;
+}
+
+/**
+ * Format /2 (tiles.json and tiles.bin, here in memory) to the level format: the same bytes of every star as records (COS-V2-08b: with
+ * its two dust bytes, dust: dustBytes(...) or null), the summed light of the probe (summariseBlock on the arrays of readTiles, as the
+ * probe computes it) stored per level from lightFrom, twice (as observed; without the dust), the cubes in packs (packKeys, at most
+ * `target` bytes; the near block a pack of its own). Returns { index, packs: [Buffer] }.
+ */
+export function toLevels(meta, bin, colours, { target = PACK_TARGET, builtAt = new Date().toISOString(), dust = null } = {}) {
   const arrays = readTiles(meta, bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length), colours.colourOf, colours.colourOfBV);
+  const bare = dust ? withoutDust(meta, bin, arrays, dust, colours) : arrays;
   const layouts = meta.blocks.map((b) => cubeLayout(b.count, b.protected ?? 0, { light: b.kind === 'leaf' }));
   const leafIdx = []; meta.blocks.forEach((b, i) => { if (b.kind === 'leaf') leafIdx.push(i); });
   const keys = packKeys(leafIdx.map((i) => ({ center: meta.blocks[i].center, depth: meta.blocks[i].depth, size: layouts[i].bytes })), meta.tiles.radiusPc, (l) => l.size, target);
@@ -329,8 +391,11 @@ export function toLevels(meta, bin, colours, { target = PACK_TARGET, builtAt = n
     const L = layouts[i]; const p = packOf[i]; const offset = sizes[p];
     const planes = new Uint8Array(bin.buffer, bin.byteOffset + b.offset, b.count * BYTES_PER_STAR);
     let brightest = null; let light = new Uint8Array(0);
-    if (b.kind === 'leaf') { const s = summariseBlock(arrays, first, b.count, b.center); brightest = Array.from(s.brightest); light = encodeLight(s.sums, L.lightFrom, L.lightLevels); }
-    const records = interleave(planes, b.count);
+    if (b.kind === 'leaf') {
+      const s = summariseBlock(arrays, first, b.count, b.center); brightest = Array.from(s.brightest);
+      light = encodeLights(s.sums, (bare === arrays ? s : summariseBlock(bare, first, b.count, b.center)).sums, L.lightFrom, L.lightLevels);
+    }
+    const records = interleave(planes, b.count, dust ? { ag: dust.ag.subarray(first, first + b.count), flags: dust.flags.subarray(first, first + b.count) } : null);
     parts[p].push(Buffer.from(light.buffer, light.byteOffset, light.byteLength), Buffer.from(records.buffer, records.byteOffset, records.byteLength), Buffer.alloc(L.bytes - L.lightBytes - L.starsBytes));
     sizes[p] += L.bytes;
     blocks.push({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, protected: b.protected ?? 0, pack: p, offset, bytes: L.bytes, lightFrom: L.lightFrom, lightLevels: L.lightLevels, lightBytes: L.lightBytes, starsOffset: offset + L.lightBytes, levels: Array.from(L.levels), brightest });
@@ -341,10 +406,12 @@ export function toLevels(meta, bin, colours, { target = PACK_TARGET, builtAt = n
   const index = {
     format: LEVELS_FORMAT, note: 'COS-V2-06 probe data in the level format (src/lab/cosmos-probe/probe-levels.js), not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
     builtAt, fromFormat: TILES_FORMAT, ...rest,
-    light: { perLevel: PER_LEVEL, bytesPerLevel: LIGHT_BYTES_PER_LEVEL, layout: 'per cube, before its stars: Float32 LE, levels lightFrom .. lightFrom + lightLevels - 1, each 8 octants x 4 terms x 13 sums (probe-lod-math.js summariseBlock)', colours: 'BP-RP through temperature.relation of assets/cosmos/cosmos-meta.json, B-V of the stars not from Gaia through temperature.relationBV, starColour (cosmos-colour.js): as the probe', protectedNeverSummed: 'lightFrom is the first level at or after the protected stars: their light is not stored' },
+    light: { perLevel: PER_LEVEL, bytesPerLevel: LIGHT_BYTES_PER_LEVEL, layout: 'per cube, before its stars, twice (COS-V2-08b: as observed, then with the dust taken away, probe-dust.js removeDust): Float32 LE, levels lightFrom .. lightFrom + lightLevels - 1, each 8 octants x 4 terms x 13 sums (probe-lod-math.js summariseBlock)', colours: 'BP-RP through temperature.relation of assets/cosmos/cosmos-meta.json, B-V of the stars not from Gaia through temperature.relationBV, starColour (cosmos-colour.js): as the probe', protectedNeverSummed: 'lightFrom is the first level at or after the protected stars: their light is not stored' },
     packTarget: target,
+    recordBytes: RECORD_BYTES,
+    dust: dust ? { source: 'Edenhofer et al. 2024 3D dust map (Zenodo 8187943, 12 posterior samples), tools/cosmos_dust/extinction.py; A_G by the Gaia EDR3 extinction law (tangent above (BP-RP)0 = 2.5)', bytes: 'probe-dust.js: A_G = AG_MAX (q / 254)^2 (255: none); flags: colourUnknown 1, outsideLaw 2, doubtful 4, nearerThanMap 8, bits 4-7 extra uncertainty EXTRA_MAX (c / 15)^2 rounded up', agMax: AG_MAX, extraMax: EXTRA_MAX, mapStartPc: MAP_START_PC, flagBits: DUST_FLAG, counts: dust.counts, quantisation: dust.quantisation } : null,
     packs: packs.map((buf, p) => ({ file: `pack-${String(p).padStart(3, '0')}.bin`, bytes: buf.length, blocks: packOf.filter((x) => x === p).length })),
-    sizes: { packs: packs.reduce((s, b) => s + b.length, 0), light: blocks.reduce((s, b) => s + b.lightBytes, 0), stars: blocks.reduce((s, b) => s + b.count, 0) * BYTES_PER_STAR },
+    sizes: { packs: packs.reduce((s, b) => s + b.length, 0), light: blocks.reduce((s, b) => s + b.lightBytes, 0), stars: blocks.reduce((s, b) => s + b.count, 0) * RECORD_BYTES },
     blocks,
   };
   return { index, packs };
@@ -354,7 +421,7 @@ export function readLevelsFiles(dir = OUT_LEVELS) {
   const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
   if (index.format !== LEVELS_FORMAT) throw new Error(`levels: format ${index.format}, expected ${LEVELS_FORMAT}`);
   const packs = index.packs.map((p) => { const buf = fs.readFileSync(path.join(dir, p.file)); if (buf.length !== p.bytes) throw new Error(`${p.file}: ${buf.length} bytes, the index says ${p.bytes}`); return buf; });
-  const decodeAt = (bi) => { const b = index.blocks[bi]; const buf = packs[b.pack]; return decodeRecords(new Uint8Array(buf.buffer, buf.byteOffset + b.starsOffset, b.count * BYTES_PER_STAR), b.count, b.center, b.half); };
+  const decodeAt = (bi) => { const b = index.blocks[bi]; const buf = packs[b.pack]; return decodeRecords(new Uint8Array(buf.buffer, buf.byteOffset + b.starsOffset, b.count * RECORD_BYTES), b.count, b.center, b.half); };
   return { index, packs, decodeAt };
 }
 /** The checks (marker, 3a, 3b, 3c) on the files of a directory, either format. */
@@ -372,8 +439,10 @@ function filesChecks(levels, links) {
   const marker = markerCheck(meta, ids, bin, decodeAt);
   return { dir, checks: { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) } };
 }
-function writeLevels({ meta, bin, check, links, log }) {
-  const { index, packs } = toLevels(meta, bin, probeColours(readApp().meta));
+function writeLevels({ meta, bin, check, links, log, ids }) {
+  const dust = dustBytes(readExtinction(), ids);
+  log(`dust: ${JSON.stringify(dust.counts)}; quantisation ${JSON.stringify(dust.quantisation)}`);
+  const { index, packs } = toLevels(meta, bin, probeColours(readApp().meta), { dust });
   fs.mkdirSync(OUT_LEVELS, { recursive: true });
   index.packs.forEach((p, i) => fs.writeFileSync(path.join(OUT_LEVELS, p.file), packs[i]));
   fs.writeFileSync(path.join(OUT_LEVELS, 'tiles-check.bin'), check);
@@ -471,7 +540,7 @@ function build() {
     nonGaia, blocks: index,
   };
   const check = Buffer.alloc(total * 9); Buffer.from(ids.buffer).copy(check, 0); Buffer.from(passes.buffer).copy(check, total * 8);
-  if (formatArg() === 'levels') { writeLevels({ meta, bin, check, links, log }); return; } // COS-V2-06; format /2 in tmp/cos-v2-03 is left as it is
+  if (formatArg() === 'levels') { writeLevels({ meta, bin, check, links, log, ids }); return; } // COS-V2-06; format /2 in tmp/cos-v2-03 is left as it is
   const marker = markerCheck(meta, ids, bin);
   const checks = { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp() }) };
   meta.checks = checks;

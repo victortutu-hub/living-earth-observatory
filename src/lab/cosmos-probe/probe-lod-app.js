@@ -21,6 +21,14 @@
 //                            streak (dist16 .. dist84 on the Sun-star line) and what it is; a click in empty space hides it.
 //                            window.__probeSelect('auto' | { x, y } | { k } | null) does the same for the runner.
 //            ?certainty=0    today's drawing: every star a streak of its 68 % interval (for comparison).
+// COS-V2-08b (?format=levels, format /4): ?dust=1 (the default)  the stars as Gaia observed them: their M_G and colour already hold
+//                            the interstellar dust between the Sun and the star, so this is the drawing of before, now with the
+//                            dust of every star known (its panel: A_G, Edenhofer et al. 2024 3D map, and its flags in words).
+//            ?dust=0         the dust taken away: every star at its intrinsic M_G0 = M_G - A_G and intrinsic colour (the same Gaia
+//                            law the data tool used, probe-dust.js), and the summed light of the cubes without the dust (stored).
+//                            From a viewpoint away from the Sun the dust is still that of the Sun-star line (the map gives no other).
+//            ?aim=<l>,<b>    (with ?format=levels) from the place of the near view, looking towards galactic longitude l and latitude
+//            ?fov=<deg>      b (degrees; the axes of the tiles: x to l = 0, y to l = 90, z to the north galactic pole), field fov (50).
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { starColour } from '../../cosmos/cosmos-colour.js';
@@ -29,7 +37,7 @@ import { readTiles, starArrays, starTables } from './probe-tiles.js';
 import { createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
-import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, describeStar, missingOf, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
+import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, brightestWithDust, describeStar, missingOf, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
 const ASSETS = new URL('../../../assets/cosmos/', import.meta.url);
 const TILES = new URL('../../../tmp/cos-v2-03/', import.meta.url);
@@ -50,6 +58,12 @@ export const LOD_VIEWS = Object.freeze({
   out150: Object.freeze({ position: [106.07, 106.07, 0], forward: unit([1, 1, 0]), fovDeg: 60 }),
   outside: Object.freeze({ position: [0, -700, 120], forward: unit([0, 700, -120]), fovDeg: 60 }),
 });
+
+/** COS-V2-08b, ?aim=l,b: the near view's place, looking towards galactic (l, b) in degrees, field fovDeg. */
+export function aimView(l, b, fovDeg = 50) {
+  const r = Math.PI / 180;
+  return { position: LOD_VIEWS.near.position, forward: unit([Math.cos(b * r) * Math.cos(l * r), Math.cos(b * r) * Math.sin(l * r), Math.sin(b * r)]), fovDeg };
+}
 
 /** The approach of ?path=1: from the outside view to 2.4 pc from the Sun, looking at it, PATH_STEPS distances in geometric steps. */
 export function pathViews(steps = PATH_STEPS) {
@@ -100,14 +114,15 @@ function warnOnScreen(text) {
  * COS-V2-06: the level format. The index (and cosmos-meta.json for the colours), the renderer with empty arrays, then per view
  * the ranges its choice needs. Returns { index, stars, r, loader, show(view) }: show loads what the view draws and sets it.
  */
-async function openLevels({ canvas, backend, dpr, width, height, debug, certainty, budget, state, say }) {
+async function openLevels({ canvas, backend, dpr, width, height, debug, certainty, budget, state, say, dust = true }) {
   const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime);
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', ASSETS), 'json');
   const index = await get('levels-index', new URL('index.json', LEVELS), 'json');
   const { colourOf, colourOfBV } = coloursOf(cosmosMeta);
-  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV);
+  if (!index.dust) say('WARNING: these tiles carry no dust (built without tmp/cos-v2-08b/extinction): ?dust=0 draws them as observed');
+  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust });
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
-  const stars = { count: index.counts.stars, ...out, blocks };
+  const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
   const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty });
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
@@ -115,7 +130,7 @@ async function openLevels({ canvas, backend, dpr, width, height, debug, certaint
   const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, LEVELS), 'arrayBuffer', { cache: 'no-store' });
   const loader = createLevelLoader({
     index, fetchRange, fetchWhole,
-    onLight: (b, bytes) => { summaries[b].sums = decodeLight(bytes, index.blocks[b].levels.length, index.blocks[b].lightFrom); },
+    onLight: (b, bytes) => { summaries[b].sums = decodeLight(bytes, index.blocks[b].levels.length, index.blocks[b].lightFrom, dust ? 'observed' : 'dustRemoved'); },
     onRecords: (b, from, bytes) => { const { count } = sink.put(b, from, bytes); r.refresh(b, from, from + count); },
     onNote: (text) => { state.rangeFallback = text; say(`WARNING: ${text}`); warnOnScreen(text); },
   });
@@ -141,15 +156,16 @@ async function openLevels({ canvas, backend, dpr, width, height, debug, certaint
 }
 
 /** COS-V2-07: the legend of the certainty drawing (from JS: the page is not changed), bottom left; stays with ?panel=0. */
-function showLegend(certainty) {
+function showLegend(certainty, dust = null) {
   const el = document.createElement('div'); el.id = 'probeLegend';
+  const dustLine = dust === null ? '' : `<div style="color:#9ca3af;margin-top:4px">${dust ? 'dust: as seen from the Sun (away from the Sun an approximation; ?dust=0: taken away)' : 'dust TAKEN AWAY: intrinsic brightness and colour (Edenhofer et al. 2024)'}</div>`;
   Object.assign(el.style, { position: 'fixed', left: '12px', bottom: '12px', padding: '8px 12px', font: '13px/1.5 system-ui, sans-serif', color: '#e5e7eb', background: 'rgba(10, 12, 20, 0.8)', border: '1px solid #374151', borderRadius: '6px', zIndex: 9, pointerEvents: 'none' });
-  if (!certainty) { el.textContent = 'certainty=0: every star a streak of its 68 % distance interval (the drawing before COS-V2-07)'; document.body.append(el); return; }
+  if (!certainty) { el.innerHTML = `<div>certainty=0: every star a streak of its 68 % distance interval (the drawing before COS-V2-07)</div>${dustLine}`; document.body.append(el); return; }
   const svg = (body) => `<svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:6px">${body}</svg>`;
   el.innerHTML = `<div>${svg('<circle cx="7" cy="7" r="2.2" fill="#fff"/>')}sharp = distance measured to better than 5 %</div>`
     + `<div>${svg('<defs><radialGradient id="probeSoft"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><circle cx="7" cy="7" r="6.5" fill="url(#probeSoft)"/>')}soft = less certain</div>`
     + `<div>${svg('<circle cx="7" cy="7" r="5.5" fill="none" stroke="#ebeef5" stroke-width="1.5"/>')}ring = a measurement is missing (click to see which)</div>`
-    + '<div style="color:#9ca3af;margin-top:4px">click a star: its distance interval as a streak towards Earth</div>';
+    + '<div style="color:#9ca3af;margin-top:4px">click a star: its distance interval as a streak towards Earth</div>' + dustLine;
   document.body.append(el);
 }
 
@@ -218,6 +234,8 @@ function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGa
   };
   /** For the captures: the brightest drawn star with a large known uncertainty and a clear colour (probe-select.js brightestDiffuse). */
   window.__probeFindDiffuse = (opts = {}) => brightestDiffuse({ ...frame(), ...opts });
+  /** COS-V2-08b, for the captures: the brightest drawn star whose dust matches (probe-select.js brightestWithDust: minAg, flag). */
+  window.__probeFindDust = (opts = {}) => brightestWithDust({ ...frame(), ...opts });
   /** For the runner: star k of a star not from Gaia (its key), when it is drawn now; null otherwise (not loaded or not in view). */
   window.__probeKeyOf = (key) => {
     const e = (nonGaia ?? []).find((x) => x.key === key); if (!e) return null;
@@ -263,24 +281,30 @@ export async function runLod({ q, say, state, $ }) {
   const width = innerWidth; const height = innerHeight; const dpr = Math.min(Math.round((devicePixelRatio || 1) * 100) / 100, 2);
   const format = q.get('format') === 'levels' ? 'levels' : 'planes';
   const measure = q.get('measure') === '1';
-  const viewName = LOD_VIEWS[q.get('view')] ? q.get('view') : 'near';
+  const aim = (q.get('aim') ?? '').split(',').map(Number);
+  const aimed = aim.length === 2 && aim.every(Number.isFinite) ? aimView(aim[0], aim[1], Number(q.get('fov')) || 50) : null;
+  const viewName = aimed ? `aim ${aim[0]},${aim[1]}` : LOD_VIEWS[q.get('view')] ? q.get('view') : 'near';
+  const viewOf = (name) => (aimed && name === viewName ? aimed : LOD_VIEWS[name]);
   const certainty = q.get('certainty') !== '0';
-  if (q.get('legend') !== '0') showLegend(certainty);
+  const dust = q.get('dust') !== '0';
+  if (q.get('legend') !== '0') showLegend(certainty, format === 'levels' ? dust : null);
   performance.setResourceTimingBufferSize?.(100_000);
   if (format === 'levels' || measure) {
     // COS-V2-06: the level format (and, for the comparison, the same measurement on format /2).
-    Object.assign(state, { task: 'COS-V2-06', mode: 'lod', budget, format, certainty });
+    Object.assign(state, { task: 'COS-V2-06', mode: 'lod', budget, format, certainty, dust });
+    if (aimed && format !== 'levels') throw new Error('?aim= needs ?format=levels');
     if (mode === 'all' || q.get('auto') === '1' || q.get('path') === '1') throw new Error('?format=levels / ?measure=1 draw one view with LOD: ?lod=0, ?auto=1 and ?path=1 need every star (format /2)');
     say(`COS-V2-06 probe · ${backend} · ${width}x${height} CSS px, DPR ${dpr} · format ${format === 'levels' ? 'levels (ranges)' : '/2 (whole file)'} · view ${viewName} · budget ${budget.toLocaleString('en-US')}`);
     say(`LOCAL PROBE DATA (${format === 'levels' ? 'tmp/cos-v2-06' : 'tmp/cos-v2-03'}, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the stars of the app not from Gaia`);
     let r; let stars; let c; let loader = null; let nonGaia = null; let sourceIdOf = null; let levelShow = null; let levelIncomplete = [];
     if (format === 'levels') {
-      const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say });
-      ({ r, stars, loader, sourceIdOf } = lv); nonGaia = lv.index.nonGaia; levelShow = lv.show; levelIncomplete = lv.index.nonGaiaChain?.incomplete ?? []; c = await lv.show(LOD_VIEWS[viewName]);
+      say(dust ? 'dust: as observed (the M_G and colour of every star hold the dust between the Sun and the star; ?dust=0 takes it away)' : 'dust: TAKEN AWAY (?dust=0): intrinsic M_G0 = M_G - A_G and intrinsic colour, Edenhofer et al. 2024 3D map; away from the Sun, still the dust of the Sun-star line');
+      const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say, dust });
+      ({ r, stars, loader, sourceIdOf } = lv); nonGaia = lv.index.nonGaia; levelShow = lv.show; levelIncomplete = lv.index.nonGaiaChain?.incomplete ?? []; c = await lv.show(viewOf(viewName));
     } else {
       const loaded = await loadTiles(); stars = loaded.stars; nonGaia = loaded.meta.nonGaia;
       r = await createLodRenderer({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty });
-      r.setTiles(stars, { reference: false }); r.setCamera(LOD_VIEWS[viewName]); c = r.update('lod', budget);
+      r.setTiles(stars, { reference: false }); r.setCamera(viewOf(viewName)); c = r.update('lod', budget);
     }
     await r.compile(); r.render(); await r.finish();
     const firstFrameMs = performance.now(); // since the navigation started
@@ -300,8 +324,8 @@ export async function runLod({ q, say, state, $ }) {
       say(`frame ${f(m.frames.wall)} ms (choice on the CPU ${f(m.frames.cpuChoice)}), GPU ${f(m.frames.gpu)} ms`);
       state.status = 'done';
     } else {
-      state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
-      enablePicking({ r, stars, canvas, width, height, view: LOD_VIEWS[viewName], nonGaia, sourceIdOf, state, show: levelShow, certainty, incomplete: levelIncomplete });
+      state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, dust, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
+      enablePicking({ r, stars, canvas, width, height, view: viewOf(viewName), nonGaia, sourceIdOf, state, show: levelShow, certainty, incomplete: levelIncomplete });
     }
     return;
   }

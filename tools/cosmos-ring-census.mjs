@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLevelsFiles } from './cosmos-tiles-build.mjs';
-import { levelStarSink } from '../src/lab/cosmos-probe/probe-levels.js';
+import { RECORD_BYTES, levelStarSink } from '../src/lab/cosmos-probe/probe-levels.js';
 import { starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { certaintyStyle } from '../src/lab/cosmos-probe/probe-math.js';
 import { missingOf } from '../src/lab/cosmos-probe/probe-select.js';
@@ -35,7 +35,7 @@ function main() {
   const { index, packs } = readLevelsFiles(path.join(ROOT, 'tmp', 'cos-v2-06'));
   const out = starArrays(index.counts.stars);
   const sink = levelStarSink(index, out, starTables(() => [0.5, 0.5, 0.5]));
-  index.blocks.forEach((b, i) => { const buf = packs[b.pack]; sink.put(i, 0, new Uint8Array(buf.buffer, buf.byteOffset + b.starsOffset, b.count * 9)); });
+  index.blocks.forEach((b, i) => { const buf = packs[b.pack]; sink.put(i, 0, new Uint8Array(buf.buffer, buf.byteOffset + b.starsOffset, b.count * RECORD_BYTES)); });
   const keyOf = new Map((index.nonGaia ?? []).map((e) => [sink.firsts[e.block] + e.index, e.key]));
   const census = ringCensus(out, index.counts.stars, keyOf);
   fs.mkdirSync(OUT, { recursive: true });

@@ -1,10 +1,11 @@
 // COS-V2-06: the level format of the probe tiles. Records star by star (any prefix of a cube is a set of whole stars, brightest
 // first), the level boundaries and the stored light (never the light of the protected stars), the index and the packs, the
 // ranges of the loader and its fallback when the server does not answer Range with 206. Pure functions on small made-up sets.
+// COS-V2-08b: format /4, records of RECORD_BYTES (the 9 bytes of format /2, then the 2 dust bytes) and both lights of a cube.
 import { describe, expect, it } from 'vitest';
 import { BYTES_PER_STAR, decodeBlock, encodeBlock, readTiles, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { PER_LEVEL, levelsOf, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, createLevelLoader, cubeLayout, decodeLight, decodeRecords, drawnDigest, encodeLight, encodeRecords, interleave, levelStarSink, lightFrom, packKeys, planRanges, recordAt, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
+import { LEVELS_FORMAT, LIGHT_BYTES_PER_LEVEL, RECORD_BYTES, createLevelLoader, cubeLayout, decodeLight, decodeRecords, drawnDigest, encodeLight, encodeLights, encodeRecords, interleave, levelStarSink, lightFrom, packKeys, planRanges, recordAt, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
 import { inBlock, partition, toLevels } from '../tools/cosmos-tiles-build.mjs';
 import { packs as estimatePacks } from '../tools/cosmos-hosting-estimate.mjs';
 import { rangeOf } from '../tools/dev-server.mjs';
@@ -40,24 +41,25 @@ function planesOf(stars, { leafMax = 200, radiusPc = 300 } = {}) {
   return { meta, bin: Buffer.from(bin.buffer), blocks };
 }
 
-describe('COS-V2-06 records: one star = 9 contiguous bytes, brightest first', () => {
+describe('COS-V2-06 records: one star = RECORD_BYTES contiguous bytes, brightest first', () => {
   const stars = madeUp(300).slice(0, 120).sort(inBlock); const center = [0, 0, 0]; const half = 300;
   it('holds exactly the bytes of format /2, star by star', () => {
     const planes = encodeBlock(stars, center, half); const rec = encodeRecords(stars, center, half);
     expect(rec).toEqual(interleave(planes, stars.length));
-    const a = decodeBlock(planes, stars.length, center, half); const b = decodeRecords(rec, stars.length, center, half);
+    const a = decodeBlock(planes, stars.length, center, half); const { ag, dustFlags, ...b } = decodeRecords(rec, stars.length, center, half);
     expect(b).toEqual(a);
+    expect(RECORD_BYTES).toBe(BYTES_PER_STAR + 2); expect(ag.every((v) => v === null)).toBe(true); expect(dustFlags.every((f) => f.extraCode === 0 && !f.doubtful)).toBe(true);
   });
   it('any prefix decodes to the first stars, whole (the order of the block is kept)', () => {
     const rec = encodeRecords(stars, center, half); const all = decodeRecords(rec, stars.length, center, half);
     for (const k of [0, 1, 16, 17, 64, 119]) {
-      const p = decodeRecords(rec.subarray(0, k * BYTES_PER_STAR), k, center, half);
+      const p = decodeRecords(rec.subarray(0, k * RECORD_BYTES), k, center, half);
       expect(Array.from(p.x)).toEqual(Array.from(all.x).slice(0, k)); expect(p.absG).toEqual(all.absG.slice(0, k));
     }
     // the not from Gaia (protected) first, then by M_G: brightest first
     const m = all.absG.slice(stars.filter((s) => s.id === null).length).map((v) => v ?? 99);
     for (let i = 1; i < m.length; i += 1) expect(m[i]).toBeGreaterThanOrEqual(m[i - 1]);
-    expect(recordAt(rec, 0)).toHaveLength(6);
+    expect(recordAt(rec, 0)).toHaveLength(8);
   });
 });
 
@@ -70,17 +72,21 @@ describe('COS-V2-06 level boundaries and stored light', () => {
     expect(lightFrom(levelsOf(10), 10)).toBe(1); // every star protected: nothing stored
     const L = cubeLayout(100, 3);
     expect(L.lightLevels).toBe(levelsOf(100).length - 1 - 1);
-    expect(L.lightBytes).toBe(L.lightLevels * LIGHT_BYTES_PER_LEVEL);
-    expect(L.bytes % 4).toBe(0); expect(L.bytes).toBeGreaterThanOrEqual(L.lightBytes + 100 * 9);
+    expect(L.lightBytes).toBe(2 * L.lightLevels * LIGHT_BYTES_PER_LEVEL); // as observed, and without the dust
+    expect(L.bytes % 4).toBe(0); expect(L.bytes).toBeGreaterThanOrEqual(L.lightBytes + 100 * RECORD_BYTES);
     expect(cubeLayout(100, 0, { light: false }).lightBytes).toBe(0);
     expect(cubeLayout(10, 10).lightLevels).toBe(0);
   });
   it('stores the sums as Float32 and gives back NaN below lightFrom and zero for the last level', () => {
     const levels = levelsOf(70); const sums = Float64Array.from({ length: levels.length * PER_LEVEL }, (_, i) => (i % 7) * 1.25e-3 + i);
     const from = 1; const stored = levels.length - 1 - from;
-    const back = decodeLight(encodeLight(sums, from, stored), levels.length, from);
+    const other = sums.map((v) => v / 2);
+    const both = encodeLights(sums, other, from, stored);
+    expect(both.length).toBe(2 * encodeLight(sums, from, stored).length);
+    const back = decodeLight(both, levels.length, from); const bare = decodeLight(both, levels.length, from, 'dustRemoved');
     for (let v = 0; v < PER_LEVEL; v += 1) expect(Number.isNaN(back[v])).toBe(true);
-    for (let j = from; j < levels.length - 1; j += 1) for (let v = 0; v < PER_LEVEL; v += 9) expect(back[j * PER_LEVEL + v]).toBe(Math.fround(sums[j * PER_LEVEL + v]));
+    for (let j = from; j < levels.length - 1; j += 1) for (let v = 0; v < PER_LEVEL; v += 9) { expect(back[j * PER_LEVEL + v]).toBe(Math.fround(sums[j * PER_LEVEL + v])); expect(bare[j * PER_LEVEL + v]).toBe(Math.fround(other[j * PER_LEVEL + v])); }
+    expect(() => decodeLight(both, levels.length, from, 'other')).toThrow(/no light/);
     for (let v = 0; v < PER_LEVEL; v += 1) expect(back[(levels.length - 1) * PER_LEVEL + v]).toBe(0);
     expect(() => decodeLight(new Uint8Array(LIGHT_BYTES_PER_LEVEL), levels.length, from)).toThrow(/levels stored/);
   });
@@ -137,9 +143,9 @@ describe('COS-V2-06 ranges: the start of a cube is enough', () => {
   const none = () => index.blocks.map(() => ({ stars: 0, light: false }));
   it('one range per cube: its light and its first stars; later only what is missing', () => {
     const [r] = planRanges(index.blocks, none(), new Map([[leaf, { stars: 32, light: true }]]));
-    expect(r).toMatchObject({ block: leaf, pack: b.pack, start: b.offset, end: b.starsOffset + 32 * 9, light: true, from: 0, to: 32 });
+    expect(r).toMatchObject({ block: leaf, pack: b.pack, start: b.offset, end: b.starsOffset + 32 * RECORD_BYTES, light: true, from: 0, to: 32 });
     const have = none(); have[leaf] = { stars: 32, light: true };
-    expect(planRanges(index.blocks, have, new Map([[leaf, { stars: 64, light: true }]]))).toEqual([{ block: leaf, pack: b.pack, start: b.starsOffset + 32 * 9, end: b.starsOffset + 64 * 9, light: false, from: 32, to: 64 }]);
+    expect(planRanges(index.blocks, have, new Map([[leaf, { stars: 64, light: true }]]))).toEqual([{ block: leaf, pack: b.pack, start: b.starsOffset + 32 * RECORD_BYTES, end: b.starsOffset + 64 * RECORD_BYTES, light: false, from: 32, to: 64 }]);
     expect(planRanges(index.blocks, have, new Map([[leaf, { stars: 16, light: true }]]))).toEqual([]);
     const noLight = none(); noLight[leaf] = { stars: 16, light: false };
     expect(planRanges(index.blocks, noLight, new Map([[leaf, { stars: 16, light: true }]]))).toEqual([{ block: leaf, pack: b.pack, start: b.offset, end: b.starsOffset, light: true, from: 0, to: 0 }]);
@@ -182,7 +188,7 @@ describe('COS-V2-06 the loader, with and without 206', () => {
   const check = ({ got, light }) => {
     index.blocks.forEach((b, i) => {
       const w = wants.get(i); const g = got.get(i);
-      expect(g.from).toBe(0); expect(g.bytes).toEqual(Uint8Array.from(packs[b.pack].subarray(b.starsOffset, b.starsOffset + w.stars * 9)));
+      expect(g.from).toBe(0); expect(g.bytes).toEqual(Uint8Array.from(packs[b.pack].subarray(b.starsOffset, b.starsOffset + w.stars * RECORD_BYTES)));
       if (w.light && b.lightBytes) expect(light.get(i)).toEqual(Uint8Array.from(packs[b.pack].subarray(b.offset, b.starsOffset))); else expect(light.has(i)).toBe(false);
     });
   };
@@ -215,7 +221,7 @@ describe('COS-V2-06 the stars put in the arrays, and the digest of what is drawn
   const old = readTiles(set.meta, set.bin.buffer.slice(set.bin.byteOffset, set.bin.byteOffset + set.bin.length), COLOURS.colourOf, COLOURS.colourOfBV);
   it('the level reader gives the same values as readTiles, the B-V colour of the protected stars too', () => {
     const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(COLOURS.colourOf), COLOURS.colourOfBV);
-    index.blocks.forEach((b, i) => { const half = Math.floor(b.count / 2); const p = packs[b.pack]; sink.put(i, 0, p.subarray(b.starsOffset, b.starsOffset + half * 9)); sink.put(i, half, p.subarray(b.starsOffset + half * 9, b.starsOffset + b.count * 9)); });
+    index.blocks.forEach((b, i) => { const half = Math.floor(b.count / 2); const p = packs[b.pack]; sink.put(i, 0, p.subarray(b.starsOffset, b.starsOffset + half * RECORD_BYTES)); sink.put(i, half, p.subarray(b.starsOffset + half * RECORD_BYTES, b.starsOffset + b.count * RECORD_BYTES)); });
     expect(out.position).toEqual(old.position); expect(out.range).toEqual(old.range); expect(out.absG).toEqual(old.absG); expect(out.colour).toEqual(old.colour);
     const parts = old.blocks.map((b, i) => ({ block: i, first: b.first, count: Math.min(b.count, 16), j: 1, f: 0 }));
     expect(drawnDigest(out, parts)).toEqual(drawnDigest(old, parts));

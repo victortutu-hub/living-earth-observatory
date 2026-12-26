@@ -21,6 +21,11 @@
 // from 150 pc, the brightest soft coloured star, the rings of mu Ori B and gam02 Leo seen closely); writes tmp/cos-v2-07b/.
 // COS-V2-07c: --certainty-c only captures: each star with a ring (a measurement missing) seen closely, chosen by a real click on
 // it (it may have no magnitude), with its panel; writes tmp/cos-v2-07c/.
+// COS-V2-08b: --dust the level format /4 with the interstellar dust: per view (near, out150, outside) and ?dust=1 / ?dust=0 the frame
+// times and the light of the frame (cold start), then the captures with and without the dust: towards Ophiuchus and the Pipe nebula
+// and towards Taurus from near the Sun (?aim=), from outside the sphere of 300 pc; and the panel of chosen stars (the dustiest bright
+// one, an extrapolated red one, one without colour, a doubtful one). Its server: tools/dev-server.mjs on --port (8769 by default),
+// stopped at the end. Writes tmp/cos-v2-08b/.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,15 +33,16 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../dev-server.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
+const DUST = process.argv.includes('--dust');
 const CERTAINTY_D = process.argv.includes('--certainty-d'); // COS-V2-07d: the captures of --certainty-c, in tmp/cos-v2-07d
 const CERTAINTY_C = process.argv.includes('--certainty-c') || CERTAINTY_D;
 const CERTAINTY_B = process.argv.includes('--certainty-b');
 const CERTAINTY = process.argv.includes('--certainty') || CERTAINTY_B || CERTAINTY_C;
-const LEVELS = process.argv.includes('--levels') || CERTAINTY;
+const LEVELS = process.argv.includes('--levels') || CERTAINTY || DUST;
 const LOD = process.argv.includes('--lod') || LEVELS;
-const OUT = path.join(ROOT, 'tmp', CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
+const OUT = path.join(ROOT, 'tmp', DUST ? 'cos-v2-08b' : CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const PORT = Number(arg('port', CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
+const PORT = Number(arg('port', DUST ? 8769 : CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
 const BROWSERS = {
   edge: { exe: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', debug: 9491 },
   chrome: { exe: 'C:/Program Files/Google/Chrome/Application/chrome.exe', debug: 9492 },
@@ -293,10 +299,63 @@ async function capturesC(b, entry, one) {
   }
 }
 
+/** COS-V2-08b: ?dust=1 against ?dust=0 on the level format /4: frame times and light per view, captures, panels. */
+async function runDust(b, entry, server) {
+  const reps = Number(arg('reps', 1)); const budget = arg('budget', '1500000');
+  entry.runs = []; entry.errors = entry.errors ?? []; entry.captures = {};
+  const one = async (params, label) => {
+    b.events.length = 0; const from = server.log.length;
+    await b.goto(probeUrl({ backend: 'webgpu', lod: '1', format: 'levels', budget, ...params }));
+    const done = await b.waitFor("['done','drawn','error'].includes(window.__probe?.status) && window.__probe.status", 900000);
+    const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
+    const thrown = b.events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(e.params.type))).map((e) => (e.method === 'Runtime.exceptionThrown' ? `exception: ${e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text}` : `${e.params.type}: ${e.params.args.map((x) => x.value ?? x.description).join(' ')}`).slice(0, 500));
+    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
+    entry.runs.push(row);
+    const m = row.measure; const f = (x) => (x ? `${x.median.toFixed(2)} / ${x.p95.toFixed(2)}` : '–');
+    if (done === 'error') { console.log(`  ${label}: ERROR ${probe.error}`); entry.errors.push(`${label}: ${probe.error}`); }
+    else if (m?.light) console.log(`  ${label}: light ${m.light.total.toFixed(3)} (${m.light.target}); frame ${f(m.frames?.wall)} ms (choice ${f(m.frames?.cpuChoice)}), GPU ${f(m.frames?.gpu)} ms; drawn ${Math.round(m.drawn.stars)} (missing ${m.drawn.missing}, light missing ${m.drawn.lightMissing}); loader ${m.loader?.mode}${row.rangeFallback ? `; FALLBACK: ${row.rangeFallback}` : ''}`);
+    else console.log(`  ${label}: ${done} ${JSON.stringify(row.drawn)}`);
+    for (const c of thrown) console.log(`    console ${c}`);
+    return row;
+  };
+  if (!process.argv.includes('--captures-only')) {
+    for (let rep = 1; rep <= reps; rep += 1) for (const view of ['near', 'out150', 'outside']) for (const dust of ['1', '0']) await one({ measure: '1', view, dust }, `rep ${rep} dust=${dust} ${view}`);
+    entry.light = {};
+    for (const view of ['near', 'out150', 'outside']) {
+      const at = (d) => entry.runs.find((r) => r.params.view === view && r.params.dust === d && r.measure)?.measure.light.total ?? null;
+      const l1 = at('1'); const l0 = at('0');
+      entry.light[view] = { dust1: l1, dust0: l0, dustTakesPercent: l1 && l0 ? (100 * (l0 - l1)) / l0 : null };
+      console.log(`  light ${view}: with dust ${l1?.toFixed(3)}, without ${l0?.toFixed(3)}: the dust takes ${entry.light[view].dustTakesPercent?.toFixed(2)} % of the light of the frame`);
+    }
+  }
+  if (process.argv.includes('--no-captures')) return;
+  const SHOTS = [['ophiuchus-pipe-near-sun', { aim: '358,10', fov: '50' }], ['taurus-near-sun', { aim: '172,-15', fov: '40' }], ['outside-300pc', { view: 'outside' }]];
+  for (const [file, params] of SHOTS) for (const dust of ['1', '0']) {
+    const name = `${file}-dust-${dust}`;
+    const row = await one({ ...params, dust, panel: '0' }, `capture ${name}`); await sleep(500);
+    await b.capture(path.join(OUT, `${name}.png`)); entry.captures[name] = row.drawn ?? row.error;
+  }
+  // The panel of chosen stars (dust=1), each found among the stars drawn towards Ophiuchus / the Pipe, then Taurus, then outside.
+  const PANELS = [['panel-dustiest-bright-star', { minAg: 0.5 }], ['panel-extrapolated-red-star', { minAg: 0.05, flag: 'outsideLaw', redOnly: true }], ['panel-colour-unknown', { minAg: 0.02, flag: 'colourUnknown' }], ['panel-doubtful', { minAg: 0.1, flag: 'doubtful' }]];
+  for (const [name, opts] of PANELS) {
+    let found = null;
+    for (const [, params] of SHOTS) {
+      await one({ ...params, dust: '1', panel: '0' }, `find ${name}`);
+      found = await b.evaluate(`JSON.parse(JSON.stringify(window.__probeFindDust(${JSON.stringify(opts)})))`);
+      if (found) break;
+    }
+    if (!found) { console.log(`  ${name}: no such star drawn`); entry.captures[name] = null; continue; }
+    const sel = await b.evaluate(`window.__probeSelect({ k: ${found.k} }).then((s) => JSON.parse(JSON.stringify(s)))`); await sleep(800);
+    await b.capture(path.join(OUT, `${name}.png`));
+    entry.captures[name] = { found, lines: sel?.lines ?? null, capture: `${name}.png` };
+    console.log(`  ${name}.png: k ${found.k}, A_G ${found.ag.toFixed(3)}, mag ${found.mag.toFixed(2)}: ${JSON.stringify(sel?.lines)}`);
+  }
+}
+
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: CERTAINTY_D ? 'COS-V2-07d' : CERTAINTY_C ? 'COS-V2-07c' : CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
+  const results = { task: DUST ? 'COS-V2-08b' : CERTAINTY_D ? 'COS-V2-07d' : CERTAINTY_C ? 'COS-V2-07c' : CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);
@@ -304,6 +363,7 @@ async function main() {
       results.browsers[name] = entry;
       console.log(`${name}: ${b.version}`);
       try {
+        if (DUST) { await runDust(b, entry, server); b.close(); await sleep(1500); continue; }
         if (CERTAINTY) { await runCertainty(b, entry, server); b.close(); await sleep(1500); continue; }
         if (LEVELS) { await runLevels(b, entry, server); b.close(); await sleep(1500); continue; }
         if (LOD) { await runLod(b, entry); b.close(); await sleep(1500); continue; }

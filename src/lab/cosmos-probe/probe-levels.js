@@ -3,7 +3,7 @@
 //
 // The same stars, in the same order and with the same 9 quantised bytes as format /2 (probe-tiles.js), laid out so that the
 // start of a cube is enough to draw it:
-// - a star is one record of 9 bytes (x, y, z on 16 bits LE relative to its cube, then the bytes of BP-RP, M_G and relErr), and
+// - a star is one record of 9 bytes (x, y, z on 16 bits LE relative to its cube, then the bytes of BP-RP, M_G and relErr; 11 from /4), and
 //   in a cube the stars go brightest first (the stars not from Gaia, `protected`, before them), so ANY prefix of a cube is a set
 //   of whole stars, and the prefix up to a level boundary is exactly the stars of that level;
 // - before its stars, a cube holds the summed light of the stars from each level on (probe-lod-math.js summariseBlock: PER_LEVEL
@@ -17,43 +17,57 @@
 // A visitor asks, per cube in view, one range: the light and the stars up to the level drawn (later views: only what is missing).
 // A server that ignores Range (answers 200 with the whole file) is detected by the length of its answer: the probe then loads
 // whole packs and says so.
+// COS-V2-08b (format /4): every record has two more bytes, the interstellar dust of the star (probe-dust.js: A_G and its flags), so a
+// record is RECORD_BYTES = 11; and a cube's light is stored twice, one after the other: the light as observed (with the dust, as
+// before), then the light with the dust taken away (?dust=0). Missing dust (a set built without it): A_G byte 255, flags 0.
 import { BYTE, BYTES_PER_STAR, decodeCoord, decodeLinear, decodeRelErr, encodeBlock, putColourBV, putStar } from './probe-tiles.js';
 import { PER_LEVEL, levelsOf } from './probe-lod-math.js';
+import { DUST_BYTES, createIntrinsicColours, decodeAg, decodeDustFlags, removeDust } from './probe-dust.js';
 
-export const LEVELS_FORMAT = 'luminomorphism.cosmos-tiles-levels/3';
+export const LEVELS_FORMAT = 'luminomorphism.cosmos-tiles-levels/4';
+export const RECORD_BYTES = BYTES_PER_STAR + DUST_BYTES;
+/** The dust kept per star in the probe arrays (levelStarSink): A_G byte, flags byte, BP-RP byte. */
+export const DUST_STRIDE = 3;
+/** The two lights of a cube, in this order. */
+export const LIGHTS = Object.freeze(['observed', 'dustRemoved']);
 export const PACK_TARGET = 16 * 1024 * 1024;
 export const LIGHT_BYTES_PER_LEVEL = PER_LEVEL * 4;
 const pad4 = (n) => Math.ceil(n / 4) * 4;
 
 // ---- Records.
-/** The records of a block from its planes (format /2, encodeBlock): the same bytes, star by star. */
-export function interleave(planes, n) {
-  const out = new Uint8Array(n * BYTES_PER_STAR);
+/**
+ * The records of a block from its planes (format /2, encodeBlock): the same bytes, star by star, then the two dust bytes of each star
+ * (dust: { ag, flags } Uint8Arrays of n, the bytes of probe-dust.js; null: missing, A_G 255 and flags 0).
+ */
+export function interleave(planes, n, dust = null) {
+  const out = new Uint8Array(n * RECORD_BYTES);
   for (let i = 0; i < n; i += 1) {
-    const o = i * BYTES_PER_STAR;
+    const o = i * RECORD_BYTES;
     out[o] = planes[2 * i]; out[o + 1] = planes[2 * i + 1];
     out[o + 2] = planes[2 * (n + i)]; out[o + 3] = planes[2 * (n + i) + 1];
     out[o + 4] = planes[2 * (2 * n + i)]; out[o + 5] = planes[2 * (2 * n + i) + 1];
     out[o + 6] = planes[6 * n + i]; out[o + 7] = planes[7 * n + i]; out[o + 8] = planes[8 * n + i];
+    out[o + 9] = dust ? dust.ag[i] : 255; out[o + 10] = dust ? dust.flags[i] : 0;
   }
   return out;
 }
-/** Encodes stars ({ x, y, z, bpRp, absG, relErr }) into records. */
-export const encodeRecords = (stars, center, half) => interleave(encodeBlock(stars, center, half), stars.length);
-/** Decodes records into plain values, as decodeBlock does for planes (null for a missing value). */
+/** Encodes stars ({ x, y, z, bpRp, absG, relErr }) into records (dust: as interleave). */
+export const encodeRecords = (stars, center, half, dust = null) => interleave(encodeBlock(stars, center, half), stars.length, dust);
+/** Decodes records into plain values, as decodeBlock does for planes (null for a missing value), with the dust (ag, dustFlags). */
 export function decodeRecords(bytes, count, center, half) {
-  const out = { x: new Float64Array(count), y: new Float64Array(count), z: new Float64Array(count), bpRp: new Array(count), absG: new Array(count), relErr: new Array(count) };
+  const out = { x: new Float64Array(count), y: new Float64Array(count), z: new Float64Array(count), bpRp: new Array(count), absG: new Array(count), relErr: new Array(count), ag: new Array(count), dustFlags: new Array(count) };
   for (let i = 0; i < count; i += 1) {
-    const [x, y, z, c, m, e] = recordAt(bytes, i);
+    const [x, y, z, c, m, e, a, f] = recordAt(bytes, i);
     out.x[i] = decodeCoord(x, center[0], half); out.y[i] = decodeCoord(y, center[1], half); out.z[i] = decodeCoord(z, center[2], half);
     out.bpRp[i] = decodeLinear(c, BYTE.bpRp); out.absG[i] = decodeLinear(m, BYTE.absG); out.relErr[i] = decodeRelErr(e);
+    out.ag[i] = decodeAg(a); out.dustFlags[i] = decodeDustFlags(f);
   }
   return out;
 }
-/** The fields of record i: [x, y, z (16 bits), bpRp, absG, relErr (bytes)]. */
+/** The fields of record i: [x, y, z (16 bits), bpRp, absG, relErr, A_G, dust flags (bytes)]. */
 export function recordAt(bytes, i) {
-  const o = i * BYTES_PER_STAR;
-  return [bytes[o] | (bytes[o + 1] << 8), bytes[o + 2] | (bytes[o + 3] << 8), bytes[o + 4] | (bytes[o + 5] << 8), bytes[o + 6], bytes[o + 7], bytes[o + 8]];
+  const o = i * RECORD_BYTES;
+  return [bytes[o] | (bytes[o + 1] << 8), bytes[o + 2] | (bytes[o + 3] << 8), bytes[o + 4] | (bytes[o + 5] << 8), bytes[o + 6], bytes[o + 7], bytes[o + 8], bytes[o + 9], bytes[o + 10]];
 }
 
 // ---- The layout of a cube.
@@ -62,11 +76,11 @@ export function lightFrom(levels, protectedCount = 0) {
   let j = 0; while (j < levels.length - 1 && levels[j] < protectedCount) j += 1;
   return j;
 }
-/** A cube of `count` stars with `protectedCount` protected ones: levels, light (levels stored, bytes), stars bytes, padded size. */
+/** A cube of `count` stars with `protectedCount` protected ones: levels, light (levels stored, bytes: both lights), stars bytes, padded size. */
 export function cubeLayout(count, protectedCount = 0, { light = true } = {}) {
   const levels = levelsOf(count); const from = lightFrom(levels, protectedCount);
   const lightLevels = light ? Math.max(0, levels.length - 1 - from) : 0;
-  const lightBytes = lightLevels * LIGHT_BYTES_PER_LEVEL; const starsBytes = count * BYTES_PER_STAR;
+  const lightBytes = LIGHTS.length * lightLevels * LIGHT_BYTES_PER_LEVEL; const starsBytes = count * RECORD_BYTES;
   return { levels, lightFrom: from, lightLevels, lightBytes, starsBytes, bytes: pad4(lightBytes + starsBytes) };
 }
 /** The stored light of a cube: the sums of summariseBlock (Float64, levels x PER_LEVEL) of levels from .. from + lightLevels, as Float32 LE. */
@@ -75,11 +89,19 @@ export function encodeLight(sums, from, lightLevels) {
   for (let j = 0; j < lightLevels; j += 1) for (let v = 0; v < PER_LEVEL; v += 1) view.setFloat32((j * PER_LEVEL + v) * 4, sums[(from + j) * PER_LEVEL + v], true);
   return out;
 }
+/** COS-V2-08b: both lights of a cube (sums as encodeLight takes them), observed first, then without the dust. */
+export function encodeLights(observed, dustRemoved, from, lightLevels) {
+  const a = encodeLight(observed, from, lightLevels); const b = encodeLight(dustRemoved, from, lightLevels);
+  const out = new Uint8Array(a.length + b.length); out.set(a, 0); out.set(b, a.length); return out;
+}
 /**
  * The sums of a cube for diffuseAt from its stored light: NaN for the levels below lightFrom (never to be used: their light
- * would hold protected stars), zero for the last level (no star from it on).
+ * would hold protected stars), zero for the last level (no star from it on). bytes: both lights of the cube (encodeLights); which:
+ * 'observed' (as the stars were measured: with the dust) or 'dustRemoved' (?dust=0).
  */
-export function decodeLight(bytes, levelCount, from) {
+export function decodeLight(bytes, levelCount, from, which = 'observed') {
+  const w = LIGHTS.indexOf(which); if (w < 0) throw new Error(`light: no light "${which}"`);
+  const half = bytes.byteLength / LIGHTS.length; bytes = bytes.subarray(w * half, (w + 1) * half);
   const sums = new Float64Array(levelCount * PER_LEVEL); const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   sums.fill(Number.NaN, 0, from * PER_LEVEL);
   const stored = bytes.byteLength / LIGHT_BYTES_PER_LEVEL;
@@ -122,7 +144,7 @@ export function planRanges(blocks, have, wants) {
   for (const [b, w] of wants) {
     const blk = blocks[b]; const h = have[b];
     const needLight = w.light && !h.light && blk.lightBytes > 0; const from = h.stars; const to = Math.max(h.stars, Math.min(w.stars, blk.count));
-    const starsAt = (k) => blk.starsOffset + k * BYTES_PER_STAR;
+    const starsAt = (k) => blk.starsOffset + k * RECORD_BYTES;
     if (needLight && from === 0) { out.push({ block: b, pack: blk.pack, start: blk.offset, end: starsAt(to), light: true, from, to }); continue; }
     if (needLight) out.push({ block: b, pack: blk.pack, start: blk.offset, end: blk.starsOffset, light: true, from: 0, to: 0 });
     if (to > from) out.push({ block: b, pack: blk.pack, start: starsAt(from), end: starsAt(to), light: false, from, to });
@@ -150,8 +172,8 @@ export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRe
       onLight(r.block, light); have[r.block].light = true;
     }
     if (r.to > r.from) {
-      const at = blk.starsOffset + r.from * BYTES_PER_STAR - r.start;
-      onRecords(r.block, r.from, bytes.subarray(at, at + (r.to - r.from) * BYTES_PER_STAR));
+      const at = blk.starsOffset + r.from * RECORD_BYTES - r.start;
+      onRecords(r.block, r.from, bytes.subarray(at, at + (r.to - r.from) * RECORD_BYTES));
       have[r.block].stars = r.to;
     }
   };
@@ -223,19 +245,27 @@ export function drawnDigest(stars, parts) {
   return { digest: h.toString(16).padStart(8, '0'), stars: n, parts: parts.length };
 }
 
-/** The arrays of readTiles for the level format, filled as records arrive (index blocks in order; first: the first star of each). */
-export function levelStarSink(index, out, tables, colourOfBV = null) {
+/**
+ * The arrays of readTiles for the level format, filled as records arrive (index blocks in order; first: the first star of each).
+ * COS-V2-08b: out.dust (Uint8Array, DUST_STRIDE per star: A_G byte, flags byte, BP-RP byte for the panel) is filled too; dust: true
+ * draws the stars as observed (with the dust), false takes it away (probe-dust.js removeDust).
+ */
+export function levelStarSink(index, out, tables, colourOfBV = null, { dust = true } = {}) {
   const firsts = []; let first = 0; for (const b of index.blocks) { firsts.push(first); first += b.count; }
   const bvOf = new Map(); for (const e of index.nonGaia ?? []) bvOf.set(`${e.block}:${e.index}`, e.bV);
+  if (!out.dust) out.dust = new Uint8Array(first * DUST_STRIDE).fill(255);
+  const intrinsic = dust ? null : createIntrinsicColours();
   return {
     firsts,
     /** Puts records [fromStar, fromStar + n) of block b. */
     put(b, fromStar, bytes) {
-      const blk = index.blocks[b]; const n = bytes.byteLength / BYTES_PER_STAR;
+      const blk = index.blocks[b]; const n = bytes.byteLength / RECORD_BYTES;
       for (let i = 0; i < n; i += 1) {
-        const k = firsts[b] + fromStar + i; const [x, y, z, c, m, e] = recordAt(bytes, i);
+        const k = firsts[b] + fromStar + i; const [x, y, z, c, m, e, a, f] = recordAt(bytes, i);
         putStar(out, k, tables, blk.center, blk.half, x, y, z, c, m, e);
         if (colourOfBV && fromStar + i < (blk.protected ?? 0)) putColourBV(out, k, bvOf.get(`${b}:${fromStar + i}`), colourOfBV);
+        out.dust[k * DUST_STRIDE] = a; out.dust[k * DUST_STRIDE + 1] = f; out.dust[k * DUST_STRIDE + 2] = c;
+        if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
       }
       return { first: firsts[b] + fromStar, count: n };
     },

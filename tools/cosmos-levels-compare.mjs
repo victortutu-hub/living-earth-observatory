@@ -1,7 +1,8 @@
 // COS-V2-06: the level format against format /2, on the real tiles (0-300 pc, parallax_over_error >= 5). Local, explicitly invoked;
 // reads tmp/cos-v2-03 (format /2) and tmp/cos-v2-06 (levels, tools/cosmos-tiles-build.mjs --format levels), writes
 // tmp/cos-v2-06/compare.json.
-//   a. the same stars: the same source_id (tiles-check.bin) at the same place, the same 9 quantised bytes, the same decoded values;
+//   a. the same stars: the same source_id (tiles-check.bin) at the same place, the same 9 quantised bytes, the same decoded values
+//      (COS-V2-08b, format /4: the first 9 bytes of every record; the 2 dust bytes after them are not in format /2; the values as observed);
 //   b. the light: for every cube, every level whose light is stored and the cameras of the three views of the probe, the light of
 //      the prefix read (star by star) plus the stored summed light, against the same with the sums of format /2 (Float64,
 //      computed from every star as the probe does);
@@ -14,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readTiles, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, exactLight, levelsOf, summariseBlock } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { decodeLight, drawnDigest, interleave, levelStarSink, planRanges, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
+import { RECORD_BYTES, decodeLight, drawnDigest, interleave, levelStarSink, planRanges, summaryOf, wantOf } from '../src/lab/cosmos-probe/probe-levels.js';
 import { LIGHT_BUDGETS, LOD_VIEWS } from '../src/lab/cosmos-probe/probe-lod-app.js';
 import { OUT_LEVELS, probeColours, readLevelsFiles } from './cosmos-tiles-build.mjs';
 
@@ -40,15 +41,15 @@ function main() {
     const n = index.blocks[i];
     if (!n || n.kind !== b.kind || n.count !== b.count || (n.protected ?? 0) !== (b.protected ?? 0) || n.half !== b.half || n.center.some((v, k) => v !== b.center[k])) { a.blockFieldsDiffering += 1; return; }
     const want = interleave(new Uint8Array(bin.buffer, bin.byteOffset + b.offset, b.count * 9), b.count);
-    const got = new Uint8Array(packs[n.pack].buffer, packs[n.pack].byteOffset + n.starsOffset, n.count * 9);
-    for (let s = 0; s < b.count; s += 1) { let d = 0; for (let k = 0; k < 9; k += 1) if (want[s * 9 + k] !== got[s * 9 + k]) d += 1; if (d) { a.recordBytesDiffering += d; a.starsWithADifferentRecord += 1; } }
+    const got = new Uint8Array(packs[n.pack].buffer, packs[n.pack].byteOffset + n.starsOffset, n.count * RECORD_BYTES);
+    for (let s = 0; s < b.count; s += 1) { let d = 0; for (let k = 0; k < 9; k += 1) if (want[s * RECORD_BYTES + k] !== got[s * RECORD_BYTES + k]) d += 1; if (d) { a.recordBytesDiffering += d; a.starsWithADifferentRecord += 1; } }
   });
   const idsOld = fs.readFileSync(path.join(OLD, 'tiles-check.bin')); const idsNew = fs.readFileSync(path.join(OUT_LEVELS, 'tiles-check.bin'));
   a.checkFileIdentical = idsOld.equals(idsNew); a.checkFileBytes = [idsOld.length, idsNew.length];
   a.nonGaiaTableIdentical = JSON.stringify(meta.nonGaia) === JSON.stringify(index.nonGaia);
   // The values the probe draws, decoded through the level reader (records, star by star) against readTiles (planes).
   const newArrays = starArrays(index.counts.stars); const sink = levelStarSink(index, newArrays, starTables(colours.colourOf), colours.colourOfBV);
-  index.blocks.forEach((b, i) => { const p = packs[b.pack]; sink.put(i, 0, new Uint8Array(p.buffer, p.byteOffset + b.starsOffset, b.count * 9)); });
+  index.blocks.forEach((b, i) => { const p = packs[b.pack]; sink.put(i, 0, new Uint8Array(p.buffer, p.byteOffset + b.starsOffset, b.count * RECORD_BYTES)); });
   const differing = (x, y) => { let d = 0; const xa = new Uint32Array(x.buffer, x.byteOffset, x.byteLength / 4); const ya = new Uint32Array(y.buffer, y.byteOffset, y.byteLength / 4); for (let k = 0; k < xa.length; k += 1) if (xa[k] !== ya[k]) d += 1; return d; };
   a.decodedDiffering = { position: differing(oldArrays.position, newArrays.position), range: differing(oldArrays.range, newArrays.range), absG: differing(oldArrays.absG, newArrays.absG), colour: differing(oldArrays.colour, newArrays.colour) };
   a.pass = a.blocks.old === a.blocks.levels && a.stars.old === a.stars.levels && a.blockFieldsDiffering === 0 && a.recordBytesDiffering === 0 && a.checkFileIdentical && a.nonGaiaTableIdentical && Object.values(a.decodedDiffering).every((d) => d === 0);
