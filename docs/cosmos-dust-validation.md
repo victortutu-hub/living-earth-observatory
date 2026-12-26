@@ -403,3 +403,126 @@ The cost is above 30 %. **Proposed reductions (not applied):**
 - **The summed light is absorbed per octant**, along the line to the octant's centre, not per star. The colour factor uses one reference colour per blob.
 - **The per-frame cost** is high in the near and outside views (§7).
 - **The density view adds light by design.** It is labelled and off by default, and never used for a measurement of light.
+
+# COS-V2-09b: dust as a volume, faster, more exact, the same sphere as the stars
+
+The probe only (`src/lab/cosmos-probe/`, `?lod=1&format=levels`). The public pages and the delivery archive are unchanged.
+Evidence lives in `tmp/cos-v2-09b/`:
+- `camera-compare.json`, `truth/`;
+- `results.json` and `run-probe.log`, from `node tools/cosmos-probe/run-probe.mjs --volume-b --reps 3`;
+- the captures.
+
+## 1. The differential correction
+
+The camera→star extinction is now:
+
+`A_G = A_G(08b, Sun→star, exact) + [A_G(grid, camera→star) − A_G(grid, Sun→star)]`
+
+The reddening E(BP−RP) uses the same rule. Both are evaluated at the star's intrinsic colour (`probe-dust-grid.js correctedDust`).
+- With the camera at the Sun, the bracket is the same integral twice, so the result is 08b's exactly. This is checked by unit tests and on the GPU: across 1.72 M, 0.45 M and 2.12 M drawn stars, 0 values of A_G and 0 colours differ from 08b.
+- The summed light (blobs) uses the same correction per octant. A brightened octant is held at its light with the dust removed (`blobsClipped`).
+
+**Reference.** `grid.py truth` gives the truth for 50,000 stars, seed 9:
+- A0 from each camera through the map, evaluated as dustmaps does (log E bilinear on the sky, linear in r, integrated as d/dr in parts of 0.1 pc), inside 300 pc;
+- the dust beyond 300 pc, reported separately;
+- a check against dustmaps from the Sun: p99 |ΔA0| = 0.001.
+
+**p99 |A_G − truth| in mag, grid 192³** (09 grid). The step rule changes nothing in the 3rd decimal: 48 equal steps, one per voxel and half a voxel all agree.
+
+| View | before (09: grid, camera→star) | after (09b, corrected) | 08b alone (Sun line) | the map beyond 300 pc (p99) |
+|---|---:|---:|---:|---:|
+| at the Sun | 0.106 | 0.0008 | 0.0008 | 0 |
+| near (2.4 pc away) | 0.104 | 0.067 | 0.085 | 0 |
+| 150 pc out | 0.080 | **0.136** | 0.880 | 0 |
+| outside (705 pc) | 0.105 | **0.148** | 0.912 | 0.330 |
+| outside, Taurus | 0.212 | **0.229** | 1.070 | 0.378 |
+
+**Reading:**
+- The correction removes the grid's error on the Sun's line, so the Sun and its surroundings improve.
+- Far from the Sun the two grid lines (camera→star and Sun→star) cross different voxels, so their errors no longer cancel. They add up instead, and the result is worse than 09 at 150 pc and outside.
+- The limit is the grid's resolution (3.1 pc), not the steps: parts of a quarter of a voxel give the same values.
+- p99 is 0.067 near the Sun and 0.136 at 150 pc, both above the 0.02 mag threshold. **The legend keeps "an approximation of the map"**, and `CAMERA_PATH_APPROXIMATE` stays true.
+
+**Density of the grid.** A grid built with dustmaps' interpolation (`grid.py build --density dustmaps`, `tmp/cos-v2-09b/grid/`) is not better: p99 near 0.0678, 150 pc 0.138. The probe keeps the 09 grid.
+
+**Values below 0 before the clip** (all 6,352,073 stars with A_G; marked `CLIP` in the code, clipped to 0, never silently):
+
+| Camera | A_G < 0 | share | size p50 / p99 / max (mag) |
+|---|---:|---:|---|
+| Sun, near | 47 | 0.001 % | 0.002 / 0.053 / 0.053 |
+| 150 pc out | 13,688 | 0.22 % | 0.013 / 0.179 / 0.578 |
+| outside | 215,251 | 3.39 % | 0.007 / 0.153 / 0.712 |
+| outside, Taurus | 200,029 | 3.15 % | 0.012 / 0.183 / 0.693 |
+
+The 47 at the Sun are already negative in 08b, not caused by the correction. They are very red stars (x0 > 11, outside the range of the Gaia law), where the law gives A_G ≈ −0.001 mag.
+
+## 2. Computed only on a move
+
+- **GPU (WebGPU compute).** Two passes write to buffers: the Sun line (once per set of stars) and the camera line.
+- **When the passes run.** The camera pass runs only when:
+  - the camera has moved more than **0.25 voxel = 0.78 pc** since the last pass (`MOVE_VOXELS`); or
+  - the set of drawn stars changes (`createDustSchedule`).
+- **The stars' shader** only reads the stored values.
+- **Steps:** one per voxel of the segment inside the cube, at most 48 (the same maximum as 09).
+- **No coarse grid for the faint stars**, as asked.
+- **Summed light on the CPU.**
+  - The absorption of the octants is recomputed after the same 0.78 pc move.
+  - The Sun→octant line is integrated once.
+  - While the camera is exactly still, the light of each leaf (after the clip) is reused.
+
+## 3. The density view is cut at the stars' sphere
+
+- The volume is a sphere around the Sun. Its radius comes from the loaded tier (`index.tiles.radiusPc`, 300 pc now), so it grows with the tiers.
+- The ray march is limited to the exact intersection of the sphere and the cube.
+- From the outside view: 1,390 screen squares fall beyond the sphere, and 0 of them are lit.
+
+## 4. Frame times (Edge 159, 3 repetitions, median / p95 ms)
+
+| View | still | moving (5 pc orbit, 240 frames) | no dust | no dust, moving | density view |
+|---|---|---|---|---|---|
+| near | 9.30 / 10.96 (+4.5 %) | 10.30 / 17.46 (+17 %) | 8.90 / 10.50 | 8.80 / 10.10 | 14.05 / 16.00 |
+| 150 pc out | 5.20 / 6.86 (+4.0 %) | 5.10 / 6.30 (+4.1 %) | 5.00 / 6.10 | 4.90 / 6.10 | 8.90 / 10.56 |
+| outside | 14.00 / 16.58 (+9.8 %) | 18.10 / 48.01 (+31 %) | 12.75 / 16.51 | 13.80 / 15.46 | 17.00 / 20.62 |
+
+**Where the time goes, outside** (median / p95 ms):
+
+| | choice on the CPU | render() JavaScript | GPU drawing | GPU compute |
+|---|---|---|---|---|
+| still | 0.70 / 1.30 | 3.50 / 4.87 | 4.85 / 4.98 | 0 |
+| moving | 4.00 / 31.73 | 3.40 / 4.20 | 5.05 / 5.11 | 0 / 9.24 |
+| no dust | 1.70 / 2.46 | 2.50 / 3.65 | 4.75 / 4.92 | – |
+
+**Moving.** The camera pass runs on 20 of 240 frames. On those frames:
+- the CPU re-absorbs about 2,100 octants (p95 32 ms);
+- the GPU compute pass takes 9 ms.
+
+Between those frames the cost is close to a still frame. Spreading the octants over several frames would remove the spike (not done).
+
+## 5. Captures (`tmp/cos-v2-09b/`) and the comparison with 09
+
+Images captured:
+- `outside-towards-galactic-centre-dust.png` and `near-dust.png`;
+- `outside-towards-galactic-centre-density.png`;
+- beside them, with `?dustpath=sun`: `outside-towards-galactic-centre-sunpath.png` and `near-sunpath.png`.
+
+Pixel by pixel against 09:
+
+| Capture | mean \|Δ\| (0–255) | pixels changed > 8 | brightness 09b / 09 |
+|---|---:|---:|---:|
+| outside, dust | 0.04 | 0.005 % | 1.0001 |
+| near, dust | 0.13 | 0.056 % | 1.0017 |
+| outside, density | 5.9 | 31.5 % | 0.789 |
+
+- With the camera still, the dust image is the same as in 09; the correction is not visible at this scale.
+- The density image changes on purpose: the haze beyond the 300 pc sphere is gone.
+
+## Risks (COS-V2-09b)
+
+- **The correction is worse than 09 far from the Sun** (p99 0.136 at 150 pc against 0.080). It was applied as specified. Options for later:
+  - weight the bracket by how much the two lines share;
+  - a finer grid.
+- **Values below 0:** 3.4 % of the stars from outside, up to 0.71 mag, are clipped to 0. They are counted, not hidden.
+- **Dust beyond 300 pc is not counted** for a camera outside (p99 0.33 to 0.38 mag on the reference). This is unchanged from 09.
+- **The summed light reuses the clip decision** until a move of 0.78 pc. Between two passes, an octant can be held or released up to one threshold late.
+- **A CPU spike while moving** (p95 32 ms outside) on the frames that recompute.
+- **WebGPU only:** dust on the WebGL2 backend throws an error.

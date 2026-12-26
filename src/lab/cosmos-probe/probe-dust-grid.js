@@ -96,6 +96,76 @@ export function integrateA0(g, a, b, steps = STEPS) {
   return (s * len) / steps;
 }
 
+/**
+ * COS-V2-09b: the steps of a segment, proportional to its length inside the cube: one part per `stepVoxels` voxel, at least 1, at most
+ * `maxSteps` (STEPS, the count of COS-V2-09: a line longer than STEPS x stepVoxels voxels keeps the step of COS-V2-09).
+ */
+export const STEP_VOXELS = 1;
+export function stepsFor(g, a, b, maxSteps = STEPS, stepVoxels = STEP_VOXELS) {
+  const c = clipSegment(a, b, g.half); if (!c) return 0;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * (c[1] - c[0]);
+  return Math.min(maxSteps, Math.max(1, Math.ceil(len / (stepVoxels * g.size))));
+}
+/** A0 from a to b with the proportional steps (the shader's rule of COS-V2-09b). */
+export const integrateA0Path = (g, a, b, maxSteps = STEPS, stepVoxels = STEP_VOXELS) => integrateA0(g, a, b, Math.max(1, stepsFor(g, a, b, maxSteps, stepVoxels)));
+
+/**
+ * COS-V2-09b, the differential correction of a star's dust: the exact A_G and E(BP-RP) of the Sun-star line (COS-V2-08b, from the map
+ * by dustmaps' own steps) plus what the grid says changes when the line starts at the camera instead of the Sun:
+ *   A_G = A_G(08b) + [A_G(grid, camera -> star) - A_G(grid, Sun -> star)], the same for E, at the star's intrinsic colour and fit.
+ * With the camera at the Sun the bracket is exactly 0 (the same integral twice): the result is 08b's, bit for bit.
+ * A value below 0 (the grid's Sun line holds more dust than 08b's, and the camera's line less) is CLIPPED TO 0, and said so: clipped
+ * (true when A_G or E was below 0 before the clip), agRaw / eRaw (before it).
+ */
+export function correctedDust(ag08b, e08b, x0, a0Camera, a0Sun, top) {
+  const agRaw = ag08b + (agAt(x0, a0Camera, top) - agAt(x0, a0Sun, top));
+  const eRaw = e08b + (reddeningAt(x0, a0Camera, top) - reddeningAt(x0, a0Sun, top));
+  // CLIP (COS-V2-09b): no negative extinction or reddening; counted by the callers (tools/cosmos-dust-camera-compare.mjs, the probe).
+  return { ag: Math.max(0, agRaw), e: Math.max(0, eRaw), clipped: agRaw < 0 || eRaw < 0, agRaw, eRaw };
+}
+
+/**
+ * COS-V2-09b: the dust of the stars is computed again only when the camera has moved by more than MOVE_VOXELS of a voxel since the last
+ * computation (or when the stars drawn change); in between the last result is drawn. 0.25 voxel = 0.78 pc for the 192^3 grid.
+ */
+export const MOVE_VOXELS = 0.25;
+export const movedEnough = (last, now, g, share = MOVE_VOXELS) => !last || Math.hypot(now[0] - last[0], now[1] - last[1], now[2] - last[2]) > share * g.size;
+/**
+ * COS-V2-09b: when the camera pass of the dust is due. move(position, on) before a choice: due when the camera moved by more than
+ * `share` of a voxel since the last pass (then `camera` becomes the new place, the pass is computed from there; returns true);
+ * drawn(ranges, on) after it (ranges: [first, count] of the star arrays drawn): due when they changed. Nothing is due while the dust is
+ * off. take(): true when a pass is due (and clears it). force(): due again (the Sun pass of new stars ran).
+ */
+export function createDustSchedule(g, share = MOVE_VOXELS) {
+  let camera = null; let key = ''; let ranges = []; let due = false;
+  return {
+    move(position, on = true) {
+      if (!on || !movedEnough(camera, position, g, share)) return false;
+      camera = position.slice(); due = true; return true;
+    },
+    drawn(list, on = true) {
+      const k = list.map((r) => `${r[0]}:${r[1]}`).join(',');
+      if (k !== key) { key = k; ranges = list; if (on) due = true; }
+    },
+    get due() { return due; },
+    take() { const d = due && camera !== null; due = false; return d; },
+    force() { due = true; },
+    get camera() { return camera; },
+    get ranges() { return ranges; },
+  };
+}
+
+/**
+ * COS-V2-09b: the part [t0, t1] (t >= 0) of the ray a + t dir (dir of unit length) inside the sphere of radius `radius` around the Sun,
+ * or null when it misses it: the same formula as the density view's shader (probe-dust-gpu.js densityMesh), for the checks.
+ */
+export function raySphere(a, dir, radius) {
+  const b = a[0] * dir[0] + a[1] * dir[1] + a[2] * dir[2]; const disc = b * b - (a[0] * a[0] + a[1] * a[1] + a[2] * a[2] - radius * radius);
+  if (!(disc > 0)) return null;
+  const root = Math.sqrt(disc); const t1 = -b + root; if (t1 <= 0) return null;
+  return [Math.max(-b - root, 0), t1];
+}
+
 /** The same integral, finely (parts of at most `voxelShare` of a voxel): the reference for the steps of the shader. */
 export function integrateA0Fine(g, a, b, voxelShare = 0.25) {
   const c = clipSegment(a, b, g.half); if (!c) return 0;

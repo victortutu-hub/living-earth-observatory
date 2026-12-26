@@ -8,7 +8,7 @@ import { GRID_HALF, STEPS, agAt, clipSegment, codeOf, colourAt, colourTable, dec
 import { agOf, encodeAg, encodeDustFlags, intrinsicAtA0 } from '../src/lab/cosmos-probe/probe-dust.js';
 import { diffuseAt, dimming, faintScreenLight, screenLightOf, summariseBlock, UNRESOLVED_LIGHT } from '../src/lab/cosmos-probe/probe-lod-math.js';
 import { BYTE, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
-import { encodeRecords, levelStarSink } from '../src/lab/cosmos-probe/probe-levels.js';
+import { DUST_ATTR, encodeRecords, levelStarSink } from '../src/lab/cosmos-probe/probe-levels.js';
 
 /** A grid whose voxel centres hold f(x, y, z). */
 function gridOf(n, f, half = GRID_HALF) {
@@ -117,18 +117,21 @@ describe('COS-V2-09 the typical colour and the dust of every star for the shader
     expect(t(0)).toBe(-0.12); expect(t(20)).toBe(5.1); expect(t(2.9)).toBeCloseTo(0.5, 12);
     expect(t((5.9 + 9.0) / 2)).toBeCloseTo(1.5, 12); // the row (0.45, 2.8) is dropped: M_G did not grow
   });
-  it('levelStarSink camera: the stars at M_G0, the intrinsic colour and the code per star', () => {
+  it('levelStarSink camera (COS-V2-09b): the stars as observed, and per star x0, the code, the A_G and E of 08b', () => {
     const tables = starTables(() => [1, 1, 1]); const out = starArrays(3);
     const index = { blocks: [{ count: 3, center: [0, 0, 0], half: 300, protected: 0 }], nonGaia: [] };
-    const sink = levelStarSink(index, out, tables, null, { dust: false, camera: { typical: () => 1.25 } });
+    const sink = levelStarSink(index, out, tables, null, { dust: true, camera: { typical: () => 1.25 } });
     const stars = [{ x: 10, y: 0, z: 0, bpRp: 1.2, absG: 6, relErr: 0.01 }, { x: 20, y: 0, z: 0, bpRp: null, absG: 8, relErr: 0.01 }, { x: 30, y: 0, z: 0, bpRp: 0.5, absG: 3, relErr: 0.01 }];
     const dust = { ag: Uint8Array.from([encodeAg(0.3), encodeAg(0.2), 255]), flags: Uint8Array.from([0, encodeDustFlags({ colourUnknown: true }), 0]) };
     sink.put(0, 0, encodeRecords(stars, [0, 0, 0], 300, dust));
-    expect(out.dustAttr[1]).toBe(codeOf(true, true, false)); expect(out.dustAttr[0]).toBeLessThan(1.2 + 1e-9); // reddened back to its intrinsic colour
-    expect(out.dustAttr[3]).toBe(codeOf(true, false, false)); expect(out.dustAttr[2]).toBe(1.25); // no BP-RP: the typical colour of its M_G0
-    expect(out.dustAttr[5]).toBe(0); // no A_G: no dust drawn
-    expect(Math.abs(out.absG[0] - (6 - 0.3))).toBeLessThan(0.06); // M_G0 (bytes: 0.1 mag steps of M_G, the A_G byte)
-    expect(() => levelStarSink(index, starArrays(3), tables, null, { dust: true, camera: { typical: () => 1 } })).toThrow(/taken away first/);
+    const at = (k, q) => out.dustAttr[k * DUST_ATTR + q];
+    expect(at(0, 1)).toBe(codeOf(true, true, false)); expect(at(0, 0)).toBeLessThan(1.2 + 1e-9); // its intrinsic colour
+    expect(Math.abs(at(0, 2) - 0.3)).toBeLessThan(0.01); // the A_G of 08b (its byte)
+    expect(Math.abs(at(0, 0) + at(0, 3) - 1.2)).toBeLessThan(0.015); // x0 + E = the observed BP-RP (its byte)
+    expect(at(1, 1)).toBe(codeOf(true, false, false)); expect(at(1, 0)).toBe(1.25); expect(at(1, 3)).toBe(0); // no BP-RP: typical colour, no E
+    expect(at(2, 1)).toBe(0); // no A_G: no dust drawn
+    expect(Math.abs(out.absG[0] - 6)).toBeLessThan(0.06); // as observed (bytes: 0.1 mag steps)
+    expect(() => levelStarSink(index, starArrays(3), tables, null, { dust: false, camera: { typical: () => 1 } })).toThrow(/as observed/);
     expect(BYTE.missing).toBe(255);
   });
 });

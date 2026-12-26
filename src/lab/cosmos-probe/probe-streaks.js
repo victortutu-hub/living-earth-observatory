@@ -15,7 +15,6 @@ import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
 import { ETA, RHO } from './probe-lod-math.js';
 import { certaintySpread } from './probe-math.js';
-import { starDust } from './probe-dust-gpu.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, instancedBufferAttribute,
   exp, exp2, log2, sqrt, min, max, clamp, mix, smoothstep, length, dot, PI } = THREE.TSL;
@@ -30,14 +29,15 @@ const NEAR_W = 1e-4; // an end behind this (clip w) is moved onto it along the s
  */
 export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null, certainty = false, dust = null }) {
   if (certainty) return certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint, dust });
-  // COS-V2-09: dust (probe-dust-gpu.js starDust): the A_G of the line camera -> star added to the magnitude, the colour reddened.
+  // COS-V2-09: dust ({ nodes(aColour) -> { ag, rgb } }, probe-lod.js over probe-dust-gpu.js createDustCompute): the A_G kept for the
+  // star (COS-V2-09b: computed by the camera pass, not here) added to the magnitude, the colour reddened.
   const vAlong = varying(float(0), 'vAlong'); const vAcross = varying(float(0), 'vAcross'); const vLength = varying(float(0), 'vLength');
   const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
   const m = new THREE.NodeMaterial();
   m.transparent = true; m.depthTest = false; m.depthWrite = false;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
   m.vertexNode = Fn(() => {
-    const dd = dust ? starDust(dust, aPos, aColour) : null; // COS-V2-09 (inside the Fn: the march is a loop)
+    const dd = dust ? dust.nodes(aColour) : null; // COS-V2-09b: read, never integrated here
     const starRgb = dd ? dd.rgb : aColour.xyz; const dustAg = dd ? dd.ag : float(0);
     const eyeMid = modelViewMatrix.mul(vec4(aPos, 1));
     // STAR_VERTEX: m = absG + 5 log10(d / 10); light = 10^(-0.4 exponent (m - zero)); unknown magnitude: a fixed light.
@@ -97,7 +97,7 @@ function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weig
   m.transparent = true; m.depthTest = false; m.depthWrite = false;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
   m.vertexNode = Fn(() => {
-    const dd = dust ? starDust(dust, aPos, aColour) : null; // COS-V2-09 (inside the Fn: the march is a loop)
+    const dd = dust ? dust.nodes(aColour) : null; // COS-V2-09b: read, never integrated here
     const starRgb = dd ? dd.rgb : aColour.xyz; const dustAg = dd ? dd.ag : float(0);
     const eye = modelViewMatrix.mul(vec4(aPos, 1));
     // The light, size, core and peak of STAR_VERTEX, as streakMaterial.

@@ -98,10 +98,11 @@ export function summariseBlock({ position, colour, absG }, first, count, center)
 /**
  * The summed light at the camera of the stars of a cube from level j on, per octant: rgb light on screen (pixels x linear
  * colour, at dpr) and where to draw it (the light-weighted centre and spread, pc). out: Float64Array(8 x 7) [r, g, b, x, y, z, s].
- * COS-V2-09, absorb (null: none): (x, y, z, r, g, b) -> { tau, f: [fr, fg, fb] } for the octant, called once at its centre (the mean
+ * COS-V2-09, absorb (null: none): (x, y, z, r, g, b, o) -> { tau, f: [fr, fg, fb] } for octant o, called once at its centre (the mean
  * place of its first term) with its mean colour: every star of the octant is taken as dimmed by the same A_G (light x tau, tau =
  * dimming(A_G)), so a term of weight A^p gives tau^p of its light (the star without M_G, p = 0, is not dimmed), and its colour is
- * reddened by the factors f. Only absorption: tau <= 1.
+ * reddened by the factors f. COS-V2-09b: tau may exceed 1 (the differential correction of the observed light: less dust on the camera's
+ * line than on the Sun's); the caller clips the octant at its light with the dust taken away.
  */
 export function diffuseAt(summary, j, camera, dpr, out = new Float64Array(56), weight = 1, absorb = null) {
   const { sums, center } = summary; const base0 = j * PER_LEVEL; const k = UNIT * dpr * dpr * weight;
@@ -111,7 +112,7 @@ export function diffuseAt(summary, j, camera, dpr, out = new Float64Array(56), w
     if (absorb) {
       for (let t = 0; t < NT; t += 1) {
         const s = base0 + (o * NT + t) * NV; const W = sums[s]; if (!(W > 0)) continue;
-        const a = absorb(sums[s + 1] / W + center[0], sums[s + 2] / W + center[1], sums[s + 3] / W + center[2], sums[s + 10] / W, sums[s + 11] / W, sums[s + 12] / W);
+        const a = absorb(sums[s + 1] / W + center[0], sums[s + 2] / W + center[1], sums[s + 3] / W + center[2], sums[s + 10] / W, sums[s + 11] / W, sums[s + 12] / W, o);
         tau = a.tau; [fr, fg, fb] = a.f; break;
       }
     }

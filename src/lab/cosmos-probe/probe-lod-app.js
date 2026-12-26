@@ -40,6 +40,11 @@
 //            ?view=outsideGC|outsideTaurus|oph150  the views of the dust captures (probe-dust-grid.js DUST_VIEWS).
 //            ?measure=1      with the camera line, also the conservation: the light of the frame with and without the dust, on the
 //                            GPU and as the CPU predicts it (window.__probe.measure.conservation).
+// COS-V2-09b: the camera line is the light as observed (08b) + the change the grid gives for the line from the camera instead of the
+//                            Sun (exactly 08b at the Sun), computed in compute passes only when the camera moves by more than
+//                            MOVE_VOXELS of a voxel or the stars drawn change (WebGPU only); ?dustview=density inside the sphere of the
+//                            stars only. ?measure=1&moving=1: also the frame times on a slow scripted orbit (window.__probe.measure.moving);
+//                            with the camera line, the camera pass from the Sun read back (window.__probe.measure.sunExact).
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { starColour } from '../../cosmos/cosmos-colour.js';
@@ -48,7 +53,7 @@ import { readTiles, starArrays, starTables } from './probe-tiles.js';
 import { createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
-import { CAMERA_PATH_APPROXIMATE, DUST_VIEWS, GRID_FORMAT, GRID_HALF, GRID_SIZE, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './probe-dust-grid.js';
+import { CAMERA_PATH_APPROXIMATE, DUST_VIEWS, GRID_FORMAT, GRID_HALF, GRID_SIZE, MOVE_VOXELS, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './probe-dust-grid.js';
 import { DENSITY_LABEL } from './probe-dust-gpu.js';
 import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, brightestWithDust, describeStar, missingOf, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
@@ -145,17 +150,23 @@ async function openLevels({ canvas, backend, dpr, width, height, debug, certaint
     state.dustGrid = { n: gridMeta.n, voxelPc: gridMeta.voxelPc, bytes: bytes.byteLength, steps: STEPS };
   }
   const typical = camera ? typicalColourOf(cosmosMeta.temperature.relation.points) : null;
-  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust: dust && !camera, camera: camera ? { typical } : null });
+  // COS-V2-09b: with the camera line the stars stay as observed (08b); the correction of the camera line is computed on the GPU
+  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust, camera: camera ? { typical } : null });
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
-  const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust || camera };
+  const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null });
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
   const fetchRange = (file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, LEVELS), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' });
   const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, LEVELS), 'arrayBuffer', { cache: 'no-store' });
   const loader = createLevelLoader({
     index, fetchRange, fetchWhole,
-    onLight: (b, bytes) => { summaries[b].sums = decodeLight(bytes, index.blocks[b].levels.length, index.blocks[b].lightFrom, dust && !camera ? 'observed' : 'dustRemoved'); },
+    onLight: (b, bytes) => {
+      const blk = index.blocks[b];
+      summaries[b].sums = decodeLight(bytes, blk.levels.length, blk.lightFrom, dust ? 'observed' : 'dustRemoved');
+      // COS-V2-09b: the camera line corrects the observed summed light and clips it at the light with the dust taken away
+      if (camera) summaries[b].sumsRemoved = decodeLight(bytes, blk.levels.length, blk.lightFrom, 'dustRemoved');
+    },
     onRecords: (b, from, bytes) => { const { count } = sink.put(b, from, bytes); r.refresh(b, from, from + count); },
     onNote: (text) => { state.rangeFallback = text; say(`WARNING: ${text}`); warnOnScreen(text); },
   });
@@ -296,17 +307,29 @@ function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGa
   };
 }
 
-/** Frame times of the current drawing: render + wait for the GPU, as ?auto=1. */
+/** Frame times of the current drawing: render + wait for the GPU, as ?auto=1. COS-V2-09b: also the GPU time of the compute passes. */
 async function frameTimes(r, update, frames) {
   r.render(); await r.finish();
   for (let k = 0; k < WARM; k += 1) { update(); r.render(); await r.finish(); }
-  await r.gpuMs();
-  const wall = []; const cpu = [];
-  for (let k = 0; k < frames; k += 1) { const a = performance.now(); update(); const b = performance.now(); r.render(); await r.finish(); wall.push(performance.now() - a); cpu.push(b - a); }
-  await r.gpuMs();
-  const gpu = [];
-  for (let k = 0; k < GPU_FRAMES; k += 1) { update(); r.render(); await r.finish(); const ms = await r.gpuMs(); if (ms !== null) gpu.push(ms); }
-  return { wall: frameStats(wall), cpuChoice: frameStats(cpu), gpu: frameStats(gpu) };
+  await r.gpuMs(); await r.gpuComputeMs?.();
+  const wall = []; const cpu = []; const enc = [];
+  for (let k = 0; k < frames; k += 1) {
+    const a = performance.now(); update(); const b = performance.now(); r.render(); const c = performance.now(); await r.finish();
+    wall.push(performance.now() - a); cpu.push(b - a); enc.push(c - b); // enc: the JavaScript of render() (three's encoding, the compute passes)
+  }
+  await r.gpuMs(); await r.gpuComputeMs?.();
+  const gpu = []; const compute = [];
+  for (let k = 0; k < GPU_FRAMES; k += 1) {
+    update(); r.render(); await r.finish(); const ms = await r.gpuMs(); if (ms !== null) gpu.push(ms);
+    if (r.gpuComputeMs) { const cs = await r.gpuComputeMs(); compute.push(cs ?? 0); }
+  }
+  return { wall: frameStats(wall), cpuChoice: frameStats(cpu), cpuRender: frameStats(enc), gpu: frameStats(gpu), gpuCompute: compute.length ? frameStats(compute) : null };
+}
+/** COS-V2-09b, ?moving=1: the slow orbit of the moving measurement. */
+export const ORBIT_PC = 5; export const ORBIT_FRAMES = 240;
+export function orbitView(view, step) {
+  const a = (2 * Math.PI * step) / ORBIT_FRAMES;
+  return { ...view, position: [view.position[0] + ORBIT_PC * Math.cos(a), view.position[1] + ORBIT_PC * Math.sin(a), view.position[2]] };
 }
 
 export async function runLod({ q, say, state, $ }) {
@@ -341,7 +364,7 @@ export async function runLod({ q, say, state, $ }) {
     say(`LOCAL PROBE DATA (${format === 'levels' ? 'tmp/cos-v2-06' : 'tmp/cos-v2-03'}, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the stars of the app not from Gaia`);
     let r; let stars; let c; let loader = null; let nonGaia = null; let sourceIdOf = null; let levelShow = null; let levelIncomplete = [];
     if (format === 'levels') {
-      say({ camera: `dust: the line from the camera to every star through the ${GRID_SIZE}^3 grid of the Edenhofer et al. 2024 map (${STEPS} steps; the summed light: the line to each octant)`,
+      say({ camera: `dust: as observed (08b, the Sun-star line) + the change the ${GRID_SIZE}^3 grid of the Edenhofer et al. 2024 map gives for the line from the camera (one step per voxel, at most ${STEPS}; computed again when the camera moves by more than ${MOVE_VOXELS} voxel; the summed light: the line to each octant)`,
         sun: 'dust: as observed (?dustpath=sun: the M_G and colour of every star hold the dust between the Sun and the star)',
         off: 'dust: TAKEN AWAY (?dust=0): intrinsic M_G0 = M_G - A_G and intrinsic colour, Edenhofer et al. 2024 3D map' }[dustMode]);
       state.dustMode = dustMode; state.densityView = densityView;
@@ -373,10 +396,28 @@ export async function runLod({ q, say, state, $ }) {
         m.conservation = { gpuWith: on.gpu, gpuWithout: off.gpu, gpuTransmission: on.gpu / off.gpu, cpuWith: on.cpu, cpuWithout: off.cpu, cpuTransmission: on.cpu.total / off.cpu.total,
           transmissionDiffPercent: 100 * (on.gpu / off.gpu / (on.cpu.total / off.cpu.total) - 1), gpuOverCpuWith: on.gpu / on.cpu.total, gpuOverCpuWithout: off.gpu / off.cpu.total };
         say(`conservation: transmission of the frame GPU ${m.conservation.gpuTransmission.toFixed(4)}, CPU ${m.conservation.cpuTransmission.toFixed(4)} (${m.conservation.transmissionDiffPercent.toFixed(2)} %)`);
+        m.conservation.blobsClipped = r.dustStats.blobsClipped;
+        // COS-V2-09b: the camera pass from the Sun must give 08b exactly (read back from the GPU)
+        m.sunExact = await r.checkSunExact();
+        say(`camera at the Sun: ${m.sunExact.stars} stars with dust, A_G not equal to 08b: ${m.sunExact.agNotZero}, colour not equal: ${m.sunExact.colourNotEqual}`);
       }
-      m.frames = await frameTimes(r, () => r.update('lod', budget), FRAMES);
+      if (densityView) {
+        // COS-V2-09b: the haze only inside the sphere of the stars: its light in the squares of the screen that look past the sphere
+        m.densityOutside = await r.densityOutside();
+        say(`density view: ${m.densityOutside.outside} squares look past the sphere of ${m.densityOutside.radius} pc, ${m.densityOutside.outsideLit} of them lit by the haze (light ${m.densityOutside.hazeOutside}); haze inside: ${m.densityOutside.hazeInside.toFixed(1)}`);
+      }
       const f = (s) => (s ? `${s.median.toFixed(2)} / ${s.p95.toFixed(2)}` : '–');
-      say(`frame ${f(m.frames.wall)} ms (choice on the CPU ${f(m.frames.cpuChoice)}), GPU ${f(m.frames.gpu)} ms`);
+      const view0 = viewOf(viewName); const passes = () => r.dustStats?.cameraPasses ?? 0;
+      const p0 = passes(); m.frames = await frameTimes(r, () => r.update('lod', budget), FRAMES); m.frames.cameraPasses = passes() - p0;
+      say(`still: frame ${f(m.frames.wall)} ms (choice on the CPU ${f(m.frames.cpuChoice)}), GPU ${f(m.frames.gpu)} ms, compute ${f(m.frames.gpuCompute)} ms, camera passes ${m.frames.cameraPasses}`);
+      if (q.get('moving') === '1') {
+        // COS-V2-09b: a slow scripted orbit (ORBIT_PC around the view's place, one turn in ORBIT_FRAMES frames, the same direction of view)
+        let step = 0; const p1 = passes();
+        m.moving = await frameTimes(r, () => { step += 1; r.setCamera(orbitView(view0, step)); r.update('lod', budget); }, FRAMES);
+        m.moving.cameraPasses = passes() - p1; m.moving.orbit = { radiusPc: ORBIT_PC, framesPerTurn: ORBIT_FRAMES, pcPerFrame: (2 * Math.PI * ORBIT_PC) / ORBIT_FRAMES };
+        say(`moving: frame ${f(m.moving.wall)} ms (choice on the CPU ${f(m.moving.cpuChoice)}), GPU ${f(m.moving.gpu)} ms, compute ${f(m.moving.gpuCompute)} ms, camera passes ${m.moving.cameraPasses}`);
+        r.setCamera(view0); r.update('lod', budget);
+      }
       state.status = 'done';
     } else {
       state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, dust, dustMode, densityView, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };

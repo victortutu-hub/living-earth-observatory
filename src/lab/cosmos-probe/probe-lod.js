@@ -9,11 +9,13 @@
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, dimming, screenLightOf, starLightAt, summariseBlock } from './probe-lod-math.js';
 import { streakMaterial } from './probe-streaks.js';
-import { STEPS, agAt, colourAt, integrateA0, nearestColour, reddeningAt } from './probe-dust-grid.js';
-import { densityMesh, dustTexture, lutNode } from './probe-dust-gpu.js';
+import { agAt, colourAt, correctedDust, createDustSchedule, integrateA0Path, nearestColour, raySphere, reddeningAt } from './probe-dust-grid.js';
+import { createDustCompute, densityMesh, dustTexture } from './probe-dust-gpu.js';
+import { DUST_ATTR } from './probe-levels.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
   exp, max, dot } = THREE.TSL;
+const SUN = Object.freeze([0, 0, 0]);
 const BLOB_REACH = 3; // a blob is drawn out to 3 sigma; its amplitude counts what lies beyond (exp(-4.5))
 const BLOB_KEPT = 1 - Math.exp(-0.5 * BLOB_REACH * BLOB_REACH);
 const BLOB_MIN_PX = 1; // a blob is never narrower than 1 px (its light is kept)
@@ -36,13 +38,18 @@ const BOX_LIGHT = 0.8;
  */
 /**
  * COS-V2-09: dust (null: none, the stars as their attributes say) — { grid (probe-dust-grid.js makeGrid, the same values as the
- * texture), halfBits (Uint16Array: the grid as half floats, the GPU copy), lut (colourTable), steps }: every star gets the A_G of the
- * line from the camera to it (i_dust: intrinsic BP-RP, DUST_CODE) and the summed light of a cube the A_G of the line to the centre of
- * each octant (diffuseAt absorb); setDustOn(false) draws the same stars without it (the conservation check). densityView: the haze of
- * ?dustview=density (probe-dust-gpu.js densityMesh).
+ * texture), halfBits (Uint16Array: the grid as half floats, the GPU copy), lut (colourTable), steps (the most steps of a line) }:
+ * COS-V2-09b: the stars are as observed (the dust of the Sun-star line, 08b; stars.dustAttr: x0, DUST_CODE, A_G and E of 08b); every
+ * star gets the differential correction of the line from the camera (probe-dust-gpu.js createDustCompute: computed only when the
+ * camera moves by more than MOVE_VOXELS of a voxel or the stars drawn change), and the summed light of a cube (observed) the same
+ * correction on the line to the centre of each octant (diffuseAt absorb, kept until the camera moves), clipped at the light with the
+ * dust taken away. setDustOn(false) draws the same stars without the dust (the conservation check). densityView: the haze of
+ * ?dustview=density (probe-dust-gpu.js densityMesh) inside the sphere of the stars (sphereRadius: the radius of the tiles loaded).
+ * The camera line needs the WebGPU backend (compute passes).
  */
-export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false }) {
+export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null }) {
   if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
+  if (dust && backend !== 'webgpu') throw new Error('the dust of the camera line is computed in compute passes: it needs ?backend=webgpu (use ?dustpath=sun or ?dust=0 with webgl2)');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: true, powerPreference: 'high-performance' });
   await renderer.init();
   const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
@@ -63,25 +70,75 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const uKFull = uniform(0).onObjectUpdate(({ object }) => object.userData.kFull);
   const uFade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade);
   const whole = float(instanceIndex).lessThan(uKFull);
-  // COS-V2-09: the dust grid as a 3D texture, the colour table, the switch (1: the dust drawn).
+  // COS-V2-09: the dust grid as a 3D texture, the switch (1: the dust drawn). COS-V2-09b: the global index of a star (its block's first
+  // star + the instance) to read what the compute passes kept for it.
   const uDustOn = uniform(1); let dustOn = Boolean(dust);
+  const uFirst = uniform(0, 'uint').onObjectUpdate(({ object }) => object.userData.first ?? 0);
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
-  const dustNode = dust ? { texture: dustTex, on: uDustOn, steps: dust.steps ?? STEPS, lut: dust.lut, lutNode: lutNode(dust.lut), aDust: attribute('i_dust', 'vec2') } : null;
-  const starMaterial = streakMaterial({
-    position: attribute('i_position', 'vec3'), range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'),
-    viewport: uViewport, dpr: uDpr, weight: select(whole, float(1), uFade),
-    debugTint: debug ? select(whole, vec3(...DEBUG_TINT.whole), vec3(...DEBUG_TINT.fading)) : null,
-    certainty, dust: dustNode,
-  });
-  const STAR_ATTRS = dust ? [['i_position', 3], ['i_range', 2], ['i_colour', 4], ['i_absG', 1], ['i_dust', 2]] : [['i_position', 3], ['i_range', 2], ['i_colour', 4], ['i_absG', 1]];
-  /** The A_G and reddening of a summed light: the line camera -> the octant's centre, at the colour of its light (nearestColour). */
-  const absorbAt = (cam) => (x, y, z, r, g, b) => {
-    const a0 = integrateA0(dust.grid, cam, [x, y, z], dust.steps ?? STEPS); if (!(a0 > 0)) return { tau: 1, f: [1, 1, 1] };
-    const x0 = nearestColour(dust.lut, [r, g, b]); if (x0 === null) return { tau: 1, f: [1, 1, 1] };
-    const c0 = colourAt(dust.lut, x0); const c1 = colourAt(dust.lut, x0 + reddeningAt(x0, a0, false));
-    return { tau: dimming(agAt(x0, a0, false)), f: c0.map((v, k) => (v > 0 ? c1[k] / v : 1)) };
+  const maxSteps = dust?.steps;
+  let dustGpu = null; let starMaterial = null;
+  const makeStarMaterial = () => {
+    const k = instanceIndex.add(uFirst);
+    return streakMaterial({
+      position: dustGpu ? dustGpu.positionNode(k) : attribute('i_position', 'vec3'), range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'),
+      viewport: uViewport, dpr: uDpr, weight: select(whole, float(1), uFade),
+      debugTint: debug ? select(whole, vec3(...DEBUG_TINT.whole), vec3(...DEBUG_TINT.fading)) : null,
+      certainty, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null,
+    });
   };
-  if (densityView && dust) scene.add(densityMesh(dustTex));
+  // with dust the place of a star is read from the dust buffers (gPos), not from a per-block attribute
+  const STAR_ATTRS = dust ? [['i_range', 2], ['i_colour', 4], ['i_absG', 1]] : [['i_position', 3], ['i_range', 2], ['i_colour', 4], ['i_absG', 1]];
+  // ---- COS-V2-09b: when the dust is computed again (probe-dust-grid.js createDustSchedule; schedule.camera: the place of the camera
+  // pass, null before the first). sunPending: ranges of stars whose records arrived, their Sun line not computed yet.
+  const schedule = dust ? createDustSchedule(dust.grid) : null; let sunPending = [];
+  const dustStats = { cameraPasses: 0, sunPasses: 0, cameraThreads: 0, sunThreads: 0, blobsClipped: 0, blobsBrightened: 0 };
+  /**
+   * The summed light of an octant, the differential correction on the line from the dust camera to its centre, at the colour of its
+   * (observed) light: dA = A_G(grid, camera) - A_G(grid, Sun), dE the same; light x dimming(dA) (above 1 when the camera's line holds
+   * less dust), colour x colourAt(x + dE) / colourAt(x). Kept per (leaf, level, octant) until the dust camera moves.
+   */
+  const absorbCache = new Map();
+  const sunA0 = new Map(); // key as absorbCache: { x, y, z, v } the A0 of the Sun's line to the octant centre (kept across moves)
+  // the summed light of a leaf (after the CLIP), kept while the camera is exactly where it was (a still camera does no blob work):
+  // key leaf, value { px, py, pz, j, f, dpr, a, b }
+  const blobCache = new Map();
+  let passesTimed = 0; // the compute passes counted at the last gpuComputeMs()
+  // which octants of a leaf are held at their light with the dust taken away (the CLIP below), decided when the dust camera moves
+  // (or the leaf's level changes) and kept while it stays: key leaf, value { j, two, mask }
+  const clipCache = new Map();
+  const absorbFor = (leafIndex, j) => (x, y, z, r, g, b, o) => {
+    const key = (leafIndex * 64 + j) * 8 + o; const hit = absorbCache.get(key); if (hit) return hit;
+    let res = { tau: 1, f: [1, 1, 1] };
+    const x0 = nearestColour(dust.lut, [r, g, b]);
+    if (x0 !== null) {
+      // the Sun's line does not depend on the camera: integrated once per octant centre (sunA0), not at each move
+      const c = [x, y, z]; const a0c = integrateA0Path(dust.grid, schedule.camera, c, maxSteps);
+      let a0s = sunA0.get(key); if (a0s === undefined || a0s.x !== x || a0s.y !== y || a0s.z !== z) { a0s = { x, y, z, v: integrateA0Path(dust.grid, SUN, c, maxSteps) }; sunA0.set(key, a0s); }
+      a0s = a0s.v;
+      const dA = agAt(x0, a0c, false) - agAt(x0, a0s, false); const dE = reddeningAt(x0, a0c, false) - reddeningAt(x0, a0s, false);
+      const c0 = colourAt(dust.lut, x0); const c1 = colourAt(dust.lut, x0 + dE);
+      res = { tau: dimming(dA), f: c0.map((v, k) => (v > 0 ? c1[k] / v : 1)) };
+    }
+    absorbCache.set(key, res); return res;
+  };
+  const densityObj = densityView && dust ? densityMesh(dustTex, { radius: sphereRadius, half: dust.grid.half }) : null;
+  if (densityObj) scene.add(densityObj);
+  /** Runs the passes that are due (before a frame is drawn). */
+  function flushDust() {
+    if (!dustGpu) return;
+    if (sunPending.length) { dustStats.sunThreads += dustGpu.runSun(renderer, sunPending); dustStats.sunPasses += 1; sunPending = []; schedule.force(); }
+    if (schedule.take()) { dustStats.cameraThreads += dustGpu.runCamera(renderer, schedule.camera, schedule.ranges); dustStats.cameraPasses += 1; }
+  }
+  /** Copies stars [from, to) of the arrays into the dust buffers (place and intrinsic colour; code, A_G and E of 08b). */
+  function putDustStars(stars, from, to) {
+    const pos = dustGpu.gPos.array; const d = dustGpu.gDust.array; const a = stars.dustAttr;
+    for (let k = from; k < to; k += 1) {
+      pos[4 * k] = stars.position[3 * k]; pos[4 * k + 1] = stars.position[3 * k + 1]; pos[4 * k + 2] = stars.position[3 * k + 2]; pos[4 * k + 3] = a[DUST_ATTR * k];
+      d[4 * k] = a[DUST_ATTR * k + 1]; d[4 * k + 1] = a[DUST_ATTR * k + 2]; d[4 * k + 2] = a[DUST_ATTR * k + 3]; d[4 * k + 3] = 0;
+    }
+    for (const attr of [dustGpu.gPos, dustGpu.gDust]) { attr.addUpdateRange(from * 4, (to - from) * 4); attr.needsUpdate = true; }
+    sunPending.push([from, to - from]);
+  }
   const quadPos = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3); const quadIndex = new THREE.Uint16BufferAttribute([0, 1, 2, 0, 2, 3], 1);
 
   // ---- The summed light: one camera-facing gaussian per octant of a cube.
@@ -118,24 +175,29 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let starsRef = null;
   function setTiles(stars, { summaries = null, reference = true, loaded = null } = {}) {
     totalStars = stars.count; starsRef = stars;
+    if (dust) {
+      if (!stars.dustAttr) throw new Error('dust: the stars carry no dustAttr (levelStarSink camera)');
+      dustGpu = createDustCompute({ total: stars.count, grid: dust.grid, texture: dustTex, lut: dust.lut, maxSteps });
+    }
+    starMaterial = makeStarMaterial();
     // The reference (mode 'all'): every star in one mesh, one draw, as COS-V2-02 (its own copy of the arrays on the GPU).
     const allBlock = { first: 0, count: stars.count };
     const meshOf = (b, index) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', quadPos); g.setIndex(quadIndex);
       const part = (arr, size) => arr.subarray(b.first * size, (b.first + b.count) * size);
-      g.setAttribute('i_position', new THREE.InstancedBufferAttribute(part(stars.position, 3), 3));
+      if (!dust) g.setAttribute('i_position', new THREE.InstancedBufferAttribute(part(stars.position, 3), 3));
       g.setAttribute('i_range', new THREE.InstancedBufferAttribute(part(stars.range, 2), 2));
       g.setAttribute('i_colour', new THREE.InstancedBufferAttribute(part(stars.colour, 4), 4, true));
       g.setAttribute('i_absG', new THREE.InstancedBufferAttribute(part(stars.absG, 1), 1));
-      if (dust) { if (!stars.dustAttr) throw new Error('dust: the stars carry no i_dust (levelStarSink camera)'); g.setAttribute('i_dust', new THREE.InstancedBufferAttribute(part(stars.dustAttr, 2), 2)); }
       g.instanceCount = b.count;
-      const mesh = new THREE.Mesh(g, starMaterial); mesh.frustumCulled = false; mesh.userData = { kFull: b.count, fade: 1 };
+      const mesh = new THREE.Mesh(g, starMaterial); mesh.frustumCulled = false; mesh.userData = { kFull: b.count, fade: 1, first: b.first };
       scene.add(mesh);
       return { ...b, index, mesh, geometry: g, loaded: loaded ? loaded[index] ?? 0 : b.count };
     };
     full = reference ? meshOf(allBlock, -1) : null; if (full) full.mesh.visible = false;
     blocks = stars.blocks.map(meshOf);
+    if (dustGpu) for (const b of blocks) if (b.loaded > 0) putDustStars(stars, b.first, b.first + b.loaded);
     near = blocks.find((b) => b.kind === 'near') ?? null;
     leaves = blocks.filter((b) => b.kind === 'leaf').map((b) => ({ block: b, half: b.half, count: b.count, protected: b.protected ?? 0, summary: summaries ? summaries[b.index] : summariseBlock(stars, b.first, b.count, b.center) }));
     const cap = leaves.length * 8;
@@ -175,7 +237,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   }
 
   let view = null; let lastChoice = null;
-  const outA = new Float64Array(56); const outB = new Float64Array(56);
+  const outA = new Float64Array(56); const outB = new Float64Array(56); const outRA = new Float64Array(56); const outRB = new Float64Array(56);
 
   /**
    * Sets the drawing for the current camera. mode 'lod': the choice of chooseLevels within budget; 'all': every star, no
@@ -195,7 +257,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     // COS-V2-06: a star the choice draws but that is not loaded yet is not drawn, and is counted (missing: must be 0 once loaded).
     let missing = 0; let lightMissing = 0;
     if (near) { const n = Math.min(near.count, near.loaded); missing += near.count - n; near.mesh.visible = n > 0; near.geometry.instanceCount = n; near.mesh.userData.kFull = n; near.mesh.userData.fade = 1; }
-    let blobs = 0; const summed = [0, 0, 0]; const pos = view.position; const absorb = dust && dustOn ? absorbAt(pos) : null;
+    let blobs = 0; const summed = [0, 0, 0]; const pos = view.position;
+    // COS-V2-09b: the drawn stars (ranges of the arrays) and the camera place decide whether the dust is computed again.
+    let blobsClipped = 0; let blobsBrightened = 0;
+    if (dust) {
+      if (schedule.move(pos, dustOn)) { absorbCache.clear(); clipCache.clear(); blobCache.clear(); }
+    }
     for (let i = 0; i < leaves.length; i += 1) {
       const leaf = leaves[i]; const c = choice.choice[i]; const { mesh, geometry } = leaf.block; const L = leaf.summary.levels;
       if (!c.visible) { mesh.visible = false; continue; }
@@ -203,8 +270,42 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       mesh.visible = count > 0; geometry.instanceCount = count; mesh.userData.kFull = L[c.j]; mesh.userData.fade = c.f;
       if (L[c.j] >= leaf.count) continue; // every star drawn
       if (Number.isNaN(leaf.summary.sums[c.j * PER_LEVEL])) { lightMissing += 1; continue; } // COS-V2-06: its light is not loaded (counted)
-      diffuseAt(leaf.summary, c.j, pos, dpr, outA, 1 - c.f, absorb);
-      if (c.f > 0) diffuseAt(leaf.summary, c.j + 1, pos, dpr, outB, c.f, absorb); else outB.fill(0);
+      // the summed light: observed (08b) with the camera's correction, or (dust off) the light with the dust taken away
+      const removed = dust ? { sums: leaf.summary.sumsRemoved, center: leaf.summary.center } : null;
+      const src = dust && !dustOn ? removed : leaf.summary;
+      const kept = dust && dustOn ? blobCache.get(i) : null;
+      if (kept && kept.px === pos[0] && kept.py === pos[1] && kept.pz === pos[2] && kept.j === c.j && kept.f === c.f && kept.dpr === dpr) {
+        outA.set(kept.a); outB.set(kept.b); blobsClipped += kept.clipped; blobsBrightened += kept.brightened;
+      } else {
+        const clipped0 = blobsClipped; const brightened0 = blobsBrightened;
+        diffuseAt(src, c.j, pos, dpr, outA, 1 - c.f, dust && dustOn ? absorbFor(i, c.j) : null);
+        if (c.f > 0) diffuseAt(src, c.j + 1, pos, dpr, outB, c.f, dust && dustOn ? absorbFor(i, c.j + 1) : null); else outB.fill(0);
+        if (dust && dustOn) {
+          // CLIP (COS-V2-09b): an octant made brighter by the correction (less dust on the camera's line than on the Sun's) is held at
+          // its light with the dust taken away: never more light than the stars have. Counted (blobsClipped).
+          // The decision is taken when the dust camera moves (the same threshold as the stars) and kept while it stays; between, the
+          // removed light is computed only for a leaf with a held octant.
+          const two = c.f > 0; let held = clipCache.get(i);
+          if (!held || held.j !== c.j || held.two !== two) {
+            diffuseAt(removed, c.j, pos, dpr, outRA, 1 - c.f); if (two) diffuseAt(removed, c.j + 1, pos, dpr, outRB, c.f); else outRB.fill(0);
+            let mask = 0;
+            for (let o = 0; o < 8; o += 1) {
+              const p = o * 7; const l = outA[p] + outA[p + 1] + outA[p + 2] + outB[p] + outB[p + 1] + outB[p + 2];
+              const lr = outRA[p] + outRA[p + 1] + outRA[p + 2] + outRB[p] + outRB[p + 1] + outRB[p + 2];
+              if (l > lr && lr >= 0) mask |= 1 << o;
+            }
+            held = { j: c.j, two, mask }; clipCache.set(i, held);
+          } else if (held.mask) {
+            diffuseAt(removed, c.j, pos, dpr, outRA, 1 - c.f); if (two) diffuseAt(removed, c.j + 1, pos, dpr, outRB, c.f); else outRB.fill(0);
+          }
+          for (let o = 0; o < 8; o += 1) {
+            const p = o * 7;
+            const before = (absorbCache.get(((i * 64 + c.j) * 8) + o)?.tau ?? 1); if (before > 1) blobsBrightened += 1;
+            if (held.mask & (1 << o)) { for (let q = 0; q < 7; q += 1) { outA[p + q] = outRA[p + q]; outB[p + q] = outRB[p + q]; } blobsClipped += 1; }
+          }
+          blobCache.set(i, { px: pos[0], py: pos[1], pz: pos[2], j: c.j, f: c.f, dpr, a: Float64Array.from(outA), b: Float64Array.from(outB), clipped: blobsClipped - clipped0, brightened: blobsBrightened - brightened0 });
+        }
+      }
       for (let o = 0; o < 8; o += 1) {
         const p = o * 7; const la = outA[p] + outA[p + 1] + outA[p + 2]; const lb = outB[p] + outB[p + 1] + outB[p + 2]; const lt = la + lb;
         if (!(lt > 0)) continue;
@@ -219,7 +320,13 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     }
     blobGeometry.instanceCount = blobs; paintBoxes(choice.choice);
     for (const name of ['b_center', 'b_light', 'b_sigma']) { const a = blobGeometry.getAttribute(name); a.clearUpdateRanges(); a.addUpdateRange(0, blobs * a.itemSize); a.needsUpdate = true; }
-    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing };
+    if (dust) {
+      // the stars drawn now, as ranges of the arrays: when they change, the camera pass runs again (for the stars that came in)
+      const list = []; for (const b of blocks) if (b.mesh.visible && b.geometry.instanceCount > 0) list.push([b.first, b.geometry.instanceCount]);
+      schedule.drawn(list, dustOn);
+      dustStats.blobsClipped = blobsClipped; dustStats.blobsBrightened = blobsBrightened;
+    }
+    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing, blobsClipped };
     return lastChoice;
   }
 
@@ -227,6 +334,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   function refresh(index, from, to) {
     const b = blocks[index]; if (!b) throw new Error(`refresh: no block ${index}`);
     for (const [name, size] of STAR_ATTRS) { const a = b.geometry.getAttribute(name); a.addUpdateRange(from * size, (to - from) * size); a.needsUpdate = true; }
+    if (dustGpu) putDustStars(starsRef, b.first + from, b.first + to); // COS-V2-09b: their Sun line is computed before the next frame
     b.loaded = Math.max(b.loaded, to);
   }
 
@@ -268,6 +376,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
    * COS-V2-09, the conservation check: the light of the frame as the CPU predicts it from the same model (probe-lod-math.js
    * screenLightOf for every star drawn whose centre is on the screen, with its weight; the summed light of every blob whose centre is
    * on the screen), with or without the dust as set now (setDustOn). Linear rgb summed over r + g + b, as screenLight.
+   * COS-V2-09b: a star's dust by the CPU's own steps (integrateA0Path from the dust camera and from the Sun, correctedDust), not read
+   * from the GPU: the check stays independent of the compute passes.
    */
   function predictLight() {
     const vp = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements; const cam = view.position;
@@ -281,9 +391,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
         const x = s.position[k * 3]; const y = s.position[k * 3 + 1]; const z = s.position[k * 3 + 2]; if (!onScreen(x, y, z)) continue;
         let ag = 0; rgb[0] = s.colour[k * 4] / 255; rgb[1] = s.colour[k * 4 + 1] / 255; rgb[2] = s.colour[k * 4 + 2] / 255;
         if (dust) {
-          const x0 = s.dustAttr[k * 2]; const code = s.dustAttr[k * 2 + 1]; const top = code === 2 || code === 4;
-          const a0 = code > 0 && dustOn ? integrateA0(dust.grid, cam, [x, y, z], dust.steps ?? STEPS) : 0;
-          ag = agAt(x0, a0, top); if (code >= 3) colourAt(dust.lut, x0 + reddeningAt(x0, a0, top), rgb);
+          const o = k * DUST_ATTR; const x0 = s.dustAttr[o]; const code = s.dustAttr[o + 1]; const ag08 = s.dustAttr[o + 2]; const e08 = s.dustAttr[o + 3];
+          if (code > 0) {
+            const top = code === 2 || code === 4; let xTo = x0;
+            if (dustOn) { const r = correctedDust(ag08, e08, x0, integrateA0Path(dust.grid, schedule.camera, [x, y, z], maxSteps), integrateA0Path(dust.grid, SUN, [x, y, z], maxSteps), top); ag = r.ag - ag08; xTo = x0 + r.e; } else ag = -ag08;
+            if (code >= 3) { const from = colourAt(dust.lut, x0 + e08); const to = colourAt(dust.lut, xTo); for (let q = 0; q < 3; q += 1) rgb[q] *= to[q] / Math.max(from[q], 1e-6); }
+          }
         }
         const w = i < kFull ? 1 : fade; const l = w * screenLightOf(starLightAt(absG + ag, Math.hypot(x - cam[0], y - cam[1], z - cam[2])), dpr);
         starLight += l * (rgb[0] + rgb[1] + rgb[2]); counted += 1;
@@ -320,17 +433,65 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       camera.lookAt(v.position[0] + v.forward[0], v.position[1] + v.forward[1], v.position[2] + v.forward[2]); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
       uFocal.value = bufferH / (2 * Math.tan((v.fovDeg * Math.PI) / 360));
     },
-    render() { renderer.render(scene, camera); },
+    render() { flushDust(); renderer.render(scene, camera); },
+    /**
+     * COS-V2-09b, ?dustview=density: the light of the haze (the frame with it minus the frame without it, the same stars) in every square
+     * of TILE_PX px. A square whose corners and centre all look past the sphere of the stars (1 % margin; both ways up) must get none.
+     */
+    async densityOutside() {
+      if (!densityObj) return null;
+      densityObj.visible = false; const off = await this.screenLight(); densityObj.visible = true; const on = await this.screenLight();
+      const inv = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert(); const o = camera.position.toArray();
+      const hits = (px, py) => { const v = new THREE.Vector3((px / bufferW) * 2 - 1, (py / bufferH) * 2 - 1, 0.5).applyMatrix4(inv).sub(camera.position).normalize(); return raySphere(o, v.toArray(), sphereRadius * 1.01) !== null; };
+      const tw = Math.ceil(bufferW / TILE_PX); const th = Math.ceil(bufferH / TILE_PX);
+      let outside = 0; let outsideLit = 0; let hazeOutside = 0; let hazeInside = 0;
+      for (let ty = 0; ty < th; ty += 1) for (let tx = 0; tx < tw; tx += 1) {
+        const xs = [tx * TILE_PX, Math.min(bufferW, (tx + 1) * TILE_PX), (tx + 0.5) * TILE_PX]; const ys = [ty * TILE_PX, Math.min(bufferH, (ty + 1) * TILE_PX), (ty + 0.5) * TILE_PX];
+        let any = false; for (const x of xs) for (const y of ys) if (hits(x, y) || hits(x, bufferH - y)) any = true;
+        const haze = on.tiles[ty * tw + tx] - off.tiles[ty * tw + tx];
+        if (any) { hazeInside += haze; continue; }
+        outside += 1; hazeOutside += haze; if (Math.abs(haze) > 0) outsideLit += 1;
+      }
+      return { radius: sphereRadius, tiles: tw * th, outside, outsideLit, hazeOutside, hazeInside };
+    },
+    /** COS-V2-09b: the passes of the dust so far, the octants of summed light clipped in the last choice. */
+    get dustStats() { return { ...dustStats, dustCamera: schedule?.camera ?? null }; },
+    /** COS-V2-09b: GPU time of the compute passes since the last call (ms), or null. */
+    // three keeps the last compute time when no pass ran since: a frame without a pass is 0
+    async gpuComputeMs() {
+      const n = dustStats.cameraPasses + dustStats.sunPasses; const ran = n !== passesTimed; passesTimed = n;
+      try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE); if (!ran) return 0; return Number.isFinite(ms) && ms >= 0 ? ms : null; } catch (_) { return null; }
+    },
+    /**
+     * COS-V2-09b, the test of the correction on the GPU: the camera pass from the Sun itself over the stars drawn, read back. Every star
+     * with dust must keep exactly its 08b values: A_G drawn - A_G of 08b = 0 and the BP-RP drawn = x0 + E of 08b (float32), bit for
+     * bit. Then the dust of the current camera is computed again. Returns { stars, agNotZero, colourNotEqual }.
+     */
+    async checkSunExact() {
+      if (!dustGpu) return null;
+      flushDust(); dustGpu.runCamera(renderer, SUN, schedule.ranges);
+      const out = new Float32Array(await renderer.getArrayBufferAsync(dustGpu.gOut)); const d = dustGpu.gDust.array; const pos = dustGpu.gPos.array;
+      let stars = 0; let agNotZero = 0; let colourNotEqual = 0; let worstAg = 0;
+      for (const [first, count] of schedule.ranges) {
+        for (let k = first; k < first + count; k += 1) {
+          if (!(d[4 * k] > 0.5)) continue; stars += 1;
+          if (out[2 * k] !== 0) { agNotZero += 1; worstAg = Math.max(worstAg, Math.abs(out[2 * k])); }
+          if (out[2 * k + 1] !== Math.fround(pos[4 * k + 3] + d[4 * k + 2])) colourNotEqual += 1;
+        }
+      }
+      schedule.force(); flushDust();
+      return { stars, agNotZero, worstAg, colourNotEqual };
+    },
     async finish() {
       if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
       const gl = renderer.backend.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     },
-    async compile() { await renderer.compileAsync(scene, camera); },
+    async compile() { flushDust(); await renderer.compileAsync(scene, camera); },
     async gpuMs() { try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); return Number.isFinite(ms) && ms > 0 ? ms : null; } catch (_) { return null; } },
     /** The light of the frame summed over its pixels (linear, before any output conversion), drawn into a float target. */
     async screenLight() {
       if (!floatTarget) floatTarget = new THREE.RenderTarget(bufferW, bufferH, { type: floatType(), format: THREE.RGBAFormat, depthBuffer: false, colorSpace: THREE.LinearSRGBColorSpace });
-      renderer.setRenderTarget(floatTarget); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
+      flushDust(); renderer.setRenderTarget(floatTarget); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera);
       const px = await renderer.readRenderTargetPixelsAsync(floatTarget, 0, 0, bufferW, bufferH);
       renderer.setRenderTarget(null);
       const half = floatTarget.texture.type === THREE.HalfFloatType;

@@ -251,16 +251,20 @@ export function drawnDigest(stars, parts) {
  * COS-V2-08b: out.dust (Uint8Array, DUST_STRIDE per star: A_G byte, flags byte, BP-RP byte for the panel) is filled too; dust: true
  * draws the stars as observed (with the dust), false takes it away (probe-dust.js removeDust).
  */
+/** COS-V2-09b: the floats per star of out.dustAttr (x0, DUST_CODE, A_G of 08b, E(BP-RP) of 08b). */
+export const DUST_ATTR = 4;
 export function levelStarSink(index, out, tables, colourOfBV = null, { dust = true, camera = null } = {}) {
   const firsts = []; let first = 0; for (const b of index.blocks) { firsts.push(first); first += b.count; }
   const bvOf = new Map(); for (const e of index.nonGaia ?? []) bvOf.set(`${e.block}:${e.index}`, e.bV);
   if (!out.dust) out.dust = new Uint8Array(first * DUST_STRIDE).fill(255);
   const intrinsic = dust ? null : createIntrinsicColours();
-  // COS-V2-09, camera ({ typical: M_G -> BP-RP, the Mamajek dwarf rows }): the dust taken away as ?dust=0, and per star i_dust for the
-  // shader (out.dustAttr, 2 floats: the intrinsic BP-RP, or the typical one of its M_G0 for a star without BP-RP; the DUST_CODE).
-  if (camera && dust) throw new Error('levelStarSink: the camera line needs the dust taken away first (dust: false)');
+  // COS-V2-09b, camera ({ typical: M_G -> BP-RP, the Mamajek dwarf rows }): the stars stay as observed (their M_G and colour hold the
+  // dust of the Sun-star line, 08b), and per star out.dustAttr (DUST_ATTR floats) for the camera line's differential correction: the
+  // intrinsic BP-RP (or the typical one of its M_G0 for a star without BP-RP), the DUST_CODE, the A_G of 08b and its E(BP-RP)
+  // (observed BP-RP - intrinsic; 0 without BP-RP).
+  if (camera && !dust) throw new Error('levelStarSink: the camera line starts from the stars as observed (dust: true)');
   const x0Of = camera ? createIntrinsicX0() : null;
-  if (camera && !out.dustAttr) out.dustAttr = new Float32Array(first * 2);
+  if (camera && !out.dustAttr) out.dustAttr = new Float32Array(first * DUST_ATTR);
   return {
     firsts,
     /** Puts records [fromStar, fromStar + n) of block b. */
@@ -274,8 +278,9 @@ export function levelStarSink(index, out, tables, colourOfBV = null, { dust = tr
         if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
         if (camera) {
           const absG = decodeLinear(m, BYTE.absG); const ag = decodeAg(a); const has = absG !== null && ag !== null;
-          const x0 = has ? (x0Of(c, a, absG) ?? camera.typical(absG - ag)) : 0;
-          out.dustAttr[k * 2] = x0; out.dustAttr[k * 2 + 1] = codeOf(has, has && c !== BYTE.missing, has && absG < LAW.hrdTopAbsG);
+          const coloured = has && c !== BYTE.missing; const x0 = has ? (x0Of(c, a, absG) ?? camera.typical(absG - ag)) : 0;
+          const o = k * DUST_ATTR; out.dustAttr[o] = x0; out.dustAttr[o + 1] = codeOf(has, coloured, has && absG < LAW.hrdTopAbsG);
+          out.dustAttr[o + 2] = has ? ag : 0; out.dustAttr[o + 3] = coloured ? decodeLinear(c, BYTE.bpRp) - x0 : 0;
         }
       }
       return { first: firsts[b] + fromStar, count: n };
