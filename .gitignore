@@ -35,6 +35,7 @@ docs/*
 !docs/delivery-log.md
 !docs/cosmos-tiers-survey.md
 !docs/cosmos-hosting-estimate.md
+!docs/cosmos-dust-validation.md
 *.pdf
 *.docx
 LEO-documentation-*.md
