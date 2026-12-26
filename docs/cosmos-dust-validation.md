@@ -282,3 +282,124 @@ Data in `tmp/cos-v2-08b/` (not versioned). The script for each result is named n
 - **The doubtful flag catches only a star whose correction moves it out of the domain.** A star in front of a cloud whose colour stays plausible (case 5) is not caught.
 - **In the probe, the intrinsic colour is solved from quantised bytes**, both the colour byte and the A_G byte. It is a display value, not a catalogue value.
 - **The JS port of the law is pinned to Python values** by tests (`tests/cos-v2-08b-dust.test.js`).
+
+# COS-V2-09: dust as a volume (camera–star absorption) in the probe
+
+Everything here is in the lab probe (`src/lab/cosmos-probe/`). The data stays in `tmp/cos-v2-09/`; nothing is published.
+
+## 1. The 3D grid (`tools/cosmos_dust/grid.py`)
+
+- **Quantity:** A0 per parsec. This is R550 × the E density of the posterior mean of Edenhofer et al. 2024, with R550 = 2.6797 (the 08a conversion).
+- **Density along a ray:**
+  - Between radial centres r_{i−1} and r_i, the density is the map's `dens_i · dvol_i / (r_i − r_{i−1})`.
+  - Inner layer (0–68.81 pc): the constant density E(r0)/r0. This is the 08b rule, E(d) = E(r0)·d/r0, written as a density.
+- **Cartesian grid:**
+  - Centred on the Sun, a cube of ±300 pc on Galactic heliocentric axes: x towards l = 0, y towards l = 90, z towards the north galactic pole. These are the axes of the tile positions.
+  - Every voxel is the mean over s³ sub-points, spaced about 1.2 pc apart: s = 4, 3 and 2 for 128³, 192³ and 256³. On the sky, each sub-point takes the nearest HEALPix pixel (nside 256).
+  - Outside the 300 pc sphere the grid is 0.
+- **Checks (`grid.py check`):**
+  - 2,000 voxels recomputed independently: identical (relative difference 0).
+  - On 107,605 random points of the map against the grid (192³): the difference is |Δ| p50 5.5e-6, p90 9.9e-5 and p99 1.1e-3 A0/pc. The mean over these points differs by +0.14 %. A map point is a single pixel × radial cell, so this difference is detail smaller than a voxel.
+
+### Resolutions (A_G Sun→star through the grid vs through the mean map, all 6,352,073 stars with A_G)
+
+| Grid | Voxel | f16 | u8 (sqrt/log) | f32 | \|ΔA_G\| p50 | p90 | p99 | max | behind clouds (A_G ≥ 0.3, 504,621 stars) p50 / p99 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 128³ | 4.69 pc | 4.2 MB | 2.1 MB | 8.4 MB | 0.0028 | 0.0287 | 0.141 | 1.35 | 0.048 / 0.338 |
+| **192³** | **3.13 pc** | **14.2 MB** | 7.1 MB | 28.3 MB | **0.0020** | **0.0200** | **0.106** | 1.10 | 0.035 / 0.262 |
+| 256³ | 2.34 pc | 33.6 MB | 16.8 MB | 67.1 MB | 0.0015 | 0.0146 | 0.081 | 1.04 | 0.026 / 0.205 |
+
+- **Encodings:** the error of the encoding is below what the grid itself loses.
+  - f16 equals f32 to 4 decimals.
+  - u8sqrt (sqrt scale, vmax = max) moves p50 by 0.0001 and p99 by under 0.0001.
+  - u8log (log scale, vmin = 1e-6) changes the max by up to 0.01.
+- **Reference:** the mean map itself against 08b (the mean of the 12 samples of A_G) gives p50 0.00002, p99 0.0003. The comparison above is therefore with the map, not with sample noise.
+- **Choice: 192³ in f16.**
+  - Against 128³, it removes a quarter of the p99 error.
+  - 256³ gains a further 0.025 at p99, but costs 2.4× the bytes. For the same step error it also needs more steps (see §2).
+  - Neither resolution reaches 0.02 mag near the Sun (§2). The extra cost does not buy that threshold.
+  - f16 rather than u8: the shader filters the density itself linearly (R16F texture) and needs no decoding. A sqrt or log encoding would interpolate the transformed value. u8sqrt is the option to halve the download (7.1 MB) at no measurable loss in A_G.
+
+## 2. Camera→star extinction
+
+- **Shader (`probe-dust-gpu.js`):** per star, the camera→star segment is clipped to the cube and marched with **48 midpoints** through the 3D texture (trilinear, 0 outside). The Gaia law (the same JS port as 08b, tangent above 2.5) gives A_G (added to the magnitude) and the reddened colour. Stars are stored at M_G0 and their intrinsic colour.
+- **Summed light (blobs):** on the CPU, A0 runs camera → each octant's centre. Each octant's light and colour are scaled by the same law (`diffuseAt(..., absorb)`).
+- **Step error (192³ f16; p99 of |A_G(N steps) − A_G(fine, quarter-voxel parts)| on 200,000 stars):**
+
+| Camera | 16 | 24 | 32 | **48** | 64 | 96 | 128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Sun | 0.137 | 0.063 | 0.031 | **0.011** | 0.006 | 0.003 | 0.001 |
+| near (standard view) | 0.138 | 0.063 | 0.031 | **0.011** | 0.006 | 0.003 | 0.001 |
+| 150 pc out | 0.173 | 0.091 | 0.051 | **0.019** | 0.010 | 0.004 | 0.003 |
+| outside, 700 pc | 0.285 | 0.174 | 0.112 | **0.050** | 0.025 | 0.011 | 0.005 |
+| outside → GC | 0.320 | 0.201 | 0.133 | **0.059** | 0.027 | 0.011 | 0.007 |
+| outside → Taurus | 0.412 | 0.267 | 0.178 | **0.080** | 0.039 | 0.016 | 0.008 |
+| ρ Oph from 150 pc | 0.195 | 0.101 | 0.055 | **0.021** | 0.012 | 0.004 | 0.003 |
+
+  At 256³ and 48 steps the same errors are larger (outside 0.071, Taurus 0.109). A finer grid needs more steps.
+- **Near the Sun, against 08b** (near camera, the same stars, all 6.35 M): |ΔA_G| p50 0.0023, **p99 0.115** with 48 steps. It is 0.118 with 32 steps and 0.114 with 64, so the steps are not the cause. The difference is the grid's smoothing of fine structure close to the Sun: a pixel of nside 256 is under 1 pc wide at 68 pc, while a voxel is 3.1 pc. At 256³ it is still 0.099.
+  - **p99 is above 0.02 mag, so the legend keeps the mention:** "an approximation of the map". `CAMERA_PATH_APPROXIMATE = true` in `probe-dust-grid.js`.
+
+## 3. Clouds only absorb (conservation)
+
+Nothing luminous is added. A cloud shows only as the dimming of the stars and summed light behind it. The check, in `run-probe.mjs --volume` (Edge 159, 3 repetitions, identical every time):
+- the GPU measures the frame's light with dust on and off, using the same scene and the uniform `uDustOn`;
+- the CPU predicts both from the same attributes.
+
+| View | GPU with / without | CPU with / without | difference | GPU/CPU light |
+|---|---:|---:|---:|---:|
+| near | 0.8748 | 0.8748 | −0.00 % | 1.000 |
+| 150 pc out | 0.8855 | 0.8854 | 0.01 % | 1.001 |
+| outside | 0.9060 | 0.9060 | −0.00 % | 1.000 |
+
+The light with dust equals the light without dust × the transmission, within 0.01 %.
+
+## 4. `?dustview=density`
+
+- A separate mode, off by default. It is only valid with the camera path; any other combination is an error.
+- The density is drawn as a faint green haze (0.15, 1.0, 0.35), a colour no star has. It is a box rendered from the inside, with 96 steps per pixel.
+- It carries the visible label "VISUALISATION: dust density (Edenhofer et al. 2024), not light".
+- It is the only mode that adds light. The frame light it measures includes the haze, so it is not used for conservation.
+
+## 5. Comparison parameters
+
+- `?dust=0`: no dust (intrinsic stars and summed light).
+- `?dustpath=sun`: the 08b behaviour (the Sun→star dust stored in the tiles).
+- Default with dust: the camera path.
+
+## 6. Captures (`tmp/cos-v2-09/`)
+
+- `outside-towards-galactic-centre-{dust,no-dust,density}.png`
+- `outside-towards-taurus-{dust,no-dust,density}.png`
+- `rho-ophiuchi-from-150pc-{dust,no-dust,density}.png`
+- `near-{dust,no-dust,density}.png`
+
+From outside the sphere, the dark lanes towards the galactic centre and Taurus appear only with dust. Their places match the haze of the density view.
+
+From 150 pc towards ρ Oph the difference is small. The camera is about 200 pc from the cloud, and few stars of the sample lie behind it.
+
+## 7. Frame times (Edge 159, 3 repetitions, median / p95 ms)
+
+| View | camera path | no dust | density view | Sun path (08b) | dust cost |
+|---|---|---|---|---|---:|
+| near | 18.05 / 19.77 | 8.90 / 10.51 | 21.95 / 24.01 | 8.75 / 10.10 | +103 % |
+| 150 pc out | 5.20 / 7.81 | 5.00 / 6.40 | 9.05 / 11.30 | 4.90 / 6.10 | +4 % |
+| outside | 47.10 / 49.56 | 12.90 / 17.31 | 50.25 / 53.41 | 12.35 / 15.73 | +265 % |
+
+Where the cost comes from:
+- **near:** the CPU choice goes from 0.6 to 4.1 ms (the blob absorption) and the GPU from 4.4 to 8.9 ms (48 fetches per star);
+- **outside:** the CPU goes from 1.7 to 20 ms and the GPU from 4.8 to 17.5 ms.
+
+The cost is above 30 %. **Proposed reductions (not applied):**
+1. Recompute the camera→star A_G only when the camera moves, in a compute pass into a buffer. A still frame would then cost the same as without dust.
+2. Cache the absorption of each octant per camera position, and recompute it only after a displacement of more than a voxel. This removes most of the CPU part.
+3. Use steps proportional to the length of the segment inside the cube (about one voxel per step, at most 48). Short rays near the Sun would use fewer.
+4. Add a coarse mip (96³) for faint or distant stars, where a 0.05 mag error is invisible.
+
+## Risks (COS-V2-09)
+
+- **Outside the 300 pc cube the grid is 0.** A camera beyond it sees only the dust inside the cube, so dust beyond 300 pc is not counted (also true in 08b).
+- **The grid smooths the map near clouds:** behind clouds the p99 is 0.26 mag at 192³. Near the Sun the p99 against 08b is 0.115 mag, which is why the legend keeps "an approximation of the map".
+- **The summed light is absorbed per octant**, along the line to the octant's centre, not per star. The colour factor uses one reference colour per blob.
+- **The per-frame cost** is high in the near and outside views (§7).
+- **The density view adds light by design.** It is labelled and off by default, and never used for a measurement of light.

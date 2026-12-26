@@ -13,7 +13,7 @@
 // list of stars (sorted brightest first) the sums of the weights A^p over the stars from that level on are kept with their first
 // and second moments of position and their colour; the light at the camera is then the sum over the octants of
 // W R^-2Q (1 - Q tr(C) / R^2 + 2 Q (Q + 1) r.C.r / R^4) (Q = 0.65 p; the second-order expansion around the weighted centre).
-import { BRIGHTNESS, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
+import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
 
 /** The soft edge of a star's disc, in cores (STAR_VERTEX: radius = max(size / 2, 2.2 core)). */
 export const RHO = 2.2;
@@ -30,6 +30,21 @@ export const UNRESOLVED_LIGHT = (() => { const s = (RHO * CORE0) / (0.5 * POINT_
 
 /** The light of a faint star (light <= UNRESOLVED_LIGHT) summed over its pixels, at dpr. */
 export const faintScreenLight = (light, dpr = 1) => HALO.peak * light * Math.PI * dpr * dpr * (CORE0 + Math.sqrt(light)) ** 2 * ETA.disc;
+/**
+ * COS-V2-09: the light of a star of any light summed over its pixels, as the point material draws it (light capped at DISC_LIGHT, size
+ * from POINT_PX, core, the soft edge at the larger of size / 2 and RHO cores, peak capped at 5): the faint formula when the edge is at
+ * RHO cores, else the integral of the disc (200 rings). The certainty spread does not change it (core and edge x g, peak / g^2).
+ */
+export function screenLightOf(light, dpr = 1) {
+  const l = Math.min(light, DISC_LIGHT); const size = Math.min(POINT_PX.max, Math.max(POINT_PX.min, Math.sqrt(l) * POINT_PX.scale));
+  const core = dpr * Math.min(Math.sqrt(l) + CORE0, 6); const radius = Math.max(size * 0.5 * dpr, core * RHO); const peak = Math.min(l * HALO.peak, 5);
+  if (radius <= core * RHO * (1 + 1e-12)) return peak * Math.PI * core * core * ETA.disc;
+  const N = 200; const dr = radius / N; let s = 0;
+  for (let k = 0; k < N; k += 1) { const r = (k + 0.5) * dr; s += Math.exp(-(r / core) * (r / core)) * smoothEdge(1 - r / radius) * 2 * Math.PI * r * dr; }
+  return peak * s;
+}
+/** COS-V2-09: the factor of the light of a star dimmed by A_G mag (light = 10^(-0.4 exponent m)). */
+export const dimming = (ag) => 10 ** (-0.4 * BRIGHTNESS.exponent * ag);
 /** A = 10^(-0.4 exponent (M_G - zero - 5)): light = A d^-(2 exponent). */
 export const lightScale = (absG) => 10 ** (-0.4 * BRIGHTNESS.exponent * (absG - BRIGHTNESS.zero - 5));
 const D_POWER = 2 * BRIGHTNESS.exponent; // light = A d^-1.3
@@ -83,11 +98,23 @@ export function summariseBlock({ position, colour, absG }, first, count, center)
 /**
  * The summed light at the camera of the stars of a cube from level j on, per octant: rgb light on screen (pixels x linear
  * colour, at dpr) and where to draw it (the light-weighted centre and spread, pc). out: Float64Array(8 x 7) [r, g, b, x, y, z, s].
+ * COS-V2-09, absorb (null: none): (x, y, z, r, g, b) -> { tau, f: [fr, fg, fb] } for the octant, called once at its centre (the mean
+ * place of its first term) with its mean colour: every star of the octant is taken as dimmed by the same A_G (light x tau, tau =
+ * dimming(A_G)), so a term of weight A^p gives tau^p of its light (the star without M_G, p = 0, is not dimmed), and its colour is
+ * reddened by the factors f. Only absorption: tau <= 1.
  */
-export function diffuseAt(summary, j, camera, dpr, out = new Float64Array(56), weight = 1) {
+export function diffuseAt(summary, j, camera, dpr, out = new Float64Array(56), weight = 1, absorb = null) {
   const { sums, center } = summary; const base0 = j * PER_LEVEL; const k = UNIT * dpr * dpr * weight;
   for (let o = 0; o < 8; o += 1) {
     let lr = 0; let lg = 0; let lb = 0; let cw = 0; let cx = 0; let cy = 0; let cz = 0; let cs = 0;
+    let tau = 1; let fr = 1; let fg = 1; let fb = 1;
+    if (absorb) {
+      for (let t = 0; t < NT; t += 1) {
+        const s = base0 + (o * NT + t) * NV; const W = sums[s]; if (!(W > 0)) continue;
+        const a = absorb(sums[s + 1] / W + center[0], sums[s + 2] / W + center[1], sums[s + 3] / W + center[2], sums[s + 10] / W, sums[s + 11] / W, sums[s + 12] / W);
+        tau = a.tau; [fr, fg, fb] = a.f; break;
+      }
+    }
     for (let t = 0; t < NT; t += 1) {
       const s = base0 + (o * NT + t) * NV; const W = sums[s]; if (!(W > 0)) continue;
       const mx = sums[s + 1] / W; const my = sums[s + 2] / W; const mz = sums[s + 3] / W;
@@ -101,8 +128,8 @@ export function diffuseAt(summary, j, camera, dpr, out = new Float64Array(56), w
         const rCr = rx * rx * cxx + ry * ry * cyy + rz * rz * czz + 2 * (rx * ry * cxy + rx * rz * cxz + ry * rz * cyz);
         f = W * R2 ** -Q * (1 - (Q * tr) / R2 + (2 * Q * (Q + 1) * rCr) / (R2 * R2));
       }
-      const light = f * TERMS[t].coef * k;
-      lr += light * (sums[s + 10] / W); lg += light * (sums[s + 11] / W); lb += light * (sums[s + 12] / W);
+      const light = f * TERMS[t].coef * k * (absorb && TERMS[t].p > 0 ? tau ** TERMS[t].p : 1);
+      lr += light * (sums[s + 10] / W) * fr; lg += light * (sums[s + 11] / W) * fg; lb += light * (sums[s + 12] / W) * fb;
       cw += light; cx += light * mx; cy += light * my; cz += light * mz; cs += light * Math.max(0, cxx + cyy + czz);
     }
     const p = o * 7; out[p] = lr; out[p + 1] = lg; out[p + 2] = lb;

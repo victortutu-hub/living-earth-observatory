@@ -96,6 +96,21 @@ export function createIntrinsicColours() {
 }
 
 /**
+ * COS-V2-09: the intrinsic colour (BP-RP0, a number) for (colour byte, A_G byte, fit), computed when first asked and kept, as
+ * createIntrinsicColours but not rounded to a byte (the shader reddens it again for the camera's line). null: no BP-RP or no A_G.
+ */
+export function createIntrinsicX0() {
+  const table = new Float32Array(2 * 256 * 256).fill(Number.NaN);
+  return (colourByte, agByte, absG) => {
+    if (colourByte === BYTE.missing || agByte === 255) return null;
+    const obs = decodeLinear(colourByte, BYTE.bpRp); if (agByte === 0) return obs;
+    const top = absG !== null && absG < LAW.hrdTopAbsG ? 1 : 0; const key = (top * 256 + colourByte) * 256 + agByte;
+    if (Number.isNaN(table[key])) table[key] = intrinsicOf(obs, decodeAg(agByte), top ? 0 : 10).x0;
+    return table[key];
+  };
+}
+
+/**
  * ?dust=0 for star k of the probe arrays (probe-tiles.js starArrays, already filled by putStar from the same record): the dust taken
  * away. absG -> absG - A_G; the colour -> that of the intrinsic colour byte (t: starTables; intrinsic: createIntrinsicColours()).
  * A star without M_G or without A_G is left as it is.

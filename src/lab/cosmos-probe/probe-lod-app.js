@@ -29,6 +29,17 @@
 //                            From a viewpoint away from the Sun the dust is still that of the Sun-star line (the map gives no other).
 //            ?aim=<l>,<b>    (with ?format=levels) from the place of the near view, looking towards galactic longitude l and latitude
 //            ?fov=<deg>      b (degrees; the axes of the tiles: x to l = 0, y to l = 90, z to the north galactic pole), field fov (50).
+// COS-V2-09 (?format=levels): the dust as a volume. With dust (the default) every star gets the extinction of the line from the CAMERA to
+//                            it, through the grid of the Edenhofer et al. 2024 map (tmp/cos-v2-09/grid, tools/cosmos_dust/grid.py; the
+//                            shader integrates it, probe-dust-gpu.js), at its intrinsic M_G0 and colour, reddened by the same Gaia law;
+//                            the summed light of a cube the line to each octant. Nothing is added: the clouds show only by what they dim.
+//            ?dustpath=sun   the drawing of COS-V2-08b (the stars as observed: the dust of the Sun-star line), for comparison.
+//            ?dust=0         the dust taken away (COS-V2-08b).
+//            ?dustview=density  the density of the dust as a faint green haze (no star has that colour), labelled on the screen
+//                            "VISUALISATION: dust density (Edenhofer et al. 2024), not light"; off by default; with the camera line only.
+//            ?view=outsideGC|outsideTaurus|oph150  the views of the dust captures (probe-dust-grid.js DUST_VIEWS).
+//            ?measure=1      with the camera line, also the conservation: the light of the frame with and without the dust, on the
+//                            GPU and as the CPU predicts it (window.__probe.measure.conservation).
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { starColour } from '../../cosmos/cosmos-colour.js';
@@ -37,11 +48,14 @@ import { readTiles, starArrays, starTables } from './probe-tiles.js';
 import { createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
+import { CAMERA_PATH_APPROXIMATE, DUST_VIEWS, GRID_FORMAT, GRID_HALF, GRID_SIZE, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './probe-dust-grid.js';
+import { DENSITY_LABEL } from './probe-dust-gpu.js';
 import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, brightestWithDust, describeStar, missingOf, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
 const ASSETS = new URL('../../../assets/cosmos/', import.meta.url);
 const TILES = new URL('../../../tmp/cos-v2-03/', import.meta.url);
 const LEVELS = new URL('../../../tmp/cos-v2-06/', import.meta.url);
+const DUST_GRID = new URL('../../../tmp/cos-v2-09/grid/', import.meta.url);
 const NO_CACHE = Object.freeze({ get: async () => null, set: async (key, value, meta = {}) => ({ key, value, storedAt: Date.now(), ...meta }), touch: async () => null }); // as cosmos-app.js
 export const DEFAULT_BUDGET = 1_500_000;
 /** Light is also checked at smaller budgets, so the summed light is at work in every view (not only where the budget binds). */
@@ -114,23 +128,34 @@ function warnOnScreen(text) {
  * COS-V2-06: the level format. The index (and cosmos-meta.json for the colours), the renderer with empty arrays, then per view
  * the ranges its choice needs. Returns { index, stars, r, loader, show(view) }: show loads what the view draws and sets it.
  */
-async function openLevels({ canvas, backend, dpr, width, height, debug, certainty, budget, state, say, dust = true }) {
+async function openLevels({ canvas, backend, dpr, width, height, debug, certainty, budget, state, say, dust = true, dustPath = 'sun', densityView = false }) {
   const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime);
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', ASSETS), 'json');
   const index = await get('levels-index', new URL('index.json', LEVELS), 'json');
   const { colourOf, colourOfBV } = coloursOf(cosmosMeta);
   if (!index.dust) say('WARNING: these tiles carry no dust (built without tmp/cos-v2-08b/extinction): ?dust=0 draws them as observed');
-  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust });
+  // COS-V2-09: the camera line (the default with dust): the grid, the stars at their intrinsic values, the dust of each line on the GPU.
+  const camera = dust && dustPath === 'camera';
+  let dustGpu = null;
+  if (camera) {
+    const gridMeta = await get('dust-grid-json', new URL(`grid-${GRID_SIZE}.json`, DUST_GRID), 'json');
+    if (gridMeta.format !== GRID_FORMAT) throw new Error(`dust grid: format ${gridMeta.format}, expected ${GRID_FORMAT}`);
+    const bytes = await get('dust-grid', new URL(gridMeta.encodings.f16.file, DUST_GRID), 'arrayBuffer');
+    dustGpu = { grid: makeGrid(gridMeta.n, decodeGrid(gridMeta, 'f16', bytes), gridMeta.half), halfBits: new Uint16Array(bytes), lut: colourTable(colourOf), steps: STEPS, meta: gridMeta };
+    state.dustGrid = { n: gridMeta.n, voxelPc: gridMeta.voxelPc, bytes: bytes.byteLength, steps: STEPS };
+  }
+  const typical = camera ? typicalColourOf(cosmosMeta.temperature.relation.points) : null;
+  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust: dust && !camera, camera: camera ? { typical } : null });
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
-  const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
+  const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust || camera };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView });
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
   const fetchRange = (file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, LEVELS), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' });
   const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, LEVELS), 'arrayBuffer', { cache: 'no-store' });
   const loader = createLevelLoader({
     index, fetchRange, fetchWhole,
-    onLight: (b, bytes) => { summaries[b].sums = decodeLight(bytes, index.blocks[b].levels.length, index.blocks[b].lightFrom, dust ? 'observed' : 'dustRemoved'); },
+    onLight: (b, bytes) => { summaries[b].sums = decodeLight(bytes, index.blocks[b].levels.length, index.blocks[b].lightFrom, dust && !camera ? 'observed' : 'dustRemoved'); },
     onRecords: (b, from, bytes) => { const { count } = sink.put(b, from, bytes); r.refresh(b, from, from + count); },
     onNote: (text) => { state.rangeFallback = text; say(`WARNING: ${text}`); warnOnScreen(text); },
   });
@@ -156,9 +181,21 @@ async function openLevels({ canvas, backend, dpr, width, height, debug, certaint
 }
 
 /** COS-V2-07: the legend of the certainty drawing (from JS: the page is not changed), bottom left; stays with ?panel=0. */
+/** COS-V2-09, ?dustview=density: the label of the haze, always on the screen (top centre), so it is never taken for light. */
+function showDensityLabel() {
+  const el = document.createElement('div'); el.id = 'probeDensityLabel'; el.textContent = DENSITY_LABEL;
+  Object.assign(el.style, { position: 'fixed', left: '50%', top: '12px', transform: 'translateX(-50%)', padding: '6px 14px', font: '600 15px/1.3 system-ui, sans-serif', color: '#0b1a10', background: 'rgb(38, 255, 89)', borderRadius: '6px', zIndex: 10, pointerEvents: 'none' });
+  document.body.append(el);
+}
+/** COS-V2-09: the dust line of the legend for a mode ('camera' | 'sun' | 'off'). */
+export function dustLegend(mode) {
+  if (mode === 'camera') return `dust: along the line from the camera to each star (Edenhofer et al. 2024, ${(2 * GRID_HALF / GRID_SIZE).toFixed(1)} pc grid${CAMERA_PATH_APPROXIMATE ? '; an approximation of the map' : ''}; ?dustpath=sun: as seen from the Sun; ?dust=0: taken away)`;
+  if (mode === 'sun') return 'dust: as seen from the Sun (away from the Sun an approximation; ?dust=0: taken away)';
+  return 'dust TAKEN AWAY: intrinsic brightness and colour (Edenhofer et al. 2024)';
+}
 function showLegend(certainty, dust = null) {
   const el = document.createElement('div'); el.id = 'probeLegend';
-  const dustLine = dust === null ? '' : `<div style="color:#9ca3af;margin-top:4px">${dust ? 'dust: as seen from the Sun (away from the Sun an approximation; ?dust=0: taken away)' : 'dust TAKEN AWAY: intrinsic brightness and colour (Edenhofer et al. 2024)'}</div>`;
+  const dustLine = dust === null ? '' : `<div style="color:#9ca3af;margin-top:4px">${dustLegend(dust)}</div>`;
   Object.assign(el.style, { position: 'fixed', left: '12px', bottom: '12px', padding: '8px 12px', font: '13px/1.5 system-ui, sans-serif', color: '#e5e7eb', background: 'rgba(10, 12, 20, 0.8)', border: '1px solid #374151', borderRadius: '6px', zIndex: 9, pointerEvents: 'none' });
   if (!certainty) { el.innerHTML = `<div>certainty=0: every star a streak of its 68 % distance interval (the drawing before COS-V2-07)</div>${dustLine}`; document.body.append(el); return; }
   const svg = (body) => `<svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:6px">${body}</svg>`;
@@ -283,11 +320,17 @@ export async function runLod({ q, say, state, $ }) {
   const measure = q.get('measure') === '1';
   const aim = (q.get('aim') ?? '').split(',').map(Number);
   const aimed = aim.length === 2 && aim.every(Number.isFinite) ? aimView(aim[0], aim[1], Number(q.get('fov')) || 50) : null;
-  const viewName = aimed ? `aim ${aim[0]},${aim[1]}` : LOD_VIEWS[q.get('view')] ? q.get('view') : 'near';
-  const viewOf = (name) => (aimed && name === viewName ? aimed : LOD_VIEWS[name]);
+  const viewName = aimed ? `aim ${aim[0]},${aim[1]}` : LOD_VIEWS[q.get('view')] || DUST_VIEWS[q.get('view')] ? q.get('view') : 'near';
+  const viewOf = (name) => (aimed && name === viewName ? aimed : LOD_VIEWS[name] ?? DUST_VIEWS[name]);
   const certainty = q.get('certainty') !== '0';
   const dust = q.get('dust') !== '0';
-  if (q.get('legend') !== '0') showLegend(certainty, format === 'levels' ? dust : null);
+  // COS-V2-09: ?dustpath=sun (the drawing of COS-V2-08b) | camera (the default); ?dustview=density (the haze, with the camera line).
+  const dustPath = q.get('dustpath') === 'sun' ? 'sun' : 'camera';
+  const densityView = q.get('dustview') === 'density';
+  const dustMode = !dust ? 'off' : dustPath;
+  if (densityView && dustMode !== 'camera') throw new Error('?dustview=density draws the grid of the camera line: not with ?dust=0 or ?dustpath=sun');
+  if (q.get('legend') !== '0') showLegend(certainty, format === 'levels' ? dustMode : null);
+  if (densityView) showDensityLabel();
   performance.setResourceTimingBufferSize?.(100_000);
   if (format === 'levels' || measure) {
     // COS-V2-06: the level format (and, for the comparison, the same measurement on format /2).
@@ -298,8 +341,11 @@ export async function runLod({ q, say, state, $ }) {
     say(`LOCAL PROBE DATA (${format === 'levels' ? 'tmp/cos-v2-06' : 'tmp/cos-v2-03'}, not versioned): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the stars of the app not from Gaia`);
     let r; let stars; let c; let loader = null; let nonGaia = null; let sourceIdOf = null; let levelShow = null; let levelIncomplete = [];
     if (format === 'levels') {
-      say(dust ? 'dust: as observed (the M_G and colour of every star hold the dust between the Sun and the star; ?dust=0 takes it away)' : 'dust: TAKEN AWAY (?dust=0): intrinsic M_G0 = M_G - A_G and intrinsic colour, Edenhofer et al. 2024 3D map; away from the Sun, still the dust of the Sun-star line');
-      const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say, dust });
+      say({ camera: `dust: the line from the camera to every star through the ${GRID_SIZE}^3 grid of the Edenhofer et al. 2024 map (${STEPS} steps; the summed light: the line to each octant)`,
+        sun: 'dust: as observed (?dustpath=sun: the M_G and colour of every star hold the dust between the Sun and the star)',
+        off: 'dust: TAKEN AWAY (?dust=0): intrinsic M_G0 = M_G - A_G and intrinsic colour, Edenhofer et al. 2024 3D map' }[dustMode]);
+      state.dustMode = dustMode; state.densityView = densityView;
+      const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say, dust, dustPath, densityView });
       ({ r, stars, loader, sourceIdOf } = lv); nonGaia = lv.index.nonGaia; levelShow = lv.show; levelIncomplete = lv.index.nonGaiaChain?.incomplete ?? []; c = await lv.show(viewOf(viewName));
     } else {
       const loaded = await loadTiles(); stars = loaded.stars; nonGaia = loaded.meta.nonGaia;
@@ -319,12 +365,21 @@ export async function runLod({ q, say, state, $ }) {
       // COS-V2-07: the light of the frame summed over its pixels, to compare ?certainty=1 with ?certainty=0.
       m.certainty = certainty; const light = await r.screenLight(); m.light = { total: light.total, rgb: light.rgb, max: light.max, target: light.type };
       say(`light of the frame (certainty ${certainty ? 1 : 0}): ${light.total.toFixed(2)} (${light.type} target)`);
+      if (dustMode === 'camera' && !densityView) {
+        // COS-V2-09, the conservation: the frame with the dust and without it (the same stars, the switch only), on the GPU and as the
+        // CPU predicts it from the same model: absorption only, so (with dust) = (without dust) x the transmission of the frame.
+        const light = async (on) => { r.setDustOn(on); r.update('lod', budget); const g = await r.screenLight(); return { gpu: g.total, cpu: r.predictLight() }; };
+        const on = await light(true); const off = await light(false); r.setDustOn(true); r.update('lod', budget);
+        m.conservation = { gpuWith: on.gpu, gpuWithout: off.gpu, gpuTransmission: on.gpu / off.gpu, cpuWith: on.cpu, cpuWithout: off.cpu, cpuTransmission: on.cpu.total / off.cpu.total,
+          transmissionDiffPercent: 100 * (on.gpu / off.gpu / (on.cpu.total / off.cpu.total) - 1), gpuOverCpuWith: on.gpu / on.cpu.total, gpuOverCpuWithout: off.gpu / off.cpu.total };
+        say(`conservation: transmission of the frame GPU ${m.conservation.gpuTransmission.toFixed(4)}, CPU ${m.conservation.cpuTransmission.toFixed(4)} (${m.conservation.transmissionDiffPercent.toFixed(2)} %)`);
+      }
       m.frames = await frameTimes(r, () => r.update('lod', budget), FRAMES);
       const f = (s) => (s ? `${s.median.toFixed(2)} / ${s.p95.toFixed(2)}` : '–');
       say(`frame ${f(m.frames.wall)} ms (choice on the CPU ${f(m.frames.cpuChoice)}), GPU ${f(m.frames.gpu)} ms`);
       state.status = 'done';
     } else {
-      state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, dust, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
+      state.status = 'drawn'; state.drawn = { view: viewName, mode: 'lod', format, certainty, dust, dustMode, densityView, stars: c.stars, instances: c.instances, blobs: c.blobs, overBudget: c.overBudget ?? false, missing: c.missing, lightMissing: c.lightMissing };
       enablePicking({ r, stars, canvas, width, height, view: viewOf(viewName), nonGaia, sourceIdOf, state, show: levelShow, certainty, incomplete: levelIncomplete });
     }
     return;

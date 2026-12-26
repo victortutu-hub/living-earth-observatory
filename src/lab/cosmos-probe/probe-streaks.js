@@ -15,6 +15,7 @@ import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
 import { ETA, RHO } from './probe-lod-math.js';
 import { certaintySpread } from './probe-math.js';
+import { starDust } from './probe-dust-gpu.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, instancedBufferAttribute,
   exp, exp2, log2, sqrt, min, max, clamp, mix, smoothstep, length, dot, PI } = THREE.TSL;
@@ -27,17 +28,20 @@ const NEAR_W = 1e-4; // an end behind this (clip w) is moved onto it along the s
  * linear sRGB), absG (float), viewport (uniform vec2, px), dpr (uniform float); weight (float node, 1 by default): the share of
  * the star's light drawn; debugTint (vec3 node or null): when given, the colour of the star is replaced by it (same light).
  */
-export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null, certainty = false }) {
-  if (certainty) return certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint });
+export function streakMaterial({ position: aPos, range: aRange, colour: aColour, absG: aAbsG, viewport: uViewport, dpr: uDpr, weight = null, debugTint = null, certainty = false, dust = null }) {
+  if (certainty) return certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint, dust });
+  // COS-V2-09: dust (probe-dust-gpu.js starDust): the A_G of the line camera -> star added to the magnitude, the colour reddened.
   const vAlong = varying(float(0), 'vAlong'); const vAcross = varying(float(0), 'vAcross'); const vLength = varying(float(0), 'vLength');
   const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
   const m = new THREE.NodeMaterial();
   m.transparent = true; m.depthTest = false; m.depthWrite = false;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
   m.vertexNode = Fn(() => {
+    const dd = dust ? starDust(dust, aPos, aColour) : null; // COS-V2-09 (inside the Fn: the march is a loop)
+    const starRgb = dd ? dd.rgb : aColour.xyz; const dustAg = dd ? dd.ag : float(0);
     const eyeMid = modelViewMatrix.mul(vec4(aPos, 1));
     // STAR_VERTEX: m = absG + 5 log10(d / 10); light = 10^(-0.4 exponent (m - zero)); unknown magnitude: a fixed light.
-    const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eyeMid.xyz), 1e-6).div(10))));
+    const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eyeMid.xyz), 1e-6).div(10)))).add(dustAg);
     const lightRaw = select(aAbsG.greaterThan(90), float(BRIGHTNESS.unknown), exp2(float((-0.4 * BRIGHTNESS.exponent) / LOG10).mul(mag.sub(BRIGHTNESS.zero))));
     const light = min(lightRaw, DISC_LIGHT); // the disc stops at magnitude 0
     const size = clamp(sqrt(light).mul(POINT_PX.scale), POINT_PX.min, POINT_PX.max);
@@ -59,7 +63,7 @@ export function streakMaterial({ position: aPos, range: aRange, colour: aColour,
     vCore.assign(core); vBase.assign(radius);
     // streakPeakScale with ETA: pi c^2 ETA.disc / (pi c^2 ETA.disc + sqrt(pi) c L ETA.line), the light of the point kept.
     const disc = PI.mul(core).mul(core).mul(ETA.disc);
-    const tint = debugTint ? debugTint.mul(dot(aColour.xyz, vec3(0.2126, 0.7152, 0.0722))) : aColour.xyz;
+    const tint = debugTint ? debugTint.mul(dot(starRgb, vec3(0.2126, 0.7152, 0.0722))) : starRgb;
     const shown = select(hidden, float(0), float(1)).mul(weight ?? float(1));
     vTint.assign(tint.mul(peak).mul(disc.div(disc.add(sqrt(PI).mul(core).mul(len).mul(ETA.line)))).mul(shown));
     const ndc = p.div(uViewport).mul(2).sub(1);
@@ -86,16 +90,18 @@ export function streakMaterial({ position: aPos, range: aRange, colour: aColour,
  */
 const asNode = (x) => (typeof x === 'number' ? float(x) : x);
 const NODE_OPS = Object.freeze({ sub: (a, b) => asNode(a).sub(b), div: (a, b) => asNode(a).div(b), mul: (a, b) => asNode(a).mul(b), add: (a, b) => asNode(a).add(b), clamp: (a, lo, hi) => clamp(asNode(a), lo, hi) });
-function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint }) {
+function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weight, debugTint, dust = null }) {
   const vX = varying(float(0), 'vCertX'); const vY = varying(float(0), 'vCertY');
   const vCore = varying(float(1), 'vCore'); const vBase = varying(float(1), 'vBase'); const vTint = varying(vec3(0), 'vTint');
   const m = new THREE.NodeMaterial();
   m.transparent = true; m.depthTest = false; m.depthWrite = false;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
   m.vertexNode = Fn(() => {
+    const dd = dust ? starDust(dust, aPos, aColour) : null; // COS-V2-09 (inside the Fn: the march is a loop)
+    const starRgb = dd ? dd.rgb : aColour.xyz; const dustAg = dd ? dd.ag : float(0);
     const eye = modelViewMatrix.mul(vec4(aPos, 1));
     // The light, size, core and peak of STAR_VERTEX, as streakMaterial.
-    const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eye.xyz), 1e-6).div(10))));
+    const mag = aAbsG.add(float(5 * LOG10).mul(log2(max(length(eye.xyz), 1e-6).div(10)))).add(dustAg);
     const lightRaw = select(aAbsG.greaterThan(90), float(BRIGHTNESS.unknown), exp2(float((-0.4 * BRIGHTNESS.exponent) / LOG10).mul(mag.sub(BRIGHTNESS.zero))));
     const light = min(lightRaw, DISC_LIGHT);
     const size = clamp(sqrt(light).mul(POINT_PX.scale), POINT_PX.min, POINT_PX.max);
@@ -111,7 +117,7 @@ function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weig
     const s = clip.xy.div(clip.w).mul(0.5).add(0.5).mul(uViewport);
     const offset = positionGeometry.xy.mul(radiusG); const p = s.add(offset);
     vX.assign(offset.x); vY.assign(offset.y); vCore.assign(coreG); vBase.assign(radiusG);
-    const tint = debugTint ? debugTint.mul(dot(aColour.xyz, vec3(0.2126, 0.7152, 0.0722))) : aColour.xyz;
+    const tint = debugTint ? debugTint.mul(dot(starRgb, vec3(0.2126, 0.7152, 0.0722))) : starRgb;
     const shown = select(hidden, float(0), float(1)).mul(weight ?? float(1));
     vTint.assign(tint.mul(peak.div(g.mul(g))).mul(shown));
     const ndc = p.div(uViewport).mul(2).sub(1);
