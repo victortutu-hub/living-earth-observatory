@@ -20,6 +20,11 @@ export const STEPS = 48;
  * by 0.02 mag or more at p99 (the rule of COS-V2-09; the measured value is in docs/cosmos-dust-validation.md).
  */
 export const CAMERA_PATH_APPROXIMATE = true;
+/**
+ * COS-V2-09c: the typical error of the camera line in plain words, for the legend: the median and p99 of |A_G - the map| over the
+ * sweep of camera places (tools/cosmos-dust-method-sweep.mjs, the blended method; docs/cosmos-dust-validation.md, COS-V2-09c).
+ */
+export const CAMERA_PATH_ERROR_WORDS = 'typically within 0.01 mag, 1 star in 100 off by up to 0.25 mag';
 
 const HALF_BITS = new Float32Array(1);
 const HALF_U32 = new Uint32Array(HALF_BITS.buffer);
@@ -114,14 +119,32 @@ export const integrateA0Path = (g, a, b, maxSteps = STEPS, stepVoxels = STEP_VOX
  * by dustmaps' own steps) plus what the grid says changes when the line starts at the camera instead of the Sun:
  *   A_G = A_G(08b) + [A_G(grid, camera -> star) - A_G(grid, Sun -> star)], the same for E, at the star's intrinsic colour and fit.
  * With the camera at the Sun the bracket is exactly 0 (the same integral twice): the result is 08b's, bit for bit.
+ * COS-V2-09c: w, the weight of the correction (methodWeight: 1 near the Sun, 0 far away), blends it with the plain grid of COS-V2-09:
+ *   A_G = w A_G(08b) + [A_G(grid, camera -> star) - w A_G(grid, Sun -> star)]
+ * w = 1: the correction above (the same sums: 1 x a = a exactly); w = 0: the grid alone, A_G(grid, camera -> star) exactly.
  * A value below 0 (the grid's Sun line holds more dust than 08b's, and the camera's line less) is CLIPPED TO 0, and said so: clipped
  * (true when A_G or E was below 0 before the clip), agRaw / eRaw (before it).
  */
-export function correctedDust(ag08b, e08b, x0, a0Camera, a0Sun, top) {
-  const agRaw = ag08b + (agAt(x0, a0Camera, top) - agAt(x0, a0Sun, top));
-  const eRaw = e08b + (reddeningAt(x0, a0Camera, top) - reddeningAt(x0, a0Sun, top));
+export function correctedDust(ag08b, e08b, x0, a0Camera, a0Sun, top, w = 1) {
+  const agRaw = w * ag08b + (agAt(x0, a0Camera, top) - w * agAt(x0, a0Sun, top));
+  const eRaw = w * e08b + (reddeningAt(x0, a0Camera, top) - w * reddeningAt(x0, a0Sun, top));
   // CLIP (COS-V2-09b): no negative extinction or reddening; counted by the callers (tools/cosmos-dust-camera-compare.mjs, the probe).
   return { ag: Math.max(0, agRaw), e: Math.max(0, eRaw), clipped: agRaw < 0 || eRaw < 0, agRaw, eRaw };
+}
+
+/**
+ * COS-V2-09c: which method where. The correction (09b) is exact at the Sun and better near it; far away the two grid lines (camera
+ * and Sun) cross different voxels, their errors add, and the plain grid (09) is better. The weight of the correction falls from 1 to 0
+ * between METHOD_NEAR_PC and METHOD_FAR_PC of distance between the camera and the Sun, smoothly (smoothstep: no jump, no kink at the
+ * ends). The two distances come from the measured crossing of the two errors (tools/cosmos-dust-method-sweep.mjs,
+ * docs/cosmos-dust-validation.md, COS-V2-09c), not from a picture.
+ */
+export const METHOD_NEAR_PC = 5;
+export const METHOD_FAR_PC = 10;
+export function methodWeight(camera, near = METHOD_NEAR_PC, far = METHOD_FAR_PC) {
+  const d = Math.hypot(camera[0], camera[1], camera[2]);
+  if (d <= near) return 1; if (d >= far) return 0;
+  const t = (d - near) / (far - near); return 1 - t * t * (3 - 2 * t);
 }
 
 /**
@@ -152,6 +175,36 @@ export function createDustSchedule(g, share = MOVE_VOXELS) {
     force() { due = true; },
     get camera() { return camera; },
     get ranges() { return ranges; },
+  };
+}
+
+/**
+ * COS-V2-09c: the grid lines of the summed light (camera -> octant centre, Sun -> octant centre), redone in turns. integrate(from, to):
+ * the A0 of a line (integrateA0Path). After moved() (the dust camera moved: a new generation) a camera line of an earlier generation is
+ * integrated again only while the frame's budget lasts (perFrame lines from beginFrame()); past it the old value is returned (stale,
+ * counted, its leaf noted in staleLeaves). A line never computed is computed at once (first; nothing older to show). The Sun lines do
+ * not depend on the camera: once per place. touched: the leaves with a line redone in this frame.
+ */
+export function createLineCache(integrate, perFrame) {
+  let gen = 0; let budget = 0;
+  const camera = new Map(); const sun = new Map(); const touched = new Set(); const staleLeaves = new Set();
+  const stats = { refreshed: 0, stale: 0, first: 0 };
+  const line = (cache, key, from, x, y, z, leaf, budgeted) => {
+    const hit = cache.get(key); const same = hit && hit.x === x && hit.y === y && hit.z === z;
+    if (same && (!budgeted || hit.gen === gen)) return hit.v;
+    if (same && budget <= 0) { stats.stale += 1; staleLeaves.add(leaf); return hit.v; } // its turn comes in a later frame
+    if (same) { budget -= 1; stats.refreshed += 1; } else if (budgeted) stats.first += 1;
+    const v = integrate(from, [x, y, z]); cache.set(key, { x, y, z, v, gen });
+    if (budgeted) touched.add(leaf);
+    return v;
+  };
+  return {
+    moved() { gen += 1; },
+    beginFrame() { budget = perFrame; touched.clear(); staleLeaves.clear(); stats.stale = 0; },
+    camera: (key, from, x, y, z, leaf) => line(camera, key, from, x, y, z, leaf, true),
+    sun: (key, x, y, z, leaf) => line(sun, key, [0, 0, 0], x, y, z, leaf, false),
+    get gen() { return gen; }, get budget() { return budget; },
+    touched, staleLeaves, stats,
   };
 }
 

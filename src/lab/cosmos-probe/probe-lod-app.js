@@ -35,6 +35,9 @@
 //                            the summed light of a cube the line to each octant. Nothing is added: the clouds show only by what they dim.
 //            ?dustpath=sun   the drawing of COS-V2-08b (the stars as observed: the dust of the Sun-star line), for comparison.
 //            ?dust=0         the dust taken away (COS-V2-08b).
+//            COS-V2-09c: the camera line blends the correction of 09b (near the Sun) with the plain grid of 09 (from 10 pc), by the
+//                            camera's distance from the Sun (probe-dust-grid.js methodWeight); on ?backend=webgl2 the dust is the
+//                            Sun-star line of 08b (dustPlan: no grid, no density view; the legend says so), never an error.
 //            ?dustview=density  the density of the dust as a faint green haze (no star has that colour), labelled on the screen
 //                            "VISUALISATION: dust density (Edenhofer et al. 2024), not light"; off by default; with the camera line only.
 //            ?view=outsideGC|outsideTaurus|oph150  the views of the dust captures (probe-dust-grid.js DUST_VIEWS).
@@ -50,10 +53,10 @@ import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { starColour } from '../../cosmos/cosmos-colour.js';
 import { frameStats } from './probe-math.js';
 import { readTiles, starArrays, starTables } from './probe-tiles.js';
-import { createLodRenderer } from './probe-lod.js';
+import { ABSORB_PER_FRAME, createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
-import { CAMERA_PATH_APPROXIMATE, DUST_VIEWS, GRID_FORMAT, GRID_HALF, GRID_SIZE, MOVE_VOXELS, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './probe-dust-grid.js';
+import { CAMERA_PATH_APPROXIMATE, CAMERA_PATH_ERROR_WORDS, DUST_VIEWS, GRID_FORMAT, GRID_HALF, GRID_SIZE, MOVE_VOXELS, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './probe-dust-grid.js';
 import { DENSITY_LABEL } from './probe-dust-gpu.js';
 import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, brightestWithDust, describeStar, missingOf, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
@@ -198,10 +201,27 @@ function showDensityLabel() {
   Object.assign(el.style, { position: 'fixed', left: '50%', top: '12px', transform: 'translateX(-50%)', padding: '6px 14px', font: '600 15px/1.3 system-ui, sans-serif', color: '#0b1a10', background: 'rgb(38, 255, 89)', borderRadius: '6px', zIndex: 10, pointerEvents: 'none' });
   document.body.append(el);
 }
-/** COS-V2-09: the dust line of the legend for a mode ('camera' | 'sun' | 'off'). */
+/**
+ * COS-V2-09c: what the dust parameters draw on a backend. The camera line needs compute passes (WebGPU): on WebGL2 the dust is the
+ * Sun-star line of COS-V2-08b (every star as observed; no grid, no density view), said in the legend, never an error.
+ * Returns { dustMode: 'camera' | 'sun' | 'sunWebgl2' | 'off', dustPath: 'camera' | 'sun', densityView, note }.
+ */
+export function dustPlan(backend, { dust, dustPath, densityView }) {
+  if (!dust || dustPath === 'sun') {
+    if (densityView) throw new Error('?dustview=density draws the grid of the camera line: not with ?dust=0 or ?dustpath=sun');
+    return { dustMode: dust ? 'sun' : 'off', dustPath, densityView: false, note: null };
+  }
+  if (backend !== 'webgpu') {
+    return { dustMode: 'sunWebgl2', dustPath: 'sun', densityView: false,
+      note: `the dust of the camera line needs WebGPU (compute passes): on ${backend} the dust is that of the Sun-star line (08b)${densityView ? '; ?dustview=density is not drawn' : ''}` };
+  }
+  return { dustMode: 'camera', dustPath: 'camera', densityView, note: null };
+}
+/** COS-V2-09: the dust line of the legend for a mode ('camera' | 'sun' | 'sunWebgl2' | 'off'). */
 export function dustLegend(mode) {
-  if (mode === 'camera') return `dust: along the line from the camera to each star (Edenhofer et al. 2024, ${(2 * GRID_HALF / GRID_SIZE).toFixed(1)} pc grid${CAMERA_PATH_APPROXIMATE ? '; an approximation of the map' : ''}; ?dustpath=sun: as seen from the Sun; ?dust=0: taken away)`;
+  if (mode === 'camera') return `dust: along the line from the camera to each star (Edenhofer et al. 2024, ${(2 * GRID_HALF / GRID_SIZE).toFixed(1)} pc grid${CAMERA_PATH_APPROXIMATE ? `; an approximation of the map: ${CAMERA_PATH_ERROR_WORDS}` : ''}; ?dustpath=sun: as seen from the Sun; ?dust=0: taken away)`;
   if (mode === 'sun') return 'dust: as seen from the Sun (away from the Sun an approximation; ?dust=0: taken away)';
+  if (mode === 'sunWebgl2') return 'dust as seen from the Sun (WebGL2): each star dimmed and reddened by the dust between the Sun and it (Edenhofer et al. 2024); away from the Sun an approximation; ?dust=0: taken away';
   return 'dust TAKEN AWAY: intrinsic brightness and colour (Edenhofer et al. 2024)';
 }
 function showLegend(certainty, dust = null) {
@@ -348,10 +368,10 @@ export async function runLod({ q, say, state, $ }) {
   const certainty = q.get('certainty') !== '0';
   const dust = q.get('dust') !== '0';
   // COS-V2-09: ?dustpath=sun (the drawing of COS-V2-08b) | camera (the default); ?dustview=density (the haze, with the camera line).
-  const dustPath = q.get('dustpath') === 'sun' ? 'sun' : 'camera';
-  const densityView = q.get('dustview') === 'density';
-  const dustMode = !dust ? 'off' : dustPath;
-  if (densityView && dustMode !== 'camera') throw new Error('?dustview=density draws the grid of the camera line: not with ?dust=0 or ?dustpath=sun');
+  // COS-V2-09c: on WebGL2 the camera line falls back to the Sun line (dustPlan), said in the legend and the log.
+  const plan = dustPlan(backend, { dust, dustPath: q.get('dustpath') === 'sun' ? 'sun' : 'camera', densityView: q.get('dustview') === 'density' });
+  const { dustMode, dustPath, densityView } = plan;
+  if (plan.note) { say(`NOTE: ${plan.note}`); state.dustNote = plan.note; }
   if (q.get('legend') !== '0') showLegend(certainty, format === 'levels' ? dustMode : null);
   if (densityView) showDensityLabel();
   performance.setResourceTimingBufferSize?.(100_000);
@@ -366,6 +386,7 @@ export async function runLod({ q, say, state, $ }) {
     if (format === 'levels') {
       say({ camera: `dust: as observed (08b, the Sun-star line) + the change the ${GRID_SIZE}^3 grid of the Edenhofer et al. 2024 map gives for the line from the camera (one step per voxel, at most ${STEPS}; computed again when the camera moves by more than ${MOVE_VOXELS} voxel; the summed light: the line to each octant)`,
         sun: 'dust: as observed (?dustpath=sun: the M_G and colour of every star hold the dust between the Sun and the star)',
+        sunWebgl2: 'dust: as observed (WebGL2: the M_G and colour of every star hold the dust between the Sun and the star, 08b)',
         off: 'dust: TAKEN AWAY (?dust=0): intrinsic M_G0 = M_G - A_G and intrinsic colour, Edenhofer et al. 2024 3D map' }[dustMode]);
       state.dustMode = dustMode; state.densityView = densityView;
       const lv = await openLevels({ canvas, backend, dpr, width, height, debug: q.get('debug') === '1', certainty, budget, state, say, dust, dustPath, densityView });
@@ -412,8 +433,12 @@ export async function runLod({ q, say, state, $ }) {
       say(`still: frame ${f(m.frames.wall)} ms (choice on the CPU ${f(m.frames.cpuChoice)}), GPU ${f(m.frames.gpu)} ms, compute ${f(m.frames.gpuCompute)} ms, camera passes ${m.frames.cameraPasses}`);
       if (q.get('moving') === '1') {
         // COS-V2-09b: a slow scripted orbit (ORBIT_PC around the view's place, one turn in ORBIT_FRAMES frames, the same direction of view)
-        let step = 0; const p1 = passes();
-        m.moving = await frameTimes(r, () => { step += 1; r.setCamera(orbitView(view0, step)); r.update('lod', budget); }, FRAMES);
+        let step = 0; const p1 = passes(); let staleMax = 0; let framesStale = 0;
+        m.moving = await frameTimes(r, () => {
+          step += 1; r.setCamera(orbitView(view0, step)); r.update('lod', budget);
+          const st = r.dustStats; if (st?.absorbStale > 0) { framesStale += 1; staleMax = Math.max(staleMax, st.absorbStale); } // COS-V2-09c
+        }, FRAMES);
+        if (r.dustStats) m.dustAbsorb = { perFrame: ABSORB_PER_FRAME, staleMax, framesStale, weight: r.dustStats.weight ?? null };
         m.moving.cameraPasses = passes() - p1; m.moving.orbit = { radiusPc: ORBIT_PC, framesPerTurn: ORBIT_FRAMES, pcPerFrame: (2 * Math.PI * ORBIT_PC) / ORBIT_FRAMES };
         say(`moving: frame ${f(m.moving.wall)} ms (choice on the CPU ${f(m.moving.cpuChoice)}), GPU ${f(m.moving.gpu)} ms, compute ${f(m.moving.gpuCompute)} ms, camera passes ${m.moving.cameraPasses}`);
         r.setCamera(view0); r.update('lod', budget);

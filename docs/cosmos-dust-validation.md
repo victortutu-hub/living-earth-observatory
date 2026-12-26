@@ -526,3 +526,115 @@ Pixel by pixel against 09:
 - **The summed light reuses the clip decision** until a move of 0.78 pc. Between two passes, an octant can be held or released up to one threshold late.
 - **A CPU spike while moving** (p95 32 ms outside) on the frames that recompute.
 - **WebGPU only:** dust on the WebGL2 backend throws an error.
+
+# COS-V2-09c: the dust method chosen by the camera's place, the WebGL2 fallback, no stutter
+
+This lot changes the probe only (`src/lab/cosmos-probe/`). The evidence is in `tmp/cos-v2-09c/`:
+- `method-sweep.json`, the reference for each camera place (`sweep-<k>/`, `sweep-<k>-fine/`);
+- `results.json` (`run-probe.mjs --volume-c --reps 3`), `results-captures.json` and the captures.
+
+## 1. Which method where (from measurements, not from a picture)
+
+The reference is `grid.py truth --sweep k`: A0 from the camera to each star through the map, in parts of 0.1 pc, inside 300 pc. It uses the same 50,000 stars (seed 9) for 3 directions × 9 distances, plus the Sun, which makes 28 camera places. `tools/cosmos-dust-method-sweep.mjs` then gives the error of each method, p99 of |A_G − truth| in mag, with the probe's steps.
+
+The two methods compared:
+- **grid** (COS-V2-09): the camera line through the grid;
+- **diff** (COS-V2-09b): 08b plus the change between the grid's camera line and its Sun line.
+
+| Distance | dir. 1 (l 0°, b 0°) grid / diff | dir. 2 (l 120°, b +30°) grid / diff | dir. 3 (l 240°, b −30°) grid / diff | mean grid | mean diff | weight w | mean blend |
+|---:|---|---|---|---:|---:|---:|---:|
+| 0 (Sun) | 0.106 / 0.001 | – | – | 0.106 | 0.001 | 1.00 | 0.001 |
+| 2.5 pc | 0.106 / 0.044 | 0.103 / 0.075 | 0.106 / 0.076 | 0.105 | 0.065 | 1.00 | 0.065 |
+| 5 pc | 0.109 / 0.074 | 0.101 / 0.113 | 0.103 / 0.111 | 0.104 | 0.099 | 1.00 | 0.099 |
+| 10 pc | 0.104 / 0.104 | 0.095 / 0.132 | 0.095 / 0.134 | 0.098 | 0.123 | 0.00 | 0.098 |
+| 25 pc | 0.099 / 0.126 | 0.086 / 0.136 | 0.087 / 0.139 | 0.090 | 0.134 | 0.00 | 0.090 |
+| 50 pc | 0.092 / 0.138 | 0.075 / 0.133 | 0.075 / 0.131 | 0.081 | 0.134 | 0.00 | 0.081 |
+| 75 pc | 0.094 / 0.139 | 0.073 / 0.135 | 0.071 / 0.127 | 0.079 | 0.134 | 0.00 | 0.079 |
+| 100 pc | 0.097 / 0.144 | 0.069 / 0.128 | 0.069 / 0.127 | 0.078 | 0.133 | 0.00 | 0.078 |
+| 150 pc | 0.172 / 0.199 | 0.071 / 0.127 | 0.066 / 0.126 | 0.103 | 0.151 | 0.00 | 0.103 |
+| 200 pc | 0.246 / 0.257 | 0.070 / 0.129 | 0.072 / 0.131 | 0.129 | 0.172 | 0.00 | 0.129 |
+
+**The crossing** of the two mean curves is at **5.8 pc**. The correction is better only very near the Sun. Beyond 10 pc the grid is better in every direction, because the errors of the two grid lines add up instead of cancelling. In one direction the crossing is near 10 pc; in the other two it lies between 2.5 and 5 pc.
+
+**The zone** lies between the two sweep distances around the crossing: `METHOD_NEAR_PC = 5` and `METHOD_FAR_PC = 10`.
+- The weight of the correction is `w = 1 − smoothstep(5, 10, |camera|)`: 1 up to 5 pc, 0 from 10 pc, continuous, and flat at both ends.
+- `A_G = w·A_G(08b) + [A_G(grid, camera) − w·A_G(grid, Sun)]`, and the same for E.
+- At w = 1 this is exactly the correction (08b exactly at the Sun); at w = 0 it is exactly the grid of 09.
+- The GPU passes and the CPU checks use the same formula.
+
+**The summed light** combines the two methods per octant: w × (the correction on the observed light, with the clip) + (1 − w) × (the grid on the light with the dust taken away).
+
+## 2. The four views (p99 |A_G − map|, mag)
+
+| View | distance | w | grid | diff | **chosen (blend)** | median |
+|---|---:|---:|---:|---:|---:|---:|
+| near | 2.4 pc | 1 | 0.104 | 0.067 | **0.067** | 0.001 |
+| 150 pc out | 150 pc | 0 | 0.080 | 0.136 | **0.080** | 0.001 |
+| outside | 710 pc | 0 | 0.105 | 0.148 | **0.105** | 0.003 |
+| outside, Taurus | 650 pc | 0 | 0.212 | 0.229 | **0.212** | 0.007 |
+
+The p99 stays above 0.02 mag everywhere except at the Sun, so the legend keeps "an approximation of the map". It now adds, in words, the largest median and the largest p99 over every place measured: "typically within 0.01 mag, 1 star in 100 off by up to 0.25 mag".
+
+**Values below 0, clipped to 0.** Over every star with A_G: near 47, 150 pc 39, outside 46, Taurus 39, i.e. 0.001 % in each view (it was 0.2–3.4 % in 09b). All of them are very red stars (x0 > 11, outside the range of the Gaia law), where the law itself gives a negative A_G: at 150 pc the smallest x0 among them is 11.04. Their size is p99 0.05–0.25 mag.
+
+## 3. The WebGL2 fallback
+
+`dustPlan`: with `?backend=webgl2` the dust is no longer an error.
+- The stars are drawn with the Sun-star line of 08b: no grid, no compute passes, and no density view (when one is asked for, there is a note instead).
+- The legend says "dust as seen from the Sun (WebGL2)".
+- In the run, near, outside and "density asked" were all drawn, with no console error.
+- The captures match the Sun line drawn on WebGPU (`?dustpath=sun`): above the legend box, 0.000 % of pixels changed by more than 8, and brightness 1.0000.
+
+## 4. No stutter
+
+**The summed light** (`createLineCache`):
+- After a move, at most **64** camera→octant lines are integrated again per frame (`ABSORB_PER_FRAME`).
+- The leaves take turns; the others keep the line of the camera's earlier place.
+- A line never computed is done at once.
+- Outside, while moving, up to 4,082 octants are stale at a time, and they converge once the camera stops.
+
+**The camera pass on the GPU** runs in parts of at most **393,216 stars** per frame (`GPU_STARS_PER_FRAME`), continuing from where it stopped.
+- A star not reached yet keeps its last values; a star that never had any shows 08b, which the Sun pass writes.
+- The measurements, checks and captures complete the pass first (`flushDust(true)`).
+
+**Frame times** (Edge 159, 3 repetitions, median / p95 ms):
+
+| View | still | moving | no dust | no dust, moving |
+|---|---|---|---|---|
+| near | 9.70 / 11.60 (+7.8 %) | 11.00 / 19.67 | 9.00 / 11.00 | 8.90 / 10.71 |
+| 150 pc out | 5.10 / 7.00 (+2.0 %) | 5.10 / 7.10 | 5.00 / 7.33 | 5.00 / 6.30 |
+| outside | 14.30 / 16.96 (+14.9 %) | 18.05 / **23.24** | 12.45 / 15.81 | 13.80 / 15.31 |
+
+**Outside while moving**, compared with 09b (median / p95):
+
+| | 09b | 09c |
+|---|---|---|
+| frame | 18.10 / 48.01 | 18.05 / 23.24 |
+| choice on the CPU | 4.00 / 31.73 | 3.90 / 5.96 |
+| GPU compute | 0 / 9.24 | 1.47 / 1.90 |
+
+The spikes are gone. **The target, p95 below 20 ms, is not met (23.2 ms).** What remains is a steady cost on every moving frame, against no dust:
+- choice on the CPU +2.2 ms;
+- render() JavaScript +0.9 ms;
+- GPU compute +1.5 ms.
+
+With the camera still, outside is +14.9 % (09b measured +9.8 %). The difference is in the JavaScript of render() (3.7 against 2.5 ms); the run-to-run spread is about ±2 ms.
+
+## 5. Captures (`tmp/cos-v2-09c/`)
+
+The captures are `outside-towards-galactic-centre-dust`, `-density`, `-sunpath` and `-webgl2`, plus `near-dust`, `near-sunpath` and `near-webgl2`. Pixel by pixel against 09b, above the legend box (the box is wider because its text is longer):
+
+| Capture | pixels changed > 8 | brightness |
+|---|---:|---:|
+| near | 0.000 % | 1.0000 |
+| outside, dust | 0.006 % | 0.9999 |
+| outside, density | 0.005 % | 0.9999 |
+
+Near is the same method; outside shows the change from the correction to the grid.
+
+## Risks (COS-V2-09c)
+
+- **The p95 target while moving is not met** (23.2 ms outside). Moving the absorption of the summed light to the GPU would remove most of the CPU part (not done).
+- **The summed light lags while moving.** At 64 lines per frame, a full turn outside takes about 64 frames, so while the camera keeps moving the blobs show the absorption of a place up to a few pc behind. They converge once the camera stops.
+- **The zone, 5 to 10 pc, rests on 3 directions.** The direction towards the Galactic centre crosses near 10 pc, the other two between 2.5 and 5 pc.
+- **One run stuck at the WebGL2 outside view.** An earlier smoke run waited there and was stopped. The three full runs before and after it drew that view without error; the cause was not found.

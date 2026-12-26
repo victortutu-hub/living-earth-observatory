@@ -35,6 +35,9 @@
 // without it (?dust=0), the density view (still) and its check (no haze outside the sphere of the stars), the conservation, the camera
 // pass from the Sun read back (08b exactly); then the captures outside-towards-galactic-centre (dust, density) and near (dust). Its server
 // on --port (8771 by default). Writes tmp/cos-v2-09b/.
+// COS-V2-09c: --volume-c, the same measurement with the method chosen by the camera's place and the absorption of the summed light
+// spread over frames, plus the WebGL2 fallback (?backend=webgl2 with the dust: the Sun line, no error) and its capture. Its server on
+// --port (8773 by default; 8772 is taken on this machine). Writes tmp/cos-v2-09c/; the captures are compared with those of tmp/cos-v2-09b.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -42,7 +45,8 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../dev-server.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const VOLUME_B = process.argv.includes('--volume-b'); // COS-V2-09b
+const VOLUME_C = process.argv.includes('--volume-c'); // COS-V2-09c
+const VOLUME_B = process.argv.includes('--volume-b') || VOLUME_C; // COS-V2-09b
 const VOLUME = process.argv.includes('--volume') || VOLUME_B; // COS-V2-09
 const DUST = process.argv.includes('--dust') || VOLUME;
 const CERTAINTY_D = process.argv.includes('--certainty-d'); // COS-V2-07d: the captures of --certainty-c, in tmp/cos-v2-07d
@@ -51,9 +55,9 @@ const CERTAINTY_B = process.argv.includes('--certainty-b');
 const CERTAINTY = process.argv.includes('--certainty') || CERTAINTY_B || CERTAINTY_C;
 const LEVELS = process.argv.includes('--levels') || CERTAINTY || DUST;
 const LOD = process.argv.includes('--lod') || LEVELS;
-const OUT = path.join(ROOT, 'tmp', VOLUME_B ? 'cos-v2-09b' : VOLUME ? 'cos-v2-09' : DUST ? 'cos-v2-08b' : CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
+const OUT = path.join(ROOT, 'tmp', VOLUME_C ? 'cos-v2-09c' : VOLUME_B ? 'cos-v2-09b' : VOLUME ? 'cos-v2-09' : DUST ? 'cos-v2-08b' : CERTAINTY_D ? 'cos-v2-07d' : CERTAINTY_C ? 'cos-v2-07c' : CERTAINTY_B ? 'cos-v2-07b' : CERTAINTY ? 'cos-v2-07' : LEVELS ? 'cos-v2-06' : LOD ? 'cos-v2-03' : 'cos-v2-02');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const PORT = Number(arg('port', VOLUME_B ? 8771 : VOLUME ? 8770 : DUST ? 8769 : CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
+const PORT = Number(arg('port', VOLUME_C ? 8773 : VOLUME_B ? 8771 : VOLUME ? 8770 : DUST ? 8769 : CERTAINTY ? 8768 : LEVELS ? 8767 : 8798));
 const BROWSERS = {
   edge: { exe: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', debug: 9491 },
   chrome: { exe: 'C:/Program Files/Google/Chrome/Application/chrome.exe', debug: 9492 },
@@ -340,6 +344,15 @@ async function runDust(b, entry, server) {
       console.log(`  light ${view}: with dust ${l1?.toFixed(3)}, without ${l0?.toFixed(3)}: the dust takes ${entry.light[view].dustTakesPercent?.toFixed(2)} % of the light of the frame`);
     }
   }
+  if (VOLUME_C) {
+    // COS-V2-09c: the WebGL2 fallback — the dust of the camera line asked for, on WebGL2: drawn with the Sun line (08b), no error
+    entry.webgl2 = {};
+    for (const [name, p] of [['near', { view: 'near' }], ['outside', { view: 'outside' }], ['density-asked', { view: 'near', dustview: 'density' }]]) {
+      const row = await one({ backend: 'webgl2', ...p }, `webgl2 ${name}`);
+      entry.webgl2[name] = { status: row.status, dustMode: row.drawn?.dustMode ?? null, densityView: row.drawn?.densityView ?? null, note: row.dustNote, error: row.error, console: row.console };
+      console.log(`  webgl2 ${name}: ${row.status}, dust mode ${row.drawn?.dustMode}, density ${row.drawn?.densityView}; note: ${row.dustNote}${row.error ? `; ERROR ${row.error}` : ''}`);
+    }
+  }
   if (process.argv.includes('--no-captures')) return;
   const SHOTS = [['ophiuchus-pipe-near-sun', { aim: '358,10', fov: '50' }], ['taurus-near-sun', { aim: '172,-15', fov: '40' }], ['outside-300pc', { view: 'outside' }]];
   for (const [file, params] of SHOTS) for (const dust of ['1', '0']) {
@@ -380,9 +393,10 @@ async function runVolume(b, entry, server) {
     const done = await b.waitFor("['done','drawn','error'].includes(window.__probe?.status) && window.__probe.status", 900000);
     const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
     const thrown = b.events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(e.params.type))).map((e) => (e.method === 'Runtime.exceptionThrown' ? `exception: ${e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text}` : `${e.params.type}: ${e.params.args.map((x) => x.value ?? x.description).join(' ')}`).slice(0, 500));
-    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, dustGrid: probe.dustGrid ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
+    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, dustGrid: probe.dustGrid ?? null, dustNote: probe.dustNote ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
     entry.runs.push(row);
-    const m = row.measure; const f = (x) => (x ? `${x.median.toFixed(2)} / ${x.p95.toFixed(2)}` : '–');
+    const m = row.measure;
+    if (m?.dustAbsorb) console.log(`    summed light while moving: lines redone at most ${m.dustAbsorb.perFrame} a frame; stale octants max ${m.dustAbsorb.staleMax}, frames with stale ${m.dustAbsorb.framesStale}; weight ${m.dustAbsorb.weight}`); const f = (x) => (x ? `${x.median.toFixed(2)} / ${x.p95.toFixed(2)}` : '–');
     if (done === 'error') { console.log(`  ${label}: ERROR ${probe.error}`); entry.errors.push(`${label}: ${probe.error}`); }
     else if (m?.light) {
       console.log(`  ${label}: light ${m.light.total.toFixed(3)}; frame ${f(m.frames?.wall)} ms (choice ${f(m.frames?.cpuChoice)}), GPU ${f(m.frames?.gpu)} ms; drawn ${Math.round(m.drawn.stars)} (missing ${m.drawn.missing}, light missing ${m.drawn.lightMissing})`);
@@ -404,6 +418,15 @@ async function runVolume(b, entry, server) {
       const t = entry.times[view]; const pct = (a, b) => (a && b ? (100 * (a - b)) / b : null);
       t.dustCostPercent = pct(t.camera.frameMedian, t.off.frameMedian); t.densityCostPercent = pct(t.density.frameMedian, t.camera.frameMedian);
       console.log(`  times ${view}: camera ${t.camera.frameMedian?.toFixed(2)} / ${t.camera.frameP95?.toFixed(2)} ms, off ${t.off.frameMedian?.toFixed(2)} / ${t.off.frameP95?.toFixed(2)}, density ${t.density.frameMedian?.toFixed(2)} / ${t.density.frameP95?.toFixed(2)}, sun ${t.sun.frameMedian?.toFixed(2)} / ${t.sun.frameP95?.toFixed(2)}; the dust costs ${t.dustCostPercent?.toFixed(1)} % of the frame`);
+    }
+  }
+  if (VOLUME_C) {
+    // COS-V2-09c: the WebGL2 fallback — the dust of the camera line asked for, on WebGL2: drawn with the Sun line (08b), no error
+    entry.webgl2 = {};
+    for (const [name, p] of [['near', { view: 'near' }], ['outside', { view: 'outside' }], ['density-asked', { view: 'near', dustview: 'density' }]]) {
+      const row = await one({ backend: 'webgl2', ...p }, `webgl2 ${name}`);
+      entry.webgl2[name] = { status: row.status, dustMode: row.drawn?.dustMode ?? null, densityView: row.drawn?.densityView ?? null, note: row.dustNote, error: row.error, console: row.console };
+      console.log(`  webgl2 ${name}: ${row.status}, dust mode ${row.drawn?.dustMode}, density ${row.drawn?.densityView}; note: ${row.dustNote}${row.error ? `; ERROR ${row.error}` : ''}`);
     }
   }
   if (process.argv.includes('--no-captures')) return;
@@ -430,9 +453,10 @@ async function runVolumeB(b, entry, server) {
     const done = await b.waitFor("['done','drawn','error'].includes(window.__probe?.status) && window.__probe.status", 900000);
     const probe = await b.evaluate('JSON.parse(JSON.stringify(window.__probe))');
     const thrown = b.events.filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(e.params.type))).map((e) => (e.method === 'Runtime.exceptionThrown' ? `exception: ${e.params.exceptionDetails.exception?.description ?? e.params.exceptionDetails.text}` : `${e.params.type}: ${e.params.args.map((x) => x.value ?? x.description).join(' ')}`).slice(0, 500));
-    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, dustGrid: probe.dustGrid ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
+    const row = { label, params, status: done, measure: probe.measure ?? null, drawn: probe.drawn ?? null, dustGrid: probe.dustGrid ?? null, dustNote: probe.dustNote ?? null, error: probe.error ?? null, rangeFallback: probe.rangeFallback ?? null, server: served(server, from), console: thrown };
     entry.runs.push(row);
     const m = row.measure;
+    if (m?.dustAbsorb) console.log(`    summed light while moving: lines redone at most ${m.dustAbsorb.perFrame} a frame; stale octants max ${m.dustAbsorb.staleMax}, frames with stale ${m.dustAbsorb.framesStale}; weight ${m.dustAbsorb.weight}`);
     if (done === 'error') { console.log(`  ${label}: ERROR ${probe.error}`); entry.errors.push(`${label}: ${probe.error}`); }
     else if (m?.light) {
       console.log(`  ${label}: still ${f(m.frames?.wall)} ms (CPU ${f(m.frames?.cpuChoice)}, render JS ${f(m.frames?.cpuRender)}, GPU ${f(m.frames?.gpu)}, compute ${f(m.frames?.gpuCompute)}, passes ${m.frames?.cameraPasses})${m.moving ? `; moving ${f(m.moving.wall)} ms (CPU ${f(m.moving.cpuChoice)}, render JS ${f(m.moving.cpuRender)}, GPU ${f(m.moving.gpu)}, compute ${f(m.moving.gpuCompute)}, passes ${m.moving.cameraPasses})` : ''}; drawn ${Math.round(m.drawn.stars)} (missing ${m.drawn.missing}, light missing ${m.drawn.lightMissing})`);
@@ -462,37 +486,55 @@ async function runVolumeB(b, entry, server) {
       for (const k of ['still', 'off', 'moving', 'offMoving']) console.log(`    ${k}: CPU choice ${t[k].cpuMedian?.toFixed(2)} / ${t[k].cpuP95?.toFixed(2)}, render JS ${t[k].renderJsMedian?.toFixed(2)} / ${t[k].renderJsP95?.toFixed(2)}, GPU ${t[k].gpuMedian?.toFixed(2)} / ${t[k].gpuP95?.toFixed(2)}, compute ${t[k].computeMedian?.toFixed(2)} / ${t[k].computeP95?.toFixed(2)} ms`);
     }
   }
+  if (VOLUME_C) {
+    // COS-V2-09c: the WebGL2 fallback — the dust of the camera line asked for, on WebGL2: drawn with the Sun line (08b), no error
+    entry.webgl2 = {};
+    for (const [name, p] of [['near', { view: 'near' }], ['outside', { view: 'outside' }], ['density-asked', { view: 'near', dustview: 'density' }]]) {
+      const row = await one({ backend: 'webgl2', ...p }, `webgl2 ${name}`);
+      entry.webgl2[name] = { status: row.status, dustMode: row.drawn?.dustMode ?? null, densityView: row.drawn?.densityView ?? null, note: row.dustNote, error: row.error, console: row.console };
+      console.log(`  webgl2 ${name}: ${row.status}, dust mode ${row.drawn?.dustMode}, density ${row.drawn?.densityView}; note: ${row.dustNote}${row.error ? `; ERROR ${row.error}` : ''}`);
+    }
+  }
   if (process.argv.includes('--no-captures')) return;
   const SHOTS = [['outside-towards-galactic-centre-dust', { view: 'outsideGC' }], ['outside-towards-galactic-centre-density', { view: 'outsideGC', dustview: 'density' }], ['near-dust', { view: 'near' }],
     // the same drawings with the camera line of COS-V2-09 not available any more: ?dustpath=sun (08b) beside them, to see the correction
-    ['outside-towards-galactic-centre-sunpath', { view: 'outsideGC', dustpath: 'sun' }], ['near-sunpath', { view: 'near', dustpath: 'sun' }]];
+    ['outside-towards-galactic-centre-sunpath', { view: 'outsideGC', dustpath: 'sun' }], ['near-sunpath', { view: 'near', dustpath: 'sun' }],
+    ...(VOLUME_C ? [['near-webgl2', { view: 'near', backend: 'webgl2' }], ['outside-towards-galactic-centre-webgl2', { view: 'outsideGC', backend: 'webgl2' }]] : [])];
   for (const [shot, params] of SHOTS) {
     const row = await one({ ...params, panel: '0' }, `capture ${shot}`); await sleep(500);
     await b.capture(path.join(OUT, `${shot}.png`)); entry.captures[shot] = row.drawn ?? row.error;
   }
-  // the captures of COS-V2-09 (tmp/cos-v2-09) against these, pixel by pixel (decoded by the browser): what the correction changed
-  entry.imageDiff = {};
-  for (const shot of ['outside-towards-galactic-centre-dust', 'outside-towards-galactic-centre-density', 'near-dust']) {
-    const before = `/tmp/cos-v2-09/${shot}.png`; const after = `/tmp/cos-v2-09b/${shot}.png`;
+  // the captures of the lot before (COS-V2-09 for 09b, COS-V2-09b for 09c) against these, pixel by pixel (decoded by the browser)
+  entry.imageDiff = {}; const prev = VOLUME_C ? 'cos-v2-09b' : 'cos-v2-09'; const cur = path.basename(OUT);
+  const pairs = [['outside-towards-galactic-centre-dust', 'outside-towards-galactic-centre-dust'], ['outside-towards-galactic-centre-density', 'outside-towards-galactic-centre-density'], ['near-dust', 'near-dust'],
+    // the WebGL2 fallback against the Sun line drawn on WebGPU (?dustpath=sun): the same drawing
+    ...(VOLUME_C ? [['near-sunpath', 'near-webgl2'], ['outside-towards-galactic-centre-sunpath', 'outside-towards-galactic-centre-webgl2']] : [])];
+  for (const [a0, z0] of pairs) {
+    const shot = a0 === z0 ? a0 : `${a0} -> ${z0}`;
+    const before = a0 === z0 ? `/tmp/${prev}/${a0}.png` : `/tmp/${cur}/${a0}.png`; const after = `/tmp/${cur}/${z0}.png`;
     if (!fs.existsSync(path.join(ROOT, before))) { entry.imageDiff[shot] = null; continue; }
     const d = await b.evaluate(`(async () => {
       const load = (u) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('cannot load ' + u)); i.src = u + '?t=' + Date.now(); });
       const [a, z] = await Promise.all([load(${JSON.stringify(before)}), load(${JSON.stringify(after)})]);
       const px = (img) => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); return g.getImageData(0, 0, img.width, img.height).data; };
       if (a.width !== z.width || a.height !== z.height) return { error: 'sizes differ' };
-      const p = px(a); const q = px(z); let sum = 0; let over8 = 0; let over32 = 0; let la = 0; let lz = 0; const n = a.width * a.height;
-      for (let i = 0; i < p.length; i += 4) { let m = 0; for (let k = 0; k < 3; k += 1) { const dd = Math.abs(p[i + k] - q[i + k]); sum += dd; m = Math.max(m, dd); la += p[i + k]; lz += q[i + k]; } if (m > 8) over8 += 1; if (m > 32) over32 += 1; }
-      return { width: a.width, height: a.height, meanAbs: sum / (3 * n), over8Percent: 100 * over8 / n, over32Percent: 100 * over32 / n, brightnessRatio: lz / la };
+      const p = px(a); const q = px(z);
+      // the whole picture, and (COS-V2-09c) the sky above the legend box (the legend's text may change between lots)
+      const diff = (rows) => { let sum = 0; let over8 = 0; let over32 = 0; let la = 0; let lz = 0; const n = a.width * rows;
+        for (let i = 0; i < a.width * rows * 4; i += 4) { let m = 0; for (let k = 0; k < 3; k += 1) { const dd = Math.abs(p[i + k] - q[i + k]); sum += dd; m = Math.max(m, dd); la += p[i + k]; lz += q[i + k]; } if (m > 8) over8 += 1; if (m > 32) over32 += 1; }
+        return { meanAbs: sum / (3 * n), over8Percent: 100 * over8 / n, over32Percent: 100 * over32 / n, brightnessRatio: lz / la }; };
+      const sky = a.height - 150;
+      return { width: a.width, height: a.height, ...diff(a.height), aboveLegend: { rows: sky, ...diff(sky) } };
     })()`);
     entry.imageDiff[shot] = d;
-    console.log(`  image ${shot}: 09 -> 09b mean |d| ${d.meanAbs?.toFixed(3)} (0-255), pixels changed > 8: ${d.over8Percent?.toFixed(3)} %, > 32: ${d.over32Percent?.toFixed(3)} %, brightness 09b / 09 ${d.brightnessRatio?.toFixed(4)}${d.error ? ` ${d.error}` : ''}`);
+    console.log(`  image ${shot}: ${before} -> ${after} mean |d| ${d.meanAbs?.toFixed(3)} (0-255), pixels changed > 8: ${d.over8Percent?.toFixed(3)} %, > 32: ${d.over32Percent?.toFixed(3)} %, brightness after / before ${d.brightnessRatio?.toFixed(4)}${d.aboveLegend ? `; above the legend: mean |d| ${d.aboveLegend.meanAbs.toFixed(3)}, > 8: ${d.aboveLegend.over8Percent.toFixed(3)} %, > 32: ${d.aboveLegend.over32Percent.toFixed(3)} %, brightness ${d.aboveLegend.brightnessRatio.toFixed(4)}` : ''}${d.error ? ` ${d.error}` : ''}`);
   }
 }
 
 async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const server = await serve();
-  const results = { task: VOLUME_B ? 'COS-V2-09b' : VOLUME ? 'COS-V2-09' : DUST ? 'COS-V2-08b' : CERTAINTY_D ? 'COS-V2-07d' : CERTAINTY_C ? 'COS-V2-07c' : CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
+  const results = { task: VOLUME_C ? 'COS-V2-09c' : VOLUME_B ? 'COS-V2-09b' : VOLUME ? 'COS-V2-09' : DUST ? 'COS-V2-08b' : CERTAINTY_D ? 'COS-V2-07d' : CERTAINTY_C ? 'COS-V2-07c' : CERTAINTY_B ? 'COS-V2-07b' : CERTAINTY ? 'COS-V2-07' : LEVELS ? 'COS-V2-06' : LOD ? 'COS-V2-03' : 'COS-V2-02', at: new Date().toISOString(), size: SIZE, port: PORT, browsers: {} };
   try {
     for (const name of WANT) {
       const b = await openBrowser(name);

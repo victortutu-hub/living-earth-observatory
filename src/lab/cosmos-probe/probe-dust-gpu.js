@@ -87,6 +87,7 @@ export function createDustCompute({ total, grid, texture, lut, maxSteps = STEPS,
   const pass = (writesSun) => {
     const ranges = new THREE.StorageBufferAttribute(new Uint32Array(MAX_RANGES * 2), 2);
     const uCount = uniform(0, 'uint'); const uRanges = uniform(1, 'uint'); const uFrom = uniform(new THREE.Vector3());
+    const uW = uniform(1); // COS-V2-09c: the weight of the correction (probe-dust-grid.js methodWeight)
     const sRanges = storage(ranges, 'uvec2', MAX_RANGES).toReadOnly();
     const sPos = storage(gPos, 'vec4', total).toReadOnly(); const sDust = storage(gDust, 'vec4', total); const sOut = storage(gOut, 'vec2', total);
     const node = Fn(() => {
@@ -100,17 +101,19 @@ export function createDustCompute({ total, grid, texture, lut, maxSteps = STEPS,
         If(code.greaterThan(0.5), () => {
           // the same line integral in both passes (the Sun pass from uFrom = 0): with the camera at the Sun, the two are equal bit for bit
           const a0 = segmentA0Path(texture, uFrom, p4.xyz, opts);
-          if (writesSun) { sDust.element(k).assign(vec4(d4.xyz, a0)); return; }
+          // COS-V2-09c: the Sun pass also writes the 08b values as the star's drawn dust, until a camera pass reaches it (spread over frames)
+          if (writesSun) { sDust.element(k).assign(vec4(d4.xyz, a0)); sOut.element(k).assign(vec2(0, p4.w.add(d4.z))); return; }
           const x0 = p4.w; const a0s = d4.w; const top = code.greaterThan(1.5).and(code.lessThan(2.5)).or(code.greaterThan(3.5));
-          const agRaw = d4.y.add(agNode(x0, a0, top).sub(agNode(x0, a0s, top)));
-          const eRaw = d4.z.add(reddeningNode(x0, a0, top).sub(reddeningNode(x0, a0s, top)));
+          // probe-dust-grid.js correctedDust: w A_G(08b) + [A_G(camera) - w A_G(Sun)] (w = 1: the correction; w = 0: the grid alone)
+          const agRaw = d4.y.mul(uW).add(agNode(x0, a0, top).sub(agNode(x0, a0s, top).mul(uW)));
+          const eRaw = d4.z.mul(uW).add(reddeningNode(x0, a0, top).sub(reddeningNode(x0, a0s, top).mul(uW)));
           // CLIP (COS-V2-09b): a corrected A_G or E below 0 is drawn as 0 (no dust), never as light added; how many and by how much:
           // tools/cosmos-dust-camera-compare.mjs (docs/cosmos-dust-validation.md, COS-V2-09b).
           sOut.element(k).assign(vec2(max(agRaw, 0).sub(d4.y), x0.add(max(eRaw, 0))));
-        }).Else(() => { if (!writesSun) sOut.element(k).assign(vec2(0, p4.w.add(d4.z))); });
+        }).Else(() => { sOut.element(k).assign(vec2(0, p4.w.add(d4.z))); });
       });
     })().compute(1);
-    return { node, ranges, uCount, uRanges, uFrom };
+    return { node, ranges, uCount, uRanges, uFrom, uW };
   };
   const sun = pass(true); const cam = pass(false);
   /** Runs a pass over [first, count] ranges (several dispatches when there are more than MAX_RANGES). Returns the threads. */
@@ -147,8 +150,8 @@ export function createDustCompute({ total, grid, texture, lut, maxSteps = STEPS,
     },
     /** The Sun pass over the ranges [first, count] (stars whose records arrived). */
     runSun(renderer, list) { sun.uFrom.value.set(0, 0, 0); return run(renderer, sun, list); },
-    /** The camera pass from `position` over the ranges drawn. */
-    runCamera(renderer, position, list) { cam.uFrom.value.set(position[0], position[1], position[2]); return run(renderer, cam, list); },
+    /** The camera pass from `position` over the ranges drawn, the correction at weight w (COS-V2-09c). */
+    runCamera(renderer, position, list, w = 1) { cam.uFrom.value.set(position[0], position[1], position[2]); cam.uW.value = w; return run(renderer, cam, list); },
     dispose() { /* the buffers go with the renderer */ },
   };
 }

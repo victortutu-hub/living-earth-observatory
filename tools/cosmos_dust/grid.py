@@ -232,6 +232,16 @@ CAMERAS = {
     'outsideTaurus': -650 * _dir(172, -15),
 }
 
+# COS-V2-09c: the camera positions of the sweep (which method where): 7 distances from the Sun x 3 fixed directions (Galactic l, b):
+# towards the Galactic centre in the plane, and two out of the plane. The Sun itself is the camera 'sun' above.
+SWEEP_DISTANCES = (10, 25, 50, 75, 100, 150, 200)
+SWEEP_DIRECTIONS = ((0, 0), (120, 30), (240, -30))
+
+
+def sweep_cameras(direction, distances=SWEEP_DISTANCES):
+    l, b = SWEEP_DIRECTIONS[direction]
+    return {f'd{d:g}-{direction}': d * _dir(l, b) for d in distances}
+
 
 def density_dustmaps(data_log, radii, nside, nest, x, y, z):
     """COS-V2-09b: the density of the map AS DUSTMAPS EVALUATES IT (E per pc): dustmaps (_interp_hpxr2lbd) gives log E at (l, b, r) as
@@ -280,9 +290,10 @@ def cmd_truth(a):
     stars = np.stack([d * np.cos(b) * np.cos(l), d * np.cos(b) * np.sin(l), d * np.sin(b)], axis=1)
     out = os.path.join(a.out, 'truth'); os.makedirs(out, exist_ok=True)
     sample.tofile(os.path.join(out, 'sample.u32'))
-    meta = {'sample': int(sample.size), 'seed': a.seed, 'stepPc': a.step, 'cameras': {k: v.tolist() for k, v in CAMERAS.items()},
+    cameras = CAMERAS if a.sweep is None else sweep_cameras(a.sweep, tuple(float(v) for v in a.distances.split(',')) if a.distances else SWEEP_DISTANCES)
+    meta = {'sample': int(sample.size), 'seed': a.seed, 'stepPc': a.step, 'cameras': {k: v.tolist() for k, v in cameras.items()},
             'quantity': 'A0 camera -> star through the mean map (density_at, R(550)), midpoints of parts <= stepPc; [inside r <= 300 pc, beyond]'}
-    for name, cam in CAMERAS.items():
+    for name, cam in cameras.items():
         t0 = time.time()
         seg = stars - cam[None, :]
         length = np.linalg.norm(seg, axis=1)
@@ -308,7 +319,7 @@ def cmd_truth(a):
                                  'medianBeyond': float(np.median(beyond)), 'p99Beyond': float(np.percentile(beyond, 99))}
         print(f'truth {name}: {sample.size} stars, median A0 inside {np.median(inside):.4f}, beyond {np.median(beyond):.4f} (p99 {np.percentile(beyond, 99):.4f}), {time.time() - t0:.0f} s', flush=True)
     ref_path = os.path.join(OUT, 'reference', f'{a.set}-mean-a0.f32')
-    if os.path.exists(ref_path):
+    if os.path.exists(ref_path) and 'sun' in cameras:
         ref = np.fromfile(ref_path, dtype='<f4')[sample]
         sun = np.fromfile(os.path.join(out, 'sun.f32'), dtype='<f4')[:sample.size]
         diff = np.abs(sun - ref)
@@ -332,6 +343,8 @@ def main():
     ap.add_argument('--seed', type=int, default=9)
     ap.add_argument('--step', type=float, default=0.25)
     ap.add_argument('--density', choices=['nearest', 'dustmaps'], default='nearest')
+    ap.add_argument('--sweep', type=int, choices=[0, 1, 2], default=None, help='truth: the sweep cameras of one direction (COS-V2-09c)')
+    ap.add_argument('--distances', default=None, help='truth --sweep: other distances (pc, comma separated) than SWEEP_DISTANCES')
     a = ap.parse_args()
     if a.cmd == 'truth' and a.out == OUT:
         a.out = 'tmp/cos-v2-09b'
