@@ -15,7 +15,9 @@
 // COS-V2-07: ?certainty=1 (the default)  the stars soft after the certainty of their distance (probe-math.js certaintySpread:
 //                            sharp below 5 % relative error, softer up to 20 %), round, never stretched; the stars whose
 //                            uncertainty is unknown marked by a ring drawn over the image (COS-V2-07b: an annotation, not
-//                            light; no light at all when their magnitude is unknown too); a legend (?legend=0 hides it). A click on a star shows its
+//                            light); COS-V2-07c: the ring means "a measurement is missing" (the magnitude or the error of the
+//                            distance; a star without magnitude gets no light at all, no fixed stand-in), the panel of the
+//                            star says which; a legend (?legend=0 hides it). A click on a star shows its
 //                            streak (dist16 .. dist84 on the Sun-star line) and what it is; a click in empty space hides it.
 //                            window.__probeSelect('auto' | { x, y } | { k } | null) does the same for the runner.
 //            ?certainty=0    today's drawing: every star a streak of its 68 % interval (for comparison).
@@ -27,7 +29,7 @@ import { readTiles, starArrays, starTables } from './probe-tiles.js';
 import { createLodRenderer } from './probe-lod.js';
 import { UNRESOLVED_LIGHT, levelsOf } from './probe-lod-math.js';
 import { createLevelLoader, decodeLight, drawnDigest, levelStarSink, summaryOf, wantOf } from './probe-levels.js';
-import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, describeStar, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
+import { PICK_MAX_MAG, PICK_RADIUS_PX, RING_ANNOTATION, apparentMag, brightestDiffuse, describeStar, missingOf, ringMarks, longestStreak, pickStar, projectPoint, starFacts } from './probe-select.js';
 
 const ASSETS = new URL('../../../assets/cosmos/', import.meta.url);
 const TILES = new URL('../../../tmp/cos-v2-03/', import.meta.url);
@@ -146,7 +148,7 @@ function showLegend(certainty) {
   const svg = (body) => `<svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:6px">${body}</svg>`;
   el.innerHTML = `<div>${svg('<circle cx="7" cy="7" r="2.2" fill="#fff"/>')}sharp = distance measured to better than 5 %</div>`
     + `<div>${svg('<defs><radialGradient id="probeSoft"><stop offset="0" stop-color="#fff" stop-opacity="0.7"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><circle cx="7" cy="7" r="6.5" fill="url(#probeSoft)"/>')}soft = less certain</div>`
-    + `<div>${svg('<circle cx="7" cy="7" r="5.5" fill="none" stroke="#ebeef5" stroke-width="1.5"/>')}ring = uncertainty unknown</div>`
+    + `<div>${svg('<circle cx="7" cy="7" r="5.5" fill="none" stroke="#ebeef5" stroke-width="1.5"/>')}ring = a measurement is missing (click to see which)</div>`
     + '<div style="color:#9ca3af;margin-top:4px">click a star: its distance interval as a streak towards Earth</div>';
   document.body.append(el);
 }
@@ -226,7 +228,7 @@ function enablePicking({ r, stars, canvas, width, height, view: firstView, nonGa
     const { ranges, vp } = frame(); const cell = PICK_RADIUS_PX; const cw = Math.ceil(width / cell); const ch = Math.ceil(height / cell);
     const used = new Uint8Array(cw * ch);
     for (const part of ranges) for (let k = part.first; k < part.first + part.count; k += 1) {
-      if (apparentMag(stars, k, view.position) > PICK_MAX_MAG) continue;
+      if (apparentMag(stars, k, view.position) > PICK_MAX_MAG && missingOf(stars, k).length === 0) continue; // ring stars answer clicks too
       const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
       if (p && p.x >= 0 && p.x < width && p.y >= 0 && p.y < height) used[Math.floor(p.y / cell) * cw + Math.floor(p.x / cell)] = 1;
     }

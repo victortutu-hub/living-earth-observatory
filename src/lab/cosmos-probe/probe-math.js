@@ -39,7 +39,8 @@ export function streakLight({ peak, corePx, lengthPx, step = 0.25 }) {
  *   e >= fullAt                                                                  -> g = maxSpread.
  * COS-V2-07b: maxSpread 2.5 (was 4: a bright star at 4 x looked like a nebula), so g = 1 + 1.5 S(t).
  * The spread scales the whole profile, the same factor on the three channels: the colour of the star is kept.
- * A star whose uncertainty is unknown gets no spread (certaintyStyle) and its ring is an annotation over the image, not light.
+ * A star whose uncertainty is unknown gets no spread, a star whose magnitude is unknown no light (certaintyStyle); either gets a
+ * ring, an annotation over the image, not light (missingMeasurements, COS-V2-07c).
  */
 export const CERTAINTY = Object.freeze({ sharpBelow: 0.05, fullAt: 0.2, maxSpread: 2.5 });
 /** Plain numbers for certaintySpread (the shader passes its own node operations: the same formula, written once). */
@@ -52,13 +53,24 @@ export function certaintySpread(e, k = NUMBER_OPS) {
 /** The relative error from the range attribute (dist16 / dist50 = 1 / (1 + e)). */
 export const relErrOfRange = (rangeLow) => 1 / rangeLow - 1;
 /**
+ * COS-V2-07c: the ring means "a measurement is missing". The one rule: a star has a ring when at least one of these is missing —
+ * its magnitude (G, or the app's existing conversion to G), the error of its distance. Returns the missing ones, in this order.
+ */
+export const MEASUREMENTS = Object.freeze(['magnitude', 'distanceUncertainty']);
+export function missingMeasurements({ magnitudeKnown, uncertaintyKnown }) {
+  const missing = [];
+  if (!magnitudeKnown) missing.push('magnitude');
+  if (!uncertaintyKnown) missing.push('distanceUncertainty');
+  return missing;
+}
+/**
  * How the certainty drawing treats one star (the shader of probe-streaks.js certaintyMaterial makes the same choice, written with
- * its node operations): uncertainty known -> spread certaintySpread(e), its light; unknown -> spread 1 (no invented spread), its
- * light when its magnitude is known, NO light when it is not (no fixed stand-in light: only the ring annotation shows it).
+ * its node operations): its light only when its magnitude is known (COS-V2-07c: never a fixed stand-in light, for any star); a
+ * spread only when the error of its distance is known; a ring (an annotation, not light) when a measurement is missing.
  */
 export function certaintyStyle({ uncertaintyKnown, magnitudeKnown, relErr = 0 }) {
-  if (uncertaintyKnown) return { spread: certaintySpread(relErr), light: magnitudeKnown ? 'own' : 'fixed (as before)', ring: false };
-  return { spread: 1, light: magnitudeKnown ? 'own' : 'none', ring: true };
+  const missing = missingMeasurements({ magnitudeKnown, uncertaintyKnown });
+  return { spread: uncertaintyKnown ? certaintySpread(relErr) : 1, light: magnitudeKnown ? 'own' : 'none', ring: missing.length > 0, missing };
 }
 
 /** The drawn profile at r px of the centre, per unit of the star's colour: peak / g^2 x exp(-(r / gc)^2) x smoothstep(0, 0.3, 1 - r / gR). */

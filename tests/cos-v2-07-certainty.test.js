@@ -3,11 +3,12 @@
 // unknown (no invented spread, streak or light; their ring an annotation over the image, not light), the streak of a chosen star (dist16 .. dist84 on the Sun-star line, not lengthened), the click picking and
 // the dev server's paths. Pure functions; the drawing itself is measured in the browser (tools/cosmos-probe/run-probe.mjs --certainty).
 import { describe, expect, it } from 'vitest';
-import { CERTAINTY, NUMBER_OPS, certaintySpread, certaintyStyle, profileAt, profileLight, relErrOfRange, selectionStreak } from '../src/lab/cosmos-probe/probe-math.js';
+import { CERTAINTY, MEASUREMENTS, NUMBER_OPS, certaintySpread, certaintyStyle, missingMeasurements, profileAt, profileLight, relErrOfRange, selectionStreak } from '../src/lab/cosmos-probe/probe-math.js';
 import { BYTE, encodeRelErr, decodeRelErr, putStar, starArrays, starTables } from '../src/lab/cosmos-probe/probe-tiles.js';
 import { RHO } from '../src/lab/cosmos-probe/probe-lod-math.js';
-import { PICK_MAX_MAG, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
+import { MISSING_TEXT, PICK_MAX_MAG, RING_ANNOTATION, STREAK_EXPLANATION, brightestDiffuse, describeStar, missingOf, longestStreak, pickStar, projectPoint, ringMarks, starFacts } from '../src/lab/cosmos-probe/probe-select.js';
 import { fileOf } from '../tools/dev-server.mjs';
+import { ringCensus } from '../tools/cosmos-ring-census.mjs';
 
 const close = (a, b, rel) => Math.abs(a - b) <= rel * Math.abs(b);
 
@@ -73,29 +74,63 @@ describe('COS-V2-07 stars whose uncertainty is unknown (mu Ori B, gam02 Leo)', (
     expect(out.colour[3]).toBe(255); expect(out.colour[7]).toBe(0);
     expect([out.range[2], out.range[3]]).toEqual([1, 1]);
   });
-  it('get no spread, no streak, and no invented light: their own light when their magnitude is known, none when it is not', () => {
-    expect(certaintyStyle({ uncertaintyKnown: false, magnitudeKnown: false })).toEqual({ spread: 1, light: 'none', ring: true });
-    expect(certaintyStyle({ uncertaintyKnown: false, magnitudeKnown: true })).toEqual({ spread: 1, light: 'own', ring: true });
-    expect(certaintyStyle({ uncertaintyKnown: true, magnitudeKnown: true, relErr: 0.3 })).toEqual({ spread: 2.5, light: 'own', ring: false });
+  it('COS-V2-07c: no star gets a fixed stand-in light; its own light only when its magnitude is known', () => {
+    expect(certaintyStyle({ uncertaintyKnown: false, magnitudeKnown: false })).toEqual({ spread: 1, light: 'none', ring: true, missing: ['magnitude', 'distanceUncertainty'] });
+    expect(certaintyStyle({ uncertaintyKnown: false, magnitudeKnown: true })).toEqual({ spread: 1, light: 'own', ring: true, missing: ['distanceUncertainty'] });
+    expect(certaintyStyle({ uncertaintyKnown: true, magnitudeKnown: false, relErr: 0.11 })).toEqual({ spread: certaintySpread(0.11), light: 'none', ring: true, missing: ['magnitude'] }); // Mira
+    expect(certaintyStyle({ uncertaintyKnown: true, magnitudeKnown: true, relErr: 0.3 })).toEqual({ spread: 2.5, light: 'own', ring: false, missing: [] });
+    for (const u of [true, false]) for (const m of [true, false]) expect(['own', 'none']).toContain(certaintyStyle({ uncertaintyKnown: u, magnitudeKnown: m }).light);
   });
-  it('their ring is an annotation of fixed contrast (~1.5 px), placed only on them, only when drawn and on the screen', () => {
+  it('the ring rule, in one place: a ring when the magnitude or the distance error is missing', () => {
+    expect(MEASUREMENTS).toEqual(['magnitude', 'distanceUncertainty']);
+    expect(missingMeasurements({ magnitudeKnown: true, uncertaintyKnown: true })).toEqual([]);
+    expect(missingMeasurements({ magnitudeKnown: false, uncertaintyKnown: true })).toEqual(['magnitude']);
+    expect(missingMeasurements({ magnitudeKnown: true, uncertaintyKnown: false })).toEqual(['distanceUncertainty']);
+    expect(missingMeasurements({ magnitudeKnown: false, uncertaintyKnown: false })).toEqual(['magnitude', 'distanceUncertainty']);
+    // on the star arrays: magnitude from absG (NO_ABS_G 99 when missing), the error from the fourth colour byte
+    const out = starArrays(3); const tt = starTables(() => [0.5, 0.5, 0.5]);
+    putStar(out, 0, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, 100, encodeRelErr(0.02));
+    putStar(out, 1, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, encodeRelErr(0.11));
+    putStar(out, 2, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, BYTE.missing);
+    expect([0, 1, 2].map((k) => missingOf(out, k))).toEqual([[], ['magnitude'], ['magnitude', 'distanceUncertainty']]);
+  });
+  it('their ring is an annotation of fixed contrast (~1.5 px), on every drawn star with a measurement missing, on the screen', () => {
     expect(RING_ANNOTATION.lineWidthPx).toBe(1.5); expect(RING_ANNOTATION.radiusPx).toBeGreaterThan(4);
-    const stars = { ...starArrays(3), blocks: [{ first: 0, count: 3 }] };
-    stars.position.set([0, 0, -10, 1, 0, -10, 0, 0, 10]);
+    const stars = { ...starArrays(4), blocks: [{ first: 0, count: 4 }] };
+    stars.position.set([0, 0, -10, 1, 0, -10, 0, 0, 10, -1, 0, -10]);
+    stars.colour.set([0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255]); // 0: error missing; 1: complete; 2: error missing (behind); 3: magnitude missing
+    stars.absG.set([5, 5, 5, 99]);
     const vp = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, -1, 0, 0, -0.2, 0];
-    const nonGaia = [{ block: 0, index: 0, key: 'a', uncertainty: 'unknown' }, { block: 0, index: 1, key: 'b', uncertainty: 'known' }, { block: 0, index: 2, key: 'c', uncertainty: 'unknown' }];
-    const marks = ringMarks({ stars, ranges: [{ first: 0, count: 3 }], vp, width: 200, height: 200, nonGaia });
-    expect(marks.map((m) => m.key)).toEqual(['a']); // b: known; c: behind the camera
+    const nonGaia = [{ block: 0, index: 0, key: 'a' }, { block: 0, index: 3, key: 'mira' }];
+    const marks = ringMarks({ stars, ranges: [{ first: 0, count: 4 }], vp, width: 200, height: 200, nonGaia });
+    expect(marks.map((m) => [m.key, m.missing])).toEqual([['a', ['distanceUncertainty']], ['mira', ['magnitude']]]); // 1: complete; 2: behind the camera
     expect(marks[0].x).toBeCloseTo(100, 9); expect(marks[0].y).toBeCloseTo(100, 9);
     expect(ringMarks({ stars, ranges: [{ first: 1, count: 2 }], vp, width: 200, height: 200, nonGaia })).toEqual([]); // not drawn
+  });
+  it('the panel says what is missing, from the data of the star (not from text written on it)', () => {
+    const out = starArrays(2); const tt = starTables(() => [0.5, 0.5, 0.5]);
+    putStar(out, 0, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, BYTE.missing); // mu Ori B, gam02 Leo
+    putStar(out, 1, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, encodeRelErr(0.11)); // Mira
+    const mu = describeStar(starFacts(out, 0), { nonGaia: { key: '* mu. Ori B', mainId: '* mu. Ori B', hip: null, sourceName: 'GCNS missing list' } });
+    expect(mu[0]).toBe('* mu. Ori B');
+    expect(mu).toContain(MISSING_TEXT.magnitude); expect(mu).toContain(MISSING_TEXT.distanceUncertainty);
+    expect(MISSING_TEXT).toEqual({ magnitude: 'Brightness: not measured', distanceUncertainty: 'Distance uncertainty: not given by the catalogue' });
+    expect(mu.join(' ')).not.toMatch(/streak points|variable/);
+    const mira = describeStar(starFacts(out, 1), { nonGaia: { key: '* omi Cet', mainId: '* omi Cet', hip: '10826', sourceName: 'Hipparcos (van Leeuwen 2007)' } });
+    expect(mira[0]).toBe('* omi Cet (HIP 10826)');
+    expect(mira).toContain(MISSING_TEXT.magnitude); expect(mira).not.toContain(MISSING_TEXT.distanceUncertainty);
+    expect(mira.join(' ')).toMatch(/68 % interval/); expect(mira.join(' ')).not.toMatch(/variable/); // no variability indicator in the sources at hand
+    // the same text changes with the data alone: a complete star has no missing line and no ring line
+    const ok = starArrays(1); putStar(ok, 0, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, 100, encodeRelErr(0.02));
+    const full = describeStar(starFacts(ok, 0), { sourceId: '1' });
+    expect(full.some((l) => Object.values(MISSING_TEXT).includes(l))).toBe(false); expect(full.join(' ')).not.toMatch(/ring/);
   });
   it('get no spread, no streak, and say so', () => {
     const out = starArrays(1); putStar(out, 0, t, [0, 0, 0], 100, 40000, 32768, 32768, 10, 100, BYTE.missing);
     const f = starFacts(out, 0);
     expect(f.known).toBe(false); expect(f.relErr).toBeNull(); expect(f.streak).toBeNull();
-    const lines = describeStar(f, { nonGaia: { key: '* mu. Ori B', mainId: '* mu. Ori B', hip: null, sourceName: 'GCNS missing list', parallaxMas: 21.69 } });
-    expect(lines[0]).toBe('* mu. Ori B');
-    expect(lines.join(' ')).toMatch(/uncertainty is unknown/); expect(lines.join(' ')).toMatch(/ring/); expect(lines.join(' ')).toMatch(/no light are invented/);
+    const lines = describeStar(f, { nonGaia: { key: '* x', mainId: '* x', hip: null, sourceName: 'GCNS missing list' } });
+    expect(lines).toContain(MISSING_TEXT.distanceUncertainty); expect(lines.join(' ')).toMatch(/ring/);
     expect(lines.join(' ')).not.toMatch(/streak points/);
   });
 });
@@ -142,6 +177,14 @@ describe('COS-V2-07 picking a star with a click', () => {
     expect(pickStar({ ...frame, x: 150, y: 150 })).toBeNull(); // star 3 is at (150, 50)
     expect(pickStar({ ...frame, x: 150, y: 50 }).k).toBe(3);
   });
+  it('COS-V2-07c: a star with a ring answers a click without a magnitude, and wins when it is nearer than the brightest', () => {
+    const s = starArrays(2);
+    s.position.set([0, 0, -10, 0.06, 0, -10]); s.absG.set([99, 2]); s.colour.set([0, 0, 0, 255, 0, 0, 0, 255]); s.range.set([1, 1, 1, 1]);
+    const f = { stars: s, ranges: [{ first: 0, count: 2 }], vp: frame.vp, width: 200, height: 200, eye: [0, 0, 0] };
+    expect(pickStar({ ...f, x: 100, y: 100 }).k).toBe(0); // on the ring star (no magnitude), the bright one 0.6 px away
+    expect(pickStar({ ...f, x: 101, y: 100 }).k).toBe(1); // nearer the bright one
+    s.absG.set([99, 30]); expect(pickStar({ ...f, x: 101, y: 100 }).k).toBe(0); // the other too faint to aim at
+  });
   it('ignores stars fainter than PICK_MAX_MAG (too dim to aim at): the click is then in empty space', () => {
     expect(PICK_MAX_MAG).toBe(8);
     expect(pickStar({ ...frame, x: 100, y: 100, maxMag: 4 }).k).toBe(1); // star 1: mag 2; star 0: mag 5
@@ -167,5 +210,17 @@ describe('COS-V2-07 the dev server serves the repository, never dot paths', () =
     for (const p of ['/.env', '/.git/config', '/.claude/settings.local.json', '/a/../../x', '/%2e%2e/secret', '/lab/.hidden/x.js']) expect(fileOf(root, p)).toBeNull();
     expect(fileOf(root, '/lab/cosmos-webgpu-probe.html').rel).toBe('lab/cosmos-webgpu-probe.html');
     expect(fileOf(root, '/').rel).toBe('');
+  });
+});
+
+describe('COS-V2-07c the census of the rings (tools/cosmos-ring-census.mjs, run on all the stars by hand)', () => {
+  it('counts the rings, finds no fixed light, and fails when a star without magnitude would be lit', () => {
+    const out = starArrays(3); const tt = starTables(() => [0.5, 0.5, 0.5]);
+    putStar(out, 0, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, 100, encodeRelErr(0.02));
+    putStar(out, 1, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, encodeRelErr(0.11));
+    putStar(out, 2, tt, [0, 0, 0], 100, 40000, 32768, 32768, 10, BYTE.missing, BYTE.missing);
+    const c = ringCensus(out, 3, new Map([[1, '* omi Cet']]));
+    expect(c).toMatchObject({ stars: 3, rings: 2, fixedLight: 0, light: { own: 1, none: 2, other: 0 }, pass: true });
+    expect(c.ringStars.map((r) => [r.key, r.missing])).toEqual([['* omi Cet', ['magnitude']], [null, ['magnitude', 'distanceUncertainty']]]);
   });
 });

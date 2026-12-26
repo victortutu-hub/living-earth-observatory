@@ -1,6 +1,6 @@
 // COS-V2-07: choosing one star of the level-of-detail probe (a click), its streak and its explanation. LAB ONLY: not linked from
 // any page. Pure functions (no DOM, no three.js): the probe gives the star arrays, the parts drawn and the view-projection matrix.
-import { relErrOfRange, selectionStreak } from './probe-math.js';
+import { missingMeasurements, relErrOfRange, selectionStreak } from './probe-math.js';
 
 /** The sentence the visitor reads under a chosen Gaia star (the design decision of 25 December). */
 export const STREAK_EXPLANATION = 'The streak points to Earth: that is the line along which Gaia measured the distance.';
@@ -11,6 +11,11 @@ export const PICK_RADIUS_PX = 8;
  */
 export const PICK_MAX_MAG = 8;
 const NO_MAG = 99;
+/** The panel's line for each missing measurement (COS-V2-07c): built from the data of the star, never written on a star by hand. */
+export const MISSING_TEXT = Object.freeze({ magnitude: 'Brightness: not measured', distanceUncertainty: 'Distance uncertainty: not given by the catalogue' });
+
+/** What star k of the arrays lacks (probe-math.js missingMeasurements): its magnitude (absG >= 90), its distance error (colour.w = 0). */
+export const missingOf = (stars, k) => missingMeasurements({ magnitudeKnown: stars.absG[k] < 90, uncertaintyKnown: stars.colour[k * 4 + 3] > 0 });
 
 /** Star k projected with the column-major view-projection `vp`: CSS px (x right, y down) and clip w; null behind the camera. */
 export function projectPoint(vp, x, y, z, width, height) {
@@ -29,20 +34,24 @@ export function apparentMag(stars, k, eye) {
 
 /**
  * The star a click at (x, y) CSS px chooses: of the stars drawn (ranges: { first, count, block }) within radiusPx of the click,
- * the brightest as seen from `eye` (not fainter than maxMag). null: nothing there (the click is in empty space: the choice is cleared).
+ * the brightest as seen from `eye` (not fainter than maxMag). COS-V2-07c: a star with a ring (a measurement missing) answers a
+ * click whatever its magnitude (it may have none): it is chosen when it is nearer the click than the brightest star there.
+ * null: nothing there (the click is in empty space: the choice is cleared).
  */
 export function pickStar({ stars, ranges, vp, width, height, eye, x, y, radiusPx = PICK_RADIUS_PX, maxMag = PICK_MAX_MAG }) {
-  let best = null; const r2 = radiusPx * radiusPx;
+  let best = null; let ring = null; const r2 = radiusPx * radiusPx;
   for (const part of ranges) {
     for (let k = part.first; k < part.first + part.count; k += 1) {
       const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
       if (!p) continue;
       const d2 = (p.x - x) ** 2 + (p.y - y) ** 2; if (d2 > r2) continue;
-      const mag = apparentMag(stars, k, eye); if (mag > maxMag) continue;
-      if (!best || mag < best.mag || (mag === best.mag && d2 < best.d2)) best = { k, block: part.block ?? null, mag, d2, px: p.x, py: p.y };
+      const mag = apparentMag(stars, k, eye); const hit = { k, block: part.block ?? null, mag, d2, px: p.x, py: p.y };
+      if (missingOf(stars, k).length > 0 && (!ring || d2 < ring.d2)) ring = hit;
+      if (mag > maxMag) continue;
+      if (!best || mag < best.mag || (mag === best.mag && d2 < best.d2)) best = hit;
     }
   }
-  return best;
+  return ring && (!best || ring.d2 <= best.d2) ? ring : best;
 }
 
 /**
@@ -53,7 +62,7 @@ export function starFacts(stars, k) {
   const position = [stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]];
   const known = stars.colour[k * 4 + 3] > 0; const low = stars.range[k * 2]; const high = stars.range[k * 2 + 1];
   const distPc = Math.hypot(...position);
-  return { k, position, distPc, known, relErr: known ? relErrOfRange(low) : null, streak: known ? selectionStreak(position, low, high) : null };
+  return { k, position, distPc, known, magnitudeKnown: stars.absG[k] < 90, missing: missingOf(stars, k), relErr: known ? relErrOfRange(low) : null, streak: known ? selectionStreak(position, low, high) : null };
 }
 
 /**
@@ -76,38 +85,40 @@ export function longestStreak({ stars, ranges, vp, width, height, eye, maxMag = 
   return best;
 }
 
-/** The lines of the box under a chosen star. nonGaia: its entry of the index (null for a Gaia star); sourceId: string or null. */
+/**
+ * The lines of the box under a chosen star. nonGaia: its entry of the index (null for a Gaia star); sourceId: string or null.
+ * COS-V2-07c: what is missing comes from facts.missing (the data of the star), one line each (MISSING_TEXT). Nothing is said about
+ * variability: the sources of the app at hand (Hipparcos I/239 as downloaded) carry no variability indicator.
+ */
 export function describeStar(facts, { nonGaia = null, sourceId = null } = {}) {
   const name = nonGaia ? `${nonGaia.mainId ?? nonGaia.key}${nonGaia.hip ? ` (HIP ${nonGaia.hip})` : ''}` : sourceId ? `Gaia DR4 ${sourceId}` : `Gaia DR4 star #${facts.k} (source_id not loaded)`;
   const lines = [name];
-  if (!facts.known) {
-    lines.push(`distance ${facts.distPc.toFixed(1)} pc; its uncertainty is unknown${nonGaia ? ` (${nonGaia.sourceName} gives a parallax of ${nonGaia.parallaxMas} mas, no error)` : ''}`);
-    lines.push('Marked by a ring: no spread, no streak and no light are invented for it.');
-    return lines;
-  }
   const s = facts.streak;
-  lines.push(`distance ${facts.distPc.toFixed(1)} pc; 68 % interval ${s.nearPc.toFixed(1)} – ${s.farPc.toFixed(1)} pc (relative error ${(100 * facts.relErr).toFixed(1)} %)`);
-  lines.push(nonGaia ? `The streak points to Earth: that is the line along which the distance was measured (${nonGaia.sourceName}, not Gaia).` : STREAK_EXPLANATION);
+  lines.push(s ? `distance ${facts.distPc.toFixed(1)} pc; 68 % interval ${s.nearPc.toFixed(1)} – ${s.farPc.toFixed(1)} pc (relative error ${(100 * facts.relErr).toFixed(1)} %)` : `distance ${facts.distPc.toFixed(1)} pc`);
+  for (const m of facts.missing ?? []) lines.push(MISSING_TEXT[m]);
+  if (s) lines.push(nonGaia ? `The streak points to Earth: that is the line along which the distance was measured (${nonGaia.sourceName}, not Gaia).` : STREAK_EXPLANATION);
+  if ((facts.missing ?? []).length) lines.push('Marked by a ring: nothing is invented for what is missing.');
   return lines;
 }
 
 /**
- * COS-V2-07b: the ring of a star whose uncertainty is unknown is an annotation over the image (a 2D layer of the page, never in the
- * accumulated light): a thin circle of fixed contrast, always visible, the same on every star.
+ * COS-V2-07b: the ring is an annotation over the image (a 2D layer of the page, never in the accumulated light): a thin circle of
+ * fixed contrast, always visible, the same on every star. COS-V2-07c: it marks a star with a measurement missing (missingOf).
  */
 export const RING_ANNOTATION = Object.freeze({ radiusPx: 7, lineWidthPx: 1.5, colour: 'rgba(235, 238, 245, 0.95)' });
 /**
- * Where the rings go: every star not from Gaia whose uncertainty is unknown (nonGaia entries), when it is drawn now (one of the
- * ranges) and in front of the camera, inside the screen. [{ k, key, x, y }] in CSS px.
+ * Where the rings go: every drawn star (ranges) with a measurement missing, in front of the camera, inside the screen.
+ * [{ k, key, missing, x, y }] in CSS px; key: the name of its nonGaia entry when it has one (optional, for the reports).
  */
-export function ringMarks({ stars, ranges, vp, width, height, nonGaia }) {
+export function ringMarks({ stars, ranges, vp, width, height, nonGaia = null }) {
+  const keyOf = new Map(); for (const e of nonGaia ?? []) keyOf.set(stars.blocks[e.block].first + e.index, e.key);
   const marks = [];
-  for (const e of nonGaia ?? []) {
-    if (e.uncertainty !== 'unknown') continue;
-    const k = stars.blocks[e.block].first + e.index;
-    if (!ranges.some((p) => k >= p.first && k < p.first + p.count)) continue;
-    const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
-    if (p && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height) marks.push({ k, key: e.key, x: p.x, y: p.y });
+  for (const part of ranges) {
+    for (let k = part.first; k < part.first + part.count; k += 1) {
+      const missing = missingOf(stars, k); if (!missing.length) continue;
+      const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
+      if (p && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height) marks.push({ k, key: keyOf.get(k) ?? null, missing, x: p.x, y: p.y });
+    }
   }
   return marks;
 }

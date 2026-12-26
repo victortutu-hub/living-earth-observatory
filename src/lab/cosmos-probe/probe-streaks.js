@@ -80,9 +80,9 @@ export function streakMaterial({ position: aPos, range: aRange, colour: aColour,
  * stretched (no streak, so no "warp" when the camera is away from the Sun), widened after its certainty by certaintySpread
  * (probe-math.js: sharp below 5 % relative distance error, as soft as it gets from 20 %): core and edge x g, peak / g^2 on the
  * three channels alike, so the light and the colour of the point are kept.
- * COS-V2-07b: a star whose uncertainty is unknown (colour.w = 0) is a plain point (no spread), drawn with its own light when its
- * magnitude is known and not at all when it is not (no fixed stand-in light); its ring is an annotation drawn over the image by
- * the probe page, never light (probe-math.js certaintyStyle).
+ * COS-V2-07b/c: a star whose uncertainty is unknown (colour.w = 0) is a plain point (no spread); a star whose magnitude is
+ * unknown (absG > 90) is not drawn at all — no fixed stand-in light, for any star (COS-V2-07c, ?certainty=0 keeps it); the ring
+ * of either is an annotation drawn over the image by the probe page, never light (probe-math.js certaintyStyle).
  */
 const asNode = (x) => (typeof x === 'number' ? float(x) : x);
 const NODE_OPS = Object.freeze({ sub: (a, b) => asNode(a).sub(b), div: (a, b) => asNode(a).div(b), mul: (a, b) => asNode(a).mul(b), add: (a, b) => asNode(a).add(b), clamp: (a, lo, hi) => clamp(asNode(a), lo, hi) });
@@ -105,7 +105,7 @@ function certaintyMaterial({ aPos, aRange, aColour, aAbsG, uViewport, uDpr, weig
     // The certainty: e = sigma_d / d from the range (dist16 / dist50 = 1 / (1 + e)); unknown (colour.w = 0): no spread.
     const known = aColour.w.greaterThan(0.5);
     const g = select(known, certaintySpread(float(1).div(max(aRange.x, 1e-6)).sub(1), NODE_OPS), float(1));
-    const invented = known.not().and(aAbsG.greaterThan(90)); // unknown uncertainty and unknown magnitude: no light at all
+    const invented = aAbsG.greaterThan(90); // magnitude unknown: no light at all (no fixed stand-in), whatever its uncertainty
     const coreG = core.mul(g); const radiusG = radius.mul(g);
     const clip = cameraProjectionMatrix.mul(eye); const hidden = clip.w.lessThan(NEAR_W).or(invented);
     const s = clip.xy.div(clip.w).mul(0.5).add(0.5).mul(uViewport);
