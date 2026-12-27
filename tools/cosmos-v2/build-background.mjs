@@ -1,7 +1,8 @@
 // COS-V2-11: builds the background of Living Cosmos v2 (NOT DEPLOYED; explicitly invoked) from the answers of the archive kept by
 // tools/cosmos-flux-map.mjs (tmp/cos-v2-11/raw) and the level set of the app (tmp/cos-v2-06: records and tiles-check.bin, the
-// source_id of every star). Writes tmp/cos-v2-12b/background/ (background.json, faint.bin, bright.bin; format /2, COS-V2-12b:
-// the flux only, no sums of compressed light) and tmp/cos-v2-12b/map-report.json.
+// source_id of every star). Writes tmp/cos-v2-13/background/ (background.json, faint.bin, bright.bin; format /3, COS-V2-13:
+// with the sums of the squares of the fluxes, for the smoothing: src/cosmos-v2/engine/smooth.js) and tmp/cos-v2-13/map-report.json. It needs
+// the answers of tools/cosmos-v2/fetch-extras.mjs --part flux2 and the published G of the stars (build-star-raw.mjs).
 //
 // The total sky (seen from the Sun, as Gaia DR4 measured it):
 //   faint   per cell (HEALPix level 8): the sums of the archive over the sources with G >= 7.06 or without G;
@@ -17,14 +18,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LEVEL, NSIDE, CELLS, BRIGHT_G, POINT_G, CONE_ARCSEC, CONE_DG, HIP_HP, num } from '../cosmos-flux-map.mjs';
-import { BACKGROUND_FORMAT, cellOfRaDec, cellOfSourceId, fluxOfMag, raDecToGalactic, subtract, brightInBackground } from '../../src/cosmos-v2/engine/background.js';
+import { LEVEL, NSIDE, CELLS, BRIGHT_G, POINT_G, CONE_ARCSEC, CONE_DG, HIP_HP, num, parseCsv } from '../cosmos-flux-map.mjs';
+import { BACKGROUND_FORMAT, cellOfRaDec, cellOfSourceId, fluxOfMag, raDecToGalactic, subtract, brightInBackground, decodeSquares, encodeSquares, starsLeft } from '../../src/cosmos-v2/engine/background.js';
+import { keptRanges } from './fetch-extras.mjs';
+import { RAW_BYTES } from '../../src/cosmos-v2/engine/star-raw.js';
 import { RECORD_BYTES, recordAt } from '../../src/cosmos-v2/engine/levels.js';
 import { BYTE, decodeCoord, decodeLinear } from '../../src/cosmos-v2/engine/tiles.js';
 import { TIERS_PC, tierOfDistance } from '../../src/cosmos-v2/engine/tiers.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
-const OUT = path.join(ROOT, 'tmp', 'cos-v2-12b');
+const OUT = path.join(ROOT, 'tmp', 'cos-v2-13');
 const RAW = path.join(ROOT, 'tmp', 'cos-v2-11', 'raw');
 const LV = path.join(ROOT, 'tmp', 'cos-v2-06');
 const BG = path.join(OUT, 'background');
@@ -88,6 +91,11 @@ async function main() {
   // the cell from the place agrees with the one of the source_id (a check of ang2pixNest; a star near an edge may differ)
   const placeCellAgrees = list.filter((e) => cellOfRaDec(NSIDE, e.ra, e.dec) === e.cell).length; const placeCellOf = list.length; // every DR4 point (G < POINT_G)
 
+  // ---- COS-V2-13: the sums of squares of the light of the cells (asked for G >= POINT_G, so what is left in C.fg now), checked against its sums.
+  const sq = new Float64Array(CELLS); const sums = new Float64Array(CELLS);
+  for (const f of keptRanges('flux2')) for (const r of parseCsv(fs.readFileSync(f, 'utf8'))) { const h = Number(r.h); sq[h] += num(r.f2) ?? 0; sums[h] += num(r.f) ?? 0; }
+  { const [a, b] = [sum(sums), sum(C.fg)]; if (Math.abs(a / b - 1) > 1e-6) throw new Error(`the squares were asked over other stars than the light of the cells: ${a} against ${b}`); }
+
   // ---- The 87 stars not from Gaia and their DR4 counterparts.
   const counterparts = []; const used = new Set(); const corrections = [];
   const ng = index.nonGaia.map((e) => ({ e, cands: readRaw(`cone-${e.key.replace(/[^A-Za-z0-9]+/g, '_')}`).rows.map((r) => ({ id: r.source_id, g: num(r.phot_g_mean_mag), sep: num(r.sep), flux: num(r.phot_g_mean_flux), fbp: num(r.phot_bp_mean_flux) ?? 0, frp: num(r.phot_rp_mean_flux) ?? 0, parallax: num(r.parallax) })).filter((c) => c.g !== null && Math.abs(c.g - e.gMag) < CONE_DG).sort((a, b) => a.sep - b.sep) }));
@@ -101,7 +109,7 @@ async function main() {
     counterparts.push({ key: e.key, hip: e.hip ?? null, gApp: e.gMag, removed: taken.map((c) => ({ id: c.id, g: c.g, sep: Number(c.sep.toFixed(2)), parallax: c.parallax, bright: c.g < BRIGHT_G })), removedOverApp: removed / appFlux, candidates: cands.length });
     for (const c of taken) {
       const b = byId.get(c.id); if (b) { list.splice(list.indexOf(b), 1); byId.delete(c.id); }
-      else { const h = cellOfSourceId(c.id, LEVEL); C.fg[h] -= c.flux; C.fbp[h] -= c.fbp; C.frp[h] -= c.frp; C.n[h] -= 1; C.ng[h] -= 1; corrections.push({ key: e.key, cell: h }); }
+      else { const h = cellOfSourceId(c.id, LEVEL); C.fg[h] -= c.flux; C.fbp[h] -= c.fbp; C.frp[h] -= c.frp; C.n[h] -= 1; C.ng[h] -= 1; sq[h] = Math.max(0, sq[h] - c.flux ** 2); corrections.push({ key: e.key, cell: h }); }
     }
     const nge = { id: null, key: e.key, ra: e.raJ2000, dec: e.decJ2000, g: e.gMag, flux: fluxOfMag(e.gMag, zp.g), fbp: 0, frp: 0, bpRp: null, bV: e.bV ?? null, tier: 255, source: SOURCE.nonGaia, cell: cellOfRaDec(NSIDE, e.raJ2000, e.decJ2000), block: e.block, index: e.index };
     list.push(nge);
@@ -144,7 +152,8 @@ async function main() {
   }
 
   // ---- The stars of the level set, per tier.
-  const tierF = Array.from({ length: NT }, () => new Float64Array(CELLS));
+  const tierF = Array.from({ length: NT }, () => new Float64Array(CELLS)); const tierSq = Array.from({ length: NT }, () => new Float64Array(CELLS));
+  const published = fs.readFileSync(path.join(OUT, 'star-raw', 'star-raw.bin')); if (published.length !== index.counts.stars * RAW_BYTES) throw new Error('star-raw.bin: made for another level set');
   const ids = fs.readFileSync(path.join(LV, 'tiles-check.bin')); const idView = new DataView(ids.buffer, ids.byteOffset, ids.byteLength);
   if (ids.byteLength !== index.counts.stars * 9) throw new Error(`tiles-check.bin: ${ids.byteLength} bytes for ${index.counts.stars} stars (8 for the source_id, then 1 per star)`);
   const ngByPlace = new Map(list.filter((e) => e.source === SOURCE.nonGaia).map((e) => [`${e.block}:${e.index}`, e]));
@@ -166,7 +175,7 @@ async function main() {
       const s = id.toString(); const be = byId.get(s);
       if (be) { be.tier = t; be.drawnFlux = flux; stats.bright += 1; continue; }
       if (g < BRIGHT_G - 0.2) stats.brightNotInList += 1;
-      const h = cellOfSourceId(id, LEVEL); tierF[t][h] += flux; stats.faint += 1;
+      const h = cellOfSourceId(id, LEVEL); tierF[t][h] += flux; stats.faint += 1; const pg = published.readFloatLE(k * RAW_BYTES + 28); tierSq[t][h] += fluxOfMag(Number.isNaN(pg) ? g : pg, zp.g) ** 2; // its published G: the squares are to cancel, the drawn 0.1 mag steps would leave 9 % of a bright star
     }
   }
   log(`level set: ${JSON.stringify(stats)}`);
@@ -191,13 +200,14 @@ async function main() {
   // ---- The files of the app.
   fs.mkdirSync(BG, { recursive: true });
   const cols = [Float32Array.from(totF), bpRp, ...tierF.map((a) => Float32Array.from(a))];
-  const faintBuf = Buffer.alloc(cols.length * CELLS * 4); cols.forEach((a, i) => Buffer.from(a.buffer).copy(faintBuf, i * CELLS * 4)); fs.writeFileSync(path.join(BG, 'faint.bin'), faintBuf);
+  const sqCols = [sq, ...tierSq].map((a) => Uint16Array.from(a, encodeSquares));
+  const faintBuf = Buffer.concat([...cols, ...sqCols].map((a) => Buffer.from(a.buffer))); fs.writeFileSync(path.join(BG, 'faint.bin'), faintBuf);
   const N = list.length; const f32 = new Float32Array(N * 7); const u8 = new Uint8Array(N * 2);
   list.forEach((e, i) => { const v = raDecToGalactic(M, e.ra, e.dec); f32.set([v[0], v[1], v[2], e.g, e.bpRp ?? Number.NaN, e.bV ?? Number.NaN, e.flux], i * 7); u8[i * 2] = e.tier; u8[i * 2 + 1] = e.source; });
   const brightBuf = Buffer.concat([Buffer.from(f32.buffer), Buffer.from(u8.buffer)]); fs.writeFileSync(path.join(BG, 'bright.bin'), brightBuf);
   const meta = {
     format: BACKGROUND_FORMAT, builtAt: new Date().toISOString(), level: LEVEL, nside: NSIDE, cells: CELLS, tiersPc: TIERS_PC, brightG: POINT_G, archiveSplitG: BRIGHT_G, zeroPoints: zp,
-    faint: { file: 'faint.bin', bytes: faintBuf.length, columns: ['flux', 'bpRp', ...TIERS_PC.map((p) => `flux${p}`)], type: 'Float32 LE, one column of `cells` values after the other' },
+    faint: { file: 'faint.bin', bytes: faintBuf.length, columns: ['flux', 'bpRp', ...TIERS_PC.map((p) => `flux${p}`)], type: 'Float32 LE, one column of `cells` values after the other', squares: ['fluxSq', ...TIERS_PC.map((p) => `fluxSq${p}`)], squaresType: 'then Uint16 LE columns: the sum of the squares of the fluxes, as encodeSquares of background.js (its logarithm)' },
     bright: { file: 'bright.bin', bytes: brightBuf.length, count: N, layout: 'Float32 LE x 7 per star [gx, gy, gz (galactic unit vector), G, BP-RP (NaN: none), B-V (NaN: none), G flux e-/s], then Uint8 x 2 per star [tier (255: never drawn one by one), source (0 Gaia DR4, 1 the app not from Gaia, 2 Hipparcos not in DR4)]' },
     sources: { archive: 'ESA Gaia Archive, TAP (gaiadr4.gaia_source, public.hipparcos_newreduction)', release: 'Gaia DR4', units: 'flux: e-/s in G (phot_g_mean_flux), seen from the Sun' },
     provenance: { faint: 'observed (Gaia DR4 G, BP, RP fluxes, summed per cell by the archive)', bright: 'observed (Gaia DR4, one by one)', nonGaia: 'observed (the G of the app: Hipparcos V and V-I, Kervella et al. 2016, the GCNS missing list)', hipparcos: 'reconstructed (Hipparcos Hp, with G and BP-RP from a fit to the Hipparcos stars DR4 has)' },
@@ -205,6 +215,8 @@ async function main() {
   fs.writeFileSync(path.join(BG, 'background.json'), `${JSON.stringify(meta, null, 2)}\n`);
 
   // ---- The report.
+  const quantiles = (on) => { const lit = TIERS_PC.map((_, i) => i).filter((i) => on[i]); const v = []; for (let c = 0; c < CELLS; c += 1) { const f = totF[c] - lit.reduce((s, i) => s + tierF[i][c], 0); if (f > 0) v.push(starsLeft(f, decodeSquares(encodeSquares(sq[c])), lit.reduce((s, i) => s + tierSq[i][c], 0))); } v.sort((a, b) => a - b); const q = (p) => v[Math.floor(p * (v.length - 1))]; return { p01: q(0.01), p10: q(0.1), p50: q(0.5), p90: q(0.9), p99: q(0.99), under400: v.filter((x) => x < 400).length / v.length }; };
+  const starsBehindTheLight = { none: quantiles([false, false, false]), 100: quantiles([true, false, false]), all: quantiles([true, true, true]) }; log(`stars behind the light of a cell: ${JSON.stringify(starsBehindTheLight)}`);
   const brightSum = list.reduce((s, e) => s + e.flux, 0);
   const report = {
     at: new Date().toISOString(), seconds: (Date.now() - t0) / 1000, harvest,
@@ -214,7 +226,7 @@ async function main() {
     bright: { gaia: list.filter((e) => e.source === SOURCE.gaia).length, nonGaia: list.filter((e) => e.source === SOURCE.nonGaia).length, hipparcos: list.filter((e) => e.source === SOURCE.hipparcos).length, flux: brightSum, placeCellAgrees, placeCellOf },
     total: { flux: totalFlux, gMag: zp.g - 2.5 * Math.log10(totalFlux), brightShare: brightSum / totalFlux },
     zeroPoints: zp, counterparts, faintCorrections: corrections, hipFit, hipStats, hipMissing, hipNote, levelSet: stats, combos,
-    files: { faint: faintBuf.length, bright: brightBuf.length },
+    starsBehindTheLight, files: { faint: faintBuf.length, bright: brightBuf.length },
   };
   fs.writeFileSync(path.join(OUT, 'map-report.json'), `${JSON.stringify(report, null, 2)}\n`);
   log(`total G flux ${totalFlux.toExponential(4)} e-/s (G = ${report.total.gMag.toFixed(3)}), bright share ${(report.total.brightShare * 100).toFixed(2)} %`);

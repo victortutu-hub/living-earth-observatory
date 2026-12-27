@@ -170,3 +170,24 @@ of 786,432, and the light missing is 6·10^-8 of the sky.
   the dust seen from Earth.
 - The 23 Hipparcos stars lacking in DR4 have a reconstructed G (rms 0.15 mag).
 - The device pixel ratio is fixed at load; a texture filtered linearly is an interpolation for display between cells of 13.7′.
+
+## The smoothing for the display (COS-V2-13)
+
+The app now uses format `/3`, in `tmp/cos-v2-13/background/`: beside the flux of a cell and of each tier in it, the sum of the squares of the
+fluxes. Where few stars make the light of a cell, the map shows the chance of where they are: on the screen, a mosaic. How many stars a light
+comes from is measured: `N = (sum f)^2 / sum f^2`, over the stars left after the ones drawn one by one are taken away. The noise of that light is
+`1 / sqrt(N)`; a gaussian of variance `s2` (in areas of a cell) brings it to `1 / sqrt(4 pi s2 N)`. The radius is the one that brings it to
+5 %; from 400 stars on, a cell is left as it is. Each cell gives its light to its neighbours by its own radius, so the total is kept
+(`src/cosmos-v2/engine/smooth.js`). The widest radius on the real map is 1.29 degrees. It is a smoothing for the display, said in the legend; the files are not changed.
+`?smooth=0` shows the map without it.
+
+Contrast of the light on the real map, the three tiers on (root mean square of a cell against the 1 degree around it):
+
+| Field | before | after |
+| --- | --- | --- |
+| centre, \|l\| < 10, \|b\| < 4 (dust clouds) | 22.2 % | 22.3 % |
+| above the centre, b from 4 to 12 | 18.4 % | 21.0 % |
+| poor field, l from 190 to 210, b from -70 to -50 | 55.2 % | 1.6 % |
+
+The light of the whole sky changes by less than 1e-9 of itself in the map. Away from the plane the narrow dark lanes are a little softer than
+before: there too the light of a cell comes from few stars, and a sharper edge would be noise. The captures: `tmp/cos-v2-13/background-*.png`.

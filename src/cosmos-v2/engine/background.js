@@ -6,11 +6,14 @@
 //   - the faint light (sources with G >= BRIGHT_G or without G): per HEALPix cell (nested, the level of the map) the summed flux that
 //     the archive computed (tools/cosmos-flux-map.mjs), spread evenly over the cell;
 //   - the bright stars (G < BRIGHT_G, about 22,000 in DR4; the stars Gaia lacks): one point each, at infinity (lod.js).
+// COS-V2-13 (format /3): per cell also the sum of the squares of the fluxes, so that the light left after the subtraction says how many
+// stars it comes from; where they are few it is spread over its neighbours, for the display (smooth.js; the total is kept).
 // The stars of the tiers that are on are taken away: the faint ones from their cell (per tier, the sums of the level set built by
 // tools/cosmos-v2/build-background.mjs, cell from the source_id), the bright ones star by star.
 import { G_ZERO, lumaOf } from './light.js';
+import { NOISE, createSmoother, sigmaDeg, starsBehind, varianceFor } from './smooth.js';
 
-export const BACKGROUND_FORMAT = 'luminomorphism.cosmos-v2-background/2';
+export const BACKGROUND_FORMAT = 'luminomorphism.cosmos-v2-background/3';
 export const BRIGHT_G = 7.06;
 
 // ---- HEALPix, nested (Gorski et al. 2005; healpix_base ang2pix_nest_z_phi). The cell of a Gaia source is source_id >> (35 + 2 (12 - L)).
@@ -108,6 +111,13 @@ export const SKY_STAR_PC = 1000;
 /** M_G to give a star of apparent G so that it has its light at SKY_STAR_PC (streaks.js: m = M_G + 5 log10(d / 10)). */
 export const skyAbsG = (g) => g - 5 * Math.log10(SKY_STAR_PC / 10);
 
+// ---- COS-V2-13: the sums of squares, on 16 bits each (their logarithm: a step of 0.06 %, far finer than the noise needs).
+const SQ_LN_MAX = 40; const SQ_STEP = SQ_LN_MAX / 65534;
+export const encodeSquares = (v) => (v > 1 ? Math.min(65535, 1 + Math.round(Math.log(v) / SQ_STEP)) : 0);
+export const decodeSquares = (q) => (q === 0 ? 0 : Math.exp((q - 1) * SQ_STEP));
+/** The stars behind the light left in a cell: flux f, its sum of squares as the total minus what the tiers on took (never under a thousandth of the total: the rounding). */
+export const starsLeft = (f, total2, drawn2) => starsBehind(f, Math.max(total2 - drawn2, total2 * 1e-3));
+
 // ---- The background of a session: the files of tools/cosmos-v2/build-background.mjs, recomputed when the tiers change.
 /** A number as a half float (IEEE 754 binary16 bits, rounded; no infinities: the largest half instead). */
 export const toHalf = (() => {
@@ -120,6 +130,7 @@ export const toHalf = (() => {
   };
 })();
 
+const lumaSum = (rgb) => { let s = 0; for (let c = 0; c < rgb[0].length; c += 1) s += lumaOf(rgb[0][c], rgb[1][c], rgb[2][c]); return s; };
 /**
  * meta: background.json; faint, bright: ArrayBuffers of faint.bin and bright.bin; matrix: ICRS -> galactic of the level index;
  * colourOf(bpRp | null), colourOfBV(bV): linear sRGB (cosmos-colour.js, as the stars). Returns { recompute(on) -> stats, texture:
@@ -128,10 +139,13 @@ export const toHalf = (() => {
  * luminance 1, from the flux columns of the same file. A texel has the light of the cell of its centre: the map of the whole sky holds
  * the flux of its cells within 0.004 % (texelSolidAngles; docs/cosmos-v2-light.md).
  */
-export function createBackground(meta, faint, bright, { matrix, colourOf, colourOfBV, texW = 2048, texH = 1024 }) {
+export function createBackground(meta, faint, bright, { matrix, colourOf, colourOfBV, texW = 2048, texH = 1024, smooth: smoothed = true }) {
   if (meta.format !== BACKGROUND_FORMAT) throw new Error(`background: format ${meta.format}, expected ${BACKGROUND_FORMAT}`);
   const n = meta.cells; const col = (i) => new Float32Array(faint, i * n * 4, n);
   const nt = meta.tiersPc.length; const F = col(0); const bpRp = col(1); const tierF = Array.from({ length: nt }, (_, t) => col(2 + t));
+  const sq = (i) => new Uint16Array(faint, n * 4 * (2 + nt) + i * n * 2, n); const F2 = sq(0); const tierF2 = Array.from({ length: nt }, (_, t) => sq(1 + t));
+  const squares = Float64Array.from({ length: 65536 }, (_, q) => decodeSquares(q));
+  const smoother = smoothed ? createSmoother(meta.nside) : null; const spreadBy = new Float32Array(n); const rgbOf = [0, 1, 2].map(() => new Float64Array(n)); const rgbTo = smoothed ? [0, 1, 2].map(() => new Float64Array(n)) : rgbOf;
   const colour = new Float32Array(n * 3);
   for (let c = 0; c < n; c += 1) { const rgb = colourOf(Number.isFinite(bpRp[c]) ? bpRp[c] : null); colour[c * 3] = rgb[0]; colour[c * 3 + 1] = rgb[1]; colour[c * 3 + 2] = rgb[2]; }
   const cells = texelCells(texW, texH, meta.nside, matrix);
@@ -152,7 +166,14 @@ export function createBackground(meta, faint, bright, { matrix, colourOf, colour
   function recompute(on) {
     const fl = subtract(F, tierF, on, bg);
     for (let c = 0; c < n; c += 1) bg[c] *= toUnits;
-    for (let c = 0; c < n; c += 1) { const v = bg[c]; for (let k = 0; k < 3; k += 1) cellHalf[c * 4 + k] = toHalf(v * colour[c * 3 + k]); cellHalf[c * 4 + 3] = 0x3c00; }
+    for (let c = 0; c < n; c += 1) { const v = bg[c]; for (let k = 0; k < 3; k += 1) rgbOf[k][c] = v * colour[c * 3 + k]; }
+    const lit = tierF2.filter((_, i) => on[i]); let cellsSpread = 0; let widest = 0;
+    if (smoother) {
+      for (let c = 0; c < n; c += 1) { let d = 0; for (const t of lit) d += squares[t[c]]; const v = varianceFor(starsLeft(bg[c] / toUnits, squares[F2[c]], d)); spreadBy[c] = v; if (v > 0) { cellsSpread += 1; if (v > widest) widest = v; } }
+      smoother.smooth(rgbOf, spreadBy, rgbTo);
+    }
+    const before = lumaSum(rgbOf); const after = lumaSum(rgbTo); const smoothing = smoother ? { noise: NOISE, cellsSpread, cells: n, widestDeg: sigmaDeg(widest, meta.nside), fluxChange: after / before - 1 } : null;
+    for (let c = 0; c < n; c += 1) { for (let k = 0; k < 3; k += 1) cellHalf[c * 4 + k] = toHalf(rgbTo[k][c]); cellHalf[c * 4 + 3] = 0x3c00; }
     for (let t = 0; t < cells.length; t += 1) { const c = cells[t] * 4; const o = t * 4; data[o] = cellHalf[c]; data[o + 1] = cellHalf[c + 1]; data[o + 2] = cellHalf[c + 2]; data[o + 3] = 0x3c00; }
     let bFluxBg = 0; let bFluxDrawn = 0; let starsBg = 0;
     for (let i = 0; i < N; i += 1) { const inBg = brightInBackground(tier[i], on); weight[i] = inBg ? 1 : 0; if (inBg) { bFluxBg += flux[i]; starsBg += 1; } else { bFluxDrawn += flux[i]; } }
@@ -161,8 +182,8 @@ export function createBackground(meta, faint, bright, { matrix, colourOf, colour
       on: on.slice(),
       flux: { total, drawn: fl.drawn + bFluxDrawn, background: fl.sum + bFluxBg, error: (fl.drawn + bFluxDrawn + fl.sum + bFluxBg - total) / total },
       negative: { cells: fl.negative, deficitShare: fl.deficit / total },
-      brightInBackground: starsBg, brightStars: N,
+      brightInBackground: starsBg, brightStars: N, smoothing,
     };
   }
-  return { recompute, texture: { data, w: texW, h: texH, cellSr: cellSolidAngle(meta.nside) }, stars: { dir, absG, colour: sc, weight }, meta, tier, source };
+  return { recompute, cellLight: rgbTo, texture: { data, w: texW, h: texH, cellSr: cellSolidAngle(meta.nside) }, stars: { dir, absG, colour: sc, weight }, meta, tier, source };
 }

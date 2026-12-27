@@ -134,7 +134,7 @@ export function dustLines(dust) {
   const lines = [];
   if (f.outsideLaw && dust.red !== false && !f.colourUnknown) lines.push(`Interstellar dust: A_G = ${mag(dust.ag)} mag; the Gaia extinction law is extrapolated for a star this red (uncertain by ${upTo})`);
   else lines.push(`Interstellar dust: A_G = ${mag(dust.ag)} mag (${DUST_SOURCE})`);
-  if (f.colourUnknown) lines.push(`Colour unknown: the dust is computed for a typical colour of a star this bright (uncertain by ${upTo})`);
+  if (f.colourUnknown) lines.push(`No Gaia colour: the dust is computed for a typical colour of a star this bright (uncertain by ${upTo})`);
   else if (f.outsideLaw && dust.red === false) lines.push('Bluer than the range of the Gaia extinction law: the law is held at its edge');
   if (f.doubtful) lines.push('Extinction doubtful: without this much dust the star would have a colour no star of its brightness has near the Sun (the map may put too much dust in front of it)');
   if (f.nearerThanMap) lines.push('Nearer than 68.8 pc, where the map gives only a total: that dust is spread evenly from the Sun (most of it is probably not there)');

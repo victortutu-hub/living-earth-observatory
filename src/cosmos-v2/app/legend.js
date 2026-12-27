@@ -3,12 +3,16 @@
 import { LEGEND, dustLegend } from '../engine/session.js';
 import { EXPOSURE, PSF } from '../engine/light.js';
 
+/** COS-V2-13: the three words always shown; the sentences open with "More". */
+export const SHORT = Object.freeze({ sharp: 'Sharp', soft: 'Soft', ring: 'Ring' });
 export const PUBLIC = Object.freeze({
   sharp: 'Sharp point: its distance is known to better than 5 %',
   soft: 'Soft glow: its distance is less certain',
   ring: 'Ring: a measurement is missing (click it to see which)',
   click: 'Click a star to see how far away it may be: a short line pointing towards Earth.',
   background: 'The faint glow of the Milky Way is the light of all the other stars Gaia measured, those not drawn one by one. Near the Sun it is the sky seen from Earth; seen from far away it is an approximation: that light is treated as coming from infinitely far.',
+  smoothed: 'Where only a few stars make this glow it is smoothed for the display, over a wider patch the fewer they are; its total light is kept.',
+  outline: 'The thin outline is the edge of the largest depth that is on: a drawn line, not light.',
   light: 'Each star shines in proportion to its measured light, and all the light adds up as it does in the sky. The exposure follows the view, like a camera on automatic.',
 });
 const PUBLIC_DUST = Object.freeze({
@@ -21,7 +25,8 @@ const PUBLIC_DUST = Object.freeze({
 export function backgroundDebug(meta, stats) {
   const on = stats ? stats.on.map((v, i) => (v ? meta.tiersPc[i] : null)).filter(Boolean).join('+') || 'none' : '?';
   const err = stats ? `${(stats.flux.error * 100).toFixed(4)} %` : '?';
-  return `background: Gaia DR4 G flux per HEALPix level ${meta.level} cell (G >= ${meta.brightG}) + ${meta.bright.count} bright stars as points at infinity, minus the stars of the tiers on (${on}); flux kept to ${err}; negative cells ${stats?.negative.cells ?? '?'} set to 0`;
+  const sm = stats?.smoothing; const smoothed = sm ? `; smoothed for the display: cells of fewer than ${Math.ceil(1 / sm.noise ** 2)} effective stars spread until their noise is ${100 * sm.noise} % (${sm.cellsSpread} cells, up to ${sm.widestDeg.toFixed(1)} deg), total changed by ${sm.fluxChange.toExponential(1)}` : '; not smoothed';
+  return `background: Gaia DR4 G flux per HEALPix level ${meta.level} cell (G >= ${meta.brightG}) + ${meta.bright.count} bright stars as points at infinity, minus the stars of the tiers on (${on}); flux kept to ${err}; negative cells ${stats?.negative.cells ?? '?'} set to 0${smoothed}`;
 }
 /** The rows ({ kind: 'sharp' | 'soft' | 'ring', text }) and the notes (strings) of the legend. */
 /** COS-V2-12: the technical line of the light (?debug=1). post: hdr.js state. */
@@ -35,5 +40,5 @@ export function legendTexts({ dustMode, debug = false, background = null, stats 
       notes: [LEGEND.click, dustLegend(dustMode), ...(background ? [backgroundDebug(background, stats)] : []), lightDebug(post)] };
   }
   return { rows: [{ kind: 'sharp', text: PUBLIC.sharp }, { kind: 'soft', text: PUBLIC.soft }, { kind: 'ring', text: PUBLIC.ring }],
-    notes: [PUBLIC.click, PUBLIC_DUST[dustMode] ?? PUBLIC_DUST.camera, ...(background ? [PUBLIC.background] : []), PUBLIC.light] };
+    notes: [PUBLIC.click, PUBLIC_DUST[dustMode] ?? PUBLIC_DUST.camera, ...(background ? [PUBLIC.background, PUBLIC.smoothed] : []), PUBLIC.light, PUBLIC.outline] };
 }

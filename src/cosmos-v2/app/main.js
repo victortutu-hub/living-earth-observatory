@@ -5,10 +5,15 @@
 // or off; only 100 pc at the start; 300 pc only on a wide screen), the legend, and the probe's panel of a chosen star.
 // The engine is src/cosmos-v2/engine/ (shared with the lab probe); the places of the data are in config.js.
 //
-// Query: ?debug=1 (the technical lines on the screen)  ?backend=webgl2 (force the fallback)  ?dust=0 | ?dustpath=sun (as the legend says)
+// COS-V2-13: the app opens near the Sun, looking at the galactic centre (opening.js); a chosen star opens its panel (star-panel.js), a depth
+// its sheet (tier-sheet.js); the first image is the light of the whole sky, the stars then come out of it.
+//
+// Query: ?star=<name | HIP n | Gaia DR4 number>, else ?view=<longitude>,<degrees above the plane>,<pc from the Sun>: opens there
+//        ?debug=1 (the technical lines on the screen)  ?backend=webgl2 (force the fallback)  ?dust=0 | ?dustpath=sun (as the legend says)
 //        ?tiers=100,200,300 (the tiers on at the start)
 //        ?light=cinematic (the cinematic look on at the start)  ?stars=<n> (the most stars drawn one by one, fixed: no adapting)
 //        ?times=1 (the GPU's own timers on, for the runner: they cost time)
+//        ?smooth=0 (the background as measured, not smoothed: for the comparison)
 //        ?hdr=half|float (the numbers of the HDR image; half floats unless asked)
 // COS-V2-12: the light is physical (engine/light.js): flux added linearly, one exposure and one curve on the finished image.
 // For the runner (tools/cosmos-v2/run-app.mjs): window.__cosmosV2 = { state, ready, setTiers(on), measure(frames), view(), pick(arg), setView(v),
@@ -17,13 +22,17 @@
 import { BUDGET, BUDGET_MIN, DATA, NARROW_MAX_PX } from './config.js';
 import { DEFAULT_ON, forScreen, stripCaption, tierButtons, toggleTier } from './tier-strip.js';
 import { inBand, placeLabels, ringLabel, ringsFor, ringsOnScreen } from './rings.js';
-import { FLIGHT_MS, distanceAt, largestOn, wholeDistance, wholeInView } from './whole-sphere.js';
+import { FLIGHT_MS, largestOn, outlineOf, wholeDistance, wholeInView } from './whole-sphere.js';
+import { OPENING, askedView, cameraOf, ease, fovFor, orbitBetween, orbitOfStar, sameOrbit } from './opening.js';
+import { createStarPanel } from './star-panel.js';
+import { createStarSource } from './star-source.js';
+import { createTierSheet } from './tier-sheet.js';
 import { CINEMATIC, NEUTRAL, cinematicLabel, contrastOf, fluxScale } from '../engine/light.js';
 import { createStarBudget } from '../engine/star-budget.js';
 import { NO_CACHE, coloursOf, dustPlan, frameTimes, getter, openLevels, orbitView } from '../engine/session.js';
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { createBackground } from '../engine/background.js';
-import { legendTexts } from './legend.js';
+import { SHORT, legendTexts } from './legend.js';
 import { createPicking } from '../engine/picking.js';
 import { TIERS_PC } from '../engine/tiers.js';
 import { projectPoint } from '../engine/select.js';
@@ -33,7 +42,7 @@ const debug = q.get('debug') === '1';
 const $ = (id) => document.getElementById(id);
 const fixedStars = Number(q.get('stars')) || null; let budget = fixedStars ?? BUDGET;
 const lines = [];
-const state = { status: 'loading', backend: null, dustMode: null, tiers: null, drawn: null, firstFrameMs: null, error: null, notes: [] };
+const state = { status: 'loading', backend: null, dustMode: null, tiers: null, drawn: null, firstFrameMs: null, opening: [], error: null, notes: [] };
 let resolveReady; const ready = new Promise((r) => { resolveReady = r; });
 window.__cosmosV2 = { state, ready };
 function say(text) {
@@ -43,24 +52,22 @@ function say(text) {
 }
 function status(text) { $('cv2Status').textContent = text ?? ''; $('cv2Status').hidden = !text; }
 
-// ---- The camera: an orbit around the Sun. The start of the mockup: from above the galactic plane (the rings are ellipses 0.62 as
-// high as wide, so 38 degrees up), on the side away from the galactic centre. A field of 30 degrees: the mockup is drawn nearly without
-// perspective. COS-V2-12b: as far away as the whole sphere of the largest tier needs (whole-sphere.js; until then the 100 pc ring at 95 %
-// of the width, which cut the sphere above and below).
-const FOV_DEG = 30; const EL0 = Math.asin(0.62); const AZ0 = Math.PI;
-let width = innerWidth; let height = innerHeight; let narrow = width <= NARROW_MAX_PX;
+// ---- The camera: an orbit around the Sun (or around a star, for a link to it). COS-V2-13: it opens at opening.js OPENING; the whole sphere of
+// the largest tier is seen from above the plane, as in the mockup (the rings are ellipses 0.62 as high as wide, so 38 degrees up).
+const EL0 = Math.asin(0.62); const DIST_MAX = 2500;
+let width = innerWidth; let height = innerHeight; const isNarrow = () => width <= NARROW_MAX_PX; let narrow = isNarrow();
 const dpr = Math.min(Math.round((devicePixelRatio || 1) * 100) / 100, 2);
-const lens = () => ({ fovDeg: FOV_DEG, aspect: width / height }); const DIST_MAX = 2500;
-const orbit = { az: AZ0, el: EL0, dist: 0 };
-function viewOf(o = orbit) {
-  const p = [o.dist * Math.cos(o.el) * Math.cos(o.az), o.dist * Math.cos(o.el) * Math.sin(o.az), o.dist * Math.sin(o.el)];
-  const n = Math.hypot(...p); return { position: p, forward: p.map((v) => -v / n), fovDeg: FOV_DEG };
-}
+const lens = () => ({ fovDeg: fovFor(width / height), aspect: width / height });
+const link = askedView(q); const orbit = { ...link.orbit };
+const viewOf = (o = orbit) => ({ ...cameraOf(o), fovDeg: lens().fovDeg });
 
 // ---- The tiers on.
 const asked = (q.get('tiers') ?? '').split(',').map(Number).filter((v) => TIERS_PC.includes(v));
 let tierOn = forScreen(asked.length ? TIERS_PC.map((pc) => asked.includes(pc)) : DEFAULT_ON.slice(), { narrow });
-orbit.dist = wholeDistance(largestOn(tierOn, TIERS_PC) ?? TIERS_PC[0], lens());
+const wholeOrbit = (from = orbit) => ({ ...from, at: OPENING.at, dist: wholeDistance(largestOn(tierOn, TIERS_PC) ?? TIERS_PC[0], lens()) });
+/** Where the camera is: 'opening', 'whole' (the sphere of the largest tier), 'free' (the visitor or a link put it there). */
+let place = link.kind === 'opening' ? 'opening' : 'free';
+if (place === 'opening' && (largestOn(tierOn, TIERS_PC) ?? 0) > TIERS_PC[0]) { Object.assign(orbit, { ...wholeOrbit(), el: EL0 }); place = 'whole'; } // a link with deeper tiers on
 
 // ---- The overlay: the distance rings and the Sun (annotations, never light), and their labels.
 const ringCanvas = $('cv2Rings'); const ratio = devicePixelRatio || 1;
@@ -70,7 +77,7 @@ const today = new Date(); let placed = []; let boxes = []; let boxesAt = -1e9; l
 /** What a label must not cover: the controls and the texts of the page (measured again at most 4 times a second). */
 function obstacles() {
   const now = performance.now(); if (now - boxesAt < 250) return boxes; boxesAt = now;
-  boxes = [...document.querySelectorAll('#cv2Head > *, #cv2Top > *, #cv2Light, #cv2Look, #cv2Sources, #cv2Legend, #cv2Depth > *, #cv2Selection')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
+  boxes = [...document.querySelectorAll('#cv2Head > *, #cv2Top > *, #cv2Light, #cv2Look, #cv2Sources, #cv2Legend, #cv2Depth > *, #cv2Sheet')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
   return boxes;
 }
 function drawOverlay(r) {
@@ -83,6 +90,10 @@ function drawOverlay(r) {
     for (const p of ring.points) { if (!p) { pen = false; continue; } if (pen) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); pen = true; }
     ctx.stroke();
   }
+  // COS-V2-13: the outline of the sphere of the largest tier on: a thin line, an annotation as the rings are
+  const edge = largestOn(tierOn, TIERS_PC); const outline = edge === null || !currentView ? [] : outlineOf(currentView.position, edge);
+  if (outline.length) { ctx.strokeStyle = 'rgba(238, 241, 255, 0.34)'; ctx.beginPath(); let pen = false; for (const p of outline) { const s = projectPoint(vp, ...p, width, height); if (!s) { pen = false; continue; } if (pen) ctx.lineTo(s.x, s.y); else ctx.moveTo(s.x, s.y); pen = true; } ctx.stroke(); }
+  state.outline = outline.length ? edge : null;
   const sun = projectPoint(vp, 0, 0, 0, width, height);
   // COS-V2-12: the labels apart from each other, from the controls and from the band of the Milky Way; a line to the ring when away from it
   ctx.font = '12px Inter, system-ui, sans-serif'; const size = (ring) => { const l = words(ring.pc); return { w: Math.ceil(ctx.measureText(`${l.pc} · ${l.text}`).width * 1.04) + 16, h: 20 }; };
@@ -98,6 +109,8 @@ function drawOverlay(r) {
     ctx.fillStyle = '#fff4e0'; ctx.beginPath(); ctx.arc(sun.x, sun.y, 5, 0, 2 * Math.PI); ctx.fill();
     const el = document.createElement('div'); el.className = 'cv2-sun-label'; el.textContent = 'Sun'; el.style.left = `${Math.round(sun.x + 14)}px`; el.style.top = `${Math.round(sun.y + 8)}px`; labels.push(el);
   }
+  const c = state.chosenStar; const chosen = c ? projectPoint(vp, ...c.position, width, height) : null; // the chosen star, marked and named
+  if (chosen) { ctx.strokeStyle = 'rgba(238, 241, 255, 0.6)'; ctx.beginPath(); ctx.arc(chosen.x, chosen.y, 16, 0, 2 * Math.PI); ctx.stroke(); const el = document.createElement('div'); el.className = 'cv2-sun-label'; el.textContent = c.name; el.style.left = `${Math.round(chosen.x + 20)}px`; el.style.top = `${Math.round(chosen.y - 10)}px`; labels.push(el); }
   $('cv2RingLabels').replaceChildren(...labels);
   state.rings = rings.map((x, i) => ({ pc: x.pc, year: words(x.pc).text, label: placed[i] ? { x: placed[i].box.x, y: placed[i].box.y, w: placed[i].box.w, h: placed[i].box.h } : null }));
 }
@@ -112,14 +125,16 @@ function showLegend(dustMode) {
     soft: svg('<defs><radialGradient id="cv2Soft"><stop offset="0" stop-color="#eef1ff" stop-opacity="0.75"/><stop offset="1" stop-color="#eef1ff" stop-opacity="0"/></radialGradient></defs><circle cx="14" cy="8" r="7.5" fill="url(#cv2Soft)"/>'),
     ring: svg('<circle cx="14" cy="8" r="5.5" fill="none" stroke="#eef1ff" stroke-width="1.2"/>'),
   };
+  const key = $('cv2LegendKey'); key.replaceChildren(...texts.rows.map((x) => { const e = document.createElement('span'); e.className = 'cv2-key'; e.innerHTML = icons[x.kind].replaceAll('cv2Soft', 'cv2SoftKey'); e.append(SHORT[x.kind]); return e; }));
   const rows = texts.rows.map((x) => [icons[x.kind], x.text]);
   const box = $('cv2LegendRows'); box.replaceChildren();
   for (const [icon, text] of rows) { const row = document.createElement('div'); row.className = 'cv2-legend-row'; row.innerHTML = icon; const t = document.createElement('span'); t.textContent = text; row.append(t); box.append(row); }
   for (const text of texts.notes) { const n = document.createElement('div'); n.className = 'cv2-legend-note'; n.textContent = text; box.append(n); }
-  if (narrow) $('cv2Legend').open = false;
   state.legend = { rows: texts.rows.map((x) => x.text), notes: texts.notes.slice() };
 }
-let onTiers = null;
+$('cv2More').addEventListener('click', () => { const open = $('cv2LegendRows').hidden; $('cv2LegendRows').hidden = !open; $('cv2More').textContent = open ? 'Less' : 'More'; $('cv2More').setAttribute('aria-expanded', String(open)); boxesAt = -1e9; });
+let onTiers = null; let sheet = null;
+function switchTier(i) { const t = toggleTier(tierOn, i, { narrow }); if (t.refused) { showStrip(t.refused); return; } tierOn = t.on; showStrip(); onTiers?.(t.on[i]); }
 function showStrip(message = null) {
   const host = $('cv2Tiers'); host.replaceChildren();
   tierButtons(tierOn, { narrow }).forEach((b, i) => {
@@ -127,20 +142,16 @@ function showStrip(message = null) {
     el.setAttribute('aria-pressed', String(b.on)); el.dataset.tier = String(b.pc);
     el.append(b.label); if (b.note) { const s = document.createElement('small'); s.textContent = b.note; el.append(s); }
     if (!b.available) { el.setAttribute('aria-disabled', 'true'); el.title = b.reason; }
-    el.addEventListener('click', () => {
-      const t = toggleTier(tierOn, i, { narrow });
-      if (t.refused) { showStrip(t.refused); return; }
-      tierOn = t.on; showStrip(); onTiers?.(t.on[i]);
-    });
+    el.addEventListener('click', () => { switchTier(i); $('cv2Tiers').children[i].focus(); });
     host.append(el);
   });
-  $('cv2Caption').textContent = message ?? stripCaption(tierOn);
+  $('cv2Caption').textContent = message ?? stripCaption(tierOn); sheet?.refresh();
 }
 function showSources(index) {
   const box = $('cv2Sources'); box.replaceChildren();
   const h = document.createElement('div'); h.className = 'cv2-caps'; h.textContent = 'Sources';
   const ul = document.createElement('ul');
-  for (const s of [...(index.sources?.values ?? []), 'Edenhofer et al. 2024, 3D dust map (the dust of the camera line)', 'Gaia DR4: the light of all its stars, summed by the ESA Gaia Archive (the glow of the background)', 'Hipparcos (van Leeuwen 2007): the bright stars Gaia lacks, in the background']) { const li = document.createElement('li'); li.textContent = s; ul.append(li); }
+  for (const s of [...(index.sources?.values ?? []), 'Edenhofer et al. 2024, 3D dust map (the dust of the camera line)', 'Gaia DR4: the light of all its stars, summed by the ESA Gaia Archive (the glow of the background), smoothed for the display where few stars make it, its total kept', 'Hipparcos (van Leeuwen 2007): the bright stars Gaia lacks, in the background']) { const li = document.createElement('li'); li.textContent = s; ul.append(li); }
   const p = document.createElement('div'); p.textContent = `Data: ${DATA.provenance}.`;
   box.append(h, ul, p);
   const btn = $('cv2SourcesButton');
@@ -173,27 +184,26 @@ async function start() {
     const meta = await get('background-meta', new URL('background.json', DATA.background), 'json');
     const [faint, bright, cosmosMeta] = await Promise.all([get('background-faint', new URL(meta.faint.file, DATA.background), 'arrayBuffer'), get('background-bright', new URL(meta.bright.file, DATA.background), 'arrayBuffer'), get('meta-bg', new URL('cosmos-meta.json', DATA.assets), 'json')]);
 
-    bg = createBackground(meta, faint, bright, { matrix: index.matrixIcrsToGalactic, ...coloursOf(cosmosMeta) });
+    bg = createBackground(meta, faint, bright, { matrix: index.matrixIcrsToGalactic, ...coloursOf(cosmosMeta), smooth: q.get('smooth') !== '0' });
     legendBackground = meta;
   } catch (e) { const note = `the background could not be loaded: ${e.message}`; state.notes.push(note); say(`WARNING: ${note}`); state.background = { error: e.message }; }
-  function applyBackground() {
+  function applyBackground(on = tierOn) {
     if (!bg) return;
-    const t0 = performance.now(); const stats = bg.recompute(tierOn);
+    const t0 = performance.now(); const stats = bg.recompute(on);
     r.setSkyMap(bg.texture.data, bg.texture.w, bg.texture.h, bg.texture.cellSr); r.setSkyStars(bg.stars);
     state.background = { ...stats, recomputeMs: performance.now() - t0 }; legendStats = stats; if (debug) showLegend(plan.dustMode);
   }
-  applyBackground(); postState = () => r.post?.state ?? null;
+  postState = () => r.post?.state ?? null;
   say(`Living Cosmos v2 (COS-V2-12b) · ${r.backend} · ${width}x${height} CSS px, DPR ${dpr} · budget ${BUDGET.toLocaleString('en-US')} · data: ${DATA.provenance}`);
   showLegend(plan.dustMode); showSources(index);
   r.setShells(tierOn); showStrip();
 
   let view = viewOf(); currentView = view; let dirty = true; let paused = false; let loading = null; let again = false; let showTimer = 0; let timing = false; let held = false; let newView = false;
+  let flight = null; let userMoved = link.kind !== 'opening';
   const stars = createStarBudget({ max: BUDGET, min: BUDGET_MIN }); state.stars = stars.state;
   const picking = createPicking({ r, stars: lv.stars, canvas, width, height, view, nonGaia: index.nonGaia, sourceIdOf: lv.sourceIdOf, state, show: lv.show, certainty: true,
     incomplete: index.nonGaiaChain?.incomplete ?? [], listen: false, layerId: 'cv2Annotations', boxId: 'cv2Selection',
-    boxStyle: narrow
-      ? { position: 'fixed', left: '20px', right: '20px', top: '126px', padding: '10px 14px', font: '13px/1.45 system-ui, sans-serif', color: '#eef1ff', background: 'rgba(11, 13, 26, 0.94)', border: '1px solid rgba(238, 241, 255, 0.14)', borderRadius: '12px', zIndex: 11, pointerEvents: 'none' }
-      : { position: 'fixed', right: '40px', bottom: '34px', maxWidth: '460px', padding: '10px 14px', font: '13px/1.45 system-ui, sans-serif', color: '#eef1ff', background: 'rgba(11, 13, 26, 0.94)', border: '1px solid rgba(238, 241, 255, 0.14)', borderRadius: '12px', zIndex: 11, pointerEvents: 'none' } });
+    showBox: false, onChoice: (c) => chosen(c) });
   const record = (c) => {
     state.drawn = { tiers: TIERS_PC.filter((_, i) => tierOn[i]), stars: Math.round(c.stars), instances: c.instances, blobs: c.blobs, missing: c.missing, lightMissing: c.lightMissing,
       overBudget: c.overBudget ?? false, cutBlocks: r.cutBlocks.length, nearHidden: r.nearHidden, requests: c.requests ?? null };
@@ -213,7 +223,7 @@ async function start() {
   /** turnedOn: the visitor switched a tier on (then the camera goes back to see its whole sphere, or the button offers it). */
   onTiers = async (turnedOn = false) => {
     r.setShells(tierOn); applyBackground(); state.tiers = TIERS_PC.filter((_, i) => tierOn[i]); dirty = true;
-    if (turnedOn && !userMoved) toWhole(); else if (turnedOn) offered = true;
+    if (turnedOn && !userMoved) toWhole();
     showWhole(); await load();
   };
 
@@ -229,24 +239,41 @@ async function start() {
   $('cv2Cinematic').addEventListener('click', () => { setCinematic(!cinematic); });
   setCinematic(q.get('light') === 'cinematic');
 
+  // ---- COS-V2-13: the panel of a chosen star and the sheet of a depth.
+  const get = getter(createRequestRuntime({ cache: NO_CACHE }), 'cosmos-v2-panel');
+  const source = createStarSource({ get, urls: DATA, levelsBuiltAt: index.builtAt, nonGaiaAt: picking.nonGaiaAt, incompleteOf: picking.incompleteOf });
+  const panel = createStarPanel({ onClose: () => { dirty = true; } }); let choice = 0;
+  async function chosen(c) {
+    choice += 1; const mine = choice; state.chosenStar = null; if (!c) { panel.close(); dirty = true; return; } panel.open(); state.panel = null;
+    try {
+      const model = await source.model(c.k, c.facts, c.sourceId); if (mine !== choice) return; state.panel = { k: c.k, name: model.name.text }; state.chosenStar = { k: c.k, name: model.name.text, position: c.facts.position };
+      dirty = true; if (panel.box.open) panel.show(model);
+    } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${e.message}. Choose the star again to try once more.`); } }
+  }
+  get('tier-facts', new URL('../data/tier-facts.json', import.meta.url), 'json').then((facts) => {
+    sheet = createTierSheet({ facts, tiers: () => tierButtons(tierOn, { narrow }), toggle: switchTier, onToggle: (on) => { $('cv2About').setAttribute('aria-expanded', String(on)); boxesAt = -1e9; dirty = true; } }); $('cv2About').hidden = false;
+    $('cv2About').addEventListener('click', () => { if (sheet.openAt === null) sheet.open(Math.max(0, tierOn.lastIndexOf(true))); else sheet.close(); });
+  }).catch((e) => { state.notes.push(`the sheets of the depths could not be loaded: ${e.message}`); say(`WARNING: tier facts: ${e.message}`); });
+
   // ---- COS-V2-12b: the whole sphere of the largest tier in the view (whole-sphere.js). Switching a tier on moves the camera back there,
   // smoothly (at once with prefers-reduced-motion), unless the visitor has moved it: then a button offers it.
-  let flight = null; let userMoved = false; let offered = false;
-  const showWhole = () => { const pc = largestOn(tierOn, TIERS_PC); $('cv2Whole').hidden = !(offered && userMoved && !flight && pc !== null && !wholeInView(orbit.dist, pc, lens())); };
-  function toWhole() {
-    const pc = largestOn(tierOn, TIERS_PC); if (pc === null) return; const to = wholeDistance(pc, lens()); offered = false;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { flight = null; orbit.dist = to; moved(); } else flight = { from: orbit.dist, to, t0: performance.now(), view: viewOf({ ...orbit, dist: to }) };
+  // COS-V2-13: the button is there from the start; "Back to the Sun" goes back to the very view of the opening.
+  const showWhole = () => { const pc = largestOn(tierOn, TIERS_PC); const at = flight ? flight.to : orbit; const out = pc !== null && at.at.every((v) => v === 0) && wholeInView(at.dist * 1.000001, pc, lens()); $('cv2Whole').hidden = pc === null || out; $('cv2Back').hidden = sameOrbit(at, OPENING); };
+  function flyTo(to, where) {
+    place = where; if (matchMedia('(prefers-reduced-motion: reduce)').matches) { flight = null; Object.assign(orbit, to); moved(); } else flight = { from: { ...orbit }, to, t0: performance.now(), view: viewOf(to) };
     showWhole(); dirty = true;
   }
-  function visitorMoves() { userMoved = true; flight = null; showWhole(); }
-  $('cv2Whole').addEventListener('click', () => { toWhole(); load(); });
+  function toWhole() { if (largestOn(tierOn, TIERS_PC) === null) return; flyTo({ ...wholeOrbit(), ...(userMoved ? {} : { el: EL0 }) }, 'whole'); }
+  function visitorMoves() { userMoved = true; place = 'free'; flight = null; showWhole(); }
+  const press = (id, then) => $(id).addEventListener('click', () => { const other = $(id === 'cv2Whole' ? 'cv2Back' : 'cv2Whole'); then(); if ($(id).hidden && !other.hidden) other.focus(); load(); });
+  press('cv2Whole', toWhole); press('cv2Back', () => { userMoved = false; flyTo({ ...OPENING }, 'opening'); });
 
   // ---- COS-V2-11: a new size of the window (a phone turned too): the renderer, the overlay and the strip follow, nothing is loaded again
   // but what the new view draws. A screen that became narrow switches the 300 pc tier off (it is not offered there).
   let resizeTimer = 0;
   function resized() {
     const w = innerWidth; const h = innerHeight; if (w === width && h === height) return;
-    width = w; height = h; const wasNarrow = narrow; narrow = w <= NARROW_MAX_PX;
+    width = w; height = h; const wasNarrow = narrow; narrow = isNarrow();
     r.resize(w, h); sizeRingCanvas(); picking.resize(w, h);
     state.size = { width: w, height: h, dpr, narrow, resizes: (state.size?.resizes ?? 0) + 1 };
     if (narrow !== wasNarrow) {
@@ -254,21 +281,25 @@ async function start() {
       if (next.some((v, i) => v !== tierOn[i])) { tierOn = next; showStrip(); onTiers(); } else showStrip();
       showLegend(plan.dustMode);
     }
-    if (!userMoved && !flight) { orbit.dist = wholeDistance(largestOn(tierOn, TIERS_PC) ?? TIERS_PC[0], lens()); moved(); }
+    if (place === 'whole' && !flight) Object.assign(orbit, wholeOrbit()); if (!flight) moved(); // the field of the view follows the shape of the screen
     showWhole(); dirty = true; scheduleLoad();
   }
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resized, 120); });
   screen.orientation?.addEventListener?.('change', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resized, 120); });
 
-  // the first view, complete
-  r.setCamera(view); const c0 = await lv.show(view, budget); record(c0); await r.compile(); r.render(); await r.post.settle(); r.render(); await r.finish(); drawOverlay(r); picking.drawRings();
-  state.firstFrameMs = performance.now(); status(null);
+  // COS-V2-13: the first image: the light of the whole sky, no star taken out of it, so that the page is not black while the stars load and the
+  // exposure is already the one of the finished image; then the first view, complete.
+  const shown = (what) => { state.opening.push({ what, ms: performance.now(), exposure: r.post.state.exposure }); };
+  r.setCamera(view);
+  if (bg) { applyBackground(TIERS_PC.map(() => false)); r.setStarsOn(false); await r.compile(); r.render(); await r.post.settle(); r.render(); await r.finish(); drawOverlay(r); shown('the light of the sky'); r.setStarsOn(true); }
+  showWhole(); const c0 = await lv.show(view, budget); record(c0); applyBackground(); await r.compile(); r.render(); await r.post.settle(); r.render(); await r.finish(); drawOverlay(r); picking.drawRings();
+  state.firstFrameMs = performance.now(); shown('complete'); status(null);
   say(`first complete frame at ${state.firstFrameMs.toFixed(0)} ms: ${state.drawn.stars.toLocaleString('en-US')} stars, ${state.drawn.blobs} light blobs, missing ${state.drawn.missing}`);
 
   function tick(now) {
     requestAnimationFrame(tick);
     if (paused || timing) return;
-    if (flight) { const t = (now - flight.t0) / FLIGHT_MS; orbit.dist = distanceAt(flight.from, flight.to, t); if (t >= 1) flight = null; moved(); showWhole(); }
+    if (flight) { const t = (now - flight.t0) / FLIGHT_MS; Object.assign(orbit, orbitBetween(flight.from, flight.to, ease(t))); if (t >= 1) flight = null; moved(); showWhole(); }
     const settling = !r.dustSettled || (r.dustStats?.absorbStale ?? 0) > 0;
     const adapting = r.post.step(now);
     // COS-V2-12b: a frame with nothing under way is timed (star-budget.js); a still view is drawn on only until its number of stars is found
@@ -290,6 +321,16 @@ async function start() {
   });
   canvas.addEventListener('pointerup', (e) => { const d = drag; drag = null; if (d && !d.moved) picking.pickAt(e.clientX, e.clientY); });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); orbit.dist = Math.max(2, Math.min(DIST_MAX, orbit.dist * Math.exp(e.deltaY * 0.001))); visitorMoves(); moved(); }, { passive: false });
+
+  // ---- COS-V2-13: a link to a star (?star=) or to a view (?view=).
+  /** Turns the camera to star k, loads it and chooses it (its panel opens). */
+  async function goToStar(k, { fly = false } = {}) {
+    const to = orbitOfStar(await source.placeOf(k, index.matrixIcrsToGalactic)); userMoved = true; if (fly) flyTo(to, 'free'); else { place = 'free'; flight = null; Object.assign(orbit, to); moved(); showWhole(); }
+    await load(); await lv.loadStar(k); return picking.choose(k);
+  }
+  if (link.bad !== null) state.notes.push(`the view asked by the link is not one: ${link.bad}`);
+  if (link.kind === 'star') { const k = await source.find(link.star).catch((e) => { state.notes.push(`the star of the link could not be looked for: ${e.message}`); return null; }); if (k === null) { state.notes.push(`no star called ${link.star} in the data`); $('cv2Caption').textContent = `No star called “${link.star}” is in the data of this page.`; } else await goToStar(k); }
+  state.link = link.kind;
 
   // ---- For the runner.
   Object.assign(window.__cosmosV2, {
@@ -321,7 +362,7 @@ async function start() {
     starDraws: () => r.info.starDraws,
     // ---- COS-V2-12b
     /** Waits until the camera has arrived, everything is loaded and the number of stars is found. */
-    async calm() { for (let k = 0; k < 1200 && (flight || showTimer || loading || !stars.settled); k += 1) await new Promise((res) => { setTimeout(res, 50); }); return { stars: stars.state, budget, drawn: state.drawn, dist: orbit.dist, wholeOffered: !$('cv2Whole').hidden, flying: Boolean(flight) }; },
+    async calm() { for (let k = 0; k < 1200 && (flight || showTimer || loading || (!stars.settled && !fixedStars)); k += 1) await new Promise((res) => { setTimeout(res, 50); }); return { stars: stars.state, budget, drawn: state.drawn, dist: orbit.dist, place, wholeOffered: !$('cv2Whole').hidden, backOffered: !$('cv2Back').hidden, flying: Boolean(flight) }; },
     /** The luminance of the finished image at its percentiles (light.js contrastOf). */
     async contrast() { paused = true; try { r.update('lod', budget); r.render(); return contrastOf(await r.post.screen()); } finally { paused = false; dirty = true; } },
     /** What one step of the number of stars changes on the screen: the mean change of a channel and the largest (of 255), the share of pixels above 8 of 255. */
@@ -369,6 +410,11 @@ async function start() {
       } finally { paused = false; dirty = true; }
     },
     pick: (arg) => picking.select(arg),
+    // ---- COS-V2-13
+    /** Goes to a star by its name, HIP or Gaia number and opens its panel; answers when the panel is filled. */
+    async star(text) { const k = await source.find(text); if (k === null) throw new Error(`no star ${text}`); await goToStar(k); for (let i = 0; i < 400 && !state.panel; i += 1) await new Promise((res) => { setTimeout(res, 50); }); return { k, ...state.panel }; },
+    panel: () => (panel.model ? { name: panel.model.name, bands: panel.model.bands.map(({ spectrum, ...b }) => ({ ...b, measured: Boolean(spectrum) })), raw: panel.model.raw, sources: panel.model.sources } : null), closePanel: () => panel.close(), showRaw: (on) => panel.showRaw(on),
+    sheet: (i) => { if (i === null) sheet.close(); else sheet.open(i); return sheet.openAt; }, opening: () => ({ steps: state.opening, orbit: { ...orbit }, place, link: state.link, fovDeg: lens().fovDeg }),
     network: () => { const list = performance.getEntriesByType('resource').filter((e) => /\/tmp\/cos-v2-06\//.test(e.name)); return { requests: list.length, bodyBytes: list.reduce((s, e) => s + e.encodedBodySize, 0) }; },
   });
   state.status = 'ready'; resolveReady(state);

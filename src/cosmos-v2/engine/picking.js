@@ -9,9 +9,10 @@ const unit = (v) => { const n = Math.hypot(...v); return v.map((x) => x / n); };
  * A click on a star (the brightest within PICK_RADIUS_PX, not fainter than PICK_MAX_MAG) sets its streak and the box (bottom right)
  * with its name or ID; a click in empty space hides both. Returns the same actions for a runner or a page:
  * { choose(k | null), select(arg), lookAt(k, fovDeg), findDiffuse(opts), findDust(opts), keyOf(key), emptySpot(), drawRings(), setView(view) }.
+ * COS-V2-13: showBox false: no box, onChoice({ k, facts, nonGaia, sourceId (a promise) } | null) tells the app, which opens its own panel.
  * listen: false leaves the clicks to the caller (the app tells a click from a drag); layerId / boxId: the ids of the two elements.
  */
-export function createPicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null, certainty = false, incomplete = [], listen = true, layerId = 'probeAnnotations', boxId = 'probeSelection', boxStyle = null }) {
+export function createPicking({ r, stars, canvas, width, height, view: firstView, nonGaia, sourceIdOf, state, show = null, certainty = false, incomplete = [], listen = true, layerId = 'probeAnnotations', boxId = 'probeSelection', boxStyle = null, showBox = true, onChoice = null }) {
   const incompleteOf = (entry) => (entry ? (incomplete ?? []).find((x) => x.name === entry.key || x.name === entry.mainId) ?? null : null);
   let view = firstView;
   // COS-V2-07b: the rings of the stars whose uncertainty is unknown, an annotation on a 2D layer over the image (never light).
@@ -38,13 +39,14 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   let token = 0;
   async function choose(k) {
     token += 1; const mine = token;
-    if (k === null || k === undefined) { r.setSelection(null); box.style.display = 'none'; r.render(); state.selection = null; return null; }
+    if (k === null || k === undefined) { r.setSelection(null); box.style.display = 'none'; r.render(); state.selection = null; onChoice?.(null); return null; }
     const facts = starFacts(stars, k); const b = blockOf(k); const entry = byPlace.get(`${b}:${k - stars.blocks[b].first}`) ?? null;
     r.setSelection(facts.streak ? { near: facts.streak.near, far: facts.streak.far } : null); r.render();
-    let lines = describeStar(facts, { nonGaia: entry, incomplete: incompleteOf(entry) }); box.textContent = ''; box.style.display = 'block';
+    let lines = describeStar(facts, { nonGaia: entry, incomplete: incompleteOf(entry) }); box.textContent = ''; box.style.display = showBox ? 'block' : 'none';
     const paint = () => { box.replaceChildren(...lines.map((t, i) => Object.assign(document.createElement('div'), { textContent: t, style: i === 0 ? 'font-weight:600' : '' }))); };
     paint();
-    const sourceId = !entry && sourceIdOf ? await sourceIdOf(k) : null;
+    const asked = !entry && sourceIdOf ? sourceIdOf(k) : null; onChoice?.({ k, facts, nonGaia: entry, sourceId: asked });
+    const sourceId = await asked;
     if (mine !== token) return null; // another choice came meanwhile
     if (sourceId) { lines = describeStar(facts, { sourceId }); paint(); }
     let streakPx = null; const { vp } = frame(); const at = projectPoint(vp, ...facts.position, width, height);
@@ -94,6 +96,8 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
     return null;
   }
   return {
+    /** COS-V2-13: the entry of a star not from Gaia, or null; the record of what its values lack. */
+    nonGaiaAt: (k) => { const b = blockOf(k); return byPlace.get(`${b}:${k - stars.blocks[b].first}`) ?? null; }, incompleteOf, blockOf,
     choose, select, pickAt, lookAt, keyOf, emptySpot, drawRings, box, layer,
     /** For the captures: the brightest drawn star with a large known uncertainty and a clear colour (select.js brightestDiffuse). */
     findDiffuse: (opts = {}) => brightestDiffuse({ ...frame(), ...opts }),

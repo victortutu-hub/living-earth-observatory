@@ -102,7 +102,7 @@ describe('COS-V2-08b the brightness and colour on the screen', () => {
     const { out } = throughSink(stars, dust, { dustOn: true });
     const red = describeStar(starFacts(out, 0), { sourceId: '1' }); const nocol = describeStar(starFacts(out, 1), { sourceId: '2' }); const near = describeStar(starFacts(out, 2), { sourceId: '3' });
     expect(red.join('\n')).toMatch(/Interstellar dust: A_G = 0\.42 mag; the Gaia extinction law is extrapolated for a star this red \(uncertain by up to 0\.0\d mag\)/);
-    expect(nocol.join('\n')).toMatch(/Interstellar dust: A_G = 0\.20 mag \(Edenhofer et al\. 2024 3D map\)\nColour unknown: .* \(uncertain by up to 0\.0\d mag\)/);
+    expect(nocol.join('\n')).toMatch(/Interstellar dust: A_G = 0\.20 mag \(Edenhofer et al\. 2024 3D map\)\nNo Gaia colour: .* \(uncertain by up to 0\.0\d mag\)/);
     expect(near.join('\n')).toMatch(/A_G = 0\.000 mag .*\nNearer than 68\.8 pc/);
     expect(dustLines({ ag: 0.3, flags: decodeDustFlags(encodeDustFlags({ doubtful: true })), red: null }).join('\n')).toMatch(/Extinction doubtful/);
     expect(dustOf({ dust: new Uint8Array(3).fill(255), absG: new Float32Array(1) }, 0)).toBeNull(); // not loaded yet

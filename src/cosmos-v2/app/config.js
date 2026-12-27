@@ -7,9 +7,13 @@ export const DATA = Object.freeze({
   /** The dust grid of the camera line (tools/cosmos_dust/grid.py, Edenhofer et al. 2024). */
   dustGrid: new URL('../../../tmp/cos-v2-09/grid/', import.meta.url),
   /** COS-V2-11: the background of the sky (tools/cosmos-flux-map.mjs + tools/cosmos-v2/build-background.mjs: Gaia DR4 fluxes per cell). */
-  background: new URL('../../../tmp/cos-v2-12b/background/', import.meta.url),
+  background: new URL('../../../tmp/cos-v2-13/background/', import.meta.url),
   /** COS-V2-12: the sums of flux of the cubes (tools/cosmos-v2/build-flux-light.mjs). */
   fluxLight: new URL('../../../tmp/cos-v2-12/flux-light/', import.meta.url),
+  /** COS-V2-13: the published values of every star (tools/cosmos-v2/build-star-raw.mjs), read one record at a time. */
+  starRaw: new URL('../../../tmp/cos-v2-13/star-raw/', import.meta.url),
+  /** COS-V2-13: the measured spectra (tools/cosmos-v2/fetch-spectra.mjs + calibrate-spectra.py), read one record at a time. */
+  spectra: new URL('../../../tmp/cos-v2-13/spectra-app/', import.meta.url),
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
   assets: new URL('../../../assets/cosmos/', import.meta.url),
   /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */

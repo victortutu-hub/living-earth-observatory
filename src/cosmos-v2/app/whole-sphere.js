@@ -17,3 +17,10 @@ export function distanceAt(from, to, t) {
   const x = Math.min(1, Math.max(0, t)); if (x === 1) return to;
   return from * (to / from) ** (x * x * x * (x * (6 * x - 15) + 10));
 }
+
+/** COS-V2-13: the outline of a sphere of radius pc around the Sun: the circle where its edge is seen from eye. Points (pc), empty when the eye is inside it. */
+export function outlineOf(eye, pc, segments = 180) {
+  const d = Math.hypot(...eye); if (d <= pc * 1.0001) return []; const n = eye.map((v) => v / d); const near = pc * (pc / d); const r = pc * Math.sqrt(1 - (pc / d) ** 2);
+  const a = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]; const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; const u0 = cross(a, n); const l = Math.hypot(...u0); const u = u0.map((v) => v / l); const w = cross(n, u);
+  return Array.from({ length: segments + 1 }, (_, i) => { const t = (2 * Math.PI * i) / segments; return n.map((v, k) => v * near + r * (Math.cos(t) * u[k] + Math.sin(t) * w[k])); });
+}

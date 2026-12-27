@@ -1,0 +1,63 @@
+{
+ "format": "luminomorphism.cosmos-v2-tier-facts/1",
+ "note": "COS-V2-13: the figures of the sheets \"About this depth\", written by tools/cosmos-v2/build-tier-facts.mjs from the data of the tiers; never edited by hand",
+ "builtAt": "2026-12-27T15:10:03.900Z",
+ "levelsBuiltAt": "2026-12-26T12:51:59.224Z",
+ "how": {
+  "medianErrorPercent": "median of parallax error / parallax",
+  "softPercent": "stars with an error above 5 %, drawn soft",
+  "velocityPercent": "stars with a radial velocity in Gaia DR4",
+  "medianDustMag": "median A_G of the data (Edenhofer et al. 2024)",
+  "faintestAbsG": "the faintest absolute G (bins of 0.5 mag) down to which the outer fifth of the tier, within 50 pc of the plane, holds at least 50 % of the stars per volume found within 25 pc of the Sun",
+  "megabytes": "all the stars of the tier, as the page reads them",
+  "openMegabytes": "read when the tier is switched on in the view of its whole sphere (measured)",
+  "frameMs": "median frame with this tier and the nearer ones on, the camera moving (measured)"
+ },
+ "measured": {
+  "at": "2026-12-27T15:05:17.646Z",
+  "where": "a desktop computer (1920 × 1080)",
+  "browser": "Edg/159.0.4402.78"
+ },
+ "starsBeyondTheTiers": 0,
+ "tiers": [
+  {
+   "pc": 100,
+   "from": 0,
+   "stars": 312503,
+   "medianErrorPercent": 0.183,
+   "softPercent": 2.67,
+   "velocityPercent": 61,
+   "medianDustMag": 0.012,
+   "faintestAbsG": 16.5,
+   "megabytes": 3.44,
+   "openMegabytes": 11,
+   "frameMs": 9.6
+  },
+  {
+   "pc": 200,
+   "from": 100,
+   "stars": 1871961,
+   "medianErrorPercent": 0.746,
+   "softPercent": 11.4,
+   "velocityPercent": 40.2,
+   "medianDustMag": 0.025,
+   "faintestAbsG": 15,
+   "megabytes": 20.6,
+   "openMegabytes": 34,
+   "frameMs": 17
+  },
+  {
+   "pc": 300,
+   "from": 200,
+   "stars": 4167612,
+   "medianErrorPercent": 1.93,
+   "softPercent": 25.4,
+   "velocityPercent": 31,
+   "medianDustMag": 0.06,
+   "faintestAbsG": 14,
+   "megabytes": 45.8,
+   "openMegabytes": 26,
+   "frameMs": 20.2
+  }
+ ]
+}

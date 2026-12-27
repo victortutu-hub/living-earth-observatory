@@ -68,7 +68,7 @@ describe('COS-V2-11 the subtraction', () => {
     expect(brightInBackground(255, [true, true, true])).toBe(true); expect(brightInBackground(1, [true, false, true])).toBe(true); expect(brightInBackground(1, [false, true, false])).toBe(false);
   });
   it('a synthetic background keeps the flux for every combination of tiers, and the texture holds the flux of the cells', () => {
-    const nside = 2; const cells = 48; const nt = 3; const cols = 2 + nt; const faint = new Float32Array(cols * cells);
+    const nside = 2; const cells = 48; const nt = 3; const cols = 2 + nt; const faint = new Float32Array(new ArrayBuffer(cells * (cols * 4 + (1 + nt) * 2)), 0, cols * cells); // COS-V2-13: then the squares, 0 here: nothing is smoothed
     for (let c = 0; c < cells; c += 1) { faint[c] = 100 + c; faint[cells + c] = 0.8; for (let t = 0; t < nt; t += 1) faint[(2 + t) * cells + c] = (t + 1) * 5; }
     const N = 4; const brightBuf = new ArrayBuffer(N * 28 + N * 2); const f = new Float32Array(brightBuf, 0, N * 7); const u8 = new Uint8Array(brightBuf, N * 28, N * 2);
     for (let i = 0; i < N; i += 1) { f.set([1, 0, 0, 2 + i, 0.5, Number.NaN, 1000 * (i + 1)], i * 7); u8[i * 2] = [0, 1, 2, 255][i]; }
@@ -147,6 +147,6 @@ describe('COS-V2-11 the size of the window', () => {
 describe('COS-V2-11 stays local', () => {
   it('the background engine and the legend are out of the deploy archive; the data are in tmp/', () => {
     for (const p of ['src/cosmos-v2/engine/background.js', 'src/cosmos-v2/app/legend.js']) expect(isExcluded(p)).toBe(true);
-    expect(read('src/cosmos-v2/app/config.js')).toMatch(/tmp\/cos-v2-12b\/background\//);
+    expect(read('src/cosmos-v2/app/config.js')).toMatch(/tmp\/cos-v2-13\/background\//);
   });
 });

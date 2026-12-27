@@ -1,0 +1,40 @@
+# Living Cosmos v2: the opening, the star as a prism, the sheets of the depths (COS-V2-13)
+
+Local only: not linked, not deployed, the data in `tmp/`. The mockups are in `docs/design/cosmos-v2/`; their values are samples, never copied.
+
+## The opening
+
+Decided on 27 December 2026, before the mockup `Main.dc.html`: 158 pc from the Sun on the side away from the centre, looking at the Sun and the
+galactic centre behind it (`src/cosmos-v2/app/opening.js`), the 100 pc tier on, the physical light. The field of view is 45 degrees, wider on a
+phone held upright (56.7 at 390 x 844), so that the bulge (10 degrees each way in longitude, 7 in latitude) stays whole and uncovered. The lots before used 30.
+
+- `?star=<name, HIP n or Gaia DR4 number>` goes first, then `?view=<longitude looked at>,<degrees above the plane>,<pc from the Sun>`, then the opening. A
+  link that cannot be read opens as usual and is noted.
+- "See the whole sphere" is there from the start; "Back to the Sun" ends at exactly the numbers of the opening.
+- The first picture is the light of the whole sky with no star taken out, at the exposure of the finished one; then the stars, all at once.
+  Measured on this desktop, files from the same computer: the page alone (dark, its title and "Loading") until about 4.0 s, the sky at 3.7 to 4.2 s, complete
+  at 5.2 to 5.7 s. After the first picture the mean light of the screen stays within 3 %. A just started Edge adds up to 9 s of its own.
+- 68 MB are read before the image is complete (36 MB background, 14 MB dust grid, the rest stars and code): too much for a public page; to be cut before a launch.
+
+## The panel
+
+`star-bands.js` turns the data into six bands and says how sure each is; `star-panel.js` only draws them. Measured: filled. Computed: a fine line. Predicted:
+diffuse. A name: an outline. No data: dashed, with the reason. The values come from the catalogue as published (`star-raw`, one record per star read by a range of bytes),
+not from the rounded level set.
+
+- **Spectra.** Gaia DR4 publishes mean BP/RP spectra (data link `MEAN_SPECTRUM_XP`) as coefficients. `calibrate-spectra.py` turns them into flux
+  (W m^-2 nm^-1, 336 to 1020 nm) with GaiaXPy 3.0.0, the library of the Gaia consortium. Asked for: 2,000 stars with planets or a name, planets first; 1,995 have one. The bright
+  stars that Gaia lacks (Sirius, Alpha Centauri A and B) have none. The archive answers slowly: `fetch-spectra.mjs` continues where it stopped, and a star not downloaded yet says so.
+- **Colours.** CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013). Outside 380 to 780 nm no colour is invented: neutral, labelled. Near 780 nm the colour is almost black: the eye hardly sees it.
+- **Temperature.** From the colour, corrected for dust when BP-RP is measured (B-V of Hipparcos is not, and the panel says so). Gaia's own estimate is labelled, and unreliable below 4,000 K (COS-V2-08a).
+- **Planets.** NASA Exoplanet Archive, as read by v1. Its composite table may hold a radius or a mass it calculated: said under the raw data.
+
+## The sheets
+
+`tools/cosmos-v2/build-tier-facts.mjs` computes every figure from the data of the tiers and writes `src/cosmos-v2/data/tier-facts.json`, with its date; the test computes them again.
+The limit in absolute magnitude is ours: the faintest magnitude where the outer fifth of the tier still has half the density of stars found within 25 pc. The times were measured on
+a desktop (GTX 1650, 1920 x 1080), not on a phone; at 300 pc the app had already gone down to 300,000 stars drawn one by one.
+
+## Tools
+
+`run-prism.mjs --part <opening | first | panels | sheets | background | phone | keys | tiertimes | paneltimes | links>`: captures in `tmp/cos-v2-13/`, numbers in `tmp/cos-v2-13/run/`.

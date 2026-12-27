@@ -26,18 +26,19 @@ const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 2
 
 /** COS-V2-11: exported (tools/cosmos-v2/run-background.mjs); profile: the folder of its own Edge profile. */
 export async function openEdge(profile = path.join(OUT, 'profile-edge')) {
-  const proc = spawn(EDGE, [`--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1960,1240',
+  const start = () => spawn(EDGE, [`--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1960,1240',
     '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
-  let target = null;
-  for (let k = 0; k < 60 && !target; k += 1) { await sleep(500); try { target = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()).find((t) => t.type === 'page'); } catch (_) { /* not up yet */ } }
+  let proc = start(); let target = null; // an Edge of the run before, still closing on this profile, takes the new one with it: started again
+  for (let k = 0; k < 60 && !target; k += 1) { await sleep(500); if (proc.exitCode !== null) { proc = start(); continue; } try { target = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()).find((t) => t.type === 'page'); } catch (_) { /* not up yet */ } }
   if (!target) { proc.kill(); throw new Error('edge: no DevTools page'); }
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  let id = 0; const waiting = new Map(); const consoleLines = [];
+  let id = 0; const waiting = new Map(); const consoleLines = []; const frames = [];
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
     if (msg.id && waiting.has(msg.id)) { waiting.get(msg.id)(msg); waiting.delete(msg.id); return; }
     if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(msg.params.type)) consoleLines.push(`${msg.params.type}: ${msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ')}`);
+    if (msg.method === 'Page.screencastFrame') { frames.push({ at: msg.params.metadata.timestamp, data: msg.params.data }); ws.send(JSON.stringify({ id: 0, method: 'Page.screencastFrameAck', params: { sessionId: msg.params.sessionId } })); } // COS-V2-13: Page.startScreencast
     if (msg.method === 'Runtime.exceptionThrown') consoleLines.push(`exception: ${msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text}`);
   };
   const send = (method, params = {}) => new Promise((resolve, reject) => { id += 1; waiting.set(id, (msg) => (msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result))); ws.send(JSON.stringify({ id, method, params })); });
@@ -49,7 +50,7 @@ export async function openEdge(profile = path.join(OUT, 'profile-edge')) {
   };
   const version = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`)).json()).Browser;
   return {
-    version, send, evaluate, consoleLines,
+    version, send, evaluate, consoleLines, frames,
     async size(width, height, { mobile = false, scale = 1 } = {}) { await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile }); await send('Emulation.setTouchEmulationEnabled', { enabled: mobile }); },
     async goto(url) { await send('Page.navigate', { url }); await sleep(500); for (let k = 0; k < 240; k += 1) { if (await evaluate('document.readyState') === 'complete') return; await sleep(250); } },
     async capture(file) { const { data } = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(data, 'base64')); return path.relative(ROOT, file).split(path.sep).join('/'); },

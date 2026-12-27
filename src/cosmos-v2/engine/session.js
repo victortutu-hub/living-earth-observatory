@@ -106,6 +106,8 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
     const c = r.update('lod', stars);
     return { ...c, requests: loaded.requests };
   }
+  /** COS-V2-13: loads star k whatever the view draws (a star asked for by its name). */
+  async function loadStar(k) { let b = blocks.length - 1; while (blocks[b].first > k) b -= 1; await loader.ensure(new Map([[b, { stars: b === nearIndex ? index.blocks[b].count : k - blocks[b].first + 1, light: false }]])); }
   /** COS-V2-07: the Gaia DR4 source_id of star k, one range of 8 bytes of tiles-check.bin (only once ranges are known to work). */
   async function sourceIdOf(k) {
     if (loader.mode !== 'range') return null;
@@ -113,7 +115,7 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
     if (buf.byteLength !== 8) return null;
     const id = new DataView(buf).getBigInt64(0, true); return id === 0n ? null : id.toString();
   }
-  return { index, stars, r, loader, show, ahead, sourceIdOf };
+  return { index, stars, r, loader, show, ahead, loadStar, sourceIdOf };
 }
 
 /**

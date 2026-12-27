@@ -49,7 +49,7 @@ describe('COS-V2-12: linear light (1)', () => {
     expect(decodeFluxLight(buf, at, 4, 'dustRemoved')[FLUX_PER_LEVEL]).toBe(2 * FLUX_PER_LEVEL);
   });
   it('the background holds the flux of its cells, in the units of the stars', () => {
-    const nside = 2; const cells = 48; const faint = new Float32Array(5 * cells); for (let c = 0; c < cells; c += 1) { faint[c] = 1000 + c; faint[cells + c] = 0.8; }
+    const nside = 2; const cells = 48; const faint = new Float32Array(new ArrayBuffer(cells * (5 * 4 + 4 * 2)), 0, 5 * cells); /* COS-V2-13: then the squares, 0 here: nothing is smoothed */ for (let c = 0; c < cells; c += 1) { faint[c] = 1000 + c; faint[cells + c] = 0.8; }
     const meta = { format: BACKGROUND_FORMAT, cells, nside, tiersPc: [100, 200, 300], bright: { count: 0 }, zeroPoints: { g: 25.7 } };
     const bg = createBackground(meta, faint.buffer, new ArrayBuffer(0), { matrix: I3, colourOf: () => [1, 0.5, 0.25], colourOfBV: () => [1, 1, 1], texW: 256, texH: 128 });
     bg.recompute([false, false, false]); const half = (h) => { const e = (h >> 10) & 31; const m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -24 * m; };
