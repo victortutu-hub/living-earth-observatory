@@ -10,6 +10,7 @@ phone held upright (56.7 at 390 x 844), so that the bulge (10 degrees each way i
 
 - `?star=<name, HIP n or Gaia DR4 number>` goes first, then `?view=<longitude looked at>,<degrees above the plane>,<pc from the Sun>`, then the opening. A
   link that cannot be read opens as usual and is noted.
+- Since COS-V2-14 the first opening of a session is a flight of 6 s that ends in this view (`docs/cosmos-v2-motion.md`); `?opening=0` leaves it out.
 - "See the whole sphere" is there from the start; "Back to the Sun" ends at exactly the numbers of the opening.
 - The first picture is the light of the whole sky with no star taken out, at the exposure of the finished one; then the stars, all at once.
   Measured on this desktop, files from the same computer: the page alone (dark, its title and "Loading") until about 4.0 s, the sky at 3.7 to 4.2 s, complete
@@ -23,9 +24,11 @@ diffuse. A name: an outline. No data: dashed, with the reason. The values come f
 not from the rounded level set.
 
 - **Spectra.** Gaia DR4 publishes mean BP/RP spectra (data link `MEAN_SPECTRUM_XP`) as coefficients. `calibrate-spectra.py` turns them into flux
-  (W m^-2 nm^-1, 336 to 1020 nm) with GaiaXPy 3.0.0, the library of the Gaia consortium. Asked for: 2,000 stars with planets or a name, planets first; 1,995 have one. The bright
-  stars that Gaia lacks (Sirius, Alpha Centauri A and B) have none. The archive answers slowly: `fetch-spectra.mjs` continues where it stopped, and a star not downloaded yet says so.
-- **Colours.** CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013). Outside 380 to 780 nm no colour is invented: neutral, labelled. Near 780 nm the colour is almost black: the eye hardly sees it.
+  (W m^-2 nm^-1, 336 to 1020 nm) with GaiaXPy 3.0.0, the library of the Gaia consortium. Asked for since COS-V2-14: all 2,439 stars with planets or a name
+  (the limit is 2,500), planets first; 2,434 have one. The panel reads only the chosen star's spectrum, by a range of bytes. Sirius and Vega, which Gaia lacks, have the spectrum measured by Hubble (STIS) from
+  CALSPEC, STScI (Bohlin, Hubeny & Rauch 2020, AJ 160, 21), named in the panel. Alpha Centauri A and B and the other bright stars without Gaia are not in CALSPEC: none. The archive answers slowly: `fetch-spectra.mjs` continues where it stopped, and a star not downloaded yet says so.
+- **Colours.** CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013). Outside 380 to 780 nm no colour is invented: neutral, labelled. The whole measured curve has a neutral fill
+  under the colour, so 700 to 780 nm no longer looks like a gap; its note: "measured, barely visible to the eye".
 - **Temperature.** From the colour, corrected for dust when BP-RP is measured (B-V of Hipparcos is not, and the panel says so). Gaia's own estimate is labelled, and unreliable below 4,000 K (COS-V2-08a).
 - **Planets.** NASA Exoplanet Archive, as read by v1. Its composite table may hold a radius or a mass it calculated: said under the raw data.
 

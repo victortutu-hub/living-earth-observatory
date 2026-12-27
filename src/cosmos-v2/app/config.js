@@ -14,6 +14,10 @@ export const DATA = Object.freeze({
   starRaw: new URL('../../../tmp/cos-v2-13/star-raw/', import.meta.url),
   /** COS-V2-13: the measured spectra (tools/cosmos-v2/fetch-spectra.mjs + calibrate-spectra.py), read one record at a time. */
   spectra: new URL('../../../tmp/cos-v2-13/spectra-app/', import.meta.url),
+  /** COS-V2-14: the spectra Hubble measured of very bright stars Gaia has none of (CALSPEC; tools/cosmos-v2/build-calspec.py). */
+  calspec: new URL('../../../tmp/cos-v2-14/calspec-app/', import.meta.url),
+  /** COS-V2-14: the Gaia DR4 numbers of all the stars, in order (tools/cosmos-v2/build-gaia-index.py): to find a star by its number. */
+  gaiaIndex: new URL('../../../tmp/cos-v2-14/gaia-index/', import.meta.url),
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
   assets: new URL('../../../assets/cosmos/', import.meta.url),
   /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */

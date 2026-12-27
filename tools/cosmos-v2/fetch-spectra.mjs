@@ -1,14 +1,14 @@
 // COS-V2-13: the mean BP/RP spectra of Gaia DR4 for the stars of the app that have a name or planets, at most MOST of them (NOT DEPLOYED;
 // explicitly invoked). DR4 gives a mean spectrum as the coefficients of a curve, for every source with the data for it (all_source_flags.has_xp),
 // through the archive's data server (RETRIEVAL_TYPE MEAN_SPECTRUM_XP); tools/cosmos-v2/calibrate-spectra.py turns them into absolute flux with
-// GaiaXPy, the library of the Gaia consortium. The answers are kept in tmp/cos-v2-13/spectra/ and reused. It stops at LIMIT_MB.
+// GaiaXPy, the library of the Gaia consortium. COS-V2-14: MOST went from 2,000 to 2,500, so that every one of these stars is asked for. The answers are kept in tmp/cos-v2-13/spectra/ and reused. It stops at LIMIT_MB.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runJob, parseCsv } from '../cosmos-flux-map.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const OUT = path.join(ROOT, 'tmp', 'cos-v2-13', 'spectra');
-export const MOST = 2000; export const LIMIT_MB = 500; const BATCH = 5; const PARALLEL = 7;
+export const MOST = 2500; export const LIMIT_MB = 500; const BATCH = 5; const PARALLEL = 7;
 const SERVER = 'https://gea.esac.esa.int/data-server/data';
 
 /** The stars asked for: first those with planets, then the names of the IAU, then the lists of the nearest stars, then the Gliese names; the nearest first in each. */
@@ -19,10 +19,10 @@ export function choose(names, most = MOST) {
 }
 async function main() {
   fs.mkdirSync(OUT, { recursive: true }); const t0 = Date.now(); const { asked, overTheLimit, notInDr4 } = choose(JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'cosmos', 'cosmos-names.json'), 'utf8')));
-  const flagsFile = path.join(OUT, 'flags.json'); let flags;
-  if (fs.existsSync(flagsFile)) flags = JSON.parse(fs.readFileSync(flagsFile, 'utf8'));
-  else {
-    flags = {}; const parts = []; for (let i = 0; i < asked.length; i += 1000) parts.push(asked.slice(i, i + 1000));
+  const flagsFile = path.join(OUT, 'flags.json'); const flags = fs.existsSync(flagsFile) ? JSON.parse(fs.readFileSync(flagsFile, 'utf8')) : {};
+  const unknown = asked.filter((e) => !(e.gaiaDr4 in flags)); // COS-V2-14: the flags kept are used again, only the stars added since are asked for
+  if (unknown.length) {
+    const parts = []; for (let i = 0; i < unknown.length; i += 1000) parts.push(unknown.slice(i, i + 1000));
     await Promise.all(parts.map(async (p) => { const { text } = await runJob(`SELECT source_id, has_xp FROM gaiadr4.all_source_flags WHERE source_id IN (${p.map((e) => e.gaiaDr4).join(',')})`); for (const r of parseCsv(text)) flags[r.source_id] = /^t/i.test(r.has_xp); }));
     fs.writeFileSync(flagsFile, JSON.stringify(flags));
   }

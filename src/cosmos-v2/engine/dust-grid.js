@@ -173,6 +173,8 @@ export function createDustSchedule(g, share = MOVE_VOXELS) {
     get due() { return due; },
     take() { const d = due && camera !== null; due = false; return d; },
     force() { due = true; },
+    /** COS-V2-14: the next move() computes the dust from its exact place, however near the last one (a filmed frame must not depend on the frames before). */
+    forget() { camera = null; },
     get camera() { return camera; },
     get ranges() { return ranges; },
   };
@@ -185,16 +187,18 @@ export function createDustSchedule(g, share = MOVE_VOXELS) {
  * counted, its leaf noted in staleLeaves). A line never computed is computed at once (first; nothing older to show). The Sun lines do
  * not depend on the camera: once per place. touched: the leaves with a line redone in this frame.
  */
+/** COS-V2-14: the caches of the lines are arrays by key ((leaf x 64 + level) x 8 + octant), quicker to read than a Map while the camera moves; more than 512 leaves only make them grow. */
+export const LINE_KEYS = 512 * 64 * 8;
 export function createLineCache(integrate, perFrame) {
   let gen = 0; let budget = 0;
-  const camera = new Map(); const sun = new Map(); const touched = new Set(); const staleLeaves = new Set();
+  const camera = new Array(LINE_KEYS); const sun = new Array(LINE_KEYS); const touched = new Set(); const staleLeaves = new Set();
   const stats = { refreshed: 0, stale: 0, first: 0 };
   const line = (cache, key, from, x, y, z, leaf, budgeted) => {
-    const hit = cache.get(key); const same = hit && hit.x === x && hit.y === y && hit.z === z;
+    const hit = cache[key]; const same = hit && hit.x === x && hit.y === y && hit.z === z;
     if (same && (!budgeted || hit.gen === gen)) return hit.v;
     if (same && budget <= 0) { stats.stale += 1; staleLeaves.add(leaf); return hit.v; } // its turn comes in a later frame
     if (same) { budget -= 1; stats.refreshed += 1; } else if (budgeted) stats.first += 1;
-    const v = integrate(from, [x, y, z]); cache.set(key, { x, y, z, v, gen });
+    const v = integrate(from, [x, y, z]); cache[key] = { x, y, z, v, gen };
     if (budgeted) touched.add(leaf);
     return v;
   };

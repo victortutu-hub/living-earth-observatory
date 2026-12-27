@@ -3,12 +3,16 @@
 // have one) and, once, the names and planets of v1. Through the shared request runtime. NOT DEPLOYED.
 import { RAW_BYTES, STAR_RAW_FORMAT, STAR_V1_FORMAT, V1_BYTES, readRaw, readV1 } from '../engine/star-raw.js';
 import { SPECTRA_FORMAT, readSpectrum } from '../engine/spectrum.js';
-import { plain } from '../../cosmos/cosmos-names.js';
+import { createStarSearch, plain } from '../../cosmos/cosmos-names.js';
 import { starModel } from './star-bands.js';
 
-/** get(key, url, responseType, fetchOptions) -> data (engine/session.js getter); urls: { assets, starRaw, spectra }; levelsBuiltAt: of the level set drawn. */
+export const GAIA_INDEX_FORMAT = 'luminomorphism.cosmos-v2-gaia-index/1';
+/** COS-V2-14: the Gaia DR4 number in a text ("Gaia DR4 5853498713190525696", or the number alone), or null. */
+export function gaiaNumberOf(text) { const m = /^\s*(?:gaia\s*(?:dr4)?\s*)?(\d{8,19})\s*$/i.exec(text ?? ''); return m && BigInt(m[1]) > 0n ? BigInt(m[1]).toString() : null; }
+
+/** get(key, url, responseType, fetchOptions) -> data (engine/session.js getter); urls: { assets, starRaw, spectra, calspec, gaiaIndex }; levelsBuiltAt: of the level set drawn. */
 export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incompleteOf, today = () => new Date() }) {
-  let base = null; let spectra = null;
+  let base = null; const metas = new Map();
   /** The files read once: the index of the raw values, the names, the relations of the colours. */
   const ready = () => {
     base ??= (async () => {
@@ -20,20 +24,44 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incomple
     })();
     base.catch(() => { base = null; }); return base; // a failed read is tried again at the next star
   };
-  const spectraMeta = () => { spectra ??= get('spectra-json', new URL('spectra.json', urls.spectra), 'json').then((m) => { if (m.format !== SPECTRA_FORMAT) throw new Error(`spectra: format ${m.format}`); return m; }); spectra.catch(() => { spectra = null; }); return spectra; };
+  /** The list of the measured spectra ('spectra': Gaia; 'calspec': Hubble), read once; a spectrum itself is read alone, by its range of bytes. */
+  const metaOf = (name) => { if (!metas.has(name)) { const p = get(`${name}-json`, new URL(`${name}.json`, urls[name]), 'json').then((m) => { if (m.format !== SPECTRA_FORMAT) throw new Error(`${name}: format ${m.format}`); return m; }); p.catch(() => { metas.delete(name); }); metas.set(name, p); } return metas.get(name); };
   async function record(key, url, at, bytes) {
     const buf = await get(`${key}:${at}`, url, 'arrayBuffer', { headers: { Range: `bytes=${at}-${at + bytes - 1}` }, cache: 'no-store' });
     if (buf.byteLength !== bytes) throw new Error(`${key}: ${buf.byteLength} bytes instead of ${bytes} (the server must answer ranges)`); return buf;
   }
+  const readOne = async (name, meta, n) => readSpectrum(await record(name === 'spectra' ? 'spectrum' : name, new URL(meta.file, urls[name]), n * meta.recordBytes, meta.recordBytes), meta.nm.count);
+  /** COS-V2-14: Gaia's spectrum; else, for the few very bright stars that have one, the spectrum of Hubble (CALSPEC); else why there is none. */
   async function spectrumOf(sourceId, inGaia, v1Index) {
+    const gaia = await gaiaSpectrumOf(sourceId, inGaia, v1Index); if (gaia.spectrum || v1Index === null || !urls.calspec) return gaia;
+    let meta; try { meta = await metaOf('calspec'); } catch (e) { return { ...gaia, why: `${gaia.why}; the list of the spectra of Hubble could not be read (${e.message})` }; }
+    const n = meta.stars[v1Index]; return n === undefined ? gaia : { spectrum: await readOne('calspec', meta, n), meta, why: null };
+  }
+  async function gaiaSpectrumOf(sourceId, inGaia, v1Index) {
     if (!inGaia) return { spectrum: null, meta: null, why: 'this star is not in Gaia DR4 (too bright, or not separated from its companion)' };
-    let meta; try { meta = await spectraMeta(); } catch (e) { return { spectrum: null, meta: null, why: `the measured spectra could not be read (${e.message})` }; }
+    let meta; try { meta = await metaOf('spectra'); } catch (e) { return { spectrum: null, meta: null, why: `the measured spectra could not be read (${e.message})` }; }
     const n = sourceId === null ? undefined : meta.stars[sourceId];
     if (n === undefined) return { spectrum: null, meta, why: v1Index !== null && meta.asked?.includes(sourceId) ? (meta.notInArchive?.includes(sourceId) ? 'Gaia DR4 publishes none for it' : 'it has not been downloaded for this page yet') : 'this page holds the spectra of stars with a name or planets only' };
-    return { spectrum: readSpectrum(await record('spectrum', new URL(meta.file, urls.spectra), n * meta.recordBytes, meta.recordBytes), meta.nm.count), meta, why: null };
+    return { spectrum: await readOne('spectra', meta, n), meta, why: null };
+  }
+  // ---- COS-V2-14: the search. By name: v1's (cosmos-names.js), over its names and synonyms; by Gaia DR4 number: any star of the data.
+  let gaiaTop = null; let named = null;
+  const topOf = () => { gaiaTop ??= (async () => { const meta = await get('gaia-index-json', new URL('gaia-index.json', urls.gaiaIndex), 'json'); if (meta.format !== GAIA_INDEX_FORMAT) throw new Error(`the list of the Gaia numbers: format ${meta.format}`); if (meta.levelsBuiltAt !== levelsBuiltAt) throw new Error('the list of the Gaia numbers was made for other data'); return { meta, top: new BigUint64Array(await get('gaia-index-top', new URL(meta.top, urls.gaiaIndex), 'arrayBuffer')) }; })(); gaiaTop.catch(() => { gaiaTop = null; }); return gaiaTop; };
+  /** The star of a Gaia DR4 number (its k), or null: one small list read once, then one range of the large one. */
+  async function kOfGaia(number) {
+    const id = BigInt(number); const { meta, top } = await topOf(); let a = 0; let b = top.length; while (a < b) { const m = (a + b) >> 1; if (top[m] <= id) a = m + 1; else b = m; } if (a === 0) return null;
+    const first = (a - 1) * meta.every; const n = Math.min(meta.every, meta.count - first); const v = new DataView(await record('gaia-index', new URL(meta.file, urls.gaiaIndex), first * meta.recordBytes, n * meta.recordBytes));
+    let lo = 0; let hi = n - 1; while (lo <= hi) { const m = (lo + hi) >> 1; const x = v.getBigUint64(m * meta.recordBytes, true); if (x === id) return v.getUint32(m * meta.recordBytes + 8, true); if (x < id) lo = m + 1; else hi = m - 1; } return null;
   }
   return {
-    ready,
+    ready, kOfGaia,
+    /** The stars for what was typed, nearest to the words first: [{ k, title, matched }]. */
+    async search(text, most = 8) {
+      const { entries, kOf } = await ready(); named ??= createStarSearch([...entries.values()].filter((e) => kOf.has(e.i)));
+      const found = named(text, most).map((x) => ({ k: kOf.get(x.i), title: x.title, matched: x.matched })); const number = gaiaNumberOf(text);
+      if (!found.length && number) { const k = await kOfGaia(number); if (k !== null) found.push({ k, title: `Gaia DR4 ${number}`, matched: number }); }
+      return found;
+    },
     /** The model of the panel (star-bands.js) of star k; facts: engine/select.js starFacts; sourceId: a promise or a string or null. */
     async model(k, facts, sourceId) {
       const { rawMeta, entries, relations } = await ready(); const raw = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const id = raw.origin < 3 ? await sourceId : null;
@@ -45,7 +73,7 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incomple
     async find(text) {
       const { entries, kOf } = await ready(); const q = plain(text).replace(/^gaia dr4 /, ''); if (!q) return null;
       for (const e of entries.values()) if ([e.name, ...(e.aliases ?? []), ...(e.hip ? [`HIP ${e.hip}`] : []), ...(e.gaiaDr4 ? [e.gaiaDr4] : [])].some((n) => plain(n) === q)) return kOf.get(e.i) ?? null;
-      return null;
+      const number = urls.gaiaIndex ? gaiaNumberOf(text) : null; return number ? kOfGaia(number) : null;
     },
     /** The place of star k (pc, galactic axes) from its published values. */
     async placeOf(k, matrix) { const { rawMeta } = await ready(); const r = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const a = (r.ra * Math.PI) / 180; const d = (r.dec * Math.PI) / 180; const u = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; return matrix.map((row) => (1000 / r.parallax) * (row[0] * u[0] + row[1] * u[1] + row[2] * u[2])); },

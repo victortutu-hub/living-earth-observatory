@@ -8,6 +8,7 @@ import { starColour } from '../../cosmos/cosmos-colour.js';
 import { frameStats } from './math.js';
 import { starArrays, starTables } from './tiles.js';
 import { createLodRenderer } from './lod.js';
+import { paddedStars } from './star-groups.js';
 import { levelsOf } from './lod-math.js';
 import { FLUX_LIGHT_FORMAT, FLUX_PER_LEVEL, decodeFluxLight } from './light.js';
 import { createLevelLoader, decodeLight, levelStarSink, summaryOf, wantOf } from './levels.js';
@@ -43,8 +44,9 @@ export function drawnParts(stars, choice) {
  * COS-V2-10: shells (true: the renderer can hide the stars outside the tiers that are on, lod.js setShells); the probe never asks it.
  * COS-V2-12: light 'physical' (the app): flux added linearly (light.js), the sums of flux of the cubes from urls.fluxLight (one
  * small file; the compressed sums of the packs are then not asked for); 'compressed': the light of the probe, which still draws the sums of the packs. hdr: lod.js.
+ * COS-V2-14: grouped (the app): every cube drawn by one command (lod.js); the star arrays are then a little longer (star-groups.js paddedStars).
  */
-export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'compressed', hdr = 'auto', timestamps = true }) {
+export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'compressed', hdr = 'auto', timestamps = true, grouped = false }) {
   const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime, keyPrefix);
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', urls.assets), 'json');
   const index = await get('levels-index', new URL('index.json', urls.levels), 'json');
@@ -62,11 +64,11 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   }
   const typical = camera ? typicalColourOf(cosmosMeta.temperature.relation.points) : null;
   // COS-V2-09b: with the camera line the stars stay as observed (08b); the correction of the camera line is computed on the GPU
-  const out = starArrays(index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust, camera: camera ? { typical } : null });
+  const out = starArrays(grouped ? paddedStars(index.counts.stars) : index.counts.stars); const sink = levelStarSink(index, out, starTables(colourOf), colourOfBV, { dust, camera: camera ? { typical } : null });
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
   const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr, timestamps });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr, timestamps, grouped });
   const physical = light === 'physical';
   if (physical) {
     const fm = await get('flux-light-json', new URL('flux-light.json', urls.fluxLight), 'json');
@@ -94,13 +96,25 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   const leafIndex = []; index.blocks.forEach((b, i) => { if (b.kind === 'leaf') leafIndex.push(i); });
   /** Loads what `view` draws within the budget, then sets the drawing. Returns the choice (missing stars and light must be 0). */
   function wantsOf(view, stars) {
-    r.setCamera(view); const first = r.update('lod', stars); // the choice needs only the index
+    r.setCamera(view); return wantsFor(r.update('lod', stars)); // the choice needs only the index
+  }
+  function wantsFor(first) {
     const wants = new Map(); if (nearIndex >= 0 && !r.nearHidden) wants.set(nearIndex, { stars: index.blocks[nearIndex].count, light: false });
     first.choice.forEach((c, i) => { const b = index.blocks[leafIndex[i]]; const w = wantOf(c, b.levels, b.count); if (physical) w.light = false; if (w.stars > 0 || w.light) wants.set(leafIndex[i], w); });
     return wants;
   }
   /** COS-V2-12b: loads what `view` will draw while the camera stays at `now` (a camera on its way there). */
   async function ahead(view, now, stars = budget) { const wants = wantsOf(view, stars); r.setCamera(now); r.update('lod', stars); await loader.ensure(wants); }
+  // the few stars (224) that must never go into the summed light (protected): there from the first loading on, or they would appear at once
+  const unsummed = physical ? index.blocks.flatMap((b, i) => { if (b.kind !== 'leaf') return []; let m = 0; while (Number.isNaN(summaries[i].sums[m * FLUX_PER_LEVEL])) m += 1; return b.levels[m] > 0 ? [[i, { stars: b.levels[m], light: false }]] : []; }) : [];
+  /** COS-V2-14: loads what the camera will draw at all these places (a flight), without moving it; the most any of them asks of every cube. */
+  async function aheadAll(views, stars = budget) {
+    const wants = new Map(unsummed);
+    for (const v of views) for (const [b, w] of wantsFor(r.plan(v, stars))) { const old = wants.get(b); if (!old || w.stars > old.stars) wants.set(b, w); }
+    return loader.ensure(wants);
+  }
+  /** COS-V2-14: loads the whole cube of star k; returns its stars as [first, end). */
+  async function loadCubeOf(k) { let b = blocks.length - 1; while (blocks[b].first > k) b -= 1; await loader.ensure(new Map([[b, { stars: blocks[b].count, light: false }]])); return [blocks[b].first, blocks[b].first + blocks[b].count]; }
   async function show(view, stars = budget) {
     const loaded = await loader.ensure(wantsOf(view, stars));
     const c = r.update('lod', stars);
@@ -115,7 +129,7 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
     if (buf.byteLength !== 8) return null;
     const id = new DataView(buf).getBigInt64(0, true); return id === 0n ? null : id.toString();
   }
-  return { index, stars, r, loader, show, ahead, loadStar, sourceIdOf };
+  return { index, stars, r, loader, show, ahead, aheadAll, loadStar, loadCubeOf, sourceIdOf, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
 }
 
 /**

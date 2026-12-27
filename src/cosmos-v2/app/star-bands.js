@@ -53,7 +53,7 @@ function lightBand({ temperature: t, spectrum, spectraMeta, v1, v1Meta, entry, m
   } else lines.push({ strong: 'No temperature', text: `: ${t.why}.` });
   if (t.warning) lines.push({ text: t.warning, tone: 'warn' });
   if (gaia !== null) lines.push({ text: `Gaia’s own estimate: ${thousands(gaia)} K${t.kelvin !== null && t.kelvin < COOL_K ? ' (unreliable for a star this cool)' : ''}.${v1.teffConflict ? ' The two differ by more than 25 %.' : ''}` });
-  if (spectrum) lines.push({ text: `Filled: the spectrum measured by Gaia (${spectraMeta.release}).${t.kelvin !== null ? ` Fine line: a black body at ${kelvin(t.kelvin)}, computed, with the same total light.` : ''}` });
+  if (spectrum) lines.push({ text: `Filled: the spectrum measured by ${spectraMeta.measuredBy ?? `Gaia (${spectraMeta.release})`}.${t.kelvin !== null ? ` Fine line: a black body at ${kelvin(t.kelvin)}, computed, with the same total light.` : ''}` });
   else { lines.push({ text: `No measured spectrum here: ${missingSpectrum}.` }); if (t.kelvin !== null) lines.push({ text: `Fine line: a black body at ${kelvin(t.kelvin)}, computed.` }); }
   if (entry?.combinedLight) lines.push({ text: 'Its light was measured together with that of its companion.' });
   if (!facts.magnitudeKnown) lines.push({ text: `${brightnessLine(incomplete) ?? 'Brightness: no Gaia G magnitude in the data'}.`, tone: 'warn' });
@@ -145,7 +145,7 @@ export function rawRows({ raw, rawMeta, sourceId, nonGaia, entry, v1, v1Meta, du
     ...['x', 'y', 'z'].map((a, i) => ({ key: `velocity_${a}`, label: `Velocity, galactic ${a}`, value: v1 && (v1Meta.moved.includes(v1.kind) || v1Meta.sky.includes(v1.kind)) ? f(v1.velocity[i]) : null, error: null, unit: 'km/s', source: v1 ? `computed; ${v1Meta.kinds[v1.kind]}` : 'only within 100 pc' })),
     { key: 'speed_error', label: 'Error of the speed', value: v1 ? f(v1.speedError) : null, error: null, unit: 'km/s', source: 'computed' },
     { key: 'a_g', label: 'Dust extinction A_G', value: dust ? f(dust.ag) : null, error: null, unit: 'mag', source: `computed; ${DUST_SOURCE}` },
-    { key: 'spectrum', label: 'Mean BP/RP spectrum', value: spectrum ? `${spectrum.flux.length} fluxes, ${spectraMeta.nm.from} to ${spectraMeta.nm.from + (spectraMeta.nm.count - 1) * spectraMeta.nm.step} nm` : null, error: null, unit: spectraMeta?.units ?? null, source: spectraMeta?.release ?? 'Gaia DR4' },
+    { key: 'spectrum', label: spectraMeta?.label ?? 'Mean BP/RP spectrum', value: spectrum ? `${spectrum.flux.length} fluxes, ${spectraMeta.nm.from} to ${spectraMeta.nm.from + (spectraMeta.nm.count - 1) * spectraMeta.nm.step} nm` : null, error: null, unit: spectraMeta?.units ?? null, source: spectraMeta?.release ?? 'Gaia DR4' },
   ];
   return rows.map((r) => ({ ...r, source: r.source ?? rawMeta.origins[raw.origin] }));
 }

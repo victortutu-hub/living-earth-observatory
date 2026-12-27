@@ -8,28 +8,37 @@ import { cssColour, starColour } from '../../cosmos/cosmos-colour.js';
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; };
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
-const INK = '#eef1ff';
+const INK = '#eef1ff'; const SPECTRUM_FOOT = 48; // the axis and the words under the curve
 /** The grid drawn when no spectrum is measured: the wavelengths of the measured ones. */
 const GRID = Object.freeze({ from: 336, step: 1, count: 685 });
 
-/** The spectrum: W x H units. Filled: measured, coloured in the visible light, neutral outside it; the fine line: the black body. */
+const NEUTRAL = '#8a90b4';
+/** COS-V2-14: the deep red the eye hardly sees (nm): measured like the rest, so filled like the rest, and said. */
+export const DEEP_RED = Object.freeze({ from: 700, to: 780, note: 'measured, barely visible to the eye' });
+/**
+ * The spectrum: W x H units. Filled: measured. COS-V2-14: the whole curve has one neutral fill; in the visible light the colour of each
+ * wavelength lies over it, as strong as that colour is bright, so a dark end of the visible light shows the neutral fill and not a hole. The
+ * fine line: the black body.
+ */
 export function spectrumDrawing(band, spectraMeta, { W = 560, H = 96 } = {}) {
   const nm = gridOf(spectraMeta?.nm ?? GRID); const first = nm[0]; const last = nm[nm.length - 1]; const x = (l) => ((l - first) / (last - first)) * W;
   const flux = band.spectrum?.flux ?? null; const curve = band.kelvin === null ? null : blackBodyCurve(nm, band.kelvin, flux); let top = 0;
   if (flux) for (const v of flux) if (v > top) top = v; if (curve) for (const v of curve) if (v > top) top = v;
   const y = (v) => H - 2 - (Math.max(0, v) / top) * (H - 6); const path = (values) => { let d = ''; let pen = false; nm.forEach((l, i) => { if (!Number.isFinite(values[i])) { pen = false; return; } d += `${pen ? 'L' : 'M'}${x(l).toFixed(1)} ${y(values[i]).toFixed(1)}`; pen = true; }); return d; };
-  const root = svg('svg', { viewBox: `0 0 ${W} ${H + 30}`, class: 'cv2-spectrum', role: 'img', 'aria-label': flux ? 'The measured spectrum of the star, by wavelength' : 'The computed curve of a black body, by wavelength' });
-  const stops = [svg('stop', { offset: 0, 'stop-color': '#8a90b4' }), svg('stop', { offset: x(VISIBLE_NM[0]) / W, 'stop-color': '#8a90b4' })];
-  for (let l = VISIBLE_NM[0]; l <= VISIBLE_NM[1]; l += 5) stops.push(svg('stop', { offset: (x(l) / W).toFixed(4), 'stop-color': `rgb(${wavelengthColour(l).join(',')})` }));
-  stops.push(svg('stop', { offset: x(VISIBLE_NM[1]) / W, 'stop-color': '#8a90b4' }), svg('stop', { offset: 1, 'stop-color': '#8a90b4' }));
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H + SPECTRUM_FOOT}`, class: 'cv2-spectrum', role: 'img', 'aria-label': flux ? 'The measured spectrum of the star, by wavelength' : 'The computed curve of a black body, by wavelength' });
+  const stops = [];
+  for (let l = VISIBLE_NM[0]; l <= VISIBLE_NM[1]; l += 5) { const c = wavelengthColour(l); const m = Math.max(...c); stops.push(svg('stop', { offset: (x(l) / W).toFixed(4), 'stop-color': m > 0 ? `rgb(${c.map((v) => Math.round((255 * v) / m)).join(',')})` : NEUTRAL, 'stop-opacity': (m / 255).toFixed(3) })); }
+  for (const [at, l] of [['unshift', VISIBLE_NM[0]], ['push', VISIBLE_NM[1]]]) stops[at](svg('stop', { offset: (x(l) / W).toFixed(4), 'stop-color': NEUTRAL, 'stop-opacity': 0 })); // no colour outside the visible light
   root.append(svg('defs', {}, svg('linearGradient', { id: 'cv2Spec', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: W, y2: 0 }, ...stops)));
   for (const l of VISIBLE_NM) root.append(svg('line', { x1: x(l), x2: x(l), y1: 0, y2: H, stroke: INK, 'stroke-opacity': 0.18, 'stroke-dasharray': '2 4' }));
-  if (flux) root.append(svg('path', { d: `${path(flux)}L${W} ${H - 2}L0 ${H - 2}Z`, fill: 'url(#cv2Spec)', class: 'cv2-spectrum-measured' }), svg('path', { d: path(flux), fill: 'none', stroke: INK, 'stroke-opacity': 0.55, 'stroke-width': 0.8 }));
+  const area = flux ? `${path(flux)}L${W} ${H - 2}L0 ${H - 2}Z` : null;
+  if (flux) root.append(svg('path', { d: area, fill: NEUTRAL, class: 'cv2-spectrum-neutral' }), svg('path', { d: area, fill: 'url(#cv2Spec)', class: 'cv2-spectrum-measured' }), svg('path', { d: path(flux), fill: 'none', stroke: INK, 'stroke-opacity': 0.55, 'stroke-width': 0.8 }));
   if (curve) root.append(svg('path', { d: path(curve), fill: 'none', stroke: '#05060e', 'stroke-width': 3.4, 'stroke-opacity': 0.55 }), svg('path', { d: path(curve), fill: 'none', stroke: INK, 'stroke-width': 1.3, class: 'cv2-spectrum-computed' }));
   root.append(svg('line', { x1: 0, x2: W, y1: H - 2, y2: H - 2, stroke: INK, 'stroke-opacity': 0.3 }));
   const text = (px, py, s, anchor = 'middle') => svg('text', { x: px, y: py, 'text-anchor': anchor, class: 'cv2-spectrum-text' }, s);
   for (const l of [400, 500, 600, 700, 800, 900, 1000]) root.append(svg('line', { x1: x(l), x2: x(l), y1: H - 2, y2: H + 2, stroke: INK, 'stroke-opacity': 0.4 }), text(x(l), H + 13, l === 1000 ? '1000 nm' : String(l), l === 1000 ? 'end' : 'middle'));
   root.append(text(0, H + 27, 'ultraviolet', 'start'), text(x((VISIBLE_NM[0] + VISIBLE_NM[1]) / 2), H + 27, 'visible'), text(x((VISIBLE_NM[1] + last) / 2), H + 27, 'near-infrared'));
+  if (flux) { const [a, b] = [x(DEEP_RED.from), x(DEEP_RED.to)]; root.append(svg('path', { d: `M${a} ${H + 31}V${H + 34}H${b}V${H + 31}`, fill: 'none', stroke: INK, 'stroke-opacity': 0.4 }), text((a + b) / 2, H + 45, DEEP_RED.note)); }
   if (flux) { // the value under the pointer
     const line = svg('line', { y1: 0, y2: H - 2, stroke: INK, 'stroke-opacity': 0.7, visibility: 'hidden' }); const label = text(0, 11, ''); label.setAttribute('class', 'cv2-spectrum-text cv2-spectrum-value'); root.append(line, label);
     root.addEventListener('pointermove', (e) => { const b = root.getBoundingClientRect(); const i = Math.max(0, Math.min(nm.length - 1, Math.round(((e.clientX - b.left) / b.width) * (nm.length - 1)))); const px = x(nm[i]); line.setAttribute('x1', px); line.setAttribute('x2', px); line.setAttribute('visibility', 'visible'); label.setAttribute('x', px < W / 2 ? px + 6 : px - 6); label.setAttribute('text-anchor', px < W / 2 ? 'start' : 'end'); label.textContent = `${nm[i]} nm · ${flux[i].toExponential(2)} ± ${band.spectrum.error[i].toExponential(1)} W m⁻² nm⁻¹`; });
@@ -49,8 +58,9 @@ function strip(band, model) {
   return s;
 }
 
-/** onClose(): the panel was closed (by its button, Esc or a click beside it). announce(text): said to a screen reader. */
-export function createStarPanel({ host = document.body, onClose = () => {}, today = () => new Date() }) {
+/** COS-V2-14: fly: { offered() -> { on, note } | null, go() }: the button "Fly to <name>" (null: not offered; on false: shown with the reason).
+ *  onClose(): the panel was closed (by its button, Esc or a click beside it). announce(text): said to a screen reader. */
+export function createStarPanel({ host = document.body, onClose = () => {}, fly = null, today = () => new Date() }) {
   const title = el('h2', { id: 'cv2PrismTitle' }); const rawButton = el('button', { class: 'cv2-pill', type: 'button', 'aria-pressed': 'false' }, 'Raw data');
   const x = el('button', { class: 'cv2-pill cv2-round', type: 'button', 'aria-label': 'Close the prism' }); x.append(svg('svg', { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'aria-hidden': 'true' }, svg('line', { x1: 2, y1: 2, x2: 12, y2: 12 }), svg('line', { x1: 12, y1: 2, x2: 2, y2: 12 })));
   const handle = el('button', { class: 'cv2-handle', type: 'button', 'aria-label': 'Make the drawer taller', 'aria-expanded': 'false' });
@@ -65,7 +75,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, toda
     fan.append(svg('circle', { cx: sx, cy, r: 26, fill: colour, opacity: 0.16 }), svg('circle', { cx: sx, cy, r: 15, fill: colour, opacity: 0.22 }), svg('circle', { cx: sx, cy, r: 7, fill: colour }), svg('path', { d: `M${sx + 7} ${cy}L${px} ${cy}`, stroke: colour, 'stroke-width': 3, 'stroke-opacity': 0.85 }),
       svg('path', { d: `M${px} ${cy}L${px + 0.055 * W} ${cy - half}L${px + 0.055 * W} ${cy + half}Z`, fill: INK, 'fill-opacity': 0.03, stroke: INK, 'stroke-opacity': 0.28 }));
     const from = px + 0.03 * W; for (const b of bands.querySelectorAll('.cv2-band')) {
-      const s = b.querySelector('.cv2-strip, .cv2-spectrum'); if (!s) continue; const r = s.getBoundingClientRect(); const y0 = r.top - origin.top; const y1 = r.bottom - origin.top - (b.dataset.band === 'light' ? r.height * 0.24 : 0); if (y1 < left.top - origin.top || y0 > left.bottom - origin.top) continue; const c = b.dataset.certainty;
+      const s = b.querySelector('.cv2-strip, .cv2-spectrum'); if (!s) continue; const r = s.getBoundingClientRect(); const y0 = r.top - origin.top; const y1 = r.bottom - origin.top - (b.dataset.band === 'light' ? (r.height * SPECTRUM_FOOT) / (96 + SPECTRUM_FOOT) : 0); if (y1 < left.top - origin.top || y0 > left.bottom - origin.top) continue; const c = b.dataset.certainty;
       const d = `M${from} ${cy}L${bx - 10} ${y0}M${from} ${cy}L${bx - 10} ${y1}`;
       if (c === 'measured') fan.append(svg('path', { d: `M${from} ${cy}L${bx - 10} ${y0}L${bx - 10} ${y1}Z`, fill: b.dataset.band === 'light' ? colour : INK, 'fill-opacity': b.dataset.band === 'light' ? 0.3 : 0.12 }));
       fan.append(svg('path', { d, fill: 'none', stroke: INK, 'stroke-opacity': { measured: 0.7, reported: 0.6, computed: 0.5, predicted: 0.25, convention: 0.35, missing: 0.22 }[c], ...(c === 'missing' || c === 'convention' ? { 'stroke-dasharray': '3 4' } : {}), ...(c === 'predicted' ? { 'stroke-width': 4 } : {}) }));
@@ -87,6 +97,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, toda
   function fill() {
     rawButton.setAttribute('aria-pressed', String(raw)); rawButton.textContent = raw ? 'Back to the prism' : 'Raw data'; rawButton.disabled = !model; box.classList.toggle('cv2-raw-on', raw); bands.scrollTop = 0; if (!model) return;
     title.textContent = `The light of ${model.name.text}, split into what we know`; nameBox.replaceChildren(el('div', { class: 'cv2-name-outline' }, model.name.text), el('div', { class: 'cv2-name-note' }, `${model.name.note}.${model.name.also.length ? ` Also: ${model.name.also.join(', ')}.` : ''}`));
+    const offer = fly?.offered() ?? null; if (offer) { const b = el('button', { class: 'cv2-pill cv2-fly', type: 'button' }, `Fly to ${model.name.text}`); b.disabled = !offer.on; b.addEventListener('click', () => { fly.go(); }); nameBox.append(b); if (offer.note) nameBox.append(el('div', { class: 'cv2-name-note' }, offer.note)); }
     bands.replaceChildren(...(raw ? [rawTable()] : [...model.bands.map(bandElement), el('section', { class: 'cv2-band', 'data-band': 'sources', 'data-certainty': 'convention' }, el('h3', { class: 'cv2-caps' }, 'Sources'), el('div', { class: 'cv2-strip', 'data-certainty': 'convention' }), el('ul', { class: 'cv2-band-text' }, ...model.sources.map((s) => el('li', {}, s))))])); drawFan();
   }
   rawButton.addEventListener('click', () => { raw = !raw; fill(); }); x.addEventListener('click', () => box.close());

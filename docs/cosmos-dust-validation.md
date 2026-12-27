@@ -681,3 +681,8 @@ Before, 1,723,797 stars loaded first had a Sun line of 0 in all three rows; now 
 - Anyone who moved the camera in the probe near the Sun saw dust that was too strong. No recorded check covered that; `revisit` does now.
 
 The captures of the app were not affected either: those of COS-V2-10 are 322 pc from the Sun and those of COS-V2-11 158 pc, where w = 0.
+
+# COS-V2-14: the camera pass with all the stars in one command (the app only)
+
+The camera pass of the app now computes 262,144 stars per frame over the drawn parts and continues where it was. The formula, the steps and the
+0.78 pc threshold are unchanged. The light of the image changes by 0.001 % at most (`tmp/cos-v2-14/run/samelight-*.json`; `docs/cosmos-v2-motion.md`).

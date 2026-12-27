@@ -209,11 +209,14 @@ export function chooseLevels(leaves, frame, { budget, nearCount = 0, lightLimit 
   }
   // COS-V2-04: kappa 0 (over budget) times P^2 = Infinity (the camera inside the cube) is NaN, which made such a cube all summed light.
   const want = (i, kappa) => Math.min(leaves[i].count, Math.max(cMin[i], kappa > 0 ? kappa * P2[i] : 0));
-  const total = (kappa) => { let s = nearCount; for (let i = 0; i < n; i += 1) if (visible[i]) s += want(i, kappa); return s; };
+  // COS-V2-14: the same sum over the visible leaves only, kept side by side (this search was the dearest part of a frame's choice)
+  let m = 0; const vCount = new Float64Array(n); const vMin = new Float64Array(n); const vP2 = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) if (visible[i]) { vCount[m] = leaves[i].count; vMin[m] = cMin[i]; vP2[m] = P2[i]; m += 1; }
+  const total = (kappa) => { let s = nearCount; for (let i = 0; i < m; i += 1) { const k = kappa * vP2[i]; const c = k > vMin[i] ? k : vMin[i]; s += c < vCount[i] ? c : vCount[i]; } return s; };
   let kappa = 0;
   if (mandatory < budget) {
     let lo = -30; let hi = 30; // log10 kappa
-    for (let k = 0; k < 80; k += 1) { const mid = (lo + hi) / 2; if (total(10 ** mid) <= budget) lo = mid; else hi = mid; }
+    for (let k = 0; k < 80; k += 1) { const mid = (lo + hi) / 2; if (mid === lo) break; if (total(10 ** mid) <= budget) lo = mid; else hi = mid; }
     kappa = 10 ** lo;
   }
   const choice = new Array(n); let stars = nearCount; let instances = nearCount;

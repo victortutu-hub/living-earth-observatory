@@ -105,6 +105,11 @@ export function createHdrPipeline({ renderer, width, height, type: want = 'auto'
     },
     /** Measures the view just drawn and goes to its exposure at once (the first frame, the captures). */
     async settle() { token += 1; pass(meterQ, meterT); renderer.setRenderTarget(null); logMean = meanOf(await readTarget(meterT, METER_W, METER_H)); nextStore = storeScale(logMean); uExposure.value = goal(); settled = true; },
+    /** COS-V2-14: the exposure for a log-average luminance, and the image at a given exposure (a filmed frame: flights.js filmExposure). */
+    exposureOf: (mean) => exposureFor(mean, ev), get logMean() { return logMean; },
+    /** Back to one fixed exposure and scale: how far a star is drawn follows them, so a filmed frame must not start from the frame before it. */
+    restart() { token += 1; uExposure.value = 1; nextStore = 256; logMean = null; settled = true; },
+    hold(exposure) { token += 1; uExposure.value = exposure; settled = true; },
     setEv(v) { ev = Math.min(EXPOSURE.evMax, Math.max(EXPOSURE.evMin, v)); settled = false; return ev; },
     get state() { return { type: type === THREE.FloatType ? 'float32' : 'half-float', exposure: uExposure.value, storeScale: uStore.value, ev, logAverage: logMean === null ? null : Math.exp(logMean), look: { ...look } }; },
     /** The look (light.js CINEMATIC or NEUTRAL); returns the values in use. */

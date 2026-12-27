@@ -9,7 +9,7 @@
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, dimming, screenLightOf, starLightAt, summariseBlock } from './lod-math.js';
 import { streakMaterial } from './streaks.js';
-import { agAt, colourAt, correctedDust, createDustSchedule, createLineCache, integrateA0Path, methodWeight, nearestColour, raySphere, reddeningAt } from './dust-grid.js';
+import { LINE_KEYS, agAt, colourAt, correctedDust, createDustSchedule, createLineCache, integrateA0Path, methodWeight, nearestColour, raySphere, reddeningAt } from './dust-grid.js';
 import { createDustCompute, densityMesh, dustTexture } from './dust-gpu.js';
 import { DUST_ATTR } from './levels.js';
 import { TIERS_PC, allOn, cubeState, tierOfDistance } from './tiers.js';
@@ -17,6 +17,8 @@ import { SKY_STAR_PC } from './background.js';
 import { FLUX_PER_LEVEL, diffuseFluxAt, fluxOfG, lumaOf, transmission } from './light.js';
 import { fluxStarMaterial } from './star-flux.js';
 import { createHdrPipeline } from './hdr.js';
+import { createStarGroups } from './star-groups.js';
+import { glide } from './glide.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
   exp, max, dot, length, texture, atan, asin, clamp, normalize, positionWorld, cameraPosition, fract, pow } = THREE.TSL;
@@ -32,6 +34,13 @@ export const ABSORB_PER_FRAME = 64;
  * stars not reached yet keep the values of the camera's last place; stars that never had one show 08b, written by the Sun pass).
  */
 export const GPU_STARS_PER_FRAME = 393216;
+/** COS-V2-14: the same for the grouped drawing (the app): fewer a frame, so that a moving camera keeps under 16.7 ms; every star of 2 million is reached in 8 frames. */
+export const GPU_STARS_PER_FRAME_GROUPED = 262144;
+/** COS-V2-14: where a pass goes on when the ranges changed: the place, in the stars of `ranges` taken in order, of the first star not before `star`. */
+export function cursorAt(ranges, star) {
+  let n = 0; for (const [first, count] of ranges) { if (star < first + count) return n + Math.max(0, star - first); n += count; }
+  return 0;
+}
 /** The part [cursor, cursor + n) of the stars of the ranges ([first, count] each, taken in order, from the start again after the end). */
 export function rangesPart(ranges, total, cursor, n) {
   const out = []; let left = n; let skip = cursor % total;
@@ -78,9 +87,11 @@ const BOX_LIGHT = 0.8;
  * only the stars whose distance from the Sun is in a tier that is on (tiers.js), in the shader, and marks the cubes hidden or whole.
  * COS-V2-12, light: 'physical' (the app) — flux added linearly in an HDR image, then one conversion for the screen (light.js, star-flux.js, hdr.js);
  * 'compressed' (the lab probe only): the light of the probe since COS-V2-03, flux^0.65 star by star. hdr: 'auto' (half floats) | 'half' | 'float', the numbers of that image.
+ * COS-V2-14, grouped (true: the app; the lab probe never asks it): the stars of every cube drawn by one command (star-groups.js), the same stars, weights and material.
  */
-export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null, shells = false, light = 'compressed', hdr = 'auto', timestamps = true }) {
+export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null, shells = false, light = 'compressed', hdr = 'auto', timestamps = true, grouped = false }) {
   const physical = light === 'physical';
+  if (grouped && !physical) throw new Error('the grouped drawing is written for the physical light');
   if (physical && (!certainty || debug || densityView)) throw new Error('the physical light is drawn with the certainty of the stars, without the diagnostic views');
   if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
   if (dust && backend !== 'webgpu') throw new Error('the dust of the camera line is computed in compute passes: it needs ?backend=webgpu (use ?dustpath=sun or ?dust=0 with webgl2)');
@@ -111,7 +122,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const uFirst = uniform(0, 'uint').onObjectUpdate(({ object }) => object.userData.first ?? 0);
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
   const maxSteps = dust?.steps;
-  let dustGpu = null; let starMaterial = null;
+  let dustGpu = null; let starMaterial = null; let groups = null; let groupMesh = null;
   // COS-V2-10: which tiers are on (1 / 0, one per tier of TIERS_PC), for the shader's test of every star's distance from the Sun.
   const uTierOn = shells ? TIERS_PC.map(() => uniform(1)) : null;
   const tierKeep = (pos) => {
@@ -124,8 +135,9 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const post = physical ? createHdrPipeline({ renderer, width: bufferW, height: bufferH, type: hdr }) : null;
   const overlay = physical ? new THREE.Scene() : null; // drawn over the finished image: annotations, never light
   const makeStarMaterial = () => {
-    const k = instanceIndex.add(uFirst);
-    const position = dustGpu ? dustGpu.positionNode(k) : attribute('i_position', 'vec3');
+    const k = groups ? groups.k : instanceIndex.add(uFirst);
+    const position = dustGpu ? dustGpu.positionNode(k) : groups ? groups.position : attribute('i_position', 'vec3');
+    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: shells ? groups.weight.mul(tierKeep(position)) : groups.weight, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null });
     const weight = shells ? select(whole, float(1), uFade).mul(tierKeep(position)) : select(whole, float(1), uFade);
     if (physical) return fluxStarMaterial({ position, range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'), viewport: uViewport, dpr: uDpr, weight, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null });
     return streakMaterial({
@@ -154,12 +166,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
    */
   let absorbCursor = 0;
   const lines = dust ? createLineCache((from, to) => integrateA0Path(dust.grid, from, to, maxSteps), ABSORB_PER_FRAME) : null;
-  const absorbDiff = new Map(); const absorbGrid = new Map();
+  const absorbDiff = new Array(dust ? LINE_KEYS : 0); const absorbGrid = new Array(dust ? LINE_KEYS : 0);
   const absorbOf = (cache, leafIndex, j, kind) => (x, y, z, r, g, b, o) => {
     const key = (leafIndex * 64 + j) * 8 + o;
     const a0c = lines.camera(key, schedule.camera, x, y, z, leafIndex);
     const a0s = kind === 'diff' ? lines.sun(key, x, y, z, leafIndex) : 0;
-    const hit = cache.get(key);
+    const hit = cache[key];
     if (hit && hit.a0c === a0c && hit.a0s === a0s && hit.r === r && hit.g === g && hit.b === b) return hit.res;
     let res = { tau: 1, f: [1, 1, 1] };
     const x0 = nearestColour(dust.lut, [r, g, b]);
@@ -168,7 +180,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       const c0 = colourAt(dust.lut, x0); const c1 = colourAt(dust.lut, x0 + dE);
       res = { tau: dim(dA), f: c0.map((v, k) => (v > 0 ? c1[k] / v : 1)) };
     }
-    cache.set(key, { a0c, a0s, r, g, b, res }); return res;
+    cache[key] = { a0c, a0s, r, g, b, res }; return res;
   };
   // the summed light of a leaf as drawn, kept while the camera is exactly where it was and its lines are those of the current camera
   // place (a still camera does no blob work once every line is redone): key leaf, value { px, py, pz, j, f, dpr, w, gen, a, b, ... }
@@ -192,12 +204,16 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       const ranges = schedule.ranges; const total = ranges.reduce((a, r) => a + r[1], 0);
       // the same stars as the pass under way: go on from where it is (so every star is reached in turn while the camera keeps moving)
       const same = camJob && camJob.ranges === ranges;
-      camJob = { camera: schedule.camera.slice(), w: methodWeight(schedule.camera), ranges, total, cursor: same ? camJob.cursor : 0, left: total };
+      // COS-V2-14: while the camera moves the ranges change at every frame: the pass goes on from the star it had reached, else the last stars
+      // would keep the dust of an old place for as long as the camera moves
+      const cursor = same ? camJob.cursor : grouped && camJob?.next !== undefined ? cursorAt(ranges, camJob.next) : 0;
+      camJob = { camera: schedule.camera.slice(), w: methodWeight(schedule.camera), ranges, total, cursor, left: total };
       dustStats.cameraPasses += 1;
     }
     while (camJob && camJob.left > 0) {
-      const n = Math.min(camJob.left, all ? camJob.left : GPU_STARS_PER_FRAME);
-      dustStats.cameraThreads += dustGpu.runCamera(renderer, camJob.camera, rangesPart(camJob.ranges, camJob.total, camJob.cursor, n), camJob.w);
+      const n = Math.min(camJob.left, all ? camJob.left : grouped ? GPU_STARS_PER_FRAME_GROUPED : GPU_STARS_PER_FRAME);
+      const part = rangesPart(camJob.ranges, camJob.total, camJob.cursor, n); const end = part[part.length - 1]; if (end) camJob.next = end[0] + end[1];
+      dustStats.cameraThreads += dustGpu.runCamera(renderer, camJob.camera, part, camJob.w);
       dustStats.cameraDispatches += 1; camJob.cursor = (camJob.cursor + n) % camJob.total; camJob.left -= n;
       if (!all) break;
     }
@@ -268,7 +284,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     if (!skyStars || skyStars.n !== n) {
       if (skyStars) { scene.remove(skyStars.mesh); skyStars.geometry.dispose(); }
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex);
-      const wAttr = new THREE.InstancedBufferAttribute(weight, 1); wAttr.setUsage(THREE.DynamicDrawUsage);
+      const wAttr = new THREE.InstancedBufferAttribute(weight, 1); // COS-V2-14: not a dynamic one: three writes those again every frame (1.9 MB here), needsUpdate is enough
       g.setAttribute('s_dir', new THREE.InstancedBufferAttribute(dir, 3)); g.setAttribute('s_range', new THREE.InstancedBufferAttribute(new Float32Array(n * 2).fill(1), 2));
       g.setAttribute('s_colour', new THREE.InstancedBufferAttribute(colour, 4, true)); g.setAttribute('s_absG', new THREE.InstancedBufferAttribute(absG, 1)); g.setAttribute('s_weight', wAttr);
       g.instanceCount = n;
@@ -295,10 +311,17 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       if (!stars.dustAttr) throw new Error('dust: the stars carry no dustAttr (levelStarSink camera)');
       dustGpu = createDustCompute({ total: stars.count, grid: dust.grid, texture: dustTex, lut: dust.lut, maxSteps });
     }
+    if (grouped) {
+      if (reference) throw new Error('the grouped drawing has no reference mesh');
+      groups = createStarGroups({ webgpu: actual === 'webgpu', stars, parts: stars.blocks.length, position: !dustGpu });
+    }
     starMaterial = makeStarMaterial();
+    if (groups) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 0; groupMesh = new THREE.Mesh(g, starMaterial); groupMesh.frustumCulled = false; groupMesh.visible = false; scene.add(groupMesh); }
     // The reference (mode 'all'): every star in one mesh, one draw, as COS-V2-02 (its own copy of the arrays on the GPU).
     const allBlock = { first: 0, count: stars.count };
     const meshOf = (b, index) => {
+      // COS-V2-14: grouped, a cube has no mesh of its own, only what of it is drawn (groupMesh draws them all)
+      if (groups) return { ...b, index, mesh: { visible: false, userData: { kFull: b.count, fade: 1, first: b.first } }, geometry: { instanceCount: b.count }, loaded: loaded ? loaded[index] ?? 0 : b.count };
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', quadPos); g.setIndex(quadIndex);
       const part = (arr, size) => arr.subarray(b.first * size, (b.first + b.count) * size);
@@ -397,7 +420,11 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
    * Sets the drawing for the current camera. mode 'lod': the choice of chooseLevels within budget; 'all': every star, no
    * summed light. Returns what was chosen (stars, instances, blobs, light summed on the CPU).
    */
-  function update(mode, budget) {
+  let shown = null; let lastFrame = 0; // COS-V2-14: the level every cube is drawn at (glide.js)
+  /** COS-V2-14: what a view would draw (chooseLevels), nothing drawn or changed: for the loading ahead of the camera. */
+  function plan(v, budget) { return chooseLevels(leaves, cameraFrame(v, width / height, bufferH), { budget, nearCount: near && !nearHidden ? near.count : 0 }); }
+  /** gliding (the app's frames, grouped only): the levels change over time, never at once (glide.js); else the choice is drawn as it is. */
+  function update(mode, budget, { gliding = false } = {}) {
     if (mode === 'all') {
       if (!full) throw new Error("mode 'all' needs every star, and they are not all loaded (the level format loads what a view draws)");
       for (const b of blocks) b.mesh.visible = false;
@@ -407,7 +434,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     }
     if (full) full.mesh.visible = false;
     const frame = cameraFrame(view, width / height, bufferH);
-    const choice = chooseLevels(leaves, frame, { budget, nearCount: near && !nearHidden ? near.count : 0 });
+    const wantedChoice = chooseLevels(leaves, frame, { budget, nearCount: near && !nearHidden ? near.count : 0 }); let choice = wantedChoice;
+    if (grouped) {
+      if (shown?.length !== leaves.length) shown = new Float64Array(leaves.length).fill(Number.NaN);
+      const now = performance.now(); const g = glide({ shown, choice: choice.choice, leaves, summable: (i, m) => !Number.isNaN(leaves[i].summary.sums[m * PER]), seconds: (now - lastFrame) / 1000, snap: !gliding, nearCount: near && !nearHidden ? near.count : 0 });
+      lastFrame = now; choice = { ...choice, ...g };
+    }
     // COS-V2-06: a star the choice draws but that is not loaded yet is not drawn, and is counted (missing: must be 0 once loaded).
     let missing = 0; let lightMissing = 0;
     if (near && nearHidden) { near.mesh.visible = false; near.geometry.instanceCount = 0; }
@@ -426,12 +458,13 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       if (dust && dustOn && stopped < 0 && lines.budget <= 0) stopped = i; // where the next frame starts its work
       const leaf = leaves[i]; const c = choice.choice[i]; const { mesh, geometry } = leaf.block; const L = leaf.summary.levels;
       if (!c.visible) { mesh.visible = false; continue; }
-      const wanted = c.f > 0 ? L[c.j + 1] : L[c.j]; const count = Math.min(wanted, leaf.block.loaded); missing += wanted - count;
+      const drawn = c.f > 0 ? L[c.j + 1] : L[c.j]; const count = Math.min(drawn, leaf.block.loaded); const asked = wantedChoice.choice[i]; const wanted = grouped ? (asked.f > 0 ? L[asked.j + 1] : L[asked.j]) : drawn; missing += Math.max(0, wanted - (grouped ? leaf.block.loaded : count)); // COS-V2-14: missing: asked for, not there yet (their light is in the sum)
       mesh.visible = count > 0; geometry.instanceCount = count; mesh.userData.kFull = L[c.j]; mesh.userData.fade = c.f;
       if (L[c.j] >= leaf.count) continue; // every star drawn
       if (Number.isNaN(leaf.summary.sums[c.j * PER])) { lightMissing += 1; continue; } // COS-V2-06: its light is not loaded (counted)
       // the summed light: observed (08b) with the camera's dust, or (dust off) the light with the dust taken away
-      const removed = dust ? { sums: leaf.summary.sumsRemoved, center: leaf.summary.center } : null;
+      if (dust && leaf.removed?.sums !== leaf.summary.sumsRemoved) leaf.removed = { sums: leaf.summary.sumsRemoved, center: leaf.summary.center };
+      const removed = dust ? leaf.removed : null;
       if (!(dust && dustOn)) {
         const src = dust ? removed : leaf.summary;
         diffuse(src, c.j, pos, dpr, outA, 1 - c.f); if (c.f > 0) diffuse(src, c.j + 1, pos, dpr, outB, c.f); else outB.fill(0);
@@ -462,7 +495,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
             }
             for (let o = 0; o < 8; o += 1) {
               const p = o * 7;
-              const before = (absorbDiff.get(((i * 64 + c.j) * 8) + o)?.res.tau ?? 1); if (before > 1) blobsBrightened += 1;
+              const before = (absorbDiff[((i * 64 + c.j) * 8) + o]?.res.tau ?? 1); if (before > 1) blobsBrightened += 1;
               if (held.mask & (1 << o)) { for (let q = 0; q < 7; q += 1) { outA[p + q] = outRA[p + q]; outB[p + q] = outRB[p + q]; } blobsClipped += 1; }
             }
           }
@@ -473,7 +506,10 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
             if (w > 0) { blendInto(outA, outGA, w); blendInto(outB, outGB, w); } else { outA.set(outGA); outB.set(outGB); }
           }
           if (lines.staleLeaves.has(i)) blobCache.delete(i); // drawn with an older line: done again next frame (its turn may come)
-          else blobCache.set(i, { px: pos[0], py: pos[1], pz: pos[2], j: c.j, f: c.f, dpr, w, gen: lines.gen, a: Float64Array.from(outA), b: Float64Array.from(outB), clipped: blobsClipped - clipped0, brightened: blobsBrightened - brightened0 });
+          else {
+            const to = kept ?? { a: new Float64Array(56), b: new Float64Array(56) }; to.a.set(outA); to.b.set(outB); // COS-V2-14: the arrays used again, no garbage while moving
+            Object.assign(to, { px: pos[0], py: pos[1], pz: pos[2], j: c.j, f: c.f, dpr, w, gen: lines.gen, clipped: blobsClipped - clipped0, brightened: blobsBrightened - brightened0 }); if (!kept) blobCache.set(i, to);
+          }
         }
       }
       for (let o = 0; o < 8; o += 1) {
@@ -489,6 +525,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       }
     }
     if (dust && dustOn) absorbCursor = stopped >= 0 ? stopped : start;
+    if (groups) drawParts();
     blobGeometry.instanceCount = blobs; paintBoxes(choice.choice);
     for (const name of ['b_center', 'b_light', 'b_sigma']) { const a = blobGeometry.getAttribute(name); a.clearUpdateRanges(); a.addUpdateRange(0, blobs * a.itemSize); a.needsUpdate = true; }
     if (dust) {
@@ -498,14 +535,22 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       dustStats.blobsClipped = blobsClipped; dustStats.blobsBrightened = blobsBrightened; dustStats.weight = w;
       dustStats.absorbRefreshed = lines.stats.refreshed; dustStats.absorbStale = lines.stats.stale; dustStats.absorbFirst = lines.stats.first;
     }
-    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing, blobsClipped };
+    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing, blobsClipped, gliding: choice.gliding ?? false };
     return lastChoice;
+  }
+
+  /** COS-V2-14: the drawn part of every cube, as the one command of the grouped drawing. */
+  const partsNow = () => blocks.filter((b) => b.mesh.visible && b.geometry.instanceCount > 0).map((b) => ({ first: b.first, count: b.geometry.instanceCount, kFull: Math.min(b.geometry.instanceCount, b.mesh.userData.kFull), fade: b.mesh.userData.fade }));
+  function drawParts() {
+    const n = groups.set(partsNow());
+    groupMesh.geometry.instanceCount = n; groupMesh.visible = n > 0;
   }
 
   /** COS-V2-06: stars [from, to) of block `index` arrived in the arrays: upload that part, and they may be drawn. */
   function refresh(index, from, to) {
     const b = blocks[index]; if (!b) throw new Error(`refresh: no block ${index}`);
-    for (const [name, size] of STAR_ATTRS) { const a = b.geometry.getAttribute(name); a.addUpdateRange(from * size, (to - from) * size); a.needsUpdate = true; }
+    if (groups) groups.changed(b.first + from, b.first + to);
+    else for (const [name, size] of STAR_ATTRS) { const a = b.geometry.getAttribute(name); a.addUpdateRange(from * size, (to - from) * size); a.needsUpdate = true; }
     if (dustGpu) putDustStars(starsRef, b.first + from, b.first + to); // COS-V2-09b: their Sun line is computed before the next frame
     b.loaded = Math.max(b.loaded, to);
   }
@@ -528,6 +573,22 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     return { found, summedStars, protectedSummed };
   }
 
+  // COS-V2-14: the Sun as a star: the light of its G magnitude at the camera, by the material of the stars, dimmed by the dust between the two (on
+  // WebGPU; the grid's line, as the summed light). Not drawn within SUN_NEAR_PC of it: the camera of the Sun's own place is the eye, not a picture of it.
+  const SUN_NEAR_PC = 1e-3; let sunStar = null; const uSunWeight = uniform(0); const uSunAg = uniform(0); const uSunColour = uniform(new THREE.Vector3(1, 1, 1));
+  function setSunStar({ absG, bpRp, colour }) {
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1;
+    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: vec3(0, 0, 0), range: vec2(1, 1), colour: vec4(uSunColour, 0), absG: float(absG).add(uSunAg), viewport: uViewport, dpr: uDpr, weight: uSunWeight, exposure: post.uExposure, store: post.uStore }));
+    mesh.frustumCulled = false; scene.add(mesh); sunStar = { mesh, absG, bpRp, colour, g: null }; placeSun();
+  }
+  /** The G magnitude of the Sun from the camera (with the dust between them), or null too near it. */
+  function placeSun() {
+    if (!sunStar || !view) return; const d = Math.hypot(...view.position); uSunWeight.value = d < SUN_NEAR_PC ? 0 : 1; if (d < SUN_NEAR_PC) { sunStar.g = null; return; }
+    const a0 = dust && dustOn ? integrateA0Path(dust.grid, view.position, SUN, maxSteps) : 0; const ag = agAt(sunStar.bpRp, a0, false); uSunAg.value = ag; let c = sunStar.colour;
+    if (a0 > 0) { const from = colourAt(dust.lut, sunStar.bpRp); const to = colourAt(dust.lut, sunStar.bpRp + reddeningAt(sunStar.bpRp, a0, false)); c = c.map((v, i) => (from[i] > 0 ? (v * to[i]) / from[i] : v)); }
+    uSunColour.value.set(...c); sunStar.g = sunStar.absG + 5 * Math.log10(d) - 5 + ag;
+  }
+
   // COS-V2-07: the chosen star's streak, a line along the Sun-star direction from its 16th to its 84th distance percentile.
   let selection = null;
   function setSelection(points) {
@@ -544,23 +605,26 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let starsOn = true; let presentOn = true;
   /** The stars of the tiers and their summed light drawn or not (for the checks: the background alone, the time without them). */
   function setStarsOn(on) { starsOn = on; }
-  function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...blocks.map((b) => b.mesh), blobMesh]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
+  function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...(groups ? [groupMesh] : blocks.map((b) => b.mesh)), blobMesh, sunStar?.mesh]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
   /** The luminance of the image summed over its pixels / dpr^2: the flux drawn (light.js units); how many pixels are not finite. */
   async function hdrLight() {
     flushDust(true); drawHdr();
-    const px = await post.read(); let flux = 0; let top = 0; let bad = 0;
-    for (let i = 0; i < px.length; i += 4) { const l = lumaOf(px[i], px[i + 1], px[i + 2]); if (!Number.isFinite(l)) { bad += 1; continue; } flux += l; if (l > top) top = l; }
-    return { flux: flux / (dpr * dpr), max: top, bad, type: post.type };
+    const px = await post.read(); let flux = 0; let top = 0; let bad = 0; const rgb = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) { const l = lumaOf(px[i], px[i + 1], px[i + 2]); if (!Number.isFinite(l)) { bad += 1; continue; } flux += l; if (l > top) top = l; for (let c = 0; c < 3; c += 1) rgb[c] += px[i + c]; }
+    return { rgb: rgb.map((v) => v / (dpr * dpr)), flux: flux / (dpr * dpr), max: top, bad, type: post.type };
   }
   /** Star k alone, by the material, the dust and the target of the image: the flux measured, the flux its data give (observed: the dust of the Sun line, exact with the camera at the Sun). */
   async function measureStar(k) {
     const s = starsRef; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex);
+    if (groups) g.instanceCount = groups.set([{ first: k, count: 1, kFull: 1, fade: 1 }]);
     const part = (arr, size) => arr.slice(k * size, (k + 1) * size);
+    if (!groups) {
     if (!dust) g.setAttribute('i_position', new THREE.InstancedBufferAttribute(part(s.position, 3), 3));
     g.setAttribute('i_range', new THREE.InstancedBufferAttribute(part(s.range, 2), 2)); g.setAttribute('i_colour', new THREE.InstancedBufferAttribute(part(s.colour, 4), 4, true)); g.setAttribute('i_absG', new THREE.InstancedBufferAttribute(part(s.absG, 1), 1)); g.instanceCount = 1;
+    }
     const mesh = new THREE.Mesh(g, starMaterial); mesh.frustumCulled = false; mesh.userData = { kFull: 1, fade: 1, first: k };
     flushDust(true); const shown = scene.children.filter((m) => m.visible); for (const m of shown) m.visible = false; scene.add(mesh);
-    drawHdr(); const px = await post.read(); scene.remove(mesh); g.dispose(); for (const m of shown) m.visible = true;
+    drawHdr(); const px = await post.read(); scene.remove(mesh); g.dispose(); for (const m of shown) m.visible = true; if (groups) drawParts();
     let flux = 0; let pixels = 0; for (let i = 0; i < px.length; i += 4) { const l = lumaOf(px[i], px[i + 1], px[i + 2]); flux += l; if (l > 0) pixels += 1; }
     const d = Math.hypot(...[0, 1, 2].map((i) => s.position[k * 3 + i] - view.position[i])); const g0 = s.absG[k] + 5 * Math.log10(d) - 5;
     return { k, g: g0, expected: fluxOfG(g0), measured: flux / (dpr * dpr), pixels };
@@ -607,10 +671,18 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     return { stars: starLight, blobs: blobLight, total: starLight + blobLight, starsCounted: counted };
   }
 
+  const turnChannel = new MessageChannel(); // COS-V2-14: one for every wait of frameDone (a new one each time held the page up to be cleaned away)
   return {
     backend: actual,
     setTiles,
     update,
+    plan,
+    setSunStar,
+    get sunMagnitude() { return sunStar?.g ?? null; },
+    /** COS-V2-14: the parts of the cubes drawn now ({ first, count, kFull, fade }), for the count of the stars that appear at once. */
+    get drawnParts() { return partsNow(); },
+    /** COS-V2-14: the next choice computes its dust from the exact place of the camera, not from the last place within a quarter of a voxel. */
+    renewDust() { schedule?.forget(); },
     setShells,
     /** COS-V2-10: the tiers on (booleans), the near block hidden (its tier off), the blocks drawn whole because a tier edge cuts them. */
     get tiersOn() { return tierOn.slice(); },
@@ -644,6 +716,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       uFocal.value = bufferH / (2 * Math.tan((v.fovDeg * Math.PI) / 360));
       const t = 2 * Math.tan((v.fovDeg * Math.PI) / 360) / height; uPixSr.value = t * t; uForward.value.fromArray(v.forward).normalize();
       if (sky) sky.mesh.position.fromArray(v.position);
+      placeSun();
     },
     /** COS-V2-11: the background (background.js): the faint map (half floats, w x h RGBA) and the bright stars; on / off. */
     setSkyMap,
@@ -673,7 +746,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     async frameDone() {
       if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
       const gl = renderer.backend.gl; const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-      try { while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }); } finally { gl.deleteSync(s); }
+      try { while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((r) => { turnChannel.port1.onmessage = () => r(); turnChannel.port2.postMessage(0); }); } finally { gl.deleteSync(s); }
     },
     /** COS-V2-09c: whether the camera pass of the dust is done for the camera's place (false while spread over frames). */
     get dustSettled() { return !camJob || camJob.left === 0; },
@@ -776,7 +849,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       let adapter = null;
       if (actual === 'webgpu') { const a = renderer.backend.device.adapterInfo; adapter = a ? `${a.vendor} ${a.architecture} ${a.description}`.trim() : null; }
       else { const gl = renderer.backend.gl; const ext = gl.getExtension('WEBGL_debug_renderer_info'); adapter = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); }
-      return { backend: actual, drawingBuffer: [bufferW, bufferH], dpr, adapter, blocks: blocks.length, leaves: leaves.length, starDraws: blocks.filter((b) => b.mesh.visible).length, drawCallsLodMax: blocks.length + 1, drawCallsAll: 1, floatTarget: floatType() === THREE.FloatType ? 'float32' : 'half-float',
+      return { backend: actual, drawingBuffer: [bufferW, bufferH], dpr, adapter, blocks: blocks.length, leaves: leaves.length, starDraws: groups ? Number(groupMesh.visible) : blocks.filter((b) => b.mesh.visible).length, drawCallsLodMax: blocks.length + 1, drawCallsAll: 1, floatTarget: floatType() === THREE.FloatType ? 'float32' : 'half-float',
         timestamps: actual === 'webgpu' ? renderer.backend.device.features.has('timestamp-query') : Boolean(renderer.backend.gl.getExtension('EXT_disjoint_timer_query_webgl2')) };
     },
   };

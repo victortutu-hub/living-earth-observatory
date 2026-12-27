@@ -1,0 +1,39 @@
+{
+ "task": "COS-V2-14",
+ "what": "the way of the camera through a dark cloud of the Ophiuchus complex, chosen from the dust grid by tools/cosmos-v2/find-cloud-path.mjs",
+ "source": "Edenhofer et al. 2024, 3D dust map",
+ "grid": {
+  "size": 192,
+  "voxelPc": 3.125
+ },
+ "cloud": {
+  "at": [
+   142.1875,
+   -17.1875,
+   42.1875
+  ],
+  "longitudeDeg": 353.1,
+  "latitudeDeg": 16.4,
+  "distancePc": 149.3
+ },
+ "from": [
+  141.8205,
+  -58.8336,
+  98.45
+ ],
+ "to": [
+  142.5021,
+  18.5091,
+  -6.0375
+ ],
+ "lengthPc": 130,
+ "a0": {
+  "way": 3.66,
+  "core": 3.26,
+  "outside": 0.42
+ },
+ "aG": {
+  "way": 2.8,
+  "forBpRp": 1
+ }
+}

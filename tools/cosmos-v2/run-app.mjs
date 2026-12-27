@@ -19,7 +19,7 @@ import { renderMockup } from './render-mockup.mjs';
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const OUT = path.join(ROOT, 'tmp', 'cos-v2-10');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const PORT = Number(arg('port', 8774)); const DEBUG_PORT = 9493; const REPS = Number(arg('reps', 1));
+const PORT = Number(arg('port', 8774)); const DEBUG_PORT = Number(arg('devtools', 9493)); const REPS = Number(arg('reps', 1));
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 200, 300]]];
