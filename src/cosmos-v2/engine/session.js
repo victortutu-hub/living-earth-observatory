@@ -9,6 +9,7 @@ import { frameStats } from './math.js';
 import { starArrays, starTables } from './tiles.js';
 import { createLodRenderer } from './lod.js';
 import { levelsOf } from './lod-math.js';
+import { FLUX_LIGHT_FORMAT, FLUX_PER_LEVEL, decodeFluxLight } from './light.js';
 import { createLevelLoader, decodeLight, levelStarSink, summaryOf, wantOf } from './levels.js';
 import { CAMERA_PATH_APPROXIMATE, CAMERA_PATH_ERROR_WORDS, GRID_FORMAT, GRID_HALF, GRID_SIZE, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './dust-grid.js';
 
@@ -40,8 +41,10 @@ export function drawnParts(stars, choice) {
  * the ranges its choice needs. Returns { index, stars, r, loader, show(view), sourceIdOf(k) }: show loads what the view draws and sets it.
  * urls: { assets, levels, dustGrid } (URL objects of folders); onNote(text): the server does not answer ranges with 206.
  * COS-V2-10: shells (true: the renderer can hide the stars outside the tiers that are on, lod.js setShells); the probe never asks it.
+ * COS-V2-12: light 'physical' (the app's default): flux added linearly (light.js), the sums of flux of the cubes from urls.fluxLight (one
+ * small file; the compressed sums of the packs are then not asked for); 'legacy': the light until COS-V2-11 (the probe). hdr: lod.js.
  */
-export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false }) {
+export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'legacy', hdr = 'auto' }) {
   const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime, keyPrefix);
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', urls.assets), 'json');
   const index = await get('levels-index', new URL('index.json', urls.levels), 'json');
@@ -63,13 +66,22 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
   const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr });
+  const physical = light === 'physical';
+  if (physical) {
+    const fm = await get('flux-light-json', new URL('flux-light.json', urls.fluxLight), 'json');
+    if (fm.format !== FLUX_LIGHT_FORMAT || fm.perLevel !== FLUX_PER_LEVEL) throw new Error(`flux light: format ${fm.format}, expected ${FLUX_LIGHT_FORMAT}`);
+    if (fm.levelsBuiltAt !== index.builtAt) throw new Error(`flux light: made for the level set of ${fm.levelsBuiltAt}, this one is of ${index.builtAt} (run tools/cosmos-v2/build-flux-light.mjs)`);
+    const buf = await get('flux-light', new URL(fm.file, urls.fluxLight), 'arrayBuffer');
+    index.blocks.forEach((b, i) => { if (b.kind !== 'leaf') return; summaries[i].sums = decodeFluxLight(buf, fm.blocks[i], b.levels.length, dust ? 'observed' : 'dustRemoved'); if (camera) summaries[i].sumsRemoved = decodeFluxLight(buf, fm.blocks[i], b.levels.length, 'dustRemoved'); });
+  }
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
   const fetchRange = (file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, urls.levels), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' });
   const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, urls.levels), 'arrayBuffer', { cache: 'no-store' });
   const loader = createLevelLoader({
     index, fetchRange, fetchWhole,
     onLight: (b, bytes) => {
+      if (physical) return;
       const blk = index.blocks[b];
       summaries[b].sums = decodeLight(bytes, blk.levels.length, blk.lightFrom, dust ? 'observed' : 'dustRemoved');
       // COS-V2-09b: the camera line corrects the observed summed light and clips it at the light with the dust taken away
@@ -81,12 +93,12 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   const nearIndex = index.blocks.findIndex((b) => b.kind === 'near');
   const leafIndex = []; index.blocks.forEach((b, i) => { if (b.kind === 'leaf') leafIndex.push(i); });
   /** Loads what `view` draws within the budget, then sets the drawing. Returns the choice (missing stars and light must be 0). */
-  async function show(view) {
-    r.setCamera(view); const first = r.update('lod', budget); // the choice needs only the index
+  async function show(view, stars = budget) {
+    r.setCamera(view); const first = r.update('lod', stars); // the choice needs only the index
     const wants = new Map(); if (nearIndex >= 0 && !r.nearHidden) wants.set(nearIndex, { stars: index.blocks[nearIndex].count, light: false });
-    first.choice.forEach((c, i) => { const b = index.blocks[leafIndex[i]]; const w = wantOf(c, b.levels, b.count); if (w.stars > 0 || w.light) wants.set(leafIndex[i], w); });
+    first.choice.forEach((c, i) => { const b = index.blocks[leafIndex[i]]; const w = wantOf(c, b.levels, b.count); if (physical) w.light = false; if (w.stars > 0 || w.light) wants.set(leafIndex[i], w); });
     const loaded = await loader.ensure(wants);
-    const c = r.update('lod', budget);
+    const c = r.update('lod', stars);
     return { ...c, requests: loaded.requests };
   }
   /** COS-V2-07: the Gaia DR4 source_id of star k, one range of 8 bytes of tiles-check.bin (only once ranges are known to work). */

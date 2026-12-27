@@ -12,6 +12,7 @@
 // tools/cosmos-v2/build-background.mjs, cell from the source_id), the bright ones star by star.
 import { HALO } from '../../cosmos/cosmos-scene.js';
 import { ETA, screenLightOf } from './lod-math.js';
+import { G_ZERO, lumaOf } from './light.js';
 
 export const BACKGROUND_FORMAT = 'luminomorphism.cosmos-v2-background/1';
 export const BRIGHT_G = 7.06;
@@ -96,6 +97,12 @@ export function texelCells(w, h, nside, m) {
   }
   return out;
 }
+/** COS-V2-12: the solid angle (sr) of the texels of every cell. */
+export function texelSolidAngles(w, h, cells, n) {
+  const out = new Float64Array(n);
+  for (let j = 0; j < h; j += 1) { const a = ((2 * Math.PI) / w) * (Math.sin(Math.PI * ((j + 1) / h - 0.5)) - Math.sin(Math.PI * (j / h - 0.5))); for (let i = 0; i < w; i += 1) out[cells[j * w + i]] += a; }
+  return out;
+}
 /** The solid angle of one cell at nside (sr): HEALPix cells have equal areas. */
 export const cellSolidAngle = (nside) => (4 * Math.PI) / (12 * nside * nside);
 
@@ -129,8 +136,12 @@ export const toHalf = (() => {
  * meta: background.json; faint, bright: ArrayBuffers of faint.bin and bright.bin; matrix: ICRS -> galactic of the level index;
  * colourOf(bpRp | null), colourOfBV(bV): linear sRGB (cosmos-colour.js, as the stars). Returns { recompute(on) -> stats, texture:
  * { data, w, h, cellSr }, stars: { dir, absG, colour, weight }, meta }. recompute fills the texture and the weights again.
+ * COS-V2-12, light 'physical': the texture holds the FLUX of the cells (light.js units: 1 = a star of G 5.2) times their colour at
+ * luminance 1, from the flux columns of the same file. A texel has the light of the cell of its centre: the map of the whole sky holds
+ * the flux of its cells within 0.004 % (texelSolidAngles; docs/cosmos-v2-light.md). 'legacy': the compressed light of COS-V2-11.
  */
-export function createBackground(meta, faint, bright, { matrix, colourOf, colourOfBV, texW = 2048, texH = 1024 }) {
+export function createBackground(meta, faint, bright, { matrix, colourOf, colourOfBV, texW = 2048, texH = 1024, light: lightMode = 'legacy' }) {
+  const physical = lightMode === 'physical';
   if (meta.format !== BACKGROUND_FORMAT) throw new Error(`background: format ${meta.format}, expected ${BACKGROUND_FORMAT}`);
   const n = meta.cells; const col = (i) => new Float32Array(faint, i * n * 4, n);
   const nt = meta.tiersPc.length; const L = col(0); const F = col(1); const bpRp = col(2);
@@ -139,6 +150,8 @@ export function createBackground(meta, faint, bright, { matrix, colourOf, colour
   for (let c = 0; c < n; c += 1) { const rgb = colourOf(Number.isFinite(bpRp[c]) ? bpRp[c] : null); colour[c * 3] = rgb[0]; colour[c * 3 + 1] = rgb[1]; colour[c * 3 + 2] = rgb[2]; }
   const cells = texelCells(texW, texH, meta.nside, matrix);
   const data = new Uint16Array(texW * texH * 4); const cellHalf = new Uint16Array(n * 4); const bg = new Float64Array(n);
+  const toUnits = physical ? 10 ** (-0.4 * (meta.zeroPoints.g - G_ZERO)) : 1; // e-/s -> light.js units
+  if (physical) for (let c = 0; c < n; c += 1) { const y = lumaOf(colour[c * 3], colour[c * 3 + 1], colour[c * 3 + 2]); for (let k = 0; k < 3; k += 1) colour[c * 3 + k] /= y; }
   // the bright stars
   const N = meta.bright.count; const f = new Float32Array(bright, 0, N * 8); const u8 = new Uint8Array(bright, N * 32, N * 2);
   const dir = new Float32Array(N * 3); const absG = new Float32Array(N); const sc = new Uint8Array(N * 4); const weight = new Float32Array(N);
@@ -150,8 +163,10 @@ export function createBackground(meta, faint, bright, { matrix, colourOf, colour
     sc[i * 4 + 3] = 0; // a plain point: no certainty spread
     tier[i] = u8[i * 2]; source[i] = u8[i * 2 + 1];
   }
+  const scratch = physical ? new Float64Array(n) : null;
   function recompute(on) {
-    const l = subtract(L, tierL, on, bg); const fl = subtract(F, tierF, on);
+    const l = physical ? subtract(L, tierL, on, scratch) : subtract(L, tierL, on, bg); const fl = physical ? subtract(F, tierF, on, bg) : subtract(F, tierF, on);
+    if (physical) for (let c = 0; c < n; c += 1) bg[c] *= toUnits;
     for (let c = 0; c < n; c += 1) { const v = bg[c]; for (let k = 0; k < 3; k += 1) cellHalf[c * 4 + k] = toHalf(v * colour[c * 3 + k]); cellHalf[c * 4 + 3] = 0x3c00; }
     for (let t = 0; t < cells.length; t += 1) { const c = cells[t] * 4; const o = t * 4; data[o] = cellHalf[c]; data[o + 1] = cellHalf[c + 1]; data[o + 2] = cellHalf[c + 2]; data[o + 3] = 0x3c00; }
     let bFluxBg = 0; let bFluxDrawn = 0; let bLightBg = 0; let bLightDrawn = 0; let starsBg = 0;

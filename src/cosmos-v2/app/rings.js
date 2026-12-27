@@ -31,6 +31,42 @@ export function ringLabel(pc, date = new Date()) {
   return { pc: `${pc} pc`, text: `light that left in ${yearWords(lightLeftYear(pc, date))}` };
 }
 
+/** COS-V2-12: the half width of the Milky Way's band kept free of labels (degrees of galactic latitude). */
+export const BAND_DEG = 8;
+/** Whether a place of the screen looks into the band. view: { forward, fovDeg }; up on the screen: galactic north (+z). */
+export function inBand(x, y, view, width, height, halfDeg = BAND_DEG) {
+  const [f0, f1, f2] = view.forward; const n = Math.hypot(f0, f1) || 1e-9; const t = Math.tan((view.fovDeg * Math.PI) / 360);
+  const sx = ((2 * x) / width - 1) * t * (width / height); const sy = (1 - (2 * y) / height) * t;
+  // z of f + sx right + sy up: right is level, up_z = |f_xy|
+  return Math.abs(f2 + sy * n) / Math.hypot(1, sx, sy) < Math.sin((halfDeg * Math.PI) / 180);
+}
+const overlap = (a, b, gap = 4) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+/**
+ * COS-V2-12: a place for the label of every ring: next to a point of its ring, or away from it with a line to that point; never over
+ * another label, a control of the page (obstacles: { x, y, w, h }), the edge of the screen or the band (band(x, y)). A label without
+ * such a place is left out (null). size(ring) -> { w, h }; before: the last answer (a label stays where it is while that is good).
+ * Returns per ring { pc, box, anchor, line (drawn when the label is away from the ring), key } | null.
+ */
+export function placeLabels({ rings, size, obstacles = [], width, height, band = () => false, before = [] }) {
+  const taken = obstacles.slice(); const out = new Array(rings.length).fill(null); const reach = [0, 24, 60, 110, 170, 240, 320, 420].filter((v) => v < height * 0.6);
+  for (let i = rings.length - 1; i >= 0; i -= 1) { // the largest ring first: it has the most room
+    const ring = rings[i]; const { w, h } = size(ring); const last = before.find((b) => b?.pc === ring.pc)?.key; let best = null;
+    ring.points.forEach((p, s) => {
+      if (!p || s % 4 || p.x < 0 || p.x > width || p.y < 0 || p.y > height) return;
+      for (const right of [true, false]) for (const up of [true, false]) for (const far of reach) {
+        const box = { x: Math.round(right ? p.x + 6 : p.x - 6 - w), y: Math.round(up ? p.y - 4 - h - far : p.y + 4 + far), w, h }; const key = `${s}:${right}:${up}:${far}`;
+        const cost = far * 6 - (p.x - p.y) * 0.5 - (key === last ? 400 : 0); if (best && cost >= best.cost) continue;
+        if (box.x < 4 || box.y < 4 || box.x + w > width - 4 || box.y + h > height - 4) continue;
+        if (taken.some((t) => overlap(box, t))) continue;
+        if ([0, 0.5, 1].some((u) => [0, 1].some((v) => band(box.x + u * w, box.y + v * h)))) continue;
+        best = { cost, key, pc: ring.pc, box, anchor: { x: p.x, y: p.y }, line: far > 0 };
+      }
+    });
+    if (best) { out[i] = best; taken.push(best.box); }
+  }
+  return out;
+}
+
 /**
  * The rings in the galactic plane around the Sun, projected: for each, the points on the screen (null where behind the camera) and the
  * place of its label (the point of the ring furthest up and to the right on the screen, as in the mockup). vp: column-major view-projection.

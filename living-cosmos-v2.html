@@ -12,19 +12,33 @@
     #cv2Stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; }
     #cv2Fog { position: fixed; inset: 0; pointer-events: none; z-index: 6;
       background: radial-gradient(ellipse 62% 62% at 50% 50%, rgba(5, 6, 14, 0) 62%, rgba(5, 6, 14, 0.55) 86%, rgba(5, 6, 14, 0.92) 100%); }
+    body:not(.cv2-legacy) #cv2Fog { display: none; } /* COS-V2-12: nothing darkens the physical image */
+    .cv2-legacy #cv2Light, .cv2-legacy #cv2Look, .cv2-legacy #cv2Cinematic { display: none; }
     #cv2Rings { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 7; }
     #cv2RingLabels { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
-    .cv2-ring-label { position: absolute; font-size: 12px; line-height: 16px; color: #b9bfdc; white-space: nowrap; }
+    .cv2-ring-label { position: absolute; box-sizing: border-box; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 10px; color: #d8dcf0; background: rgba(5, 6, 14, 0.74); white-space: nowrap; overflow: hidden; }
     .cv2-ring-label b { font-weight: 500; color: #eef1ff; }
-    .cv2-sun-label { position: absolute; font-size: 12px; color: #eef1ff; }
+    .cv2-sun-label { position: absolute; font-size: 12px; color: #eef1ff; padding: 0 6px; border-radius: 8px; background: rgba(5, 6, 14, 0.6); }
     .cv2-caps { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a90b4; }
     #cv2Head { position: fixed; left: 40px; top: 36px; display: flex; flex-direction: column; gap: 6px; z-index: 9; pointer-events: none; }
     #cv2Head .cv2-caps { font-size: 13px; letter-spacing: 0.14em; }
     #cv2Title { font-size: 28px; font-weight: 300; line-height: 34px; margin: 0; }
     #cv2Lede { font-size: 14px; color: #b9bfdc; max-width: 420px; line-height: 20px; margin: 0; }
     #cv2Top { position: fixed; right: 40px; top: 36px; display: flex; gap: 10px; z-index: 9; }
+    #cv2Light { position: fixed; right: 40px; top: 90px; display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(5, 6, 14, 0.66); font-size: 12px; color: #d8dcf0; z-index: 9; }
+    #cv2Light input { width: 130px; accent-color: #eef1ff; }
+    #cv2ExposureValue { min-width: 46px; }
+    #cv2Look { position: fixed; left: 50%; top: 36px; transform: translateX(-50%); max-width: min(520px, calc(100vw - 40px)); box-sizing: border-box; padding: 6px 12px; border-radius: 10px; font-size: 12px; line-height: 17px; text-align: center; color: #1a1300; background: #ffd27a; z-index: 12; pointer-events: none; }
+    .cv2-pill[aria-pressed="true"] { background: #ffd27a; color: #1a1300; border-color: #ffd27a; }
+    #cv2Head > *, #cv2Depth > .cv2-caps, #cv2Caption, #cv2Legend { text-shadow: 0 0 4px rgba(5, 6, 14, 0.95), 0 0 10px rgba(5, 6, 14, 0.9); }
+    body:not(.cv2-legacy) #cv2Legend, body:not(.cv2-legacy) #cv2Caption { background: rgba(5, 6, 14, 0.62); border-radius: 12px; }
+    body:not(.cv2-legacy) #cv2Legend { box-sizing: border-box; padding: 12px 14px; }
+    body:not(.cv2-legacy) #cv2Caption { padding: 4px 12px; color: #b9bfdc; }
+    body:not(.cv2-legacy) .cv2-legend-note { color: #b9bfdc; }
+    body:not(.cv2-legacy) #cv2Legend:not([open]) { width: auto; } body:not(.cv2-legacy) #cv2Legend:not([open]) summary { margin: 0; }
+    body:not(.cv2-legacy) .cv2-pill:not([aria-pressed="true"]), body:not(.cv2-legacy) .cv2-tier:not([aria-pressed="true"]) { background: rgba(5, 6, 14, 0.66); color: #eef1ff; }
     .cv2-pill { height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid rgba(238, 241, 255, 0.22); background: transparent; color: #eef1ff; font-size: 13px; cursor: pointer; }
-    #cv2Sources { position: fixed; right: 40px; top: 92px; width: 360px; padding: 14px 16px; font-size: 13px; line-height: 19px; color: #d8dcf0;
+    #cv2Sources { position: fixed; right: 40px; top: 136px; width: 360px; padding: 14px 16px; font-size: 13px; line-height: 19px; color: #d8dcf0;
       background: rgba(11, 13, 26, 0.94); border: 1px solid rgba(238, 241, 255, 0.14); border-radius: 12px; z-index: 10; }
     #cv2Sources ul { margin: 6px 0 8px; padding-left: 18px; }
     #cv2Depth { position: fixed; left: 50%; transform: translateX(-50%); bottom: 34px; display: flex; flex-direction: column; align-items: center; gap: 10px; z-index: 9; }
@@ -41,7 +55,7 @@
     .cv2-legend-row { display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px; margin-bottom: 8px; }
     .cv2-legend-row svg { flex: none; }
     .cv2-legend-note { font-size: 12px; line-height: 17px; color: #8a90b4; margin-top: 4px; }
-    #cv2Status { position: fixed; left: 50%; top: 40px; transform: translateX(-50%); font-size: 12px; color: #8a90b4; z-index: 9; pointer-events: none; }
+    #cv2Status { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); font-size: 12px; color: #8a90b4; z-index: 9; pointer-events: none; }
     #cv2Debug { position: fixed; left: 8px; right: 8px; top: 8px; max-height: 38vh; overflow: auto; margin: 0; padding: 8px 10px; z-index: 20;
       font: 12px/1.45 ui-monospace, Consolas, monospace; color: #e5e7eb; background: rgba(0, 0, 0, 0.78); white-space: pre-wrap; word-break: break-word; }
     #cv2Error { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 560px; padding: 16px 20px; z-index: 30;
@@ -51,9 +65,15 @@
       #cv2Title { font-size: 20px; line-height: 26px; }
       #cv2Lede { display: none; }
       #cv2Top { right: 20px; top: 20px; }
-      #cv2Sources { left: 20px; right: 20px; width: auto; top: 76px; }
+      #cv2Sources { left: 20px; right: 20px; width: auto; top: 172px; }
+      #cv2Top .cv2-pill { padding: 0 12px; } #cv2Title { max-width: calc(100vw - 240px); }
+      #cv2Light { right: 20px; top: 72px; }
+      #cv2Look { top: 116px; font-size: 11px; line-height: 14px; width: calc(100vw - 40px); }
       #cv2Depth { bottom: 20px; width: calc(100% - 40px); }
       #cv2Legend { left: 20px; bottom: 150px; width: calc(100% - 40px); }
+    }
+    @media (max-width: 599px) { /* COS-V2-12: a narrow phone: the title takes two lines, the exposure goes under it */
+      #cv2Light { top: 104px; } #cv2Look { top: 148px; } #cv2Sources { top: 208px; } #cv2Status { top: 208px; }
     }
   </style>
 </head>
@@ -68,7 +88,9 @@
     <h1 id="cv2Title">The Sun among its neighbours</h1>
     <p id="cv2Lede">Each star is drawn as sure as its distance: a sharp point is well measured, a soft one less so. Click a star to see its distance interval.</p>
   </header>
-  <div id="cv2Top"><button id="cv2SourcesButton" class="cv2-pill" aria-expanded="false" aria-controls="cv2Sources">Sources</button></div>
+  <div id="cv2Look" role="status" hidden></div>
+  <label id="cv2Light">Exposure <input id="cv2Exposure" type="range" min="-4" max="4" step="0.5" value="0"> <output id="cv2ExposureValue">auto</output></label>
+  <div id="cv2Top"><button id="cv2Cinematic" class="cv2-pill" type="button" aria-pressed="false">Cinematic</button><button id="cv2SourcesButton" class="cv2-pill" aria-expanded="false" aria-controls="cv2Sources">Sources</button></div>
   <section id="cv2Sources" hidden aria-label="Sources"></section>
   <div id="cv2Status" role="status">Loading the stars…</div>
   <details id="cv2Legend" open>

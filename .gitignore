@@ -37,6 +37,7 @@ docs/*
 !docs/cosmos-hosting-estimate.md
 !docs/cosmos-dust-validation.md
 !docs/cosmos-v2-background.md
+!docs/cosmos-v2-light.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/
