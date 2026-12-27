@@ -2,28 +2,16 @@
 // taken away, so that the light of the whole sky seen from the Sun stays the same whichever tiers are on. Pure (no DOM, no three.js).
 // NOT DEPLOYED (the engine of Living Cosmos v2).
 //
-// Two parts, both in the light of the stars (cosmos-scene.js BRIGHTNESS, lod-math.js screenLightOf), seen from the Sun:
-//   - the faint light (sources with G >= BRIGHT_G or without G): per HEALPix cell (nested, the level of the map) the summed flux and
-//     the summed light l, l^1.5, l^2 that the archive computed (tools/cosmos-flux-map.mjs). A faint star's light on screen is
-//     UNIT (0.36 l + 1.2 l^1.5 + l^2) (lod-math.js faintScreenLight at dpr 1), so the cell's light is that sum: the light those stars
-//     would give drawn one by one, spread evenly over the cell;
+// Two parts, both in flux (light.js), seen from the Sun (format /2, COS-V2-12b: the compressed light of COS-V2-11 is gone):
+//   - the faint light (sources with G >= BRIGHT_G or without G): per HEALPix cell (nested, the level of the map) the summed flux that
+//     the archive computed (tools/cosmos-flux-map.mjs), spread evenly over the cell;
 //   - the bright stars (G < BRIGHT_G, about 22,000 in DR4; the stars Gaia lacks): one point each, at infinity (lod.js).
 // The stars of the tiers that are on are taken away: the faint ones from their cell (per tier, the sums of the level set built by
 // tools/cosmos-v2/build-background.mjs, cell from the source_id), the bright ones star by star.
-import { HALO } from '../../cosmos/cosmos-scene.js';
-import { ETA, screenLightOf } from './lod-math.js';
 import { G_ZERO, lumaOf } from './light.js';
 
-export const BACKGROUND_FORMAT = 'luminomorphism.cosmos-v2-background/1';
+export const BACKGROUND_FORMAT = 'luminomorphism.cosmos-v2-background/2';
 export const BRIGHT_G = 7.06;
-/** The light of a star of apparent magnitude G, as the app draws it (l = 10^(-0.26 (G - 5.2))). */
-export const lightOfG = (g) => 10 ** (-0.4 * 0.65 * (g - 5.2));
-/** The light on screen (summed over its pixels, dpr 1) per unit of faint-term weight. */
-export const UNIT = HALO.peak * Math.PI * ETA.disc;
-/** The light on screen of faint stars from their sums (l, l^1.5, l^2): lod-math.js faintScreenLight summed. */
-export const faintLight = (l1, l15, l2) => UNIT * (0.36 * l1 + 1.2 * l15 + l2);
-/** The light on screen of one star of apparent G (any G), dpr 1: what the point material draws. */
-export const screenLightOfG = (g) => screenLightOf(lightOfG(g), 1);
 
 // ---- HEALPix, nested (Gorski et al. 2005; healpix_base ang2pix_nest_z_phi). The cell of a Gaia source is source_id >> (35 + 2 (12 - L)).
 const spread = (v) => { let x = v & 0xffff; x = (x | (x << 8)) & 0x00ff00ff; x = (x | (x << 4)) & 0x0f0f0f0f; x = (x | (x << 2)) & 0x33333333; x = (x | (x << 1)) & 0x55555555; return x >>> 0; };
@@ -136,47 +124,43 @@ export const toHalf = (() => {
  * meta: background.json; faint, bright: ArrayBuffers of faint.bin and bright.bin; matrix: ICRS -> galactic of the level index;
  * colourOf(bpRp | null), colourOfBV(bV): linear sRGB (cosmos-colour.js, as the stars). Returns { recompute(on) -> stats, texture:
  * { data, w, h, cellSr }, stars: { dir, absG, colour, weight }, meta }. recompute fills the texture and the weights again.
- * COS-V2-12, light 'physical': the texture holds the FLUX of the cells (light.js units: 1 = a star of G 5.2) times their colour at
+ * COS-V2-12: the texture holds the FLUX of the cells (light.js units: 1 = a star of G 5.2) times their colour at
  * luminance 1, from the flux columns of the same file. A texel has the light of the cell of its centre: the map of the whole sky holds
- * the flux of its cells within 0.004 % (texelSolidAngles; docs/cosmos-v2-light.md). 'legacy': the compressed light of COS-V2-11.
+ * the flux of its cells within 0.004 % (texelSolidAngles; docs/cosmos-v2-light.md).
  */
-export function createBackground(meta, faint, bright, { matrix, colourOf, colourOfBV, texW = 2048, texH = 1024, light: lightMode = 'legacy' }) {
-  const physical = lightMode === 'physical';
+export function createBackground(meta, faint, bright, { matrix, colourOf, colourOfBV, texW = 2048, texH = 1024 }) {
   if (meta.format !== BACKGROUND_FORMAT) throw new Error(`background: format ${meta.format}, expected ${BACKGROUND_FORMAT}`);
   const n = meta.cells; const col = (i) => new Float32Array(faint, i * n * 4, n);
-  const nt = meta.tiersPc.length; const L = col(0); const F = col(1); const bpRp = col(2);
-  const tierL = Array.from({ length: nt }, (_, t) => col(3 + t)); const tierF = Array.from({ length: nt }, (_, t) => col(3 + nt + t));
+  const nt = meta.tiersPc.length; const F = col(0); const bpRp = col(1); const tierF = Array.from({ length: nt }, (_, t) => col(2 + t));
   const colour = new Float32Array(n * 3);
   for (let c = 0; c < n; c += 1) { const rgb = colourOf(Number.isFinite(bpRp[c]) ? bpRp[c] : null); colour[c * 3] = rgb[0]; colour[c * 3 + 1] = rgb[1]; colour[c * 3 + 2] = rgb[2]; }
   const cells = texelCells(texW, texH, meta.nside, matrix);
   const data = new Uint16Array(texW * texH * 4); const cellHalf = new Uint16Array(n * 4); const bg = new Float64Array(n);
-  const toUnits = physical ? 10 ** (-0.4 * (meta.zeroPoints.g - G_ZERO)) : 1; // e-/s -> light.js units
-  if (physical) for (let c = 0; c < n; c += 1) { const y = lumaOf(colour[c * 3], colour[c * 3 + 1], colour[c * 3 + 2]); for (let k = 0; k < 3; k += 1) colour[c * 3 + k] /= y; }
+  const toUnits = 10 ** (-0.4 * (meta.zeroPoints.g - G_ZERO)); // e-/s -> light.js units
+  for (let c = 0; c < n; c += 1) { const y = lumaOf(colour[c * 3], colour[c * 3 + 1], colour[c * 3 + 2]); for (let k = 0; k < 3; k += 1) colour[c * 3 + k] /= y; }
   // the bright stars
-  const N = meta.bright.count; const f = new Float32Array(bright, 0, N * 8); const u8 = new Uint8Array(bright, N * 32, N * 2);
+  const N = meta.bright.count; const f = new Float32Array(bright, 0, N * 7); const u8 = new Uint8Array(bright, N * 28, N * 2);
   const dir = new Float32Array(N * 3); const absG = new Float32Array(N); const sc = new Uint8Array(N * 4); const weight = new Float32Array(N);
-  const tier = new Uint8Array(N); const flux = new Float64Array(N); const light = new Float64Array(N); const source = new Uint8Array(N);
+  const tier = new Uint8Array(N); const flux = new Float64Array(N); const source = new Uint8Array(N);
   for (let i = 0; i < N; i += 1) {
-    dir.set(f.subarray(i * 8, i * 8 + 3), i * 3); absG[i] = skyAbsG(f[i * 8 + 3]); flux[i] = f[i * 8 + 6]; light[i] = f[i * 8 + 7];
-    const bv = f[i * 8 + 5]; const rgb = Number.isFinite(f[i * 8 + 4]) ? colourOf(f[i * 8 + 4]) : Number.isFinite(bv) ? colourOfBV(bv) : colourOf(null);
+    dir.set(f.subarray(i * 7, i * 7 + 3), i * 3); absG[i] = skyAbsG(f[i * 7 + 3]); flux[i] = f[i * 7 + 6];
+    const bv = f[i * 7 + 5]; const rgb = Number.isFinite(f[i * 7 + 4]) ? colourOf(f[i * 7 + 4]) : Number.isFinite(bv) ? colourOfBV(bv) : colourOf(null);
     for (let k = 0; k < 3; k += 1) sc[i * 4 + k] = Math.round(255 * Math.min(1, Math.max(0, rgb[k])));
     sc[i * 4 + 3] = 0; // a plain point: no certainty spread
     tier[i] = u8[i * 2]; source[i] = u8[i * 2 + 1];
   }
-  const scratch = physical ? new Float64Array(n) : null;
   function recompute(on) {
-    const l = physical ? subtract(L, tierL, on, scratch) : subtract(L, tierL, on, bg); const fl = physical ? subtract(F, tierF, on, bg) : subtract(F, tierF, on);
-    if (physical) for (let c = 0; c < n; c += 1) bg[c] *= toUnits;
+    const fl = subtract(F, tierF, on, bg);
+    for (let c = 0; c < n; c += 1) bg[c] *= toUnits;
     for (let c = 0; c < n; c += 1) { const v = bg[c]; for (let k = 0; k < 3; k += 1) cellHalf[c * 4 + k] = toHalf(v * colour[c * 3 + k]); cellHalf[c * 4 + 3] = 0x3c00; }
     for (let t = 0; t < cells.length; t += 1) { const c = cells[t] * 4; const o = t * 4; data[o] = cellHalf[c]; data[o + 1] = cellHalf[c + 1]; data[o + 2] = cellHalf[c + 2]; data[o + 3] = 0x3c00; }
-    let bFluxBg = 0; let bFluxDrawn = 0; let bLightBg = 0; let bLightDrawn = 0; let starsBg = 0;
-    for (let i = 0; i < N; i += 1) { const inBg = brightInBackground(tier[i], on); weight[i] = inBg ? 1 : 0; if (inBg) { bFluxBg += flux[i]; bLightBg += light[i]; starsBg += 1; } else { bFluxDrawn += flux[i]; bLightDrawn += light[i]; } }
-    const total = fl.total + bFluxBg + bFluxDrawn; const totalLight = l.total + bLightBg + bLightDrawn;
+    let bFluxBg = 0; let bFluxDrawn = 0; let starsBg = 0;
+    for (let i = 0; i < N; i += 1) { const inBg = brightInBackground(tier[i], on); weight[i] = inBg ? 1 : 0; if (inBg) { bFluxBg += flux[i]; starsBg += 1; } else { bFluxDrawn += flux[i]; } }
+    const total = fl.total + bFluxBg + bFluxDrawn;
     return {
       on: on.slice(),
       flux: { total, drawn: fl.drawn + bFluxDrawn, background: fl.sum + bFluxBg, error: (fl.drawn + bFluxDrawn + fl.sum + bFluxBg - total) / total },
-      light: { total: totalLight, drawn: l.drawn + bLightDrawn, background: l.sum + bLightBg },
-      negative: { cells: fl.negative, deficitShare: fl.deficit / total, lightCells: l.negative, lightDeficitShare: l.deficit / totalLight },
+      negative: { cells: fl.negative, deficitShare: fl.deficit / total },
       brightInBackground: starsBg, brightStars: N,
     };
   }

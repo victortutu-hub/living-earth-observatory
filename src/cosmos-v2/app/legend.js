@@ -27,13 +27,13 @@ export function backgroundDebug(meta, stats) {
 /** COS-V2-12: the technical line of the light (?debug=1). post: hdr.js state. */
 export function lightDebug(post) {
   const e = post ? `exposure ${post.exposure.toPrecision(3)} (EV ${post.ev}, log-average luminance ${post.logAverage?.toExponential(2) ?? '?'}), HDR ${post.type}` : '';
-  return `light: flux 10^(-0.4 G), added linearly; Moffat profile, beta ${PSF.beta}, FWHM ${PSF.fwhm} px; exposure = ${EXPOSURE.key} x 2^EV / log-average luminance (Reinhard et al. 2002), curve L / (1 + L) on the largest channel; ${e}; ?light=legacy: the compressed light of COS-V2-11`;
+  return `light: flux 10^(-0.4 G), added linearly; Moffat profile, beta ${PSF.beta}, FWHM ${PSF.fwhm} px; exposure = ${EXPOSURE.key} x 2^EV / log-average luminance (Reinhard et al. 2002), curve L / (1 + L) on the largest channel; ${e}`;
 }
-export function legendTexts({ dustMode, debug = false, background = null, stats = null, physical = false, post = null }) {
+export function legendTexts({ dustMode, debug = false, background = null, stats = null, post = null }) {
   if (debug) {
     return { rows: [{ kind: 'sharp', text: LEGEND.sharp }, { kind: 'soft', text: LEGEND.soft }, { kind: 'ring', text: LEGEND.ring }],
-      notes: [LEGEND.click, dustLegend(dustMode), ...(background ? [backgroundDebug(background, stats)] : []), ...(physical ? [lightDebug(post)] : [])] };
+      notes: [LEGEND.click, dustLegend(dustMode), ...(background ? [backgroundDebug(background, stats)] : []), lightDebug(post)] };
   }
   return { rows: [{ kind: 'sharp', text: PUBLIC.sharp }, { kind: 'soft', text: PUBLIC.soft }, { kind: 'ring', text: PUBLIC.ring }],
-    notes: [PUBLIC.click, PUBLIC_DUST[dustMode] ?? PUBLIC_DUST.camera, ...(background ? [PUBLIC.background] : []), ...(physical ? [PUBLIC.light] : [])] };
+    notes: [PUBLIC.click, PUBLIC_DUST[dustMode] ?? PUBLIC_DUST.camera, ...(background ? [PUBLIC.background] : []), PUBLIC.light] };
 }

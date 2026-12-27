@@ -1,18 +1,18 @@
 // COS-V2-12: the physical light of Living Cosmos v2. Flux added linearly (stars, summed light, background), the dust at its full strength,
-// the profile that holds the flux, one conversion for the screen, the cinematic look and its label, ?light=legacy as it was, the
-// labels apart. The checks on the GPU's image are measured by tools/cosmos-v2/run-light.mjs; its answers are read here when present.
+// the profile that holds the flux, one conversion for the screen, the
+// labels apart (the cinematic look: cos-v2-12b). The checks on the GPU's image are measured by tools/cosmos-v2/run-light.mjs; its answers are read here when present.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { CINEMATIC, EXPOSURE, FLUX_PER_LEVEL, LUMA, NEUTRAL, PSF, STORE_MAX, adapt, cinematicLabel, decodeFluxLight, diffuseFluxAt, exposureFor, fluxOfG, fluxScale, lumaOf, psfAt, psfRadius, storeScale, summariseFlux, toScreen, transmission } from '../src/cosmos-v2/engine/light.js';
+import { EXPOSURE, FLUX_PER_LEVEL, LUMA, PSF, STORE_MAX, adapt, decodeFluxLight, diffuseFluxAt, exposureFor, fluxOfG, fluxScale, lumaOf, psfAt, psfRadius, storeScale, summariseFlux, toScreen, transmission } from '../src/cosmos-v2/engine/light.js';
 import { dimming, levelsOf } from '../src/cosmos-v2/engine/lod-math.js';
 import { BACKGROUND_FORMAT, cellSolidAngle, createBackground, texelCells, texelSolidAngles } from '../src/cosmos-v2/engine/background.js';
 import { inBand, placeLabels } from '../src/cosmos-v2/app/rings.js';
 import { isExcluded } from '../tools/build-deploy.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url))); const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
-const RUN = path.join(ROOT, 'tmp', 'cos-v2-12', 'run'); const run = (n) => JSON.parse(fs.readFileSync(path.join(RUN, `${n}.json`), 'utf8')); const has = (...n) => n.every((x) => fs.existsSync(path.join(RUN, `${x}.json`)));
+const RUN = path.join(ROOT, 'tmp', 'cos-v2-12b', 'run'); const run = (n) => JSON.parse(fs.readFileSync(path.join(RUN, `${n}.json`), 'utf8')); const has = (...n) => n.every((x) => fs.existsSync(path.join(RUN, `${x}.json`)));
 const I3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 function randomStars(n, seed = 7) {
   let s = seed; const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
@@ -49,16 +49,14 @@ describe('COS-V2-12: linear light (1)', () => {
     expect(decodeFluxLight(buf, at, 4, 'dustRemoved')[FLUX_PER_LEVEL]).toBe(2 * FLUX_PER_LEVEL);
   });
   it('the background holds the flux of its cells, in the units of the stars', () => {
-    const nside = 2; const cells = 48; const faint = new Float32Array(9 * cells); for (let c = 0; c < cells; c += 1) { faint[c] = 10; faint[cells + c] = 1000 + c; faint[2 * cells + c] = 0.8; }
+    const nside = 2; const cells = 48; const faint = new Float32Array(5 * cells); for (let c = 0; c < cells; c += 1) { faint[c] = 1000 + c; faint[cells + c] = 0.8; }
     const meta = { format: BACKGROUND_FORMAT, cells, nside, tiersPc: [100, 200, 300], bright: { count: 0 }, zeroPoints: { g: 25.7 } };
-    const make = (light) => createBackground(meta, faint.buffer, new ArrayBuffer(0), { matrix: I3, colourOf: () => [1, 0.5, 0.25], colourOfBV: () => [1, 1, 1], texW: 256, texH: 128, ...(light ? { light } : {}) });
-    const bg = make('physical'); bg.recompute([false, false, false]); const half = (h) => { const e = (h >> 10) & 31; const m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -24 * m; };
+    const bg = createBackground(meta, faint.buffer, new ArrayBuffer(0), { matrix: I3, colourOf: () => [1, 0.5, 0.25], colourOfBV: () => [1, 1, 1], texW: 256, texH: 128 });
+    bg.recompute([false, false, false]); const half = (h) => { const e = (h >> 10) & 31; const m = h & 1023; return e ? 2 ** (e - 15) * (1 + m / 1024) : 2 ** -24 * m; };
     const sr = texelSolidAngles(256, 128, texelCells(256, 128, nside, I3), cells); expect(sr.reduce((a, b) => a + b, 0)).toBeCloseTo(4 * Math.PI, 9);
     const at = texelCells(256, 128, nside, I3)[5000]; const px = [0, 1, 2].map((k) => half(bg.texture.data[5000 * 4 + k]));
     expect(lumaOf(...px) / ((1000 + at) * 10 ** (-0.4 * (25.7 - 5.2)))).toBeCloseTo(1, 2);
     let sum = 0; for (let c = 0; c < cells; c += 1) sum += ((1000 + c) * sr[c]) / cellSolidAngle(nside); expect(sum / (48 * 1000 + (47 * 48) / 2)).toBeCloseTo(1, 3);
-    // without the option: the texture of COS-V2-11
-    const old = make(); old.recompute([false, false, false]); expect(half(old.texture.data[5000 * 4])).toBeCloseTo(10, 2);
   });
   it('the scale of the stored half floats is a power of 2, keeps a star of G 19 above their last step and Sirius below their end', () => {
     const s = storeScale(Math.log(5e-4)); expect(Math.log2(s) % 1).toBe(0); expect(psfAt(0, 2) * fluxOfG(19) * s).toBeGreaterThan(100 * 2 ** -24); expect(psfAt(0, 200) * fluxOfG(-1.4) * s).toBeLessThan(STORE_MAX);
@@ -83,7 +81,6 @@ describe('COS-V2-12: the dust (3)', () => {
   it('the shader adds A_G to the magnitude under -0.4; the renderer picks the full transmission for the physical light', () => {
     expect(read('src/cosmos-v2/engine/star-flux.js')).toMatch(/absG\.add\(ag\)\.sub\(G_ZERO \+ 5\)\.mul\(-0\.4 \* LOG2_10\)/); expect(read('src/cosmos-v2/engine/lod.js')).toMatch(/dim = physical \? transmission : dimming/);
   });
-  it('stars already on the GPU are not written again with their Sun line at 0', () => { expect(read('src/cosmos-v2/engine/lod.js')).toMatch(/if \(physical\) for \(const attr of \[dustGpu\.gPos, dustGpu\.gDust\]\) attr\.clearUpdateRanges\(\)/); });
 });
 
 describe('COS-V2-12: the conversion for the screen (5)', () => {
@@ -98,30 +95,13 @@ describe('COS-V2-12: the conversion for the screen (5)', () => {
   });
 });
 
-describe('COS-V2-12: the cinematic look (6)', () => {
-  it('the label is made from the values in use, and there is none when nothing is changed', () => {
-    expect(cinematicLabel(NEUTRAL)).toBeNull(); expect(cinematicLabel(CINEMATIC)).toBe('CINEMATIC: brightness compressed (power 0.7), glow added (+35 %), background dust contrast x1.5, saturation x1.35');
-    expect(cinematicLabel({ ...CINEMATIC, dustContrast: 1, glow: 0.2 })).toBe('CINEMATIC: brightness compressed (power 0.7), glow added (+20 %), saturation x1.35');
-  });
-  it('is off at the start, has a button, its label comes from what the renderer uses, and it touches no data', () => {
-    const html = read('living-cosmos-v2.html'); const main = read('src/cosmos-v2/app/main.js');
-    expect(html).toMatch(/id="cv2Cinematic"[^>]*aria-pressed="false"/); expect(html).toMatch(/id="cv2Look" role="status" hidden/); expect(html).toMatch(/id="cv2Exposure" type="range"/);
-    expect(main).toMatch(/const used = r\.setLook\(on \? CINEMATIC : NEUTRAL/); expect(main).toMatch(/cinematicLabel\(used\)/); expect(main).toMatch(/await setCinematic\(q\.get\('light'\) === 'cinematic'\)/);
+describe('COS-V2-12: the look touches no data; the probe keeps its light (6, 7)', () => {
+  it('the look is off at the start, has a button, and the star data do not know it', () => {
+    const html = read('living-cosmos-v2.html'); expect(html).toMatch(/id="cv2Cinematic"[^>]*aria-pressed="false"/); expect(html).toMatch(/id="cv2Look" role="status" hidden/); expect(html).toMatch(/id="cv2Exposure" type="range"/);
+    expect(read('src/cosmos-v2/app/main.js')).toMatch(/setCinematic\(q\.get\('light'\) === 'cinematic'\)/);
     for (const f of ['select.js', 'levels.js', 'tiles.js']) expect(read(`src/cosmos-v2/engine/${f}`)).not.toMatch(/light\.js|hdr\.js|CINEMATIC/);
   });
-});
-
-describe('COS-V2-12: ?light=legacy and the probe (7)', () => {
-  it('legacy is a choice of the app; the renderer, the session and the background are legacy unless asked, and the probe never asks', () => {
-    expect(read('src/cosmos-v2/app/main.js')).toMatch(/const physical = q\.get\('light'\) !== 'legacy'/);
-    for (const f of ['lod.js', 'session.js']) expect(read(`src/cosmos-v2/engine/${f}`)).toMatch(/light = 'legacy', hdr = 'auto'/);
-    expect(read('src/cosmos-v2/engine/background.js')).toMatch(/light: lightMode = 'legacy'/);
-    for (const f of fs.readdirSync(path.join(ROOT, 'src/lab/cosmos-probe'))) expect(read(`src/lab/cosmos-probe/${f}`)).not.toMatch(/light: 'physical'|star-flux|hdr\.js/);
-  });
-  it.skipIf(!fs.existsSync(path.join(ROOT, 'tmp/cos-v2-12/probe-after/results.json')))('the probe gives the fingerprints and the transmissions of COS-V2-09c', () => {
-    const walk = (o, p = '', out = {}) => { if (o && typeof o === 'object') for (const k of Object.keys(o)) walk(o[k], `${p}/${k}`, out); else if (/digest|transm/i.test(p)) out[p] = o; return out; };
-    const a = walk(JSON.parse(read('tmp/cos-v2-09c/results.json'))); const b = walk(JSON.parse(read('tmp/cos-v2-12/probe-after/results.json'))); expect(Object.keys(a).length).toBeGreaterThan(50); for (const k of Object.keys(a)) expect(b[k]).toEqual(a[k]);
-  });
+  it('the probe never asks for the physical light', () => { for (const f of fs.readdirSync(path.join(ROOT, 'src/lab/cosmos-probe'))) expect(read(`src/lab/cosmos-probe/${f}`)).not.toMatch(/light: 'physical'|star-flux|hdr\.js/); });
   it('the new files stay out of the deploy archive', () => { for (const f of ['src/cosmos-v2/engine/light.js', 'src/cosmos-v2/engine/hdr.js', 'src/cosmos-v2/engine/star-flux.js', 'living-cosmos-v2.html']) expect(isExcluded(f)).toBe(true); });
 });
 

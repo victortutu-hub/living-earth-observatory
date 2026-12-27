@@ -462,6 +462,7 @@ The 47 at the Sun are already negative in 08b, not caused by the correction. The
 - **When the passes run.** The camera pass runs only when:
   - the camera has moved more than **0.25 voxel = 0.78 pc** since the last pass (`MOVE_VOXELS`); or
   - the set of drawn stars changes (`createDustSchedule`).
+- **Corrected in COS-V2-12b:** the Sun line was meant to be kept "once per set of stars". A second load of stars put it back to 0 for the stars of the first one (see the last section).
 - **The stars' shader** only reads the stored values.
 - **Steps:** one per voxel of the segment inside the cube, at most 48 (the same maximum as 09).
 - **No coarse grid for the faint stars**, as asked.
@@ -594,7 +595,7 @@ The p99 stays above 0.02 mag everywhere except at the Sun, so the legend keeps "
 - Outside, while moving, up to 4,082 octants are stale at a time, and they converge once the camera stops.
 
 **The camera pass on the GPU** runs in parts of at most **393,216 stars** per frame (`GPU_STARS_PER_FRAME`), continuing from where it stopped.
-- A star not reached yet keeps its last values; a star that never had any shows 08b, which the Sun pass writes.
+- A star not reached yet keeps its last values; a star that never had any shows 08b, which the Sun pass writes. **Corrected in COS-V2-12b:** this was not true after a second load of stars near the Sun (see the last section).
 - The measurements, checks and captures complete the pass first (`flushDust(true)`).
 
 **Frame times** (Edge 159, 3 repetitions, median / p95 ms):
@@ -638,3 +639,45 @@ Near is the same method; outside shows the change from the correction to the gri
 - **The summed light lags while moving.** At 64 lines per frame, a full turn outside takes about 64 frames, so while the camera keeps moving the blobs show the absorption of a place up to a few pc behind. They converge once the camera stops.
 - **The zone, 5 to 10 pc, rests on 3 directions.** The direction towards the Galactic centre crosses near 10 pc, the other two between 2.5 and 5 pc.
 - **One run stuck at the WebGL2 outside view.** An earlier smoke run waited there and was stopped. The three full runs before and after it drew that view without error; the cause was not found.
+
+# COS-V2-12b: the dust counted twice after a move, fixed in the probe too
+
+COS-V2-12 found the defect and fixed it only for the light of the app. Now it is fixed for every light (`src/cosmos-v2/engine/lod.js`,
+`flushDust`). Evidence: `tmp/cos-v2-12b/revisit-before.json`, `revisit-after.json`, `probe-after/`.
+
+## The defect
+
+- three.js uploads a new buffer whole, but keeps the upload ranges asked for it. When more stars arrive, those old ranges are uploaded again.
+- They hold the place and the 08b dust of the stars, and **0 for the grid's Sun line**, which only the GPU had computed.
+- Within 10 pc of the Sun the dust drawn is A_G(08b) + w (A_G(grid, camera) − A_G(grid, Sun)). With the Sun line at 0 the dust is counted twice.
+- It needs **both** a second load of stars (a move) **and** a camera within 10 pc of the Sun, where w > 0.
+
+## Measured in the probe (`?measure=1&revisit=n`)
+
+The camera makes n moves, each with its loads. Then the dust kept on the GPU is compared, bit for bit, with the dust computed again from
+nothing (`checkDustFresh`), and one star in 997 with the CPU's own integral.
+
+| Moves | Camera | Stars drawn | Wrong before | Worst before | Wrong now | Worst now, against the CPU |
+|---:|---|---:|---:|---:|---:|---:|
+| 2 | 1.8 pc from the Sun | 1,694,208 | 251,488 | 0.197 mag | 0 | 0.001 mag |
+| 4 | 710 pc (w = 0) | 2,115,593 | 0 | 0 | 0 | 0.005 mag |
+| 6 | 2.4 pc, back near the Sun | 1,723,797 | **1,723,797** | **2.52 mag** | 0 | 0.002 mag |
+
+Before, 1,723,797 stars loaded first had a Sun line of 0 in all three rows; now none has.
+
+## What was affected
+
+**No number and no picture of COS-V2-09, 09b or 09c changes.**
+
+- COS-V2-09 had no compute passes: the dust was computed in the shader of the star.
+- The runs of 09b and 09c open each view in a new page, with one load; their moving camera (a 5 pc orbit) loads nothing. The defect could not appear.
+- Checked by running all of 09c again after the fix (3 repetitions): the 117 fingerprints and transmissions and the 465 numbers of light,
+  conservation and `sunExact` are all identical. So the fingerprints are not updated: there is nothing to update.
+- The 7 captures are the same pixel by pixel outside the text boxes, which show the times of the run.
+
+**What was wrong:**
+
+- Two sentences of this document, corrected in place (09b section 2, 09c section 4): the dust of a star does not simply keep its last value after a move.
+- Anyone who moved the camera in the probe near the Sun saw dust that was too strong. No recorded check covered that; `revisit` does now.
+
+The captures of the app were not affected either: those of COS-V2-10 are 322 pc from the Sun and those of COS-V2-11 158 pc, where w = 0.

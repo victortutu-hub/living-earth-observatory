@@ -40,6 +40,7 @@
 //                            Sun-star line of 08b (dustPlan: no grid, no density view; the legend says so), never an error.
 //            ?dustview=density  the density of the dust as a faint green haze (no star has that colour), labelled on the screen
 //                            "VISUALISATION: dust density (Edenhofer et al. 2024), not light"; off by default; with the camera line only.
+//            ?measure=1&revisit=<n>  COS-V2-12b: n moves (REVISIT) with loads between them, then the dust of every star against the one computed from nothing.
 //            ?view=outsideGC|outsideTaurus|oph150  the views of the dust captures (engine/dust-grid.js DUST_VIEWS).
 //            ?measure=1      with the camera line, also the conservation: the light of the frame with and without the dust, on the
 //                            GPU and as the CPU predicts it (window.__probe.measure.conservation).
@@ -79,6 +80,9 @@ export const LOD_VIEWS = Object.freeze({
   out150: Object.freeze({ position: [106.07, 106.07, 0], forward: unit([1, 1, 0]), fovDeg: 60 }),
   outside: Object.freeze({ position: [0, -700, 120], forward: unit([0, 700, -120]), fovDeg: 60 }),
 });
+
+/** COS-V2-12b, ?revisit=<n>: near the Sun, away, and back, each view asking for stars not loaded yet. */
+const REVISIT = Object.freeze(['near', { position: [1.5, 1, 0.2], forward: unit([-1, -0.4, 0.1]), fovDeg: 60 }, 'out150', 'outside', { position: [-3, 2, 1], forward: unit([0.1, 1, 0.5]), fovDeg: 50 }, 'near']);
 
 /** COS-V2-08b, ?aim=l,b: the near view's place, looking towards galactic (l, b) in degrees, field fovDeg. */
 export function aimView(l, b, fovDeg = 50) {
@@ -237,6 +241,12 @@ export async function runLod({ q, say, state, $ }) {
         m.moving.cameraPasses = passes() - p1; m.moving.orbit = { radiusPc: ORBIT_PC, framesPerTurn: ORBIT_FRAMES, pcPerFrame: (2 * Math.PI * ORBIT_PC) / ORBIT_FRAMES };
         say(`moving: frame ${f(m.moving.wall)} ms (choice on the CPU ${f(m.moving.cpuChoice)}), GPU ${f(m.moving.gpu)} ms, compute ${f(m.moving.gpuCompute)} ms, camera passes ${m.moving.cameraPasses}`);
         r.setCamera(view0); r.update('lod', budget);
+      }
+      if (Number(q.get('revisit')) > 0 && levelShow && dustMode === 'camera') {
+        // COS-V2-12b: moves with loads between them, then, once (the check writes the buffers again), the dust of every star against the one
+        // computed from nothing
+        for (const v of REVISIT.slice(0, Number(q.get('revisit')))) { await levelShow(typeof v === 'string' ? viewOf(v) : v); r.render(); await r.finish(); }
+        const x = await r.checkDustFresh(); m.revisit = x; say(`dust after a move to ${x.camera.map((p) => p.toFixed(1))}: ${x.staleSun} of ${x.loaded} stars loaded and ${x.staleDrawn} of ${x.drawn} drawn differ from the dust computed from nothing (worst ${x.worstAg.toFixed(3)} mag); against the CPU ${x.cpuWorst.toExponential(1)} mag`);
       }
       state.status = 'done';
     } else {

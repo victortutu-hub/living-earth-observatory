@@ -44,8 +44,6 @@ export function rangesPart(ranges, total, cursor, n) {
   }
   return out;
 }
-/** COS-V2-12: the directions of the dust column of the cinematic look (galactic longitude x latitude). */
-export const COLUMN_W = 256; export const COLUMN_H = 128;
 const BLOB_REACH = 3; // a blob is drawn out to 3 sigma; its amplitude counts what lies beyond (exp(-4.5))
 const BLOB_KEPT = 1 - Math.exp(-0.5 * BLOB_REACH * BLOB_REACH);
 const BLOB_MIN_PX = 1; // a blob is never narrower than 1 px (its light is kept)
@@ -78,15 +76,15 @@ const BOX_LIGHT = 0.8;
  * The camera line needs the WebGPU backend (compute passes).
  * COS-V2-10, shells (true: the app of v2; the probe never asks it, so its shader and its choice stay as they were): setShells(on) keeps
  * only the stars whose distance from the Sun is in a tier that is on (tiers.js), in the shader, and marks the cubes hidden or whole.
- * COS-V2-12, light: 'physical' — flux added linearly in an HDR image, then one conversion for the screen (light.js, star-flux.js, hdr.js);
- * 'legacy' (the probe, ?light=legacy): everything as until COS-V2-11. hdr: 'auto' (half floats) | 'half' | 'float', the numbers of that image.
+ * COS-V2-12, light: 'physical' (the app) — flux added linearly in an HDR image, then one conversion for the screen (light.js, star-flux.js, hdr.js);
+ * 'compressed' (the lab probe only): the light of the probe since COS-V2-03, flux^0.65 star by star. hdr: 'auto' (half floats) | 'half' | 'float', the numbers of that image.
  */
-export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null, shells = false, light = 'legacy', hdr = 'auto' }) {
+export async function createLodRenderer({ canvas, backend, dpr, width, height, debug = false, certainty = false, dust = null, densityView = false, sphereRadius = null, shells = false, light = 'compressed', hdr = 'auto', timestamps = true }) {
   const physical = light === 'physical';
   if (physical && (!certainty || debug || densityView)) throw new Error('the physical light is drawn with the certainty of the stars, without the diagnostic views');
   if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
   if (dust && backend !== 'webgpu') throw new Error('the dust of the camera line is computed in compute passes: it needs ?backend=webgpu (use ?dustpath=sun or ?dust=0 with webgl2)');
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: timestamps, powerPreference: 'high-performance' });
   await renderer.init();
   const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
   if (actual !== backend) { renderer.dispose(); throw new Error(`asked for ${backend}, the renderer gave ${actual}`); }
@@ -123,7 +121,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   };
   const PER = physical ? FLUX_PER_LEVEL : PER_LEVEL; const diffuse = physical ? diffuseFluxAt : diffuseAt; const dim = physical ? transmission : dimming;
   const amount = physical ? (o, p) => lumaOf(o[p], o[p + 1], o[p + 2]) : (o, p) => o[p] + o[p + 1] + o[p + 2];
-  const post = physical ? createHdrPipeline({ renderer, width: bufferW, height: bufferH, dpr, type: hdr }) : null;
+  const post = physical ? createHdrPipeline({ renderer, width: bufferW, height: bufferH, type: hdr }) : null;
   const overlay = physical ? new THREE.Scene() : null; // drawn over the finished image: annotations, never light
   const makeStarMaterial = () => {
     const k = instanceIndex.add(uFirst);
@@ -185,10 +183,10 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   function flushDust(all = false) {
     if (!dustGpu) return;
     if (sunPending.length) { dustStats.sunThreads += dustGpu.runSun(renderer, sunPending); dustStats.sunPasses += 1; sunPending = []; schedule.force();
-      // COS-V2-12: three writes a new buffer whole and keeps the ranges asked for it; the next upload would then write them again, with the
-      // Sun line of those stars back at 0 (their dust counted twice near the Sun). They are up by now: forgotten. Until COS-V2-11 they were
-      // not; the legacy light and the probe stay as they were (docs/cosmos-v2-light.md).
-      if (physical) for (const attr of [dustGpu.gPos, dustGpu.gDust]) attr.clearUpdateRanges();
+      // COS-V2-12, 12b: three writes a new buffer whole and keeps the ranges asked for it; the next upload would then write them again, with
+      // the Sun line of those stars back at 0 (their dust counted twice near the Sun). They are up by now: forgotten (checkDustFresh;
+      // docs/cosmos-dust-validation.md, COS-V2-12b: what the defect touched).
+      for (const attr of [dustGpu.gPos, dustGpu.gDust]) attr.clearUpdateRanges();
     }
     if (schedule.take()) {
       const ranges = schedule.ranges; const total = ranges.reduce((a, r) => a + r[1], 0);
@@ -239,15 +237,11 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   })();
 
   // ---- COS-V2-11: the background of the sky (background.js), light from infinity seen in a direction only.
-  // The faint light: an equirectangular map in galactic longitude and latitude (RGBA half floats: the light of the cell on screen at
-  // dpr 1 times its colour), on a sphere around the camera; a pixel gets the light of its cell times its solid angle over the cell's
+  // Drawn in the physical light only (the app). The faint light: an equirectangular map in galactic longitude and latitude (RGBA half
+  // floats: the flux of the cell times its colour), on a sphere around the camera; a pixel gets the light of its cell times its solid angle over the cell's
   // (equal for every HEALPix cell): (2 tan(fov / 2) / height in CSS px)^2 cos^3(angle off the axis) / cellSr, independent of dpr.
   const uPixSr = uniform(1); const uForward = uniform(new THREE.Vector3(1, 0, 0)); const uSkyOn = uniform(1);
   let sky = null; let skyStars = null;
-  // COS-V2-12, the cinematic look: the A_G of the dust map between the Sun and its edge, per direction, counted uDustMore times more
-  const uDustMore = uniform(0); let columnTex = null; let columnReady = false;
-  if (physical) { columnTex = new THREE.DataTexture(new Uint16Array(COLUMN_W * COLUMN_H), COLUMN_W, COLUMN_H, THREE.RedFormat, THREE.HalfFloatType); columnTex.magFilter = THREE.LinearFilter; columnTex.minFilter = THREE.LinearFilter; columnTex.wrapS = THREE.RepeatWrapping; columnTex.unpackAlignment = 1; columnTex.needsUpdate = true; }
-  const dustContrastNode = (uv) => (columnTex ? exp(texture(columnTex, uv).x.mul(uDustMore).mul(-0.4 * Math.LN10)) : float(1));
   function setSkyMap(data, w, h, cellSr) {
     if (!sky) {
       const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
@@ -261,7 +255,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
         const dir = normalize(positionWorld.sub(cameraPosition));
         const uv = vec2(fract(atan(dir.y, dir.x).div(2 * Math.PI)), asin(clamp(dir.z, -1, 1)).div(Math.PI).add(0.5));
         const c = max(dot(dir, uForward), 0);
-        return vec4(texture(tex, uv).xyz.mul(uPixSr.mul(pow(c, 3)).div(uCellSr)).mul(uSkyOn).mul(dustContrastNode(uv)).mul(physical ? post.uStore : 1), 1);
+        return vec4(texture(tex, uv).xyz.mul(uPixSr.mul(pow(c, 3)).div(uCellSr)).mul(uSkyOn).mul(post.uStore), 1);
       })();
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_STAR_PC * 2, 64, 32), m); mesh.frustumCulled = false; mesh.renderOrder = -3;
       scene.add(mesh); sky = { tex, mesh, w, h, uCellSr };
@@ -279,7 +273,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       g.setAttribute('s_colour', new THREE.InstancedBufferAttribute(colour, 4, true)); g.setAttribute('s_absG', new THREE.InstancedBufferAttribute(absG, 1)); g.setAttribute('s_weight', wAttr);
       g.instanceCount = n;
       const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: attribute('s_range', 'vec2'), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: attribute('s_weight', 'float').mul(uSkyOn) };
-      const mat = physical ? fluxStarMaterial({ ...skyArgs, exposure: post.uExposure, store: post.uStore }) : streakMaterial({ ...skyArgs, certainty });
+      const mat = fluxStarMaterial({ ...skyArgs, exposure: post.uExposure, store: post.uStore });
       const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh);
       skyStars = { n, geometry: g, mesh, weight: wAttr };
     } else { skyStars.weight.array.set(weight); skyStars.weight.needsUpdate = true; }
@@ -546,14 +540,14 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   }
 
   // ---- COS-V2-12: the HDR image, and what the checks measure in it (before the exposure and the tone curve).
-  function drawHdr() { post.begin(); renderer.setRenderTarget(post.target); renderer.render(scene, camera); renderer.setRenderTarget(null); }
-  let starsOn = true;
-  /** The stars of the tiers and their summed light drawn or not (for the checks: the background alone). */
+  function drawHdr() { const hidden = hideStars(); post.begin(); renderer.setRenderTarget(post.target); renderer.render(scene, camera); renderer.setRenderTarget(null); for (const m of hidden) m.visible = true; }
+  let starsOn = true; let presentOn = true;
+  /** The stars of the tiers and their summed light drawn or not (for the checks: the background alone, the time without them). */
   function setStarsOn(on) { starsOn = on; }
   function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...blocks.map((b) => b.mesh), blobMesh]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
   /** The luminance of the image summed over its pixels / dpr^2: the flux drawn (light.js units); how many pixels are not finite. */
   async function hdrLight() {
-    flushDust(true); const hidden = hideStars(); drawHdr(); for (const m of hidden) m.visible = true;
+    flushDust(true); drawHdr();
     const px = await post.read(); let flux = 0; let top = 0; let bad = 0;
     for (let i = 0; i < px.length; i += 4) { const l = lumaOf(px[i], px[i + 1], px[i + 2]); if (!Number.isFinite(l)) { bad += 1; continue; } flux += l; if (l > top) top = l; }
     return { flux: flux / (dpr * dpr), max: top, bad, type: post.type };
@@ -654,7 +648,9 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     /** COS-V2-11: the background (background.js): the faint map (half floats, w x h RGBA) and the bright stars; on / off. */
     setSkyMap,
     setSkyStars,
-    setSkyOn(on) { uSkyOn.value = on ? 1 : 0; },
+    setSkyOn(on) { uSkyOn.value = on ? 1 : 0; for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = on; },
+    /** COS-V2-12b, for the times only: the conversion for the screen (and the glow) left out. */
+    setPresentOn(on) { presentOn = on; },
     get skyOn() { return uSkyOn.value === 1; },
     /** COS-V2-11: a new size of the canvas (CSS px), without a new renderer: the drawing buffer, the viewport, the camera. */
     resize(w, h) {
@@ -665,19 +661,19 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     get size() { return { width, height, bufferW, bufferH }; },
     render() {
       flushDust(); if (!physical) { renderer.render(scene, camera); return; }
-      drawHdr(); post.present(); if (selection) { renderer.autoClear = false; renderer.render(overlay, camera); renderer.autoClear = true; }
+      drawHdr(); if (presentOn) post.present(); if (selection) { renderer.autoClear = false; renderer.render(overlay, camera); renderer.autoClear = true; }
     },
-    /** COS-V2-12: the HDR image and its conversion (null with the legacy light): hdr.js. */
+    /** COS-V2-12: the HDR image and its conversion (null for the probe): hdr.js. */
     get post() { return post; },
     light,
     setStarsOn,
     hdrLight,
     measureStar,
-    /** COS-V2-12: the cinematic look (light.js CINEMATIC or NEUTRAL). column: () => Float32Array of A_G per direction, made at the first use. */
-    setLook(look, column = null) {
-      if (!physical) throw new Error('the cinematic look is made from the physical light');
-      if (look.dustContrast !== 1 && !columnReady && column) { const a = column(); for (let i = 0; i < a.length; i += 1) columnTex.image.data[i] = THREE.DataUtils.toHalfFloat(a[i]); columnTex.needsUpdate = true; columnReady = true; }
-      const used = { ...look, dustContrast: columnReady ? look.dustContrast : 1 }; uDustMore.value = used.dustContrast - 1; post.setLook(used); return used;
+    /** COS-V2-12b: resolves when the GPU has done the work submitted so far, without holding the page up (the time of a frame of the app). */
+    async frameDone() {
+      if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
+      const gl = renderer.backend.gl; const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+      try { while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }); } finally { gl.deleteSync(s); }
     },
     /** COS-V2-09c: whether the camera pass of the dust is done for the camera's place (false while spread over frames). */
     get dustSettled() { return !camJob || camJob.left === 0; },
@@ -706,6 +702,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     /** COS-V2-09b: GPU time of the compute passes since the last call (ms), or null. */
     // three keeps the last compute time when no pass ran since: a frame without a pass is 0
     async gpuComputeMs() {
+      if (!timestamps) return null;
       const n = dustStats.cameraDispatches + dustStats.sunPasses; const ran = n !== passesTimed; passesTimed = n;
       try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.COMPUTE); if (!ran) return 0; return Number.isFinite(ms) && ms >= 0 ? ms : null; } catch (_) { return null; }
     },
@@ -729,12 +726,35 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       schedule.force(); flushDust(true);
       return { stars, agNotZero, worstAg, colourNotEqual };
     },
+    /**
+     * COS-V2-12b: the dust kept on the GPU against the dust computed from nothing. Read back as it is after the moves and the loads so far;
+     * then the Sun line of every star loaded is set to 0 and both passes run again; read back again. staleSun, staleDrawn: the stars whose
+     * numbers differ (any bit); worstAg: the largest difference of the A_G drawn (mag). cpu: every cpuStep-th star drawn against the CPU's
+     * own integral (integrateA0Path, correctedDust), the largest difference of the A_G. Must be 0, 0, 0 and small.
+     */
+    async checkDustFresh(cpuStep = 997) {
+      if (!dustGpu) return null;
+      flushDust(true); const read = async (a) => new Float32Array(await renderer.getArrayBufferAsync(a));
+      const sun0 = await read(dustGpu.gDust); const out0 = await read(dustGpu.gOut);
+      dustGpu.gDust.needsUpdate = true; dustGpu.gPos.needsUpdate = true; sunPending = blocks.filter((b) => b.loaded > 0).map((b) => [b.first, b.loaded]); flushDust(true);
+      const sun1 = await read(dustGpu.gDust); const out1 = await read(dustGpu.gOut); const pos = dustGpu.gPos.array; const cam = schedule.camera; const w = methodWeight(cam);
+      let loaded = 0; let staleSun = 0; let drawn = 0; let staleDrawn = 0; let worstAg = 0; let cpuStars = 0; let cpuWorst = 0;
+      for (const b of blocks) for (let k = b.first; k < b.first + b.loaded; k += 1) { if (!(sun1[4 * k] > 0.5)) continue; loaded += 1; if (sun0[4 * k + 3] !== sun1[4 * k + 3]) staleSun += 1; }
+      for (const [first, count] of schedule.ranges) for (let k = first; k < first + count; k += 1) {
+        const code = sun1[4 * k]; if (!(code > 0.5)) continue; drawn += 1;
+        if (out0[2 * k] !== out1[2 * k] || out0[2 * k + 1] !== out1[2 * k + 1]) { staleDrawn += 1; worstAg = Math.max(worstAg, Math.abs(out0[2 * k] - out1[2 * k])); }
+        if (k % cpuStep) continue;
+        const p = [pos[4 * k], pos[4 * k + 1], pos[4 * k + 2]]; const r = correctedDust(sun1[4 * k + 1], sun1[4 * k + 2], pos[4 * k + 3], integrateA0Path(dust.grid, cam, p, maxSteps), integrateA0Path(dust.grid, SUN, p, maxSteps), code === 2 || code === 4, w);
+        cpuStars += 1; cpuWorst = Math.max(cpuWorst, Math.abs(r.ag - sun1[4 * k + 1] - out0[2 * k]));
+      }
+      return { camera: cam.slice(), weight: w, loaded, staleSun, drawn, staleDrawn, worstAg, cpuStars, cpuWorst };
+    },
     async finish() {
       if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
       const gl = renderer.backend.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     },
     async compile() { flushDust(true); if (physical) renderer.setRenderTarget(post.target); await renderer.compileAsync(scene, camera); if (physical) renderer.setRenderTarget(null); },
-    async gpuMs() { try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); return Number.isFinite(ms) && ms > 0 ? ms : null; } catch (_) { return null; } },
+    async gpuMs() { if (!timestamps) return null; try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); return Number.isFinite(ms) && ms > 0 ? ms : null; } catch (_) { return null; } },
     /** The light of the frame summed over its pixels (linear, before any output conversion), drawn into a float target. */
     async screenLight() {
       if (!floatTarget) floatTarget = new THREE.RenderTarget(bufferW, bufferH, { type: floatType(), format: THREE.RGBAFormat, depthBuffer: false, colorSpace: THREE.LinearSRGBColorSpace });
@@ -756,7 +776,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       let adapter = null;
       if (actual === 'webgpu') { const a = renderer.backend.device.adapterInfo; adapter = a ? `${a.vendor} ${a.architecture} ${a.description}`.trim() : null; }
       else { const gl = renderer.backend.gl; const ext = gl.getExtension('WEBGL_debug_renderer_info'); adapter = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); }
-      return { backend: actual, drawingBuffer: [bufferW, bufferH], dpr, adapter, blocks: blocks.length, leaves: leaves.length, drawCallsLodMax: blocks.length + 1, drawCallsAll: 1, floatTarget: floatType() === THREE.FloatType ? 'float32' : 'half-float',
+      return { backend: actual, drawingBuffer: [bufferW, bufferH], dpr, adapter, blocks: blocks.length, leaves: leaves.length, starDraws: blocks.filter((b) => b.mesh.visible).length, drawCallsLodMax: blocks.length + 1, drawCallsAll: 1, floatTarget: floatType() === THREE.FloatType ? 'float32' : 'half-float',
         timestamps: actual === 'webgpu' ? renderer.backend.device.features.has('timestamp-query') : Boolean(renderer.backend.gl.getExtension('EXT_disjoint_timer_query_webgl2')) };
     },
   };

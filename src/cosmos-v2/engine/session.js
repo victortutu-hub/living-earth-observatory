@@ -41,10 +41,10 @@ export function drawnParts(stars, choice) {
  * the ranges its choice needs. Returns { index, stars, r, loader, show(view), sourceIdOf(k) }: show loads what the view draws and sets it.
  * urls: { assets, levels, dustGrid } (URL objects of folders); onNote(text): the server does not answer ranges with 206.
  * COS-V2-10: shells (true: the renderer can hide the stars outside the tiers that are on, lod.js setShells); the probe never asks it.
- * COS-V2-12: light 'physical' (the app's default): flux added linearly (light.js), the sums of flux of the cubes from urls.fluxLight (one
- * small file; the compressed sums of the packs are then not asked for); 'legacy': the light until COS-V2-11 (the probe). hdr: lod.js.
+ * COS-V2-12: light 'physical' (the app): flux added linearly (light.js), the sums of flux of the cubes from urls.fluxLight (one
+ * small file; the compressed sums of the packs are then not asked for); 'compressed': the light of the probe, which still draws the sums of the packs. hdr: lod.js.
  */
-export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'legacy', hdr = 'auto' }) {
+export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'compressed', hdr = 'auto', timestamps = true }) {
   const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime, keyPrefix);
   const cosmosMeta = await get('meta', new URL('cosmos-meta.json', urls.assets), 'json');
   const index = await get('levels-index', new URL('index.json', urls.levels), 'json');
@@ -66,7 +66,7 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
   const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr });
+  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr, timestamps });
   const physical = light === 'physical';
   if (physical) {
     const fm = await get('flux-light-json', new URL('flux-light.json', urls.fluxLight), 'json');
@@ -93,11 +93,16 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   const nearIndex = index.blocks.findIndex((b) => b.kind === 'near');
   const leafIndex = []; index.blocks.forEach((b, i) => { if (b.kind === 'leaf') leafIndex.push(i); });
   /** Loads what `view` draws within the budget, then sets the drawing. Returns the choice (missing stars and light must be 0). */
-  async function show(view, stars = budget) {
+  function wantsOf(view, stars) {
     r.setCamera(view); const first = r.update('lod', stars); // the choice needs only the index
     const wants = new Map(); if (nearIndex >= 0 && !r.nearHidden) wants.set(nearIndex, { stars: index.blocks[nearIndex].count, light: false });
     first.choice.forEach((c, i) => { const b = index.blocks[leafIndex[i]]; const w = wantOf(c, b.levels, b.count); if (physical) w.light = false; if (w.stars > 0 || w.light) wants.set(leafIndex[i], w); });
-    const loaded = await loader.ensure(wants);
+    return wants;
+  }
+  /** COS-V2-12b: loads what `view` will draw while the camera stays at `now` (a camera on its way there). */
+  async function ahead(view, now, stars = budget) { const wants = wantsOf(view, stars); r.setCamera(now); r.update('lod', stars); await loader.ensure(wants); }
+  async function show(view, stars = budget) {
+    const loaded = await loader.ensure(wantsOf(view, stars));
     const c = r.update('lod', stars);
     return { ...c, requests: loaded.requests };
   }
@@ -108,7 +113,7 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
     if (buf.byteLength !== 8) return null;
     const id = new DataView(buf).getBigInt64(0, true); return id === 0n ? null : id.toString();
   }
-  return { index, stars, r, loader, show, sourceIdOf };
+  return { index, stars, r, loader, show, ahead, sourceIdOf };
 }
 
 /**

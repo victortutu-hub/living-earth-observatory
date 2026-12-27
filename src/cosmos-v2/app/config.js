@@ -7,7 +7,7 @@ export const DATA = Object.freeze({
   /** The dust grid of the camera line (tools/cosmos_dust/grid.py, Edenhofer et al. 2024). */
   dustGrid: new URL('../../../tmp/cos-v2-09/grid/', import.meta.url),
   /** COS-V2-11: the background of the sky (tools/cosmos-flux-map.mjs + tools/cosmos-v2/build-background.mjs: Gaia DR4 fluxes per cell). */
-  background: new URL('../../../tmp/cos-v2-11/background/', import.meta.url),
+  background: new URL('../../../tmp/cos-v2-12b/background/', import.meta.url),
   /** COS-V2-12: the sums of flux of the cubes (tools/cosmos-v2/build-flux-light.mjs). */
   fluxLight: new URL('../../../tmp/cos-v2-12/flux-light/', import.meta.url),
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
@@ -17,5 +17,7 @@ export const DATA = Object.freeze({
 });
 /** The stars drawn one by one at most (as the probe: the rest of each cube as its summed light). */
 export const BUDGET = 1_500_000;
+/** COS-V2-12b: and at least, whatever the frame time (engine/star-budget.js): down to here the light of the view stays within 0.2 % (docs/cosmos-v2-light.md). */
+export const BUDGET_MIN = 300_000;
 /** Below this width (CSS px) the screen is narrow (a phone): the 300 pc tier is not offered there. */
 export const NARROW_MAX_PX = 899;

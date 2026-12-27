@@ -1,13 +1,13 @@
 // COS-V2-11: the background of the sky from the Gaia DR4 fluxes, with the stars drawn one by one taken away. The HEALPix cells, the
-// light of a cell in the light of the stars, the subtraction and its negative cells, the conservation of the flux for every combination
+// flux of a cell in the units of the stars (COS-V2-12b: format /2, the flux only), the subtraction and its negative cells, the conservation of the flux for every combination
 // of tiers (on synthetic data always; on the real map when tools/cosmos-v2/build-background.mjs and the runner have run), the words of
 // the legend for the public and with ?debug=1, the resize without loading again.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BACKGROUND_FORMAT, BRIGHT_G, SKY_STAR_PC, UNIT, ang2pixNest, brightInBackground, cellOfRaDec, cellOfSourceId, cellSolidAngle, createBackground, faintLight, galacticToIcrs, lightOfG, raDecToGalactic, screenLightOfG, skyAbsG, subtract, texelCells, toHalf } from '../src/cosmos-v2/engine/background.js';
-import { UNRESOLVED_LIGHT, faintScreenLight, screenLightOf } from '../src/cosmos-v2/engine/lod-math.js';
+import { BACKGROUND_FORMAT, BRIGHT_G, SKY_STAR_PC, ang2pixNest, brightInBackground, cellOfRaDec, cellOfSourceId, cellSolidAngle, createBackground, galacticToIcrs, raDecToGalactic, skyAbsG, subtract, texelCells, toHalf } from '../src/cosmos-v2/engine/background.js';
+import { fluxOfG, fluxScale, lumaOf } from '../src/cosmos-v2/engine/light.js';
 import { PUBLIC, legendTexts } from '../src/cosmos-v2/app/legend.js';
 import { isExcluded } from '../tools/build-deploy.mjs';
 
@@ -49,14 +49,8 @@ describe('COS-V2-11 HEALPix cells', () => {
 });
 
 describe('COS-V2-11 the light of a cell is the light of its stars drawn one by one', () => {
-  it('a faint star: UNIT (0.36 l + 1.2 l^1.5 + l^2) = faintScreenLight = screenLightOf', () => {
-    for (const g of [7.1, 9, 12, 15, 20]) {
-      const l = lightOfG(g); expect(faintLight(l, l ** 1.5, l * l)).toBeCloseTo(faintScreenLight(l, 1), 10); expect(screenLightOfG(g)).toBeCloseTo(faintScreenLight(l, 1), 10);
-    }
-    expect(lightOfG(BRIGHT_G)).toBeLessThanOrEqual(UNRESOLVED_LIGHT * 1.001); expect(UNIT).toBeGreaterThan(0);
-  });
-  it('a bright star at SKY_STAR_PC has the light of its G (the M_G given to the point)', () => {
-    for (const g of [-1.4, 0, 3, 7]) { const m = skyAbsG(g) + 5 * Math.log10(SKY_STAR_PC / 10); expect(m).toBeCloseTo(g, 10); expect(screenLightOfG(g)).toBeCloseTo(screenLightOf(lightOfG(g), 1), 10); }
+  it('a bright star at SKY_STAR_PC has the flux of its G (the M_G given to the point)', () => {
+    for (const g of [-1.4, 0, 3, 7]) { const m = skyAbsG(g) + 5 * Math.log10(SKY_STAR_PC / 10); expect(m).toBeCloseTo(g, 10); expect(fluxScale(skyAbsG(g)) / SKY_STAR_PC ** 2 / fluxOfG(g)).toBeCloseTo(1, 10); }
   });
   it('half floats: relative error below 1e-3 over the range of the cells', () => {
     for (const v of [1e-4, 3.3e-3, 0.0712, 1, 17.5, 950]) expect(Math.abs(fromHalf(toHalf(v)) - v) / v).toBeLessThan(1e-3);
@@ -73,12 +67,12 @@ describe('COS-V2-11 the subtraction', () => {
   it('a bright star is in the background when it is never drawn (tier 255) or its tier is off', () => {
     expect(brightInBackground(255, [true, true, true])).toBe(true); expect(brightInBackground(1, [true, false, true])).toBe(true); expect(brightInBackground(1, [false, true, false])).toBe(false);
   });
-  it('a synthetic background keeps the flux for every combination of tiers, and the texture holds the light of the cells', () => {
-    const nside = 2; const cells = 48; const nt = 3; const cols = 3 + 2 * nt; const faint = new Float32Array(cols * cells);
-    for (let c = 0; c < cells; c += 1) { faint[c] = 10 + c; faint[cells + c] = 100 + c; faint[2 * cells + c] = 0.8; for (let t = 0; t < nt; t += 1) { faint[(3 + t) * cells + c] = (t + 1) * 0.5; faint[(3 + nt + t) * cells + c] = (t + 1) * 5; } }
-    const N = 4; const brightBuf = new ArrayBuffer(N * 32 + N * 2); const f = new Float32Array(brightBuf, 0, N * 8); const u8 = new Uint8Array(brightBuf, N * 32, N * 2);
-    for (let i = 0; i < N; i += 1) { f.set([1, 0, 0, 2 + i, 0.5, Number.NaN, 1000 * (i + 1), 50], i * 8); u8[i * 2] = [0, 1, 2, 255][i]; }
-    const meta = { format: BACKGROUND_FORMAT, cells, nside, tiersPc: [100, 200, 300], bright: { count: N } };
+  it('a synthetic background keeps the flux for every combination of tiers, and the texture holds the flux of the cells', () => {
+    const nside = 2; const cells = 48; const nt = 3; const cols = 2 + nt; const faint = new Float32Array(cols * cells);
+    for (let c = 0; c < cells; c += 1) { faint[c] = 100 + c; faint[cells + c] = 0.8; for (let t = 0; t < nt; t += 1) faint[(2 + t) * cells + c] = (t + 1) * 5; }
+    const N = 4; const brightBuf = new ArrayBuffer(N * 28 + N * 2); const f = new Float32Array(brightBuf, 0, N * 7); const u8 = new Uint8Array(brightBuf, N * 28, N * 2);
+    for (let i = 0; i < N; i += 1) { f.set([1, 0, 0, 2 + i, 0.5, Number.NaN, 1000 * (i + 1)], i * 7); u8[i * 2] = [0, 1, 2, 255][i]; }
+    const meta = { format: BACKGROUND_FORMAT, cells, nside, tiersPc: [100, 200, 300], bright: { count: N }, zeroPoints: { g: 5.2 } };
     const bg = createBackground(meta, faint.buffer, brightBuf, { matrix: M, colourOf: () => [1, 0.5, 0.25], colourOfBV: () => [1, 1, 1], texW: 64, texH: 32 });
     for (let m = 0; m < 8; m += 1) {
       const on = [0, 1, 2].map((i) => Boolean(m & (1 << i))); const s = bg.recompute(on);
@@ -88,17 +82,17 @@ describe('COS-V2-11 the subtraction', () => {
     }
     bg.recompute([false, false, false]);
     const cellsOfTexels = texelCells(64, 32, nside, M); const t = 100; const c = cellsOfTexels[t];
-    expect(fromHalf(bg.texture.data[t * 4])).toBeCloseTo(10 + c, 1); expect(fromHalf(bg.texture.data[t * 4 + 1])).toBeCloseTo((10 + c) * 0.5, 1);
+    const px = [0, 1, 2].map((k) => fromHalf(bg.texture.data[t * 4 + k])); expect(lumaOf(...px) / (100 + c)).toBeCloseTo(1, 2); expect(px[1] / px[0]).toBeCloseTo(0.5, 2);
     expect(bg.texture.cellSr).toBeCloseTo(cellSolidAngle(2), 12); expect(bg.texture.cellSr * cells).toBeCloseTo(4 * Math.PI, 10);
   });
 });
 
 describe('COS-V2-11 the real map (when built)', () => {
-  const report = exists('tmp/cos-v2-11/map-report.json') ? JSON.parse(read('tmp/cos-v2-11/map-report.json')) : null;
+  const report = exists('tmp/cos-v2-12b/map-report.json') ? JSON.parse(read('tmp/cos-v2-12b/map-report.json')) : null;
   it('keeps the flux to 0.5 % for every combination of tiers, the negative cells counted', () => {
     if (!report) return;
     expect(report.combos.length).toBe(8);
-    for (const c of report.combos) { expect(Math.abs(c.flux.error)).toBeLessThanOrEqual(0.005); expect(Math.abs(c.light.error)).toBeLessThanOrEqual(0.005); expect(c.negative.cells).toBeGreaterThanOrEqual(0); expect(c.negative.deficitShare).toBeLessThan(0.005); }
+    for (const c of report.combos) { expect(Math.abs(c.flux.error)).toBeLessThanOrEqual(0.005); expect(c.negative.cells).toBeGreaterThanOrEqual(0); expect(c.negative.deficitShare).toBeLessThan(0.005); }
     expect(report.combos[0].on).toEqual([]); expect(report.combos[0].flux.drawn).toBe(0);
     expect(report.faint.level7SameTotal).toBeLessThan(1e-9);
   });
@@ -153,6 +147,6 @@ describe('COS-V2-11 the size of the window', () => {
 describe('COS-V2-11 stays local', () => {
   it('the background engine and the legend are out of the deploy archive; the data are in tmp/', () => {
     for (const p of ['src/cosmos-v2/engine/background.js', 'src/cosmos-v2/app/legend.js']) expect(isExcluded(p)).toBe(true);
-    expect(read('src/cosmos-v2/app/config.js')).toMatch(/tmp\/cos-v2-11\/background\//);
+    expect(read('src/cosmos-v2/app/config.js')).toMatch(/tmp\/cos-v2-12b\/background\//);
   });
 });

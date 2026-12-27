@@ -1,5 +1,13 @@
 # Living Cosmos v2: the Milky Way background from the Gaia DR4 flux, without light counted twice (COS-V2-11)
 
+> **Changed in COS-V2-12b.** The app now uses format `/2`, in `tmp/cos-v2-12b/background/`: the flux only. The columns of compressed light
+> (l, l^1.5, l^2 turned into light on the screen) served only `?light=legacy`, which is gone. `faint.bin` went from 28.31 to 15.73 MB and
+> `bright.bin` from 16.14 to 14.24 MB: **14.48 MB less**. The flux errors of the 8 combinations are the same. Below, the text of COS-V2-11
+> as measured then: its "light" (the queries, the "Light error" column, the light scale of the drawing) no longer exists in the app.
+>
+> **Checked in COS-V2-12b.** The defect of the dust counted twice (`docs/cosmos-dust-validation.md`, last section) did not touch the captures
+> compared with v1: they were taken 158 pc from the Sun, and it acts only within 10 pc. "Near the Sun" below means that place.
+
 Computed on 2026-12-27. Local only: Living Cosmos v2 is not linked and not deployed, and the background files stay in
 `tmp/cos-v2-11/background/` (not versioned). Tools: `tools/cosmos-flux-map.mjs` (the archive harvest),
 `tools/cosmos-v2/build-background.mjs` (the map, the bright list, the per-tier sums), `tools/cosmos-v2/run-background.mjs` (the browser

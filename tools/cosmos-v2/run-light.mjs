@@ -1,13 +1,16 @@
-// COS-V2-12: runs Living Cosmos v2 in the physical light in Edge on this desktop (local only, explicitly invoked). Its own static server
-// (--port, default 8776) and its own Edge (DevTools 9493, a profile in tmp/cos-v2-12/); it stops only those. Each part writes its own
-// tmp/cos-v2-12/run/<part>.json, so the parts can be run one by one:
+// COS-V2-12, 12b: runs Living Cosmos v2 in the physical light in Edge on this desktop (local only, explicitly invoked). Its own static server
+// (--port, default 8776) and its own Edge (DevTools 9493, a profile in tmp/cos-v2-12b/); it stops only those. Each part writes its own
+// tmp/cos-v2-12b/run/<part>.json, so the parts can be run one by one:
 //   smoke     one view, the console, a capture
 //   stars     (a) single stars drawn alone: the ratio of their light against the ratio of their flux
 //   tiers     (b, c) the whole sky from the Sun (6 square views of 90 degrees), every combination of tiers: background / stars, the total
 //   lod       (d) level of detail on and off, the same views
-//   captures  3 views x 4 variants (v1, legacy, physical, cinematic), the saturated pixels (the page's texts hidden)
+//   captures  3 views, physical and cinematic: the contrast of the finished image (p99 / p10), the saturated pixels
+//   whole     the tiers switched on one by one: the camera goes back to see the whole sphere; the button; prefers-reduced-motion
+//   steps     what one step of the number of stars changes on the screen
+//   floor     how few stars drawn one by one keep the light
 //   ui        the labels on a desktop, a phone and a turned phone
-//   times     3 combinations of tiers, physical and cinematic (and legacy), WebGPU and WebGL2
+//   times     3 combinations of tiers, physical and cinematic, the number of stars fixed and adaptive [--parts: where the time goes]
 // Usage: node tools/cosmos-v2/run-light.mjs --part stars [--hdr half|float] [--backend webgl2] [--name file]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,12 +18,14 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../dev-server.mjs';
 import { openEdge } from './run-app.mjs';
 
-const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const OUT = path.join(ROOT, 'tmp', 'cos-v2-12', 'run');
+const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const OUT = path.join(ROOT, 'tmp', 'cos-v2-12b', 'run');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
-const PORT = Number(arg('port', 8776)); const PART = arg('part', 'smoke'); const EXTRA = { ...(arg('hdr') ? { hdr: arg('hdr') } : {}), ...(arg('backend') ? { backend: arg('backend') } : {}) };
+const PORT = Number(arg('port', 8776)); const PART = arg('part', 'smoke'); const EXTRA = { ...(arg('hdr') ? { hdr: arg('hdr') } : {}), ...(arg('backend') ? { backend: arg('backend') } : {}), ...(process.argv.includes('--timers') ? { times: '1' } : {}) };
 const NAME = arg('name', [PART, arg('hdr'), arg('backend')].filter(Boolean).join('-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
 const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 200, 300]]];
+// the cameras of Living Cosmos v1 at its start and turned towards the galactic centre (both 158 pc from the Sun), as captured in COS-V2-12
+const SUN100 = {position: [-143.65712432193686, -52.286917193464305, 39.53660765855645], forward: [0.9097611934945973, 0.33112599472252835, -0.25038000405444144], fovDeg: 45}; const CENTRE = {position: [-157.87483013931922, 0.0000010316690718065132, 3.157915716473658], forward: [0.9998000069139027, -6.53342109198015e-9, -0.01999865432873428], fovDeg: 45};
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 const HIDE_V2 = '#cv2Head,#cv2Top,#cv2Light,#cv2Look,#cv2Sources,#cv2Legend,#cv2Depth,#cv2Rings,#cv2RingLabels,#cv2Annotations,#cv2Status{visibility:hidden!important}';
 
@@ -30,23 +35,10 @@ async function openApp(b, params) {
   if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`);
   return s;
 }
+const hide = (b, on) => b.evaluate(`(() => { document.getElementById('runHide')?.remove(); if (${on}) document.head.append(Object.assign(document.createElement('style'), { id: 'runHide', textContent: ${JSON.stringify(HIDE_V2)} })); return new Promise((r) => setTimeout(r, 150)); })()`);
 const app = (b, expr) => b.evaluate(json(`window.__cosmosV2.${expr}`));
 /** The share of pixels with a channel at 254 or more, and with all three there (a PNG of this run, read in the page). */
 const saturated = (b, file) => b.evaluate(json(`(async () => { const i = new Image(); i.src = '/${file}?' + Date.now(); await i.decode(); const c = new OffscreenCanvas(i.width, i.height); const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, i.width, i.height).data; let any = 0, all = 0, sum = 0; for (let k = 0; k < d.length; k += 4) { const m = Math.max(d[k], d[k+1], d[k+2]), n = Math.min(d[k], d[k+1], d[k+2]); if (m >= 254) any++; if (n >= 254) all++; sum += m; } const n = d.length / 4; return { anyChannel: 100 * any / n, white: 100 * all / n, meanMax: sum / n }; })()`));
-async function openV1(b) {
-  await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html`); let done = false;
-  for (let k = 0; k < 400 && !done; k += 1) { done = await b.evaluate('Boolean(window.LUMINOMORPHISM_COSMOS?.opening?.done && window.LUMINOMORPHISM_COSMOS?.camera)'); if (!done) await sleep(250); }
-  if (!done) throw new Error('v1 did not finish its start'); await sleep(2500); return b.evaluate(json('window.LUMINOMORPHISM_COSMOS.camera'));
-}
-async function dragV1(b, dx, dy) {
-  const ev = (type, x, y, more = {}) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', ...more });
-  await ev('mousePressed', 960, 540, { clickCount: 1 }); for (let k = 1; k <= 20; k += 1) { await ev('mouseMoved', 960 + (dx * k) / 20, 540 + (dy * k) / 20, { buttons: 1 }); await sleep(16); }
-  await sleep(300); await ev('mouseReleased', 960 + dx, 540 + dy, { clickCount: 1 }); await sleep(1500);
-}
-/** Everything on v1's page that is not its canvas, hidden (in the page of this run only). */
-const HIDE_V1 = "for (const e of document.querySelectorAll('body *')) if (e.tagName !== 'CANVAS' && !e.querySelector('canvas')) e.style.visibility = 'hidden'";
-
 const PARTS = {
   async smoke(b, out, cap) {
     await b.size(1920, 1080); const s = await openApp(b, { tiers: arg('tiers', '100'), ...(arg('light') ? { light: arg('light') } : {}) }); out.state = { backend: s.backend, light: s.light, notes: s.notes, drawn: s.drawn };
@@ -79,20 +71,39 @@ const PARTS = {
       out.views.push(row); console.log(`${name}: ${['on', 'few'].map((k) => `${k} (${Math.round(row[k].stars)} stars, ${row[k].blobs} blobs) ${(100 * (row[k].flux / row.off.flux - 1)).toFixed(3)} %`).join('; ')}; off ${row.off.stars} stars, missing ${row.off.missing}`);
     }
   },
-  async captures(b, out, cap) {
-    await b.size(1920, 1080); const views = { sun100: await openV1(b) }; out.views = views; out.shots = {};
-    const shoot = async (name) => { const file = await cap(name); out.shots[name] = { file }; };
-    await b.evaluate(HIDE_V1); await sleep(300); await shoot('sun100-v1'); await openV1(b); // again, with its page as it is, to turn it
-    const f = views.sun100.forward; const az = Math.atan2(-f[1], -f[0]); const el = Math.asin(-f[2]); await dragV1(b, -Math.atan2(Math.sin(Math.PI - az), Math.cos(Math.PI - az)) / 0.0045, (0.02 - el) / 0.0045);
-    views.centre = await b.evaluate(json('window.LUMINOMORPHISM_COSMOS.camera')); await b.evaluate(HIDE_V1); await sleep(300); await shoot('centre-v1');
-    // the start view of v2, all tiers: v1 has no such place (300 pc): its nearest is its own start, said in the report
-    await b.send('Emulation.setEmulatedMedia', { features: [] });
-    for (const light of ['legacy', 'physical', 'cinematic']) for (const [key, tiers] of [['sun100', '100'], ['centre', '100'], ['start', '100,200,300']]) {
-      await openApp(b, { tiers, ...(light === 'physical' ? {} : { light }) }); const v = views[key]; if (v) await app(b, `setView(${JSON.stringify({ position: v.position, forward: v.forward, fovDeg: v.fovDeg })})`); else views.start = await app(b, 'view()');
-      const post = await app(b, 'settle()'); await sleep(400); await shoot(`${key}-${light}-ui`); await b.evaluate(`document.head.append(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(HIDE_V2)} }))`); await sleep(200); await shoot(`${key}-${light}`); Object.assign(out.shots[`${key}-${light}`], { post, light: await app(b, 'light()') });
+  async captures(b, out, cap) { // the 3 views of COS-V2-12, both looks; the contrast of the finished image without the texts of the page
+    await b.size(1920, 1080); out.shots = {};
+    for (const [key, tiers, v] of [['sun100', '100', SUN100], ['centre', '100', CENTRE], ['start', '100,200,300', null]]) {
+      await openApp(b, { tiers }); if (v) await app(b, `setView(${JSON.stringify(v)})`); await app(b, 'calm()');
+      for (const on of [false, true]) {
+        const name = `${key}-${on ? 'cinematic' : 'physical'}`; await app(b, `setCinematic(${on})`); await app(b, 'settle()'); await sleep(300); const contrast = await app(b, 'contrast()'); await sleep(200);
+        const ui = await cap(`${name}-ui`); await hide(b, true); const file = await cap(name); await hide(b, false); out.shots[name] = { file, ui, contrast, light: await app(b, 'light()'), saturated: await saturated(b, file) };
+        console.log(`${name}: p10 ${contrast.p10.toExponential(3)} p50 ${contrast.p50.toExponential(3)} p99 ${contrast.p99.toExponential(3)}, p99/p10 ${contrast.ratio.toFixed(1)}; a channel at 254+ ${out.shots[name].saturated.anyChannel.toFixed(3)} %`);
+      }
     }
-    await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?light=legacy`);
-    for (const [n, x] of Object.entries(out.shots)) if (!n.endsWith('-ui')) { x.saturated = await saturated(b, x.file); console.log(`${n}: a channel at 254+ ${x.saturated.anyChannel.toFixed(3)} %, white ${x.saturated.white.toFixed(3)} %, mean ${x.saturated.meanMax.toFixed(1)}`); }
+  },
+  async whole(b, out, cap) { // the buttons clicked one after another: the camera goes back until the sphere of the largest tier fits
+    await b.size(1920, 1080); await openApp(b, {}); out.steps = {}; const state = async () => ({ ...(await app(b, 'calm()')), orbit: (await app(b, 'view()')).orbit });
+    const click = (sel) => b.evaluate(`document.querySelector('${sel}').click()`);
+    for (const name of ['100', '100-200', '100-200-300']) {
+      if (name !== '100') { await click(`.cv2-tier[data-tier="${name.split('-').pop()}"]`); await sleep(500); out.steps[`${name}-midway`] = await b.evaluate(json('window.__cosmosV2.view().orbit.dist')); }
+      out.steps[name] = await state(); console.log(name, JSON.stringify(out.steps[name]));
+      for (const on of [false, true]) { const k = `${name}-${on ? 'cinematic' : 'physical'}`; await app(b, `setCinematic(${on})`); await app(b, 'settle()'); await sleep(300); await cap(`${k}-ui`); await hide(b, true); await cap(k); await hide(b, false); }
+      await app(b, 'setCinematic(false)');
+    }
+    // the visitor turns the wheel, then switches a tier on: the camera stays, the button offers the view; the button takes it there
+    await openApp(b, {}); await b.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 960, y: 500, deltaX: 0, deltaY: -300 }); await sleep(400); out.moved = { before: await state() };
+    await click('.cv2-tier[data-tier="200"]'); await sleep(300); out.moved.after = await state(); await cap('button'); await click('#cv2Whole'); await sleep(200); out.moved.clicked = await state(); console.log('moved', JSON.stringify(out.moved));
+    await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await openApp(b, {}); const d0 = (await app(b, 'view()')).orbit.dist;
+    out.reduced = await b.evaluate(json("(() => { document.querySelector('.cv2-tier[data-tier=\"200\"]').click(); return window.__cosmosV2.view().orbit.dist; })()")); out.reducedFrom = d0; await b.send('Emulation.setEmulatedMedia', { features: [] }); console.log('reduced motion', d0, '->', out.reduced, 'at once');
+  },
+  async floor(b, out) { // how few stars one by one keep the light within 0.2 %, and none within 25 pc summed
+    await b.size(1920, 1080); await openApp(b, { tiers: '100,200,300', stars: '1500000' }); out.views = [];
+    for (const [name, v] of [['whole', null], ['sun', { position: [0, 0, 0], forward: [1, 0, 0], fovDeg: 45 }], ['out150', { position: [-150, 0, 40], forward: [0.98, 0, -0.199], fovDeg: 45 }]]) {
+      if (arg('views') && !arg('views').split(',').includes(name)) continue;
+      if (v) await app(b, `setView(${JSON.stringify(v)})`); const all = { ...(await app(b, 'setBudget("all")')), ...(await app(b, 'settle()') && await app(b, 'hdrLight("stars")')) };
+      for (const n of [1500000, 1000000, 600000, 300000, 200000, 100000]) { const c = await app(b, `setBudget(${n})`); await app(b, 'settle()'); const l = await app(b, 'hdrLight("stars")'); const near = await app(b, 'summedNearerThan(25)'); const row = { name, budget: n, stars: c.stars, blobs: c.blobs, error: l.flux / all.flux - 1, near: near.found, protectedSummed: near.protectedSummed }; out.views.push(row); console.log(`${name} ${n}: ${Math.round(c.stars)} stars, light ${(100 * row.error).toFixed(3)} %, summed within 25 pc ${near.found}`); }
+    }
   },
   async ui(b, out, cap) {
     out.sizes = {};
@@ -107,17 +118,24 @@ const PARTS = {
       }
     }
   },
-  async times(b, out) {
-    await b.size(1920, 1080); out.rows = [];
-    for (const [name, tiers] of COMBOS) for (const light of arg('lights', 'physical,cinematic,legacy').split(',')) {
-      const s = await openApp(b, { tiers: tiers.join(','), ...(light === 'physical' ? {} : { light }) }); await app(b, 'settle()'); const m = await app(b, 'measure(90)'); out.rows.push({ tiers: name, light, backend: s.backend, still: m.still, moving: m.moving, post: (await app(b, 'light()')).post });
-      const f = (x) => (x ? `${x.median.toFixed(2)} / ${x.p95.toFixed(2)}` : '-'); console.log(`${s.backend} ${name} ${light}: still ${f(m.still.wall)}, moving ${f(m.moving.wall)}, GPU still ${f(m.still.gpu)}`);
+  async steps(b, out) { // what the eye gets at each step of the adaptation, from the most stars to the fewest, in the view of every tier
+    await b.size(1920, 1080); await openApp(b, { tiers: '100,200,300', stars: '1500000' }); await app(b, 'settle()'); out.steps = [];
+    for (let n = 1500000; n > 300000;) { const to = Math.max(300000, Math.round(n * 0.9)); const x = await app(b, `stepChange(${n}, ${to})`); out.steps.push(x); console.log(`${n} -> ${to}: mean ${x.mean.toFixed(3)}, largest ${x.max.toFixed(1)}, pixels above 8/255 ${(100 * x.above8).toFixed(3)} %`); n = to; }
+    const all = await app(b, 'stepChange(1500000, 300000)'); out.all = all; console.log('from the most to the fewest at once', JSON.stringify(all));
+  },
+  async times(b, out) { // the number of stars found by the app, the times with it and with the fixed number of COS-V2-12, where the time goes
+    await b.size(1920, 1080); out.rows = []; const f = (x) => (x && x.median != null ? `${x.median.toFixed(2)} / ${x.p95.toFixed(2)}` : '-');
+    for (const [name, tiers] of COMBOS) for (const light of arg('lights', 'physical,cinematic').split(',')) for (const stars of arg('stars', 'fixed,adaptive').split(',')) {
+      const s = await openApp(b, { tiers: tiers.join(','), ...(light === 'physical' ? {} : { light }), ...(stars === 'fixed' ? { stars: '1500000' } : {}) }); if (stars !== 'fixed') await app(b, 'calm()'); await app(b, 'settle()');
+      out.draws ??= {}; out.draws[name] = await b.evaluate(json('window.__cosmosV2.starDraws()')); const found = await b.evaluate(json('window.__cosmosV2.state.stars')); const m = await app(b, 'measure(120)'); const row = { tiers: name, light, stars, backend: s.backend, drawn: m.drawn, found, still: m.still, moving: m.moving }; out.rows.push(row);
+      console.log(`${s.backend} ${name} ${light} ${stars} (${m.drawn.stars} stars): still ${f(m.still.wall)} (choice ${f(m.still.cpuChoice)}, encoding ${f(m.still.cpuRender)}, GPU ${f(m.still.gpu)}), moving ${f(m.moving.wall)}`);
+      if (process.argv.includes('--parts')) { row.without = {}; for (const p of ['all', 'stars', 'sky', 'present', 'dust']) { const x = await app(b, `measureWithout('${p}', 60)`); row.without[p] = x; console.log(`   without ${p}: ${f(x.wall)} (encoding ${f(x.cpuRender)}, GPU ${f(x.gpu)})`); } }
     }
   },
 };
 fs.mkdirSync(OUT, { recursive: true }); if (!PARTS[PART]) throw new Error(`no part ${PART}`);
-const out = { task: 'COS-V2-12', part: PART, at: new Date().toISOString(), errors: [] }; const server = await createDevServer({ root: ROOT, port: PORT });
-const b = await openEdge(path.join(ROOT, 'tmp', 'cos-v2-12', 'profile-edge')); out.browser = b.version;
+const out = { task: 'COS-V2-12b', part: PART, at: new Date().toISOString(), errors: [] }; const server = await createDevServer({ root: ROOT, port: PORT });
+const b = await openEdge(path.join(ROOT, 'tmp', 'cos-v2-12b', 'profile-edge')); out.browser = b.version;
 try { await PARTS[PART](b, out, (n) => b.capture(path.join(OUT, `${NAME}-${n}.png`))); } catch (e) { out.errors.push(String(e.stack ?? e)); console.error(e); process.exitCode = 1; }
 out.console = [...new Set(b.consoleLines)].slice(0, 20); if (out.console.length) console.log('console:', out.console.join('\n').slice(0, 3000));
 b.close(); await server.close?.(); fs.writeFileSync(path.join(OUT, `${NAME}.json`), JSON.stringify(out, null, 1));

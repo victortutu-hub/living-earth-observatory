@@ -2,7 +2,7 @@
 //
 // Every star gives light in proportion to its flux, flux = 10^(-0.4 (G - G_ZERO)), G the apparent magnitude at the camera, with its
 // dust (transmission 10^(-0.4 A_G)). Everything is added linearly in an HDR image; the image is turned into screen values once, at
-// the end (exposure, tone curve, sRGB). The light of COS-V2-11 (?light=legacy) was flux^0.65, compressed per star and then added.
+// the end (exposure, tone curve, sRGB). The light until COS-V2-11 was flux^0.65, compressed per star and then added.
 //
 // Units: flux 1 = a star of G = 5.2 (the zero of cosmos-scene.js). A pixel holds the flux per CSS px^2 (the sum over the drawing
 // buffer is flux x dpr^2). The colour of a star is scaled to luminance 1 (Rec. 709 weights), so the LUMINANCE of the image adds up to
@@ -115,27 +115,47 @@ export function adapt(current, target, dt) {
   return current * Math.exp(d * (1 - Math.exp(-dt / EXPOSURE.adaptS)));
 }
 /**
- * The cinematic look: the same HDR image, off by default. compress: the power of the exposed light around KEY; glow: the light added
- * by a wide blur, as a share of the light; dustContrast: the A_G of the 3D dust map counted this many times on the background;
- * saturation: the distance of the colour from grey.
+ * The cinematic look (COS-V2-12b), off by default: the same HDR image, on the light already exposed, in this order:
+ *   1 glow        only from the pixels above `threshold` (in units of the light the curve turns into half white: L = 1): brightPart,
+ *                 blurred with 3 gaussians (glowPx: their sigma in px on a screen 1080 px high, scaled with its height; glowWeights),
+ *                 times `glow`, added. glowCap: the most a pixel gives, softly: without it the halo of
+ *                 a star like Antares is nearly twice as wide;
+ *   2 exposureEv  the light x 2^exposureEv;
+ *   3 contrast    around the exposure key: L' = L (L / KEY)^contrast, L the luminance, all channels by the same factor (the hue stays);
+ *   4 saturation  the distance of the colour from grey;
+ * then the tone curve of the physical light.
  */
-export const CINEMATIC = Object.freeze({ compress: 0.7, glow: 0.35, glowPx: 24, dustContrast: 1.5, saturation: 1.35 });
-export const NEUTRAL = Object.freeze({ compress: 1, glow: 0, glowPx: 24, dustContrast: 1, saturation: 1 });
+export const CINEMATIC = Object.freeze({ glow: 0.5, threshold: 3, glowCap: 100, glowPx: Object.freeze([6, 20, 56]), glowWeights: Object.freeze([0.5, 0.3, 0.2]), exposureEv: -0.7, contrast: 0.35, saturation: 1.2 });
+export const NEUTRAL = Object.freeze({ ...CINEMATIC, glow: 0, exposureEv: 0, contrast: 0, saturation: 1 });
+export const GLOW_REF_PX = 1080;
+/** What a pixel of exposed light rgb gives to the glow. */
+export function brightPart(rgb, look = CINEMATIC) {
+  const m = Math.max(...rgb); const t = m - look.threshold; if (!(t > 0)) return [0, 0, 0];
+  const e = t / (1 + t / look.glowCap); return rgb.map((v) => (v / m) * e);
+}
 /** The label shown while it is on, from the values in use; null when nothing is changed. */
 export function cinematicLabel(v) {
   const f = (x) => String(Math.round(x * 100) / 100); const parts = [];
-  if (v.compress !== 1) parts.push(`brightness ${v.compress < 1 ? 'compressed' : 'stretched'} (power ${f(v.compress)})`);
-  if (v.glow > 0) parts.push(`glow added (+${Math.round(v.glow * 100)} %)`);
-  if (v.dustContrast !== 1) parts.push(`background dust contrast x${f(v.dustContrast)}`);
+  if (v.contrast !== 0) parts.push(`contrast x${f(1 + v.contrast)}`);
+  if (v.exposureEv !== 0) parts.push(`exposure ${v.exposureEv > 0 ? '+' : ''}${f(v.exposureEv)} EV`);
+  if (v.glow > 0) parts.push('glow on the brightest stars');
   if (v.saturation !== 1) parts.push(`saturation x${f(v.saturation)}`);
   return parts.length ? `CINEMATIC: ${parts.join(', ')}` : null;
 }
 export const srgbEncode = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
-/** The screen value (sRGB, 0..1) of an HDR pixel, as the final pass of hdr.js; bloom: the blurred image there. */
-export function toScreen(rgb, exposure, look = NEUTRAL, bloom = [0, 0, 0]) {
-  let c = rgb.map((v, i) => (v + look.glow * bloom[i]) * exposure);
-  const y = lumaOf(...c); c = c.map((v) => Math.max(0, y + (v - y) * look.saturation));
-  const m = Math.max(...c); if (!(m > 0)) return [0, 0, 0];
-  const n = EXPOSURE.key * (m / EXPOSURE.key) ** look.compress; const t = n / (1 + n);
-  return c.map((v) => srgbEncode((v / m) * t));
+export const srgbDecode = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+/** The screen value (sRGB, 0..1) of an HDR pixel, as the final pass of hdr.js; glow: the blurred brightPart there (exposed light). */
+export function toScreen(rgb, exposure, look = NEUTRAL, glow = [0, 0, 0]) {
+  let c = rgb.map((v, i) => (v * exposure + look.glow * glow[i]) * 2 ** look.exposureEv);
+  const y0 = lumaOf(...c); if (!(y0 > 0)) return [0, 0, 0];
+  const k = (y0 / EXPOSURE.key) ** look.contrast; c = c.map((v) => v * k); const y = y0 * k;
+  c = c.map((v) => Math.max(0, y + (v - y) * look.saturation)); const m = Math.max(...c);
+  return c.map((v) => srgbEncode(v / (1 + m)));
+}
+/** The contrast of a finished image (sRGB values, 4 per pixel): its luminance at the 10th, 50th and 99th percentile, and p99 / p10. */
+export function contrastOf(px) {
+  const n = px.length / 4; const y = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) y[i] = lumaOf(srgbDecode(px[i * 4]), srgbDecode(px[i * 4 + 1]), srgbDecode(px[i * 4 + 2]));
+  y.sort(); const at = (q) => y[Math.min(n - 1, Math.floor(q * n))]; const p10 = at(0.1); const p99 = at(0.99);
+  return { p10, p50: at(0.5), p99, ratio: p99 / p10 };
 }
