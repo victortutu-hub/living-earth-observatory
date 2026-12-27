@@ -105,10 +105,11 @@ describe('COS-V2-10 the tiers as shells, each on or off', () => {
   });
 
   it('the line under the strip says where the stars stop and which tier is off', () => {
-    expect(stripCaption([true, false, false])).toBe('Beyond 100 pc this tier holds no stars: the fog is the edge of the data.');
-    expect(stripCaption([true, true, false])).toMatch(/^Beyond 200 pc these tiers hold no stars/);
-    expect(stripCaption([true, false, true])).toMatch(/No stars between 100 and 200 pc: that tier is off\.$/);
-    expect(stripCaption([false, true, false])).toMatch(/No stars within 100 pc/);
+    // COS-V2-11: beyond the tiers on, the glow of the background (no longer "no stars")
+    expect(stripCaption([true, false, false])).toBe('Beyond 100 pc the stars are not drawn one by one: their light is the glow of the background.');
+    expect(stripCaption([true, true, false])).toMatch(/^Beyond 200 pc the stars are not drawn one by one/);
+    expect(stripCaption([true, false, true])).toMatch(/ Between 100 and 200 pc too: that tier is off\.$/);
+    expect(stripCaption([false, true, false])).toMatch(/ Within 100 pc too: that tier is off\.$/);
     expect(stripCaption([false, false, false])).toMatch(/No tier is on/);
   });
 

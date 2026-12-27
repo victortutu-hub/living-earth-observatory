@@ -7,11 +7,16 @@
 //
 // Query: ?debug=1 (the technical lines on the screen)  ?backend=webgl2 (force the fallback)  ?dust=0 | ?dustpath=sun (as the legend says)
 //        ?tiers=100,200,300 (the tiers on at the start)
-// For the runner (tools/cosmos-v2/run-app.mjs): window.__cosmosV2 = { state, ready, setTiers(on), measure(frames), view(), pick(arg) }.
+// For the runner (tools/cosmos-v2/run-app.mjs): window.__cosmosV2 = { state, ready, setTiers(on), measure(frames), view(), pick(arg), setView(v),
+// setSkyOn(on) }. COS-V2-11: the background of the sky (engine/background.js), recomputed when the tiers change; the app follows a
+// change of the window's size (and a turn of a phone) without loading again.
 import { BUDGET, DATA, NARROW_MAX_PX } from './config.js';
 import { DEFAULT_ON, forScreen, stripCaption, tierButtons, toggleTier } from './tier-strip.js';
 import { ringLabel, ringsFor, ringsOnScreen } from './rings.js';
-import { LEGEND, dustLegend, dustPlan, frameTimes, openLevels, orbitView } from '../engine/session.js';
+import { NO_CACHE, coloursOf, dustPlan, frameTimes, getter, openLevels, orbitView } from '../engine/session.js';
+import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
+import { createBackground } from '../engine/background.js';
+import { legendTexts } from './legend.js';
 import { createPicking } from '../engine/picking.js';
 import { TIERS_PC } from '../engine/tiers.js';
 import { projectPoint } from '../engine/select.js';
@@ -34,7 +39,7 @@ function status(text) { $('cv2Status').textContent = text ?? ''; $('cv2Status').
 // high as wide, so 38 degrees up), on the side away from the galactic centre, the 100 pc ring filling 95 % of the width (or of the
 // height, on a tall screen). A field of 30 degrees: the mockup is drawn nearly without perspective.
 const FOV_DEG = 30; const EL0 = Math.asin(0.62); const AZ0 = Math.PI;
-const width = innerWidth; const height = innerHeight; const narrow = width <= NARROW_MAX_PX;
+let width = innerWidth; let height = innerHeight; let narrow = width <= NARROW_MAX_PX;
 const dpr = Math.min(Math.round((devicePixelRatio || 1) * 100) / 100, 2);
 const orbit = { az: AZ0, el: EL0, dist: fitDistance(100, 0.95) };
 /** The distance from the Sun at which the ring of radius pc fills `share` of the screen (its widest point, in perspective). */
@@ -65,7 +70,8 @@ let tierOn = forScreen(asked.length ? TIERS_PC.map((pc) => asked.includes(pc)) :
 
 // ---- The overlay: the distance rings and the Sun (annotations, never light), and their labels.
 const ringCanvas = $('cv2Rings'); const ratio = devicePixelRatio || 1;
-ringCanvas.width = Math.round(width * ratio); ringCanvas.height = Math.round(height * ratio); ringCanvas.style.width = `${width}px`; ringCanvas.style.height = `${height}px`;
+function sizeRingCanvas() { ringCanvas.width = Math.round(width * ratio); ringCanvas.height = Math.round(height * ratio); ringCanvas.style.width = `${width}px`; ringCanvas.style.height = `${height}px`; }
+sizeRingCanvas();
 const today = new Date();
 function drawOverlay(r) {
   const ctx = ringCanvas.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
@@ -93,17 +99,21 @@ function drawOverlay(r) {
 }
 
 // ---- The legend (the words of the probe) and the strip.
+let legendBackground = null; let legendStats = null;
 function showLegend(dustMode) {
+  const texts = legendTexts({ dustMode, debug, background: legendBackground, stats: legendStats });
   const svg = (body) => `<svg width="28" height="16" viewBox="0 0 28 16" aria-hidden="true">${body}</svg>`;
-  const rows = [
-    [svg('<circle cx="14" cy="8" r="3" fill="#eef1ff"/>'), LEGEND.sharp],
-    [svg('<defs><radialGradient id="cv2Soft"><stop offset="0" stop-color="#eef1ff" stop-opacity="0.75"/><stop offset="1" stop-color="#eef1ff" stop-opacity="0"/></radialGradient></defs><circle cx="14" cy="8" r="7.5" fill="url(#cv2Soft)"/>'), LEGEND.soft],
-    [svg('<circle cx="14" cy="8" r="5.5" fill="none" stroke="#eef1ff" stroke-width="1.2"/>'), LEGEND.ring],
-  ];
+  const icons = {
+    sharp: svg('<circle cx="14" cy="8" r="3" fill="#eef1ff"/>'),
+    soft: svg('<defs><radialGradient id="cv2Soft"><stop offset="0" stop-color="#eef1ff" stop-opacity="0.75"/><stop offset="1" stop-color="#eef1ff" stop-opacity="0"/></radialGradient></defs><circle cx="14" cy="8" r="7.5" fill="url(#cv2Soft)"/>'),
+    ring: svg('<circle cx="14" cy="8" r="5.5" fill="none" stroke="#eef1ff" stroke-width="1.2"/>'),
+  };
+  const rows = texts.rows.map((x) => [icons[x.kind], x.text]);
   const box = $('cv2LegendRows'); box.replaceChildren();
   for (const [icon, text] of rows) { const row = document.createElement('div'); row.className = 'cv2-legend-row'; row.innerHTML = icon; const t = document.createElement('span'); t.textContent = text; row.append(t); box.append(row); }
-  for (const text of [LEGEND.click, dustLegend(dustMode)]) { const n = document.createElement('div'); n.className = 'cv2-legend-note'; n.textContent = text; box.append(n); }
+  for (const text of texts.notes) { const n = document.createElement('div'); n.className = 'cv2-legend-note'; n.textContent = text; box.append(n); }
   if (narrow) $('cv2Legend').open = false;
+  state.legend = { rows: texts.rows.map((x) => x.text), notes: texts.notes.slice() };
 }
 let onTiers = null;
 function showStrip(message = null) {
@@ -126,7 +136,7 @@ function showSources(index) {
   const box = $('cv2Sources'); box.replaceChildren();
   const h = document.createElement('div'); h.className = 'cv2-caps'; h.textContent = 'Sources';
   const ul = document.createElement('ul');
-  for (const s of [...(index.sources?.values ?? []), 'Edenhofer et al. 2024, 3D dust map (the dust of the camera line)']) { const li = document.createElement('li'); li.textContent = s; ul.append(li); }
+  for (const s of [...(index.sources?.values ?? []), 'Edenhofer et al. 2024, 3D dust map (the dust of the camera line)', 'Gaia DR4: the light of all its stars, summed by the ESA Gaia Archive (the glow of the background)', 'Hipparcos (van Leeuwen 2007): the bright stars Gaia lacks, in the background']) { const li = document.createElement('li'); li.textContent = s; ul.append(li); }
   const p = document.createElement('div'); p.textContent = `Data: ${DATA.provenance}.`;
   box.append(h, ul, p);
   const btn = $('cv2SourcesButton');
@@ -152,7 +162,24 @@ async function start() {
   }
   const { lv, plan } = opened; const { r, index } = lv;
   Object.assign(state, { backend: r.backend, dustMode: plan.dustMode, tiers: TIERS_PC.filter((_, i) => tierOn[i]) });
-  say(`Living Cosmos v2 (COS-V2-10) · ${r.backend} · ${width}x${height} CSS px, DPR ${dpr} · budget ${BUDGET.toLocaleString('en-US')} · data: ${DATA.provenance}`);
+  // COS-V2-11: the background (its files: config.js DATA.background); without them the app draws the stars alone and says so.
+  let bg = null;
+  try {
+    const get = getter(createRequestRuntime({ cache: NO_CACHE }), 'cosmos-v2');
+    const meta = await get('background-meta', new URL('background.json', DATA.background), 'json');
+    const [faint, bright, cosmosMeta] = await Promise.all([get('background-faint', new URL(meta.faint.file, DATA.background), 'arrayBuffer'), get('background-bright', new URL(meta.bright.file, DATA.background), 'arrayBuffer'), get('meta-bg', new URL('cosmos-meta.json', DATA.assets), 'json')]);
+
+    bg = createBackground(meta, faint, bright, { matrix: index.matrixIcrsToGalactic, ...coloursOf(cosmosMeta) });
+    legendBackground = meta;
+  } catch (e) { const note = `the background could not be loaded: ${e.message}`; state.notes.push(note); say(`WARNING: ${note}`); state.background = { error: e.message }; }
+  function applyBackground() {
+    if (!bg) return;
+    const t0 = performance.now(); const stats = bg.recompute(tierOn);
+    r.setSkyMap(bg.texture.data, bg.texture.w, bg.texture.h, bg.texture.cellSr); r.setSkyStars(bg.stars);
+    state.background = { ...stats, recomputeMs: performance.now() - t0 }; legendStats = stats; if (debug) showLegend(plan.dustMode);
+  }
+  applyBackground();
+  say(`Living Cosmos v2 (COS-V2-11) · ${r.backend} · ${width}x${height} CSS px, DPR ${dpr} · budget ${BUDGET.toLocaleString('en-US')} · data: ${DATA.provenance}`);
   showLegend(plan.dustMode); showSources(index);
   r.setShells(tierOn); showStrip();
 
@@ -177,7 +204,25 @@ async function start() {
   }
   const scheduleLoad = () => { clearTimeout(showTimer); showTimer = setTimeout(load, 180); };
   function moved() { view = viewOf(); r.setCamera(view); picking.setView(view); picking.layer.getContext('2d').clearRect(0, 0, picking.layer.width, picking.layer.height); dirty = true; scheduleLoad(); }
-  onTiers = async () => { r.setShells(tierOn); state.tiers = TIERS_PC.filter((_, i) => tierOn[i]); dirty = true; await load(); };
+  onTiers = async () => { r.setShells(tierOn); applyBackground(); state.tiers = TIERS_PC.filter((_, i) => tierOn[i]); dirty = true; await load(); };
+
+  // ---- COS-V2-11: a new size of the window (a phone turned too): the renderer, the overlay and the strip follow, nothing is loaded again
+  // but what the new view draws. A screen that became narrow switches the 300 pc tier off (it is not offered there).
+  let resizeTimer = 0;
+  function resized() {
+    const w = innerWidth; const h = innerHeight; if (w === width && h === height) return;
+    width = w; height = h; const wasNarrow = narrow; narrow = w <= NARROW_MAX_PX;
+    r.resize(w, h); sizeRingCanvas(); picking.resize(w, h);
+    state.size = { width: w, height: h, dpr, narrow, resizes: (state.size?.resizes ?? 0) + 1 };
+    if (narrow !== wasNarrow) {
+      const next = forScreen(tierOn, { narrow });
+      if (next.some((v, i) => v !== tierOn[i])) { tierOn = next; showStrip(); onTiers(); } else showStrip();
+      showLegend(plan.dustMode);
+    }
+    dirty = true; scheduleLoad();
+  }
+  addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resized, 120); });
+  screen.orientation?.addEventListener?.('change', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resized, 120); });
 
   // the first view, complete
   r.setCamera(view); const c0 = await lv.show(view); record(c0); await r.compile(); r.render(); await r.finish(); drawOverlay(r); picking.drawRings();
@@ -226,6 +271,11 @@ async function start() {
       } finally { paused = false; dirty = true; }
     },
     view: () => ({ ...view, orbit: { ...orbit } }),
+    /** COS-V2-11: puts the camera at a view ({ position, forward, fovDeg }), loads what it draws (the comparison with v1). */
+    async setView(v) { view = { position: v.position.slice(), forward: v.forward.slice(), fovDeg: v.fovDeg ?? FOV_DEG }; r.setCamera(view); picking.setView(view); await load(); r.update('lod', BUDGET); r.render(); await r.finish(); drawOverlay(r); return state.drawn; },
+    /** COS-V2-11: the background on or off (the timing without it); returns the stats of the background. */
+    setSkyOn(on) { r.setSkyOn(on); dirty = true; return state.background; },
+    resized: () => { resized(); return state.size; },
     pick: (arg) => picking.select(arg),
     network: () => { const list = performance.getEntriesByType('resource').filter((e) => /\/tmp\/cos-v2-06\//.test(e.name)); return { requests: list.length, bodyBytes: list.reduce((s, e) => s + e.encodedBodySize, 0) }; },
   });

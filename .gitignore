@@ -36,6 +36,7 @@ docs/*
 !docs/cosmos-tiers-survey.md
 !docs/cosmos-hosting-estimate.md
 !docs/cosmos-dust-validation.md
+!docs/cosmos-v2-background.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/

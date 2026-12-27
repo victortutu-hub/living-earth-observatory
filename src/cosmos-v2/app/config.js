@@ -6,6 +6,8 @@ export const DATA = Object.freeze({
   levels: new URL('../../../tmp/cos-v2-06/', import.meta.url),
   /** The dust grid of the camera line (tools/cosmos_dust/grid.py, Edenhofer et al. 2024). */
   dustGrid: new URL('../../../tmp/cos-v2-09/grid/', import.meta.url),
+  /** COS-V2-11: the background of the sky (tools/cosmos-flux-map.mjs + tools/cosmos-v2/build-background.mjs: Gaia DR4 fluxes per cell). */
+  background: new URL('../../../tmp/cos-v2-11/background/', import.meta.url),
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
   assets: new URL('../../../assets/cosmos/', import.meta.url),
   /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */

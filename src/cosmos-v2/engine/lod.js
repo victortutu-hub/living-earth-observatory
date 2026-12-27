@@ -13,9 +13,10 @@ import { agAt, colourAt, correctedDust, createDustSchedule, createLineCache, int
 import { createDustCompute, densityMesh, dustTexture } from './dust-gpu.js';
 import { DUST_ATTR } from './levels.js';
 import { TIERS_PC, allOn, cubeState, tierOfDistance } from './tiers.js';
+import { SKY_STAR_PC } from './background.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
-  exp, max, dot, length } = THREE.TSL;
+  exp, max, dot, length, texture, atan, asin, clamp, normalize, positionWorld, cameraPosition, fract, pow } = THREE.TSL;
 const SUN = Object.freeze([0, 0, 0]);
 /**
  * COS-V2-09c: the lines camera -> octant centre of the summed light integrated again in one frame, at most (the rest keep the line of
@@ -83,7 +84,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   renderer.setPixelRatio(dpr); renderer.setSize(width, height, false);
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping;
   renderer.setClearColor(0x000000, 1);
-  const bufferW = Math.round(width * dpr); const bufferH = Math.round(height * dpr);
+  let bufferW = Math.round(width * dpr); let bufferH = Math.round(height * dpr);
 
   const camera = new THREE.PerspectiveCamera(45, width / height, 1e-4, 5000);
   camera.up.set(0, 0, 1);
@@ -216,6 +217,48 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     const r2 = dot(vU, vU);
     return vec4(tintBlob(vAmp).mul(exp(r2.mul(-0.5))).mul(select(r2.greaterThan(BLOB_REACH * BLOB_REACH), float(0), float(1))), 1);
   })();
+
+  // ---- COS-V2-11: the background of the sky (background.js), light from infinity seen in a direction only.
+  // The faint light: an equirectangular map in galactic longitude and latitude (RGBA half floats: the light of the cell on screen at
+  // dpr 1 times its colour), on a sphere around the camera; a pixel gets the light of its cell times its solid angle over the cell's
+  // (equal for every HEALPix cell): (2 tan(fov / 2) / height in CSS px)^2 cos^3(angle off the axis) / cellSr, independent of dpr.
+  const uPixSr = uniform(1); const uForward = uniform(new THREE.Vector3(1, 0, 0)); const uSkyOn = uniform(1);
+  let sky = null; let skyStars = null;
+  function setSkyMap(data, w, h, cellSr) {
+    if (!sky) {
+      const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+      // linear between texels: the edges of the cells (13.7') are softened for the eye; the light of an area is kept on average
+      tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.NoColorSpace; tex.needsUpdate = true;
+      const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.transparent = true; m.depthTest = false; m.depthWrite = false;
+      m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
+      const uCellSr = uniform(cellSr);
+      m.fragmentNode = Fn(() => {
+        const dir = normalize(positionWorld.sub(cameraPosition));
+        const uv = vec2(fract(atan(dir.y, dir.x).div(2 * Math.PI)), asin(clamp(dir.z, -1, 1)).div(Math.PI).add(0.5));
+        const c = max(dot(dir, uForward), 0);
+        return vec4(texture(tex, uv).xyz.mul(uPixSr.mul(pow(c, 3)).div(uCellSr)).mul(uSkyOn), 1);
+      })();
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_STAR_PC * 2, 64, 32), m); mesh.frustumCulled = false; mesh.renderOrder = -3;
+      scene.add(mesh); sky = { tex, mesh, w, h, uCellSr };
+    } else { sky.tex.image.data.set(data); sky.tex.needsUpdate = true; sky.uCellSr.value = cellSr; }
+  }
+  // The bright stars: points at SKY_STAR_PC from the camera in their direction, drawn by the material of the stars (their M_G is
+  // G - 5 log10(SKY_STAR_PC / 10): the light of their G wherever the camera is), as plain points (no certainty spread).
+  function setSkyStars({ dir, absG, colour, weight }) {
+    const n = absG.length;
+    if (!skyStars || skyStars.n !== n) {
+      if (skyStars) { scene.remove(skyStars.mesh); skyStars.geometry.dispose(); }
+      const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex);
+      const wAttr = new THREE.InstancedBufferAttribute(weight, 1); wAttr.setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('s_dir', new THREE.InstancedBufferAttribute(dir, 3)); g.setAttribute('s_range', new THREE.InstancedBufferAttribute(new Float32Array(n * 2).fill(1), 2));
+      g.setAttribute('s_colour', new THREE.InstancedBufferAttribute(colour, 4, true)); g.setAttribute('s_absG', new THREE.InstancedBufferAttribute(absG, 1)); g.setAttribute('s_weight', wAttr);
+      g.instanceCount = n;
+      const mat = streakMaterial({ position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: attribute('s_range', 'vec2'), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: attribute('s_weight', 'float').mul(uSkyOn), certainty });
+      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh);
+      skyStars = { n, geometry: g, mesh, weight: wAttr };
+    } else { skyStars.weight.array.set(weight); skyStars.weight.needsUpdate = true; }
+  }
 
   let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
   let totalStars = 0;
@@ -552,7 +595,21 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       view = v; camera.fov = v.fovDeg; camera.aspect = width / height; camera.position.fromArray(v.position);
       camera.lookAt(v.position[0] + v.forward[0], v.position[1] + v.forward[1], v.position[2] + v.forward[2]); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
       uFocal.value = bufferH / (2 * Math.tan((v.fovDeg * Math.PI) / 360));
+      const t = 2 * Math.tan((v.fovDeg * Math.PI) / 360) / height; uPixSr.value = t * t; uForward.value.fromArray(v.forward).normalize();
+      if (sky) sky.mesh.position.fromArray(v.position);
     },
+    /** COS-V2-11: the background (background.js): the faint map (half floats, w x h RGBA) and the bright stars; on / off. */
+    setSkyMap,
+    setSkyStars,
+    setSkyOn(on) { uSkyOn.value = on ? 1 : 0; },
+    get skyOn() { return uSkyOn.value === 1; },
+    /** COS-V2-11: a new size of the canvas (CSS px), without a new renderer: the drawing buffer, the viewport, the camera. */
+    resize(w, h) {
+      width = w; height = h; renderer.setSize(w, h, false); bufferW = Math.round(w * dpr); bufferH = Math.round(h * dpr);
+      uViewport.value.set(bufferW, bufferH); if (floatTarget) { floatTarget.dispose(); floatTarget = null; }
+      if (view) this.setCamera(view);
+    },
+    get size() { return { width, height, bufferW, bufferH }; },
     render() { flushDust(); renderer.render(scene, camera); },
     /** COS-V2-09c: whether the camera pass of the dust is done for the camera's place (false while spread over frames). */
     get dustSettled() { return !camJob || camJob.left === 0; },

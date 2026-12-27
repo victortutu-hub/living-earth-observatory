@@ -24,8 +24,8 @@ const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 200, 300]]];
 
-async function openEdge() {
-  const profile = path.join(OUT, 'profile-edge');
+/** COS-V2-11: exported (tools/cosmos-v2/run-background.mjs); profile: the folder of its own Edge profile. */
+export async function openEdge(profile = path.join(OUT, 'profile-edge')) {
   const proc = spawn(EDGE, [`--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1960,1240',
     '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
   let target = null;
@@ -133,4 +133,4 @@ async function main() {
   finally { b.close(); await server.close?.(); fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1)); }
   if (results.errors.length) process.exitCode = 1;
 }
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

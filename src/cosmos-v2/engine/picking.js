@@ -101,6 +101,8 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
     findDust: (opts = {}) => brightestWithDust({ ...frame(), ...opts }),
     /** COS-V2-10: the camera moved (the app): picking and the rings from the new place. */
     setView(v) { view = v; },
+    /** COS-V2-11: a new size of the screen (CSS px): the layer of the rings follows. */
+    resize(w, h) { width = w; height = h; layer.width = Math.round(w * ratio); layer.height = Math.round(h * ratio); layer.style.width = `${w}px`; layer.style.height = `${h}px`; drawRings(); },
     get view() { return view; },
   };
 }
