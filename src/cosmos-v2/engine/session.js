@@ -12,6 +12,7 @@ import { paddedStars } from './star-groups.js';
 import { levelsOf } from './lod-math.js';
 import { FLUX_LIGHT_FORMAT, FLUX_PER_LEVEL, decodeFluxLight } from './light.js';
 import { createLevelLoader, decodeLight, levelStarSink, summaryOf, wantOf } from './levels.js';
+import { createTierStars } from './tier-stars.js';
 import { CAMERA_PATH_APPROXIMATE, CAMERA_PATH_ERROR_WORDS, GRID_FORMAT, GRID_HALF, GRID_SIZE, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './dust-grid.js';
 
 /** No cache: every answer is read again (as cosmos-app.js). */
@@ -45,17 +46,18 @@ export function drawnParts(stars, choice) {
  * COS-V2-12: light 'physical' (the app): flux added linearly (light.js), the sums of flux of the cubes from urls.fluxLight (one
  * small file; the compressed sums of the packs are then not asked for); 'compressed': the light of the probe, which still draws the sums of the packs. hdr: lod.js.
  * COS-V2-14: grouped (the app): every cube drawn by one command (lod.js); the star arrays are then a little longer (star-groups.js paddedStars).
+ * COS-V2-15: app (the app; the probe never gives it): { get, range(name, start, end), whole(name), known() -> 'range' | 'whole' | null (app/data-files.js), r (the renderer,
+ *   made before any list has come), dust (emptyDust(): its grid comes later), tierStars (stars-100.json) }.
  */
-export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'compressed', hdr = 'auto', timestamps = true, grouped = false }) {
-  const runtime = createRequestRuntime({ cache: NO_CACHE }); const get = getter(runtime, keyPrefix);
-  const cosmosMeta = await get('meta', new URL('cosmos-meta.json', urls.assets), 'json');
-  const index = await get('levels-index', new URL('index.json', urls.levels), 'json');
+export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas, backend, dpr, width, height, debug, certainty, budget, state, say, onNote, dust = true, dustPath = 'sun', densityView = false, shells = false, light = 'compressed', hdr = 'auto', timestamps = true, grouped = false, app = null }) {
+  const get = app?.get ?? getter(createRequestRuntime({ cache: NO_CACHE }), keyPrefix);
+  const [cosmosMeta, index] = await Promise.all([get('meta', new URL('cosmos-meta.json', urls.assets), 'json'), get('levels-index', new URL('index.json', urls.levels), 'json')]);
   const { colourOf, colourOfBV } = coloursOf(cosmosMeta);
   if (!index.dust) say('WARNING: these tiles carry no dust (built without tmp/cos-v2-08b/extinction): ?dust=0 draws them as observed');
   // COS-V2-09: the camera line (the default with dust): the grid, the stars at their intrinsic values, the dust of each line on the GPU.
   const camera = dust && dustPath === 'camera';
   let dustGpu = null;
-  if (camera) {
+  if (camera && app) { dustGpu = app.dust; dustGpu.lut = colourTable(colourOf); } else if (camera) {
     const gridMeta = await get('dust-grid-json', new URL(`grid-${GRID_SIZE}.json`, urls.dustGrid), 'json');
     if (gridMeta.format !== GRID_FORMAT) throw new Error(`dust grid: format ${gridMeta.format}, expected ${GRID_FORMAT}`);
     const bytes = await get('dust-grid', new URL(gridMeta.encodings.f16.file, urls.dustGrid), 'arrayBuffer');
@@ -68,20 +70,24 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   const blocks = index.blocks.map((b, i) => ({ kind: b.kind, center: b.center, half: b.half, depth: b.depth, count: b.count, first: sink.firsts[i], protected: b.protected ?? 0 }));
   const stars = { count: index.counts.stars, ...out, blocks, dustRemoved: !dust };
   const summaries = index.blocks.map((b) => (b.kind === 'leaf' ? summaryOf(b) : null));
-  const r = await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr, timestamps, grouped });
-  const physical = light === 'physical';
-  if (physical) {
+  const r = app?.r ?? await createLodRenderer({ canvas, backend, dpr, width, height, debug, certainty, dust: dustGpu, densityView, sphereRadius: index.tiles?.radiusPc ?? null, shells, light, hdr, timestamps, grouped });
+  const physical = light === 'physical'; let unsummed = []; let lit = null;
+  /** The sums of flux of the cubes (once). COS-V2-15: the app asks for them when a tier beyond the first is switched on: the first has no cube that is summed. */
+  const loadLight = () => { lit ??= (async () => {
     const fm = await get('flux-light-json', new URL('flux-light.json', urls.fluxLight), 'json');
     if (fm.format !== FLUX_LIGHT_FORMAT || fm.perLevel !== FLUX_PER_LEVEL) throw new Error(`flux light: format ${fm.format}, expected ${FLUX_LIGHT_FORMAT}`);
     if (fm.levelsBuiltAt !== index.builtAt) throw new Error(`flux light: made for the level set of ${fm.levelsBuiltAt}, this one is of ${index.builtAt} (run tools/cosmos-v2/build-flux-light.mjs)`);
     const buf = await get('flux-light', new URL(fm.file, urls.fluxLight), 'arrayBuffer');
     index.blocks.forEach((b, i) => { if (b.kind !== 'leaf') return; summaries[i].sums = decodeFluxLight(buf, fm.blocks[i], b.levels.length, dust ? 'observed' : 'dustRemoved'); if (camera) summaries[i].sumsRemoved = decodeFluxLight(buf, fm.blocks[i], b.levels.length, 'dustRemoved'); });
-  }
+    // the few stars (224) that must never go into the summed light (protected): there from the first loading on, or they would appear at once
+    unsummed = index.blocks.flatMap((b, i) => { if (b.kind !== 'leaf') return []; let m = 0; while (Number.isNaN(summaries[i].sums[m * FLUX_PER_LEVEL])) m += 1; return b.levels[m] > 0 ? [[i, { stars: b.levels[m], light: false }]] : []; });
+  })(); lit.catch(() => { lit = null; }); return lit; };
+  if (physical && !app) await loadLight();
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
-  const fetchRange = (file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, urls.levels), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' });
-  const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, urls.levels), 'arrayBuffer', { cache: 'no-store' });
+  const fetchRange = app?.range ?? ((file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, urls.levels), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' }));
+  const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, urls.levels), 'arrayBuffer', app ? {} : { cache: 'no-store' });
   const loader = createLevelLoader({
-    index, fetchRange, fetchWhole,
+    index, fetchRange, fetchWhole, known: app?.known,
     onLight: (b, bytes) => {
       if (physical) return;
       const blk = index.blocks[b];
@@ -94,29 +100,47 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   });
   const nearIndex = index.blocks.findIndex((b) => b.kind === 'near');
   const leafIndex = []; index.blocks.forEach((b, i) => { if (b.kind === 'leaf') leafIndex.push(i); });
+  // ---- COS-V2-15: with only the first tier on, a cube brings only its stars inside it (stars-100: a third of the bytes of the cubes its edge cuts).
+  const tierStars = app?.tierStars ? createTierStars({ meta: app.tierStars, index, whole: app.whole, put: (b, bits, records) => { const { count } = sink.putSome(b, bits, records, loader.have[b].stars); r.refresh(b, 0, count); } }) : null;
+  const onlyFirst = (on) => tierStars !== null && on[0] && !on.slice(1).some(Boolean);
+  async function ensure(wants) {
+    if (!onlyFirst(r.tiersOn)) return loader.ensure(wants);
+    const before = loader.stats.requests + tierStars.stats.requests; const part = []; const rest = new Map(); for (const [b, w] of wants) if (loader.have[b].stars < index.blocks[b].count && tierStars.holds(b)) part.push(b); else rest.set(b, w);
+    await tierStars.ensure(part); if (rest.size) await loader.ensure(rest); return { requests: loader.stats.requests + tierStars.stats.requests - before };
+  }
   /** Loads what `view` draws within the budget, then sets the drawing. Returns the choice (missing stars and light must be 0). */
   function wantsOf(view, stars) {
     r.setCamera(view); return wantsFor(r.update('lod', stars)); // the choice needs only the index
   }
-  function wantsFor(first) {
-    const wants = new Map(); if (nearIndex >= 0 && !r.nearHidden) wants.set(nearIndex, { stars: index.blocks[nearIndex].count, light: false });
+  function wantsFor(first, nearHidden = r.nearHidden) {
+    const wants = new Map(); if (nearIndex >= 0 && !nearHidden) wants.set(nearIndex, { stars: index.blocks[nearIndex].count, light: false });
     first.choice.forEach((c, i) => { const b = index.blocks[leafIndex[i]]; const w = wantOf(c, b.levels, b.count); if (physical) w.light = false; if (w.stars > 0 || w.light) wants.set(leafIndex[i], w); });
     return wants;
   }
   /** COS-V2-12b: loads what `view` will draw while the camera stays at `now` (a camera on its way there). */
-  async function ahead(view, now, stars = budget) { const wants = wantsOf(view, stars); r.setCamera(now); r.update('lod', stars); await loader.ensure(wants); }
-  // the few stars (224) that must never go into the summed light (protected): there from the first loading on, or they would appear at once
-  const unsummed = physical ? index.blocks.flatMap((b, i) => { if (b.kind !== 'leaf') return []; let m = 0; while (Number.isNaN(summaries[i].sums[m * FLUX_PER_LEVEL])) m += 1; return b.levels[m] > 0 ? [[i, { stars: b.levels[m], light: false }]] : []; }) : [];
+  async function ahead(view, now, stars = budget) { const wants = wantsOf(view, stars); r.setCamera(now); r.update('lod', stars); await ensure(wants); }
   /** COS-V2-14: loads what the camera will draw at all these places (a flight), without moving it; the most any of them asks of every cube. */
   async function aheadAll(views, stars = budget) {
     const wants = new Map(unsummed);
     for (const v of views) for (const [b, w] of wantsFor(r.plan(v, stars))) { const old = wants.get(b); if (!old || w.stars > old.stars) wants.set(b, w); }
-    return loader.ensure(wants);
+    return ensure(wants);
+  }
+  /**
+   * COS-V2-15: what must be there before other tiers are switched on: the summed light, and, of the cubes in the view that hold only their stars of the
+   * first tier, the stars the new choice draws. Then setTiers(on), at once: nothing that was drawn goes away.
+   */
+  async function readyFor(on, view, stars = budget) {
+    if (!tierStars || onlyFirst(on)) return; await loadLight();
+    const wants = new Map([...wantsFor(r.plan(view, stars, { on }), !on[0])].filter(([b]) => tierStars.held.has(b))); for (const [b, w] of unsummed) if (tierStars.held.has(b) && !wants.has(b)) wants.set(b, w); await loader.ensure(wants);
+  }
+  function setTiers(on) {
+    r.setShells(on); if (!tierStars || onlyFirst(on)) return;
+    for (const b of tierStars.held) r.setLoaded(b, loader.have[b].stars); tierStars.forget();
   }
   /** COS-V2-14: loads the whole cube of star k; returns its stars as [first, end). */
   async function loadCubeOf(k) { let b = blocks.length - 1; while (blocks[b].first > k) b -= 1; await loader.ensure(new Map([[b, { stars: blocks[b].count, light: false }]])); return [blocks[b].first, blocks[b].first + blocks[b].count]; }
   async function show(view, stars = budget) {
-    const loaded = await loader.ensure(wantsOf(view, stars));
+    const loaded = await ensure(wantsOf(view, stars));
     const c = r.update('lod', stars);
     return { ...c, requests: loaded.requests };
   }
@@ -124,13 +148,15 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   async function loadStar(k) { let b = blocks.length - 1; while (blocks[b].first > k) b -= 1; await loader.ensure(new Map([[b, { stars: b === nearIndex ? index.blocks[b].count : k - blocks[b].first + 1, light: false }]])); }
   /** COS-V2-07: the Gaia DR4 source_id of star k, one range of 8 bytes of tiles-check.bin (only once ranges are known to work). */
   async function sourceIdOf(k) {
-    if (loader.mode !== 'range') return null;
+    if (app ? app.known() !== 'range' : loader.mode !== 'range') return null;
     const buf = await fetchRange('tiles-check.bin', k * 8, k * 8 + 8);
     if (buf.byteLength !== 8) return null;
     const id = new DataView(buf).getBigInt64(0, true); return id === 0n ? null : id.toString();
   }
-  return { index, stars, r, loader, show, ahead, aheadAll, loadStar, loadCubeOf, sourceIdOf, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
+  return { index, stars, r, loader, tierStars, show, ahead, aheadAll, loadStar, loadCubeOf, sourceIdOf, loadLight, readyFor, setTiers, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
 }
+/** COS-V2-15: the dust of the camera line before its grid has come: an empty grid of the same size (lod.js dust.pending). */
+export const emptyDust = () => ({ grid: makeGrid(GRID_SIZE, new Float32Array(GRID_SIZE ** 3), GRID_HALF), halfBits: new Uint16Array(GRID_SIZE ** 3), lut: null, steps: STEPS, pending: true });
 
 /**
  * COS-V2-09c: what the dust parameters draw on a backend. The camera line needs compute passes (WebGPU): on WebGL2 the dust is the

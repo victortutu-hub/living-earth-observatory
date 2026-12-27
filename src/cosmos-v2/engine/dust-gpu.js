@@ -16,7 +16,7 @@ import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
 import { LAW } from './dust.js';
 import { GRID_HALF, STEPS, STEP_VOXELS } from './dust-grid.js';
 
-const { Fn, If, float, int, uint, vec2, vec3, vec4, select, clamp, min, max, abs, floor, ceil, length, normalize, exp, sqrt, dot, Loop,
+const { Fn, If, float, int, uint, vec2, vec3, vec4, select, clamp, min, max, mix, abs, floor, ceil, length, normalize, exp, sqrt, dot, Loop,
   texture3DLevel, uniformArray, uniform, storage, instanceIndex, cameraPosition, positionWorld } = THREE.TSL;
 
 /** The 3D texture of a grid (n, Uint16Array of half floats, x fastest). */
@@ -140,11 +140,11 @@ export function createDustCompute({ total, grid, texture, lut, maxSteps = STEPS,
      * aColour: the colour attribute (as observed). On: A_G(drawn) - A_G(08b) and the colour of the BP-RP drawn, as a factor on the
      * observed colour (lut(x) / lut(x observed): 1 when nothing changed). Off (?dust=0 in the same scene): - A_G(08b), the intrinsic colour.
      */
-    starNodes(k, on, aColour) {
+    starNodes(k, on, aColour, share = null) { // COS-V2-15: share: how much of the camera line, over the Sun line of the record (null: all)
       const p4 = rPos.element(k); const d4 = rDust.element(k); const o2 = rOut.element(k);
       const code = d4.x; const has = code.greaterThan(0.5); const coloured = code.greaterThan(2.5); const isOn = on.greaterThan(0.5);
-      const ag = select(has, select(isOn, o2.x, d4.y.negate()), float(0));
-      const xObs = p4.w.add(d4.z); const xTo = select(isOn, o2.y, p4.w);
+      const ag = select(has, select(isOn, share ? o2.x.mul(share) : o2.x, d4.y.negate()), float(0));
+      const xObs = p4.w.add(d4.z); const xTo = select(isOn, share ? mix(xObs, o2.y, share) : o2.y, p4.w);
       const factor = colourAtNode(lut, lutU, xTo).div(max(colourAtNode(lut, lutU, xObs), vec3(1e-6)));
       return { ag, rgb: select(coloured, aColour.xyz.mul(factor), aColour.xyz) };
     },

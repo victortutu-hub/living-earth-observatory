@@ -4,11 +4,12 @@ import { LEGEND, dustLegend } from '../engine/session.js';
 import { EXPOSURE, PSF } from '../engine/light.js';
 
 /** COS-V2-13: the three words always shown; the sentences open with "More". */
-export const SHORT = Object.freeze({ sharp: 'Sharp', soft: 'Soft', ring: 'Ring' });
+export const SHORT = Object.freeze({ sharp: 'Sharp', soft: 'Soft', ring: 'Ring', corners: 'Corners' });
 export const PUBLIC = Object.freeze({
   sharp: 'Sharp point: its distance is known to better than 5 %',
   soft: 'Soft glow: its distance is less certain',
   ring: 'Ring: a measurement is missing (click it to see which)',
+  corners: 'Four corners: the Sun, or the star you chose (a mark, not light)', // COS-V2-15: the ring only ever means a missing measurement
   click: 'Click a star to see how far away it may be: a short line pointing towards Earth.',
   background: 'The faint glow of the Milky Way is the light of all the other stars Gaia measured, those not drawn one by one. Near the Sun it is the sky seen from Earth; seen from far away it is an approximation: that light is treated as coming from infinitely far.',
   smoothed: 'Where only a few stars make this glow it is smoothed for the display, over a wider patch the fewer they are; its total light is kept.',
@@ -28,7 +29,7 @@ export function backgroundDebug(meta, stats) {
   const sm = stats?.smoothing; const smoothed = sm ? `; smoothed for the display: cells of fewer than ${Math.ceil(1 / sm.noise ** 2)} effective stars spread until their noise is ${100 * sm.noise} % (${sm.cellsSpread} cells, up to ${sm.widestDeg.toFixed(1)} deg), total changed by ${sm.fluxChange.toExponential(1)}` : '; not smoothed';
   return `background: Gaia DR4 G flux per HEALPix level ${meta.level} cell (G >= ${meta.brightG}) + ${meta.bright.count} bright stars as points at infinity, minus the stars of the tiers on (${on}); flux kept to ${err}; negative cells ${stats?.negative.cells ?? '?'} set to 0${smoothed}`;
 }
-/** The rows ({ kind: 'sharp' | 'soft' | 'ring', text }) and the notes (strings) of the legend. */
+/** The rows ({ kind: 'sharp' | 'soft' | 'ring' | 'corners', text }) and the notes (strings) of the legend. */
 /** COS-V2-12: the technical line of the light (?debug=1). post: hdr.js state. */
 export function lightDebug(post) {
   const e = post ? `exposure ${post.exposure.toPrecision(3)} (EV ${post.ev}, log-average luminance ${post.logAverage?.toExponential(2) ?? '?'}), HDR ${post.type}` : '';
@@ -36,9 +37,9 @@ export function lightDebug(post) {
 }
 export function legendTexts({ dustMode, debug = false, background = null, stats = null, post = null }) {
   if (debug) {
-    return { rows: [{ kind: 'sharp', text: LEGEND.sharp }, { kind: 'soft', text: LEGEND.soft }, { kind: 'ring', text: LEGEND.ring }],
+    return { rows: [{ kind: 'sharp', text: LEGEND.sharp }, { kind: 'soft', text: LEGEND.soft }, { kind: 'ring', text: LEGEND.ring }, { kind: 'corners', text: PUBLIC.corners }],
       notes: [LEGEND.click, dustLegend(dustMode), ...(background ? [backgroundDebug(background, stats)] : []), lightDebug(post)] };
   }
-  return { rows: [{ kind: 'sharp', text: PUBLIC.sharp }, { kind: 'soft', text: PUBLIC.soft }, { kind: 'ring', text: PUBLIC.ring }],
+  return { rows: [{ kind: 'sharp', text: PUBLIC.sharp }, { kind: 'soft', text: PUBLIC.soft }, { kind: 'ring', text: PUBLIC.ring }, { kind: 'corners', text: PUBLIC.corners }],
     notes: [PUBLIC.click, PUBLIC_DUST[dustMode] ?? PUBLIC_DUST.camera, ...(background ? [PUBLIC.background, PUBLIC.smoothed] : []), PUBLIC.light, PUBLIC.outline] };
 }

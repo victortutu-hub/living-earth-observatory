@@ -2,6 +2,11 @@
 // Today: the local builds in tmp/ (not versioned, not published), served by any static server of the repository root
 // (tools/dev-server.mjs: it answers HTTP ranges with 206, which the level format needs).
 export const DATA = Object.freeze({
+  /**
+   * COS-V2-15: what the page reads: files under names that hold the hash of their content and files.json, the list of them (data-files.js), written by
+   * tools/cosmos-v2/pack-loading.mjs from the builds below. The folders below only say what a file was called there; the page reads this one.
+   */
+  files: new URL('../../../tmp/cos-v2-15/data/', import.meta.url),
   /** The tiers: the level format of tools/cosmos-tiles-build.mjs --format levels (Gaia DR4 within 300 pc, dust format /4). */
   levels: new URL('../../../tmp/cos-v2-06/', import.meta.url),
   /** The dust grid of the camera line (tools/cosmos_dust/grid.py, Edenhofer et al. 2024). */

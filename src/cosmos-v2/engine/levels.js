@@ -158,8 +158,9 @@ export function planRanges(blocks, have, wants) {
  * and bytes). fetchRange(file, start, end) -> ArrayBuffer (the answer's body, whatever its length); fetchWhole(file) -> ArrayBuffer.
  * onLight(block, bytes) and onRecords(block, fromStar, bytes) receive what arrives. onNote(text) is told, once, when the server
  * does not honour Range (the answer to a range is the whole pack): from then on whole packs are loaded, each once.
+ * COS-V2-15: known() -> 'range' | 'whole' | null: what is already known of the server (the app asks once, at the start, and stops the answer).
  */
-export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRecords, onNote = () => {}, concurrency = 6 }) {
+export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRecords, onNote = () => {}, concurrency = 6, known = () => null }) {
   const blocks = index.blocks;
   const have = blocks.map(() => ({ stars: 0, light: false }));
   const whole = new Map(); // pack -> Uint8Array (a pack loaded whole)
@@ -213,7 +214,7 @@ export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRe
     have,
     /** Brings the cubes to what they want (Map block -> { stars, light }; the near block: all its stars, its pack holds only it). */
     async ensure(wants) {
-      const list = planRanges(blocks, have, wants);
+      if (mode === 'unknown') mode = known() ?? 'unknown'; const list = planRanges(blocks, have, wants);
       if (!list.length) return { requests: 0 };
       const before = stats.requests;
       // One range at a time until an answer tells whether the server honours Range.
@@ -265,25 +266,37 @@ export function levelStarSink(index, out, tables, colourOfBV = null, { dust = tr
   if (camera && !dust) throw new Error('levelStarSink: the camera line starts from the stars as observed (dust: true)');
   const x0Of = camera ? createIntrinsicX0() : null;
   if (camera && !out.dustAttr) out.dustAttr = new Float32Array(first * DUST_ATTR);
+  /** One star (its number k in the set, fromStar + i in the block) from record i of bytes. */
+  const putOne = (b, blk, n, bytes, i) => {
+    const k = firsts[b] + n; const [x, y, z, c, m, e, a, f] = recordAt(bytes, i);
+    putStar(out, k, tables, blk.center, blk.half, x, y, z, c, m, e);
+    if (colourOfBV && n < (blk.protected ?? 0)) putColourBV(out, k, bvOf.get(`${b}:${n}`), colourOfBV);
+    out.dust[k * DUST_STRIDE] = a; out.dust[k * DUST_STRIDE + 1] = f; out.dust[k * DUST_STRIDE + 2] = c;
+    if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
+    if (camera) {
+      const absG = decodeLinear(m, BYTE.absG); const ag = decodeAg(a); const has = absG !== null && ag !== null;
+      const coloured = has && c !== BYTE.missing; const x0 = has ? (x0Of(c, a, absG) ?? camera.typical(absG - ag)) : 0;
+      const o = k * DUST_ATTR; out.dustAttr[o] = x0; out.dustAttr[o + 1] = codeOf(has, coloured, has && absG < LAW.hrdTopAbsG);
+      out.dustAttr[o + 2] = has ? ag : 0; out.dustAttr[o + 3] = coloured ? decodeLinear(c, BYTE.bpRp) - x0 : 0;
+    }
+  };
   return {
     firsts,
     /** Puts records [fromStar, fromStar + n) of block b. */
     put(b, fromStar, bytes) {
       const blk = index.blocks[b]; const n = bytes.byteLength / RECORD_BYTES;
-      for (let i = 0; i < n; i += 1) {
-        const k = firsts[b] + fromStar + i; const [x, y, z, c, m, e, a, f] = recordAt(bytes, i);
-        putStar(out, k, tables, blk.center, blk.half, x, y, z, c, m, e);
-        if (colourOfBV && fromStar + i < (blk.protected ?? 0)) putColourBV(out, k, bvOf.get(`${b}:${fromStar + i}`), colourOfBV);
-        out.dust[k * DUST_STRIDE] = a; out.dust[k * DUST_STRIDE + 1] = f; out.dust[k * DUST_STRIDE + 2] = c;
-        if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
-        if (camera) {
-          const absG = decodeLinear(m, BYTE.absG); const ag = decodeAg(a); const has = absG !== null && ag !== null;
-          const coloured = has && c !== BYTE.missing; const x0 = has ? (x0Of(c, a, absG) ?? camera.typical(absG - ag)) : 0;
-          const o = k * DUST_ATTR; out.dustAttr[o] = x0; out.dustAttr[o + 1] = codeOf(has, coloured, has && absG < LAW.hrdTopAbsG);
-          out.dustAttr[o + 2] = has ? ag : 0; out.dustAttr[o + 3] = coloured ? decodeLinear(c, BYTE.bpRp) - x0 : 0;
-        }
-      }
+      for (let i = 0; i < n; i += 1) putOne(b, blk, fromStar + i, bytes, i);
       return { first: firsts[b] + fromStar, count: n };
+    },
+    /**
+     * COS-V2-15: the stars of block b that are inside one tier (tools/cosmos-v2/pack-loading.mjs stars-100): bits says which of its stars, records holds
+     * those, in the same order. The others are put at the corner of the cube farthest from the Sun, without light (so in no tier that is on: not drawn,
+     * not picked, no ring), but for the first `kept`, which are there already.
+     */
+    putSome(b, bits, records, kept = 0) {
+      const blk = index.blocks[b]; const none = new Uint8Array(RECORD_BYTES).fill(255); for (let a = 0; a < 3; a += 1) if (blk.center[a] < 0) { none[2 * a] = 0; none[2 * a + 1] = 0; } none[10] = 0; let i = 0;
+      for (let n = 0; n < blk.count; n += 1) { if (bits[n >> 3] & (1 << (n & 7))) { putOne(b, blk, n, records, i); i += 1; } else if (n >= kept) putOne(b, blk, n, none, 0); }
+      if (i * RECORD_BYTES !== records.byteLength) throw new Error(`cube ${b}: ${records.byteLength} bytes of records for ${i} stars`); return { first: firsts[b], count: blk.count };
     },
   };
 }

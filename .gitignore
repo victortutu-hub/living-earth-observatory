@@ -40,6 +40,7 @@ docs/*
 !docs/cosmos-v2-light.md
 !docs/cosmos-v2-star-panel.md
 !docs/cosmos-v2-motion.md
+!docs/cosmos-v2-loading.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/

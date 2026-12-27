@@ -12,7 +12,7 @@
 // light and stars) and a debug tint; the peak scale counts the light the soft edge keeps (ETA), so a streak of any length gives
 // exactly the light of the point with its edge.
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
-import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
+import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from './v1-light.js';
 import { ETA, RHO } from './lod-math.js';
 import { certaintySpread } from './math.js';
 

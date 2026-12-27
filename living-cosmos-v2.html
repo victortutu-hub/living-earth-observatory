@@ -44,7 +44,7 @@
     .cv2-tier[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
     .cv2-tier small { font-size: 10px; }
     #cv2Caption { font-size: 12px; padding: 4px 12px; color: #b9bfdc; max-width: 560px; text-align: center; }
-    #cv2Legend { position: fixed; left: 40px; bottom: 34px; max-width: 340px; z-index: 9; }
+    #cv2Legend { position: fixed; left: 40px; bottom: 34px; max-width: 380px; z-index: 9; }
     #cv2LegendTop, #cv2LegendKey { display: flex; align-items: center; gap: 10px; } #cv2LegendTop { justify-content: space-between; }
     .cv2-key { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; }
     #cv2LegendRows { max-height: min(62vh, 560px); overflow: auto; padding: 8px 0; }
@@ -86,6 +86,9 @@
     #cv2Status { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); font-size: 12px; color: #8a90b4; z-index: 9; pointer-events: none; }
     #cv2Debug { position: fixed; left: 8px; right: 8px; top: 8px; max-height: 38vh; overflow: auto; margin: 0; padding: 8px 10px; z-index: 20;
       font: 12px/1.45 ui-monospace, Consolas, monospace; color: #e5e7eb; background: rgba(0, 0, 0, 0.78); white-space: pre-wrap; word-break: break-word; }
+    /* COS-V2-15: something is missing, the page goes on */
+    #cv2Note { position: fixed; left: 50%; top: 96px; transform: translateX(-50%); box-sizing: border-box; width: min(480px, calc(100vw - 24px)); display: flex; align-items: flex-start; gap: 10px; padding: 10px 10px 10px 16px; font-size: 13px; line-height: 19px; color: #eef1ff; background: rgba(11, 13, 26, 0.96); border: 1px solid rgba(255, 210, 122, 0.55); border-radius: 12px; z-index: 30; }
+    #cv2Note > div { flex: 1; } #cv2Note p { margin: 0; padding: 6px 0; } #cv2Note .cv2-pill { flex: none; width: 44px; padding: 0; font-size: 18px; }
     #cv2Error { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: 560px; padding: 16px 20px; z-index: 30;
       color: #fecaca; background: rgba(60, 12, 12, 0.92); border: 1px solid #f87171; border-radius: 10px; font-size: 14px; line-height: 20px; }
     /* COS-V2-14: the flights, the search */
@@ -155,12 +158,72 @@
     <div id="cv2LegendRows" hidden></div>
   </section>
   <nav id="cv2Depth" aria-label="Depth">
-    <div id="cv2Places"><button id="cv2Whole" class="cv2-pill" type="button">See the whole sphere</button><button id="cv2Back" class="cv2-pill" type="button" hidden>Back to the Sun</button><button id="cv2LookBack" class="cv2-pill" type="button" hidden>Look back at the Sun</button><div id="cv2JourneyBox"><button id="cv2Journeys" class="cv2-pill" type="button" aria-expanded="false" aria-controls="cv2JourneyList">Journeys</button><div id="cv2JourneyList" hidden><button id="cv2GoTiers" class="cv2-pill" type="button">From the Sun to 300 pc</button><button id="cv2GoCloud" class="cv2-pill" type="button">Through a dark cloud</button><p id="cv2GoCloudWhy" hidden></p></div></div></div>
+    <div id="cv2Places"><button id="cv2Whole" class="cv2-pill" type="button">See the whole sphere</button><button id="cv2Back" class="cv2-pill" type="button" hidden>Back to the Sun</button><button id="cv2LookBack" class="cv2-pill" type="button" hidden>Look back at the Sun</button><div id="cv2JourneyBox"><button id="cv2Journeys" class="cv2-pill" type="button" aria-expanded="false" aria-controls="cv2JourneyList">Journeys</button><div id="cv2JourneyList" hidden><button id="cv2GoTiers" class="cv2-pill" type="button">From the Sun to 300 pc</button></div></div></div>
     <div id="cv2DepthRow"><span class="cv2-caps">Depth</span><div id="cv2Tiers"></div><button id="cv2About" class="cv2-link" type="button" aria-expanded="false" aria-controls="cv2Sheet" hidden>About this depth</button></div>
     <div id="cv2Caption"></div>
   </nav>
   <section id="cv2Flight" aria-label="Flight" hidden><div><p id="cv2FlightTitle" role="status"></p><p id="cv2FlightSpeed"></p><p id="cv2FlightStaged">Real stars, staged camera</p></div><button id="cv2FlightStop" class="cv2-pill" type="button">Stop</button></section>
   <aside id="cv2Cloud" aria-label="The dark cloud" hidden></aside>
+  <!-- every module of the page, asked for at once instead of one after the other (COS-V2-15; the test compares the list with the imports) -->
+  <link rel="preload" href="./tmp/cos-v2-15/data/files.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="./src/cosmos-v2/app/start-data.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/config.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/data-files.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/range-fetch.js">
+  <link rel="modulepreload" href="./src/core/runtime/runtime-control.js">
+  <link rel="modulepreload" href="./src/core/runtime/request-runtime.js">
+  <link rel="modulepreload" href="./src/core/runtime/persistent-cache.js">
+  <link rel="modulepreload" href="./src/core/runtime/runtime-states.js">
+  <link rel="modulepreload" href="./lib/three@0.185.1/build/three.webgpu.js">
+  <link rel="modulepreload" href="./lib/three@0.185.1/build/three.core.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/main.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/tier-strip.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/tiers.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/rings.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/whole-sphere.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/opening.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/star-panel.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/star-bands.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/select.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/math.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/tiles.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/dust.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/star-raw.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-data.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-names.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-star.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-motion.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/spectrum.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-colour.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/star-source.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/tier-sheet.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/light.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/v1-light.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/star-budget.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/session.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/lod.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/lod-math.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/streaks.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/dust-grid.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/dust-gpu.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/levels.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/background.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/smooth.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/star-flux.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/hdr.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/star-groups.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/glide.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/tier-stars.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/sky-maps.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/flights.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-travel.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-camera.js">
+  <link rel="modulepreload" href="./src/cosmos/cosmos-opening.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/flight-player.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/search.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/legend.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/engine/picking.js">
+  <script type="module" src="./src/cosmos-v2/app/start-data.js"></script>
   <script type="module" src="./src/cosmos-v2/app/main.js"></script>
 </body>
 </html>

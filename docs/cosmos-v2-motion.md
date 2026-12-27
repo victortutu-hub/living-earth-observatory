@@ -19,7 +19,7 @@ WebGPU and WebGL2. Each frame names the parts to draw (a table of ranges); the s
 | 300 pc | 19.9 / 22.7 | 14.2 to 15.9 / 16.4 to 18.1 | 11.8 / 13.1 | 9.5 / 10.2 |
 
 At 300 pc on WebGPU the "before" drew 300,000 stars one by one, the "after" 1,500,000. **The target (p95 under 16.7 ms) is not reliably met there**: one run
-of five was under it. The time goes to: GPU about 7 ms, choosing stars and summed light on the CPU 3.3 to 4.3, dust 1.3, commands 0.6 to 1, the rest waiting. Nothing was cut to reach it.
+of five was under it (COS-V2-15 meets it with fewer stars while the camera moves: `docs/cosmos-v2-loading.md`). The time goes to: GPU about 7 ms, choosing stars and summed light on the CPU 3.3 to 4.3, dust 1.3, commands 0.6 to 1, the rest waiting. Nothing was cut to reach it.
 
 ## Summed light into stars, without a jump
 
@@ -41,11 +41,14 @@ is not drawn as a star stays in the summed light. A star counts as sudden when i
 | cloud | 16 s, WebGPU only | behind the cloud |
 
 - The data of 40 places of the way are asked for before leaving. After 1.5 s without them the flight leaves 1.6 times slower, and takes its normal speed back when they arrive.
-- Stop, Esc, a drag or a touch ends any flight. `prefers-reduced-motion`: no opening flight; the others are a jump with a dissolve.
+- Since COS-V2-15 anything that fails or does not answer in 12 s ends the flight, gives the camera back and says why.
+- Stop, Esc, a drag or a touch ends any flight, also while it still waits for its data. `prefers-reduced-motion`: no opening flight; the others are a jump with a dissolve.
 - The speed is computed from the path, in times the speed of light. "Real stars, staged camera" is always beside it.
 - The opening starts when its first picture is ready. `?opening=0` leaves it out.
 
 ## Through the dark cloud
+
+Since COS-V2-15 it is not in the Journeys menu; the code and `?flight=cloud` are kept.
 
 `tools/cosmos-v2/find-cloud-path.mjs` searches the dust grid for the way with the most dust towards Ophiuchus and writes `src/cosmos-v2/data/dark-cloud.json`: 149.3 pc from the Sun, l 353.1, b 16.4,
 a way of 130 pc, A0 3.66, A_G 2.8 mag. Share of the light of the stars that gets through, in the six filmed frames: 73, 68, 48, 37, 66, 82 %; red over blue 1.25, 1.15, 1.25, 1.88, 1.62, 1.45.

@@ -13,7 +13,7 @@
 // list of stars (sorted brightest first) the sums of the weights A^p over the stars from that level on are kept with their first
 // and second moments of position and their colour; the light at the camera is then the sum over the octants of
 // W R^-2Q (1 - Q tr(C) / R^2 + 2 Q (Q + 1) r.C.r / R^4) (Q = 0.65 p; the second-order expansion around the weighted centre).
-import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from '../../cosmos/cosmos-scene.js';
+import { BRIGHTNESS, DISC_LIGHT, HALO, POINT_PX } from './v1-light.js';
 
 /** The soft edge of a star's disc, in cores (STAR_VERTEX: radius = max(size / 2, 2.2 core)). */
 export const RHO = 2.2;

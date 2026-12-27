@@ -21,7 +21,7 @@ import { createStarGroups } from './star-groups.js';
 import { glide } from './glide.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
-  exp, max, dot, length, texture, atan, asin, clamp, normalize, positionWorld, cameraPosition, fract, pow } = THREE.TSL;
+  exp, max, mix, dot, length, texture, atan, asin, clamp, normalize, positionWorld, cameraPosition, fract, pow } = THREE.TSL;
 const SUN = Object.freeze([0, 0, 0]);
 /**
  * COS-V2-09c: the lines camera -> octant centre of the summed light integrated again in one frame, at most (the rest keep the line of
@@ -119,6 +119,11 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   // COS-V2-09: the dust grid as a 3D texture, the switch (1: the dust drawn). COS-V2-09b: the global index of a star (its block's first
   // star + the instance) to read what the compute passes kept for it.
   const uDustOn = uniform(1); let dustOn = Boolean(dust);
+  // COS-V2-15: the grid may come after the first pictures (dust.pending): until then every star has the dust of the Sun-star line (08b, in its record),
+  // then the camera line comes in by its share, 0 to 1 (setDustShare); at 1 the numbers are those of COS-V2-09c, bit for bit.
+  let dustPending = Boolean(dust?.pending); let dustShare = dustPending ? 0 : 1; const uDustShare = uniform(dustShare);
+  // COS-V2-15: the share of the finished picture (background.js map of the tiers on, its points, the stars and their summed light) against the first one (all the light in a small map).
+  const uSkyShare = uniform(1);
   const uFirst = uniform(0, 'uint').onObjectUpdate(({ object }) => object.userData.first ?? 0);
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
   const maxSteps = dust?.steps;
@@ -137,7 +142,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const makeStarMaterial = () => {
     const k = groups ? groups.k : instanceIndex.add(uFirst);
     const position = dustGpu ? dustGpu.positionNode(k) : groups ? groups.position : attribute('i_position', 'vec3');
-    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: shells ? groups.weight.mul(tierKeep(position)) : groups.weight, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null });
+    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? groups.weight.mul(tierKeep(position)) : groups.weight).mul(uSkyShare), exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour, uDustShare) } : null });
     const weight = shells ? select(whole, float(1), uFade).mul(tierKeep(position)) : select(whole, float(1), uFade);
     if (physical) return fluxStarMaterial({ position, range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'), viewport: uViewport, dpr: uDpr, weight, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null });
     return streakMaterial({
@@ -193,13 +198,14 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   if (densityObj) scene.add(densityObj);
   /** Runs the passes that are due (before a frame is drawn). */
   function flushDust(all = false) {
-    if (!dustGpu) return;
+    if (!dustGpu) return; // while the grid is on its way the Sun pass gives every star the dust of its record (the integral through an empty grid is not used)
     if (sunPending.length) { dustStats.sunThreads += dustGpu.runSun(renderer, sunPending); dustStats.sunPasses += 1; sunPending = []; schedule.force();
       // COS-V2-12, 12b: three writes a new buffer whole and keeps the ranges asked for it; the next upload would then write them again, with
       // the Sun line of those stars back at 0 (their dust counted twice near the Sun). They are up by now: forgotten (checkDustFresh;
       // docs/cosmos-dust-validation.md, COS-V2-12b: what the defect touched).
       for (const attr of [dustGpu.gPos, dustGpu.gDust]) attr.clearUpdateRanges();
     }
+    if (dustPending) return;
     if (schedule.take()) {
       const ranges = schedule.ranges; const total = ranges.reduce((a, r) => a + r[1], 0);
       // the same stars as the pass under way: go on from where it is (so every star is reached in turn while the camera keeps moving)
@@ -242,7 +248,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     const s = max(bSigma.mul(uFocal).div(max(depth, NEAR_Z)), BLOB_MIN_PX * dpr); // px
     const u = positionGeometry.xy.mul(BLOB_REACH); vU.assign(u);
     // amplitude: light / (2 pi s^2 x the share inside 3 sigma), so the light summed over the pixels is the light given.
-    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)).mul(physical ? post.uStore : 1));
+    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)).mul(physical ? post.uStore.mul(uSkyShare) : 1));
     const ndc = clip.xy.div(clip.w).add(u.mul(s).mul(2).div(uViewport));
     return select(depth.lessThan(NEAR_Z), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
   })();
@@ -257,42 +263,50 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   // floats: the flux of the cell times its colour), on a sphere around the camera; a pixel gets the light of its cell times its solid angle over the cell's
   // (equal for every HEALPix cell): (2 tan(fov / 2) / height in CSS px)^2 cos^3(angle off the axis) / cellSr, independent of dpr.
   const uPixSr = uniform(1); const uForward = uniform(new THREE.Vector3(1, 0, 0)); const uSkyOn = uniform(1);
-  let sky = null; let skyStars = null;
-  function setSkyMap(data, w, h, cellSr) {
-    if (!sky) {
-      const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+  let view = null; let lastChoice = null;
+  let sky = null; let skyStars = null; // sky: [{ tex, node, uCellSr }] x 2: the first, small map and the finished one (COS-V2-15)
+  /** COS-V2-15: which: 1 the finished map of the tiers on, 0 the first one, shown while the finished one is on its way (setSkyShare). */
+  function setSkyMap({ data, w, h, cellSr }, which = 1) {
+    const texOf = (d, a, b) => {
+      const tex = new THREE.DataTexture(d, a, b, THREE.RGBAFormat, THREE.HalfFloatType);
       // linear between texels: the edges of the cells (13.7') are softened for the eye; the light of an area is kept on average
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.colorSpace = THREE.NoColorSpace; tex.needsUpdate = true;
+      tex.colorSpace = THREE.NoColorSpace; tex.needsUpdate = true; return tex;
+    };
+    if (!sky) {
       const m = new THREE.NodeMaterial(); m.side = THREE.BackSide; m.transparent = true; m.depthTest = false; m.depthWrite = false;
       m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
-      const uCellSr = uniform(cellSr);
+      const maps = [0, 1].map(() => { const tex = texOf(new Uint16Array(4), 1, 1); return { tex, node: texture(tex), uCellSr: uniform(1) }; });
       m.fragmentNode = Fn(() => {
         const dir = normalize(positionWorld.sub(cameraPosition));
         const uv = vec2(fract(atan(dir.y, dir.x).div(2 * Math.PI)), asin(clamp(dir.z, -1, 1)).div(Math.PI).add(0.5));
-        const c = max(dot(dir, uForward), 0);
-        return vec4(texture(tex, uv).xyz.mul(uPixSr.mul(pow(c, 3)).div(uCellSr)).mul(uSkyOn).mul(post.uStore), 1);
+        const c = max(dot(dir, uForward), 0); const light = maps.map((x) => x.node.sample(uv).level(0).xyz.div(x.uCellSr));
+        return vec4(mix(light[0], light[1], uSkyShare).mul(uPixSr.mul(pow(c, 3))).mul(uSkyOn).mul(post.uStore), 1);
       })();
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_STAR_PC * 2, 64, 32), m); mesh.frustumCulled = false; mesh.renderOrder = -3;
-      scene.add(mesh); sky = { tex, mesh, w, h, uCellSr };
-    } else { sky.tex.image.data.set(data); sky.tex.needsUpdate = true; sky.uCellSr.value = cellSr; }
+      if (view) mesh.position.fromArray(view.position); scene.add(mesh); sky = { maps, mesh };
+    }
+    const x = sky.maps[which]; x.uCellSr.value = cellSr;
+    if (x.tex.image.width === w && x.tex.image.height === h) { x.tex.image.data.set(data); x.tex.needsUpdate = true; } else { const old = x.tex; x.tex = texOf(data, w, h); x.node.value = x.tex; old.dispose(); }
   }
   // The bright stars: points at SKY_STAR_PC from the camera in their direction, drawn by the material of the stars (their M_G is
   // G - 5 log10(SKY_STAR_PC / 10): the light of their G wherever the camera is), as plain points (no certainty spread).
-  function setSkyStars({ dir, absG, colour, weight }) {
-    const n = absG.length;
-    if (!skyStars || skyStars.n !== n) {
-      if (skyStars) { scene.remove(skyStars.mesh); skyStars.geometry.dispose(); }
+  // COS-V2-15: n: the points there are now, of the absG.length there will be; before, after: the weight of each in the first picture and in the finished one.
+  function setSkyStars({ dir, absG, colour, before = null, after, n = absG.length }) {
+    const all = absG.length;
+    if (!skyStars) {
       const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex);
-      const wAttr = new THREE.InstancedBufferAttribute(weight, 1); // COS-V2-14: not a dynamic one: three writes those again every frame (1.9 MB here), needsUpdate is enough
-      g.setAttribute('s_dir', new THREE.InstancedBufferAttribute(dir, 3)); g.setAttribute('s_range', new THREE.InstancedBufferAttribute(new Float32Array(n * 2).fill(1), 2));
-      g.setAttribute('s_colour', new THREE.InstancedBufferAttribute(colour, 4, true)); g.setAttribute('s_absG', new THREE.InstancedBufferAttribute(absG, 1)); g.setAttribute('s_weight', wAttr);
-      g.instanceCount = n;
-      const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: attribute('s_range', 'vec2'), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: attribute('s_weight', 'float').mul(uSkyOn) };
-      const mat = fluxStarMaterial({ ...skyArgs, exposure: post.uExposure, store: post.uStore });
-      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh);
-      skyStars = { n, geometry: g, mesh, weight: wAttr };
-    } else { skyStars.weight.array.set(weight); skyStars.weight.needsUpdate = true; }
+      // COS-V2-14: not dynamic attributes: three writes those again every frame (1.9 MB here), needsUpdate is enough
+      const put = (name, arr, size, normal = false) => { const a = new THREE.InstancedBufferAttribute(arr, size, normal); g.setAttribute(name, a); return a; };
+      const kept = [put('s_dir', dir, 3), put('s_colour', colour, 4, true), put('s_absG', absG, 1)]; const weights = put('s_weight', new Float32Array(2 * all), 2);
+      const w2 = attribute('s_weight', 'vec2');
+      const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: vec2(1, 1), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: mix(w2.x, w2.y, uSkyShare).mul(uSkyOn) };
+      const mesh = new THREE.Mesh(g, fluxStarMaterial({ ...skyArgs, exposure: post.uExposure, store: post.uStore })); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh);
+      skyStars = { all, geometry: g, mesh, kept, weights, n: 0 };
+    }
+    if (skyStars.all !== all) throw new Error('the bright points: another number of them');
+    if (n !== skyStars.n) { if (skyStars.n > 0) { [dir, colour, absG].forEach((arr, i) => { if (skyStars.kept[i].array !== arr) skyStars.kept[i].array.set(arr); skyStars.kept[i].needsUpdate = true; }); } skyStars.n = n; skyStars.geometry.instanceCount = n; }
+    const w = skyStars.weights.array; for (let i = 0; i < n; i += 1) { w[2 * i] = before ? before[i] : after[i]; w[2 * i + 1] = after[i]; } skyStars.weights.needsUpdate = true;
   }
 
   let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
@@ -400,7 +414,6 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     if (start >= 0) out.push({ first: start, count: first + count - start, block });
     return out;
   }
-  let view = null; let lastChoice = null;
   const outA = new Float64Array(56); const outB = new Float64Array(56); const outRA = new Float64Array(56); const outRB = new Float64Array(56);
   const outGA = new Float64Array(56); const outGB = new Float64Array(56);
   /** COS-V2-09c: out = w out + (1 - w) grid, per octant: the light linearly, the centre and the spread weighted by the light. */
@@ -422,7 +435,15 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
    */
   let shown = null; let lastFrame = 0; // COS-V2-14: the level every cube is drawn at (glide.js)
   /** COS-V2-14: what a view would draw (chooseLevels), nothing drawn or changed: for the loading ahead of the camera. */
-  function plan(v, budget) { return chooseLevels(leaves, cameraFrame(v, width / height, bufferH), { budget, nearCount: near && !nearHidden ? near.count : 0 }); }
+  function plan(v, budget, { on = null } = {}) {
+    if (!on || on.every((x, i) => x === tierOn[i])) return chooseLevels(leaves, cameraFrame(v, width / height, bufferH), { budget, nearCount: near && !nearHidden ? near.count : 0 });
+    // COS-V2-15: with other tiers on than those drawn (what must be there before they are switched)
+    const other = leaves.map((leaf) => { const s = cubeState(leaf.summary.center, leaf.half, on); return { ...leaf, hidden: s === 'hidden', whole: s === 'whole' }; });
+    return chooseLevels(other, cameraFrame(v, width / height, bufferH), { budget, nearCount: near && cubeState(near.center, near.half, on) !== 'hidden' ? near.count : 0 });
+  }
+  /** COS-V2-15: a cube drawn whole (one the edge of a tier cuts, or the near one) whose stars have just come: they come in over FRESH_S, not at once. Returns its share. */
+  const FRESH_S = 0.3; let freshStep = 1; let fresh = false;
+  const freshOf = (b, visible) => { if (b.share === undefined || b.share >= 1) return 1; b.share = visible ? Math.min(1, b.share + freshStep) : 1; if (b.share < 1) fresh = true; return b.share; };
   /** gliding (the app's frames, grouped only): the levels change over time, never at once (glide.js); else the choice is drawn as it is. */
   function update(mode, budget, { gliding = false } = {}) {
     if (mode === 'all') {
@@ -438,39 +459,41 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     if (grouped) {
       if (shown?.length !== leaves.length) shown = new Float64Array(leaves.length).fill(Number.NaN);
       const now = performance.now(); const g = glide({ shown, choice: choice.choice, leaves, summable: (i, m) => !Number.isNaN(leaves[i].summary.sums[m * PER]), seconds: (now - lastFrame) / 1000, snap: !gliding, nearCount: near && !nearHidden ? near.count : 0 });
-      lastFrame = now; choice = { ...choice, ...g };
+      freshStep = gliding ? Math.min(0.04, Math.max(0, (now - lastFrame) / 1000)) / FRESH_S : 1; fresh = false; lastFrame = now; choice = { ...choice, ...g };
     }
     // COS-V2-06: a star the choice draws but that is not loaded yet is not drawn, and is counted (missing: must be 0 once loaded).
     let missing = 0; let lightMissing = 0;
     if (near && nearHidden) { near.mesh.visible = false; near.geometry.instanceCount = 0; }
-    else if (near) { const n = Math.min(near.count, near.loaded); missing += near.count - n; near.mesh.visible = n > 0; near.geometry.instanceCount = n; near.mesh.userData.kFull = n; near.mesh.userData.fade = 1; }
+    else if (near) { const n = Math.min(near.count, near.loaded); missing += near.count - n; near.mesh.visible = n > 0; near.geometry.instanceCount = n; const s = freshOf(near, true); near.mesh.userData.kFull = s < 1 ? 0 : n; near.mesh.userData.fade = s; }
     let blobs = 0; const summed = [0, 0, 0]; const pos = view.position;
     // COS-V2-09b: the drawn stars (ranges of the arrays) and the camera place decide whether the dust is computed again.
     let blobsClipped = 0; let blobsBrightened = 0;
-    if (dust) {
+    const corrected = dust && dustOn && dustShare > 0; // COS-V2-15: before the grid is there the summed light is as observed (the dust of the Sun line)
+    if (dust && !dustPending) {
       if (schedule.move(pos, dustOn)) lines.moved(); // COS-V2-09c: nothing is thrown away; the lines are redone in turns
       lines.beginFrame();
     }
-    const w = dust && dustOn && schedule.camera ? methodWeight(schedule.camera) : 1;
-    const nl = leaves.length; const start = dust && dustOn && nl ? absorbCursor % nl : 0; let stopped = -1;
+    const w = corrected && schedule.camera ? methodWeight(schedule.camera) : 1;
+    const nl = leaves.length; const start = corrected && nl ? absorbCursor % nl : 0; let stopped = -1;
     for (let step = 0; step < nl; step += 1) {
       const i = (start + step) % nl;
-      if (dust && dustOn && stopped < 0 && lines.budget <= 0) stopped = i; // where the next frame starts its work
+      if (corrected && stopped < 0 && lines.budget <= 0) stopped = i; // where the next frame starts its work
       const leaf = leaves[i]; const c = choice.choice[i]; const { mesh, geometry } = leaf.block; const L = leaf.summary.levels;
-      if (!c.visible) { mesh.visible = false; continue; }
+      if (!c.visible) { mesh.visible = false; freshOf(leaf.block, false); continue; }
       const drawn = c.f > 0 ? L[c.j + 1] : L[c.j]; const count = Math.min(drawn, leaf.block.loaded); const asked = wantedChoice.choice[i]; const wanted = grouped ? (asked.f > 0 ? L[asked.j + 1] : L[asked.j]) : drawn; missing += Math.max(0, wanted - (grouped ? leaf.block.loaded : count)); // COS-V2-14: missing: asked for, not there yet (their light is in the sum)
       mesh.visible = count > 0; geometry.instanceCount = count; mesh.userData.kFull = L[c.j]; mesh.userData.fade = c.f;
-      if (L[c.j] >= leaf.count) continue; // every star drawn
+      if (L[c.j] >= leaf.count) { const s = freshOf(leaf.block, true); if (s < 1) { mesh.userData.kFull = 0; mesh.userData.fade = s; } continue; } // every star drawn
+      leaf.block.share = 1; // drawn in part: its stars came out of its summed light (glide.js), so nothing is left to bring in when it is whole
       if (Number.isNaN(leaf.summary.sums[c.j * PER])) { lightMissing += 1; continue; } // COS-V2-06: its light is not loaded (counted)
       // the summed light: observed (08b) with the camera's dust, or (dust off) the light with the dust taken away
       if (dust && leaf.removed?.sums !== leaf.summary.sumsRemoved) leaf.removed = { sums: leaf.summary.sumsRemoved, center: leaf.summary.center };
       const removed = dust ? leaf.removed : null;
-      if (!(dust && dustOn)) {
-        const src = dust ? removed : leaf.summary;
+      if (!corrected) {
+        const src = dust && !dustOn ? removed : leaf.summary;
         diffuse(src, c.j, pos, dpr, outA, 1 - c.f); if (c.f > 0) diffuse(src, c.j + 1, pos, dpr, outB, c.f); else outB.fill(0);
       } else {
         const kept = blobCache.get(i);
-        if (kept && kept.px === pos[0] && kept.py === pos[1] && kept.pz === pos[2] && kept.j === c.j && kept.f === c.f && kept.dpr === dpr && kept.w === w && kept.gen === lines.gen) {
+        if (kept && dustShare === 1 && kept.px === pos[0] && kept.py === pos[1] && kept.pz === pos[2] && kept.j === c.j && kept.f === c.f && kept.dpr === dpr && kept.w === w && kept.gen === lines.gen) {
           outA.set(kept.a); outB.set(kept.b); blobsClipped += kept.clipped; blobsBrightened += kept.brightened;
         } else {
           const clipped0 = blobsClipped; const brightened0 = blobsBrightened; const two = c.f > 0;
@@ -505,7 +528,11 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
             if (two) diffuse(removed, c.j + 1, pos, dpr, outGB, c.f, absorbOf(absorbGrid, i, c.j + 1, 'grid')); else outGB.fill(0);
             if (w > 0) { blendInto(outA, outGA, w); blendInto(outB, outGB, w); } else { outA.set(outGA); outB.set(outGB); }
           }
-          if (lines.staleLeaves.has(i)) blobCache.delete(i); // drawn with an older line: done again next frame (its turn may come)
+          if (dustShare < 1) { // COS-V2-15: the camera line comes in over the Sun line
+            diffuse(leaf.summary, c.j, pos, dpr, outGA, 1 - c.f); if (two) diffuse(leaf.summary, c.j + 1, pos, dpr, outGB, c.f); else outGB.fill(0);
+            blendInto(outA, outGA, dustShare); blendInto(outB, outGB, dustShare); blobCache.delete(i);
+          }
+          if (dustShare < 1 || lines.staleLeaves.has(i)) blobCache.delete(i); // drawn with an older line: done again next frame (its turn may come)
           else {
             const to = kept ?? { a: new Float64Array(56), b: new Float64Array(56) }; to.a.set(outA); to.b.set(outB); // COS-V2-14: the arrays used again, no garbage while moving
             Object.assign(to, { px: pos[0], py: pos[1], pz: pos[2], j: c.j, f: c.f, dpr, w, gen: lines.gen, clipped: blobsClipped - clipped0, brightened: blobsBrightened - brightened0 }); if (!kept) blobCache.set(i, to);
@@ -524,7 +551,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
         blobs += 1;
       }
     }
-    if (dust && dustOn) absorbCursor = stopped >= 0 ? stopped : start;
+    if (corrected) absorbCursor = stopped >= 0 ? stopped : start;
     if (groups) drawParts();
     blobGeometry.instanceCount = blobs; paintBoxes(choice.choice);
     for (const name of ['b_center', 'b_light', 'b_sigma']) { const a = blobGeometry.getAttribute(name); a.clearUpdateRanges(); a.addUpdateRange(0, blobs * a.itemSize); a.needsUpdate = true; }
@@ -535,7 +562,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       dustStats.blobsClipped = blobsClipped; dustStats.blobsBrightened = blobsBrightened; dustStats.weight = w;
       dustStats.absorbRefreshed = lines.stats.refreshed; dustStats.absorbStale = lines.stats.stale; dustStats.absorbFirst = lines.stats.first;
     }
-    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing, blobsClipped, gliding: choice.gliding ?? false };
+    lastChoice = { mode, kappa: choice.kappa, stars: choice.stars, instances: choice.instances, mandatory: choice.mandatory, overBudget: choice.overBudget, blobs, summedLight: summed, choice: choice.choice, missing, lightMissing, blobsClipped, gliding: (choice.gliding ?? false) || fresh };
     return lastChoice;
   }
 
@@ -552,8 +579,17 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     if (groups) groups.changed(b.first + from, b.first + to);
     else for (const [name, size] of STAR_ATTRS) { const a = b.geometry.getAttribute(name); a.addUpdateRange(from * size, (to - from) * size); a.needsUpdate = true; }
     if (dustGpu) putDustStars(starsRef, b.first + from, b.first + to); // COS-V2-09b: their Sun line is computed before the next frame
+    if (grouped && b.loaded === 0 && lastChoice) b.share = 0;
     b.loaded = Math.max(b.loaded, to);
   }
+  /** COS-V2-15: how many of the first stars of a cube are really there (a cube that held only its stars of one tier, when another is switched on). */
+  function setLoaded(index, n) { blocks[index].loaded = n; }
+  /** COS-V2-15: the grid came (half floats and the same numbers for the page): the Sun line of the stars that are there, then the camera line. */
+  function dustArrived(half, data) {
+    if (!dustPending) return; dust.halfBits.set(half); dust.grid.data.set(data); dustTex.needsUpdate = true; dustPending = false; lines.moved(); schedule.forget(); blobCache.clear(); clipCache.clear();
+    if (dustGpu) sunPending = blocks.filter((b) => b.loaded > 0).map((b) => [b.first, b.loaded]);
+  }
+  function setDustShare(v) { dustShare = v; uDustShare.value = v; if (view) placeSun(); }
 
   /**
    * The stars of the leaves that went into the summed light although nearer than `pc` to the Sun (the 25 pc rule: 0), and
@@ -584,7 +620,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   /** The G magnitude of the Sun from the camera (with the dust between them), or null too near it. */
   function placeSun() {
     if (!sunStar || !view) return; const d = Math.hypot(...view.position); uSunWeight.value = d < SUN_NEAR_PC ? 0 : 1; if (d < SUN_NEAR_PC) { sunStar.g = null; return; }
-    const a0 = dust && dustOn ? integrateA0Path(dust.grid, view.position, SUN, maxSteps) : 0; const ag = agAt(sunStar.bpRp, a0, false); uSunAg.value = ag; let c = sunStar.colour;
+    const a0 = dust && dustOn && dustShare > 0 ? dustShare * integrateA0Path(dust.grid, view.position, SUN, maxSteps) : 0; const ag = agAt(sunStar.bpRp, a0, false); uSunAg.value = ag; let c = sunStar.colour;
     if (a0 > 0) { const from = colourAt(dust.lut, sunStar.bpRp); const to = colourAt(dust.lut, sunStar.bpRp + reddeningAt(sunStar.bpRp, a0, false)); c = c.map((v, i) => (from[i] > 0 ? (v * to[i]) / from[i] : v)); }
     uSunColour.value.set(...c); sunStar.g = sunStar.absG + 5 * Math.log10(d) - 5 + ag;
   }
@@ -715,12 +751,15 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       camera.lookAt(v.position[0] + v.forward[0], v.position[1] + v.forward[1], v.position[2] + v.forward[2]); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
       uFocal.value = bufferH / (2 * Math.tan((v.fovDeg * Math.PI) / 360));
       const t = 2 * Math.tan((v.fovDeg * Math.PI) / 360) / height; uPixSr.value = t * t; uForward.value.fromArray(v.forward).normalize();
-      if (sky) sky.mesh.position.fromArray(v.position);
+      if (sky) sky.mesh.position.fromArray(v.position); // the sky is around the camera
       placeSun();
     },
     /** COS-V2-11: the background (background.js): the faint map (half floats, w x h RGBA) and the bright stars; on / off. */
     setSkyMap,
     setSkyStars,
+    /** COS-V2-15: 0 the first picture (setSkyMap which 0, the weights `before`, no star of the tiers), 1 the finished one. */
+    setSkyShare(v) { uSkyShare.value = v; }, get skyShare() { return uSkyShare.value; },
+    setLoaded, dustArrived, setDustShare, get dustPending() { return dustPending; }, get dustShare() { return dustShare; },
     setSkyOn(on) { uSkyOn.value = on ? 1 : 0; for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = on; },
     /** COS-V2-12b, for the times only: the conversion for the screen (and the glow) left out. */
     setPresentOn(on) { presentOn = on; },

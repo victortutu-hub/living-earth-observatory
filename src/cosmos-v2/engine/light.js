@@ -7,7 +7,7 @@
 // Units: flux 1 = a star of G = 5.2 (the zero of cosmos-scene.js). A pixel holds the flux per CSS px^2 (the sum over the drawing
 // buffer is flux x dpr^2). The colour of a star is scaled to luminance 1 (Rec. 709 weights), so the LUMINANCE of the image adds up to
 // the G flux whatever the colours: that is what the checks measure. (Luminance stands for the G band: an approximation.)
-import { BRIGHTNESS } from '../../cosmos/cosmos-scene.js';
+import { BRIGHTNESS } from './v1-light.js';
 
 export const G_ZERO = BRIGHTNESS.zero;
 export const LUMA = Object.freeze([0.2126, 0.7152, 0.0722]);

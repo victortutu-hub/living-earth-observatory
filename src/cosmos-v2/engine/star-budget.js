@@ -25,3 +25,25 @@ export function createStarBudget({ max, min, timing = TIMING }) {
     get state() { return { budget, settled, slowMs: slow, steps, lowered }; },
   };
 }
+
+/**
+ * COS-V2-15: the number of stars while the camera moves: a moving frame costs more than a still one (the dust of the new place, the summed light), so
+ * it has its own number, from the moving frames alone. At rest the number is that of the still view again; both ways glide.js brings the stars in and
+ * out of the summed light over a fraction of a second, so none comes or goes at once and the light stays (docs/cosmos-v2-loading.md).
+ * After `window` frames: the slow ones (90th percentile) above `high` ms: fewer, by how much too slow they are; below `low`: 5 % more.
+ * The first number of a page: START of the still one, until frames were timed. It is kept from one movement to the next.
+ */
+export const MOVING = Object.freeze({ high: 15.2, low: 13.2, window: 8, start: 0.6, least: 0.7 });
+export function createMovingBudget({ min, timing = MOVING }) {
+  let share = timing.start; let times = []; let slow = null; let frames = 0;
+  return {
+    /** The number for a moving frame, when the still view has `still`. */
+    of: (still) => Math.max(Math.min(min, still), Math.round(still * share)),
+    /** One timed moving frame (ms). */
+    sample(ms, still) {
+      frames += 1; times.push(ms); if (times.length < timing.window) return; times.sort((a, b) => a - b); slow = times[Math.floor(0.9 * (times.length - 1))]; times = [];
+      if (slow > timing.high) share = Math.max(min / Math.max(min, still), share * Math.max(timing.least, timing.high / slow)); else if (slow < timing.low) share = Math.min(1, share * 1.05);
+    },
+    get state() { return { share, slowMs: slow, frames }; },
+  };
+}
