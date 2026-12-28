@@ -10,7 +10,7 @@ Local only, not deployed. "Sort the stars by colour and brightness": the stars l
 - **Computed colour** (a diamond): for stars too bright for Gaia's colour ([the rule](cosmos-v2-colour.md)) or missing from it, BP−RP from the V−I of Hipparcos with the relations of the DR4 documentation, table 5.3, only for −0.3 < V−I < 4.
 - The regions (giants, main sequence, red dwarfs, white dwarfs) are conventions, dashed. They classify no star.
 - The Sun: BP−RP 0.815 ± 0.018, M_G 4.665 ± 0.006 (Casagrande et al. 2021, MNRAS 507, 2684).
-- Grey stars: their BP−RP is outside our table of colours.
+- Stars redder or bluer than our table of colours are drawn with the colour of its end ([the ends](cosmos-v2-colour.md)). How sure the distances of the faint ones are: [the survey](cosmos-v2-doubtful-distances.md).
 
 ## Every star is counted
 
@@ -26,7 +26,7 @@ The stars are those with a parallax of at least 5 times its error, so faint star
 
 ## Light
 
-In the sky a star has its physical light. On the diagram all have the same, so that their number shows; the page says so all the time. In between the light goes in even steps of magnitude. The exposure is held from the start to the return.
+In the sky a star has its physical light. On the diagram all have the same, so that their number shows; the page says so all the time. In between the light goes in even steps of magnitude, from the light the star has in the picture of the sky. A star the sky does not draw (the Sun, with the camera at the Sun) starts from nothing; one outside the picture starts from at most the equal light. So on the way no star has more light than the greater of the two (COS-V2-17b; checked with `tools/cosmos-v2/run-way.mjs`). The exposure is held from the start to the return.
 
 ## The flight
 
@@ -38,7 +38,7 @@ The chosen star keeps its mark; the interval of its distance is a vertical one t
 
 ## Measured (Edge, the owner's desktop, 1920 × 1080)
 
-- Frames in flight, 95 % within: WebGPU 5.2–6.2 ms, WebGL2 6.2–11.3 ms; with 300 pc 7.9–9.1 ms. The longest single frame of a flight was 16–334 ms on WebGPU (once in a flight, 0.4 % or less of the frames above 16.7 ms); on WebGL2 4–5 % of the frames are above 16.7 ms, none above 24 ms but one (107 ms).
+- Frames in flight, 95 % within: WebGPU 5.2–6.2 ms, WebGL2 6.2–11.3 ms; with 300 pc 7.9–9.1 ms. The longest single frame of a flight was 16–334 ms on WebGPU (once in a flight, 0.4 % or less of the frames above 16.7 ms); on WebGL2 4–5 % of the frames are above 16.7 ms, none above 24 ms but one (107 ms). These are the numbers of COS-V2-17; what the long ones came from, and what is left of them after COS-V2-17b: `cosmos-v2-motion.md`, “The long frames”.
 - The place the GPU draws a star at and the one the page computes: within 0.05 px (15 checks, on the way and at the end).
 - There and back with a fixed number of stars, WebGPU: the same view and exposure, none of 8,294,400 numbers of light differs. WebGL2: the same view; 2 % of the numbers differ, against 27 % between two readings without a flight, with the same total.
 - Data read at the first opening: 4.05 MB, and 4 modules. Nothing of it at the start: 10.02 MB against 10.01 MB before. First picture and complete, both versions served the same way: desktop at 50 Mbps 1,594 and 5,460 ms (before 1,665 and 5,574), phone at 20 Mbps 2,112 and 7,509 ms (before 2,096 and 7,492).

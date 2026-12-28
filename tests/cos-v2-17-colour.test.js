@@ -34,7 +34,7 @@ describe('COS-V2-17 the rule of the colour', () => {
   it.runIf(has)('the built list: every star follows the rule, none is left with a colour that is not to be trusted but the two that are one of a pair', () => {
     const m = read('tmp/cos-v2-17/star-colour.json'); expect(m.rule).toEqual(JSON.parse(JSON.stringify(COLOUR_RULE))); for (const s of m.stars) expect(colourChoice(s).from).toBe(s.from); expect(m.counts.untrusted).toBe(0); expect(m.counts.brightWithoutHipparcos).toBe(2); expect(m.stars.find((s) => s.hip === 27366)).toMatchObject({ from: 'bV', why: 'bright' });
   });
-  it('v1 is as it was: neither its page nor its modules nor its data changed since the last commit of COS-V2-16b', () => {
-    const diff = execFileSync('git', ['diff', '--name-only', 'd52322f', '--', 'living-cosmos.html', 'src/cosmos', 'assets/cosmos'], { cwd: ROOT, encoding: 'utf8' }); expect(diff).toBe('');
+  it('of v1 only what COS-V2-17b asks for changed since the last commit of COS-V2-16b: four modules and one new file; its page and its other data did not', () => {
+    const diff = execFileSync('git', ['diff', '--name-only', 'd52322f', '--', 'living-cosmos.html', 'src/cosmos', 'assets/cosmos'], { cwd: ROOT, encoding: 'utf8' }); expect(diff.trim().split('\n').filter((f) => f !== 'assets/cosmos/cosmos-star-colour.json')).toEqual(['src/cosmos/cosmos-app.js', 'src/cosmos/cosmos-colour.js', 'src/cosmos/cosmos-data.js', 'src/cosmos/cosmos-star.js']);
   });
 });

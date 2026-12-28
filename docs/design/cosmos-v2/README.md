@@ -35,4 +35,6 @@ following their layout, hierarchy and text, with real data in place of the sampl
    comes with time mode.
    *COS-V2-17 (28 December 2026):* the diagram of colour and brightness and the flight to it
    (`docs/cosmos-v2-diagram.md`); the colour of the brightest stars (`docs/cosmos-v2-colour.md`).
+   *COS-V2-17b (28 December 2026):* a survey of the distances that may be false
+   (`docs/cosmos-v2-doubtful-distances.md`); nothing is taken out yet.
 5. No accent colour rule from the mockups stays in force.

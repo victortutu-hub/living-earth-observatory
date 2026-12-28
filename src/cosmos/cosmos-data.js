@@ -6,6 +6,8 @@
 // 25 pc file holds the first stars of the 100 pc file: an index means the same star in both.
 // Positions: heliocentric galactic cartesian, parsecs; x towards the galactic centre, y along the rotation, z to the north pole.
 
+import { colourChoice, temperatureDoubt } from './cosmos-colour.js';
+
 const FORMAT = 'luminomorphism.cosmos/3';
 const BYTES = { Uint8: 1, Uint16: 2, Uint32: 4, Float32: 4 };
 const ARRAYS = { Uint8: Uint8Array, Uint16: Uint16Array, Uint32: Uint32Array, Float32: Float32Array };
@@ -51,7 +53,18 @@ const normalise = (name) => String(name).toLowerCase().replace(/[\s'’.*-]+/g, 
 /** The stored step of the colours, without the noise of the floating point (it matters at the ends of the relation). */
 const thousandths = (value) => (value === null ? null : Math.round(value * 1000) / 1000);
 
-export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc') {
+/**
+ * COS-V2-17b: cosmos-star-colour.json, the B-V of Hipparcos of the stars whose BP-RP of Gaia cannot be used (cosmos-colour.js colourChoice): index -> [B-V, HIP].
+ * The indices are those of one stars-100pc.bin, named by its sha256: with any other file the list is refused, never applied to the wrong stars.
+ */
+export const COLOUR_FORMAT = 'luminomorphism.cosmos-star-colour/1';
+export function starColoursOf(meta, json) {
+  if (json?.format !== COLOUR_FORMAT) throw new Error(`cosmos: star colours in the format ${json?.format}`);
+  if (json.starsSha256 !== meta.binary.files['stars-100pc'].sha256) throw new Error('cosmos: the star colours belong to another set of stars');
+  return new Map(json.stars.map(([i, bV, hip]) => [i, [bV, hip]]));
+}
+
+export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc', colours = null) {
   if (meta.format !== FORMAT) throw new Error(`cosmos: format ${meta.format}, this reader needs ${FORMAT}`);
   const schema = meta.binary.files[set];
   if (!schema) throw new Error(`cosmos: no set ${set}`);
@@ -98,15 +111,21 @@ export function createCosmosData(meta, buffer, names = null, set = 'stars-100pc'
     // The colour to draw: a temperature read from the measured colour index, not the Gaia temperature (teff); null when colorSource is 'none' or
     // 'outside-relation' (colorLabel then says which).
     const colorTeff = colorSource === 'bpRp' ? relationTeff(meta.temperature.relation.points, bpRp) : colorSource === 'bV' ? teff : null;
-    return {
+    const absG = gMag === null ? null : absoluteMagnitude(gMag, dist50); const teffSource = bits.teffSource.values[(flags >> bits.teffSource.shift) & bits.teffSource.mask];
+    const base = {
       x: positions[i * 3], y: positions[i * 3 + 1], z: positions[i * 3 + 2],
       dist16: e === null ? null : dist50 / (1 + e), dist50, dist84: e === null ? null : dist50 / (1 - e),
-      bpRp, colorSource, colorTeff, colorLabel: bits.colorSource.labels[colorSource] ?? null, gMag, absG: gMag === null ? null : absoluteMagnitude(gMag, dist50),
-      teff, teffSource: bits.teffSource.values[(flags >> bits.teffSource.shift) & bits.teffSource.mask],
+      bpRp, colorSource, colorTeff, colorLabel: bits.colorSource.labels[colorSource] ?? null, gMag, absG,
+      teff, teffSource,
       source: bits.source.values[(flags >> bits.source.shift) & bits.source.mask],
       teffConflict: Boolean((flags >> bits.teffConflict.shift) & 1),
       name: entry ? entry.name : null, planets: entry?.planets || [],
     };
+    // COS-V2-17b: its BP-RP cannot be used, its B-V of Hipparcos is: the colour drawn, the temperature, and whether that is to be trusted. bpRp and colorSource stay as in the
+    // binary: the diagram, whose axis is the measured BP-RP, is as it was.
+    const other = colours?.get(i); const pick = other ? colourChoice({ g: gMag, bpRp, bV: other[0] }) : null; if (pick?.from !== 'bV') return base;
+    const kelvin = relationTeff(meta.temperature.relationBV.points, pick.colour);
+    return { ...base, colorLabel: null, colorTeff: kelvin, bV: pick.colour, hip: other[1], notUsed: pick.why, tempDoubt: temperatureDoubt({ from: 'bV', colour: pick.colour, absG }), teffConflict: teffSource === 'Gaia DR4 teff' && kelvin !== null && Math.abs(teff / kelvin - 1) > 0.25 };
   };
 
   /** Indices of the n stars nearest to a point (pc), nearest first. */

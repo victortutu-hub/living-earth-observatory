@@ -151,17 +151,18 @@ export const RING_ANNOTATION = Object.freeze({ radiusPx: 7, lineWidthPx: 1.5, co
 /**
  * Where the rings go: every drawn star (ranges) with a measurement missing, in front of the camera, inside the screen.
  * [{ k, key, missing, x, y }] in CSS px; key: the name of its nonGaia entry when it has one (optional, for the reports).
+ * COS-V2-17b: a range with cut: true holds stars that are not drawn; keeps(k) says which are. stars.lacking (levels.js): the stars with something missing, already known.
  */
-export function ringMarks({ stars, ranges, vp, width, height, nonGaia = null }) {
+export function ringMarks({ stars, ranges, vp, width, height, nonGaia = null, keeps = null }) {
   const keyOf = new Map(); for (const e of nonGaia ?? []) keyOf.set(stars.blocks[e.block].first + e.index, e.key);
   const marks = [];
-  for (const part of ranges) {
-    for (let k = part.first; k < part.first + part.count; k += 1) {
-      const missing = missingOf(stars, k); if (!missing.length) continue;
-      const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
-      if (p && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height) marks.push({ k, key: keyOf.get(k) ?? null, missing, x: p.x, y: p.y });
-    }
-  }
+  const mark = (k, part) => {
+    const missing = missingOf(stars, k); if (!missing.length || (part.cut && !keeps(k))) return;
+    const p = projectPoint(vp, stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2], width, height);
+    if (p && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height) marks.push({ k, key: keyOf.get(k) ?? null, missing, x: p.x, y: p.y });
+  };
+  if (stars.lacking) { for (const k of stars.lacking) { const part = ranges.find((r) => k >= r.first && k < r.first + r.count); if (part) mark(k, part); } return marks.sort((a, b) => a.k - b.k); }
+  for (const part of ranges) for (let k = part.first; k < part.first + part.count; k += 1) mark(k, part);
   return marks;
 }
 

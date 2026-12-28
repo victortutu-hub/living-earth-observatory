@@ -127,6 +127,8 @@ export function createConstellationMode(app) {
     lift(v) { if (v === lifted) return; lifted = v; setDark(dark); }, starAt: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].at, valuesOf: (i) => { const s = data.stars[i]; return { g: s.g, bpRp: s.bpRp, parallax: s.plx, error: s.e, ag: null }; },
     /** The colour a star of the figure has as a point of the sky (linear, 0..1), or null for one of the depths. */
     drawnColour: (s) => { const p = s.star.p?.[0]; return p === undefined || !app.points ? null : [0, 1, 2].map((i) => app.points.colour[4 * p + i] / 255); },
+    /** COS-V2-17b: the M_G star s of the figure is drawn with at its place, when it is one of the points of the background; else null (the depths draw it). */
+    skyAbsG: (s) => { const p = (s.star.p ?? []).find((x) => taken?.has(x)); return p === undefined ? null : absGAt(app.points.absG[p], s.distPc); },
     /** The visitor turned the view by hand: it is off the way until the slider or a button brings it back. */
     turned() { if (cur) { cur.onPath = false; catching = null; } }, flight: (to = 1, opt = {}) => depthFlight(to, opt), orbitOf: (pose) => orbitOf(pose),
     resized() { if (!cur) return; more.open = !app.size().narrow; cur.path = pathOf(cur.fig); names = new Map(); if (cur.onPath) app.toView(orbitOf(cur.path.at(cur.u))); else app.toView({ ...orbitOf(app.view()) }); },

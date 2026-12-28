@@ -53,19 +53,26 @@ export const LAW = Object.freeze({
     kRP: [0.662595389120923, -0.0167121614962357, -0.00144198404916194, -0.00133749382473256, -0.00655783097133718, 3.36125225635362e-05, 1.61356747065676e-06, 2.20748538619438e-05, 0.000178453487002225, 1.0336186431516e-05],
   }),
 });
-const kPoly = (c, x, a) => c[0] + c[1] * x + c[2] * x ** 2 + c[3] * x ** 3 + c[4] * a + c[5] * a ** 2 + c[6] * a ** 3 + c[7] * a * x + c[8] * a * x ** 2 + c[9] * x * a ** 2;
-const kSlope = (c, x, a) => c[1] + 2 * c[2] * x + 3 * c[3] * x ** 2 + c[7] * a + 2 * c[8] * a * x + c[9] * a ** 2;
+const kPoly = (c, x, a) => c[0] + c[1] * x + c[2] * x * x + c[3] * x * x * x + c[4] * a + c[5] * a * a + c[6] * a * a * a + c[7] * a * x + c[8] * a * x * x + c[9] * x * a * a;
+const kSlope = (c, x, a) => c[1] + 2 * c[2] * x + 3 * c[3] * x * x + c[7] * a + 2 * c[8] * a * x + c[9] * a * a;
 /** k = A_band / A0 at intrinsic colour x and A0 a: the polynomial inside [xMin, xMax], its edge below, its tangent above. */
 export function kExt(c, x, a) {
   const xc = Math.min(LAW.xMax, Math.max(LAW.xMin, x));
   return kPoly(c, xc, a) + (x > LAW.xMax ? kSlope(c, LAW.xMax, a) * (x - LAW.xMax) : 0);
 }
 const fitOf = (absG) => (absG !== null && absG < LAW.hrdTopAbsG ? LAW.HRDTop : LAW.MainSequence);
-/** The intrinsic colour for an observed BP-RP and A0 (bisection, as gaia_law.ag_from_a0). */
+/**
+ * The intrinsic colour for an observed BP-RP and A0 (the root gaia_law.ag_from_a0 finds by bisection). COS-V2-17b: by false position kept in the same bracket
+ * (Illinois), halved when it does not close in: some 7 steps instead of 40, for the thousands of stars that arrive during a flight.
+ */
 export function intrinsicAtA0(obs, a0, absG) {
   const f = fitOf(absG); const lhs = (x) => x + a0 * (kExt(f.kBP, x, a0) - kExt(f.kRP, x, a0));
-  let lo = obs - 2 * a0 - 1; let hi = obs + 1;
-  for (let i = 0; i < 200 && hi - lo > 1e-11; i += 1) { const mid = (lo + hi) / 2; if (lhs(mid) < obs) lo = mid; else hi = mid; }
+  let lo = obs - 2 * a0 - 1; let hi = obs + 1; let fl = lhs(lo) - obs; let fh = lhs(hi) - obs; let side = 0; let last = Infinity;
+  for (let i = 0; i < 200 && hi - lo > 1e-11; i += 1) {
+    let x = fl < 0 && fh > 0 && i % 8 !== 7 ? (lo * fh - hi * fl) / (fh - fl) : (lo + hi) / 2; if (!(x > lo && x < hi)) x = (lo + hi) / 2;
+    const v = lhs(x) - obs; if (v === 0 || Math.abs(x - last) < 1e-13) return x; last = x;
+    if (v < 0) { lo = x; fl = v; if (side < 0) fh /= 2; side = -1; } else { hi = x; fh = v; if (side > 0) fl /= 2; side = 1; }
+  }
   return (lo + hi) / 2;
 }
 /** A_G for an observed BP-RP and A0 (gaia_law.ag_from_a0, red='tangent'). */

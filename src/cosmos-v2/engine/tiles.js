@@ -109,33 +109,5 @@ export function putColourBV(out, k, bV, colourOfBV) {
   for (let j = 0; j < 3; j += 1) out.colour[k * 4 + j] = Math.round(255 * Math.min(1, Math.max(0, c[j])));
 }
 
-// ---- COS-V2-17: which colour of a star is used (docs/cosmos-v2-colour.md: measured on the Hipparcos stars of Gaia DR4 and on published temperatures).
-/**
- * gBpRp: brighter than this the BP-RP of Gaia DR4 is off (its detectors saturate: up to +0.5 mag for a blue star of G 2; from G 4 on the stars scatter as the
- * fainter ones do). redBV: but for a star of this B-V or redder its BP-RP still gives the better temperature (within 4 to 10 %; B-V, which hardly changes any more, 10 to 25 %).
- * redBpRp: nor does a BP-RP this red need to be replaced: the error never passed +0.5 mag, so the star is red for certain, and the B-V of the reddest stars falls again (their molecules).
- * bpRp, bV: the ranges of the two tables of colours and temperatures (cosmos-meta.json).
- */
-export const COLOUR_RULE = Object.freeze({ gBpRp: 4, redBV: 1.4, redBpRp: 2, bpRp: Object.freeze([-0.12, 5.1]), bV: Object.freeze([-0.33, 2.17]) });
-const within = (v, [a, b]) => v !== null && v !== undefined && v >= a && v <= b;
-/**
- * The colour a star is drawn with and its temperature is computed from, the same rule for every star: BP-RP where it can be trusted and the table has it; else the
- * B-V of Hipparcos; else what there is. { from: 'bpRp' | 'bV' | null, colour, why (null, 'bright': too bright for its BP-RP, 'range': no such BP-RP in the table), trusted }.
- */
-export function colourChoice({ g = null, bpRp = null, bV = null }) {
-  const red = (bV !== null && bV >= COLOUR_RULE.redBV) || (bpRp !== null && bpRp >= COLOUR_RULE.redBpRp); const bright = g !== null && g < COLOUR_RULE.gBpRp && !red; const inTable = within(bpRp, COLOUR_RULE.bpRp); const why = bpRp === null ? null : bright ? 'bright' : inTable ? null : 'range';
-  if (inTable && !bright) return { from: 'bpRp', colour: bpRp, why, trusted: true };
-  if (within(bV, COLOUR_RULE.bV)) return { from: 'bV', colour: bV, why, trusted: true };
-  if (bpRp !== null) return { from: 'bpRp', colour: bpRp, why, trusted: false };
-  return bV === null || bV === undefined ? { from: null, colour: null, why, trusted: false } : { from: 'bV', colour: bV, why, trusted: false };
-}
-/**
- * Where the temperature of a colour is not to be trusted: the tables are those of ordinary (dwarf) stars. The limits are those where one star in six is off by more
- * than 15 % from its published temperature (PASTEL). absG: M_G, without the dust where it is known. Returns null, 'luminous', 'hot', 'red' (B-V no longer
- * changes with the temperature) or 'distance' (no M_G: not known which kind of star it is).
- */
-export const DOUBT = Object.freeze({ luminousAbsG: -2, hotAbsG: 0, hotColour: 0.8, redBV: 1.5 });
-export function temperatureDoubt({ from, colour, absG }) {
-  if (from === 'bV' && colour >= DOUBT.redBV) return 'red'; if (absG === null || absG === undefined) return 'distance';
-  if (absG < DOUBT.luminousAbsG) return 'luminous'; return absG < DOUBT.hotAbsG && colour < DOUBT.hotColour ? 'hot' : null;
-}
+// COS-V2-17: which colour of a star is used; COS-V2-17b: the rule stands in src/cosmos/cosmos-colour.js, one for both versions of the page.
+export { COLOUR_RULE, DOUBT, colourChoice, temperatureDoubt } from '../../cosmos/cosmos-colour.js';

@@ -245,9 +245,9 @@ describe('COS-02: what is loaded, and when', () => {
 
   it('desktop: 25 pc, a first picture, then the sky, the names and all the stars', async () => {
     const { p, k, runtime, app } = await start({ seen: true });
-    expect(runtime.asked.sort()).toEqual(['cosmos-meta.json', 'stars-25pc.bin']);
+    expect(runtime.asked.sort()).toEqual(['cosmos-meta.json', 'cosmos-star-colour.json', 'stars-25pc.bin']); // COS-V2-17b: and the B-V of the brightest stars
     p.tick(); await app.loaded;
-    expect(runtime.asked.slice(2).sort()).toEqual(['cosmos-names.json', 'gaia-edr3-sky-4000.jpg', 'stars-100pc.bin']);
+    expect(runtime.asked.slice(3).sort()).toEqual(['cosmos-names.json', 'gaia-edr3-sky-4000.jpg', 'stars-100pc.bin']);
     expect(k.sets).toEqual([near.starCount(), full.starCount()]);
     expect(p.$('cosmosCount').textContent).toBe(formatCount(full.starCount())); expect(p.$('cosmosLoadAll').hidden).toBe(true);
     expect(app.ringCounts).toEqual(RING_RADII_PC.map((r) => meta.counts.byRadiusPc[r]));

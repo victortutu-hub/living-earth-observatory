@@ -1,6 +1,6 @@
 # Living Cosmos v2 — the colour of the brightest stars (COS-V2-17)
 
-Local only, not deployed. Code: `COLOUR_RULE`, `colourChoice`, `temperatureDoubt` in `src/cosmos-v2/engine/tiles.js`; the list of the stars: `tools/cosmos-v2/build-star-colour.mjs`.
+Local only, not deployed. Code: `COLOUR_RULE`, `colourChoice`, `temperatureDoubt` in `src/cosmos/cosmos-colour.js`, one rule for v1 and v2 (COS-V2-17b); the list of the stars: `tools/cosmos-v2/build-star-colour.mjs`.
 
 ## What was wrong
 
@@ -54,7 +54,15 @@ adds most of them; 39 more are found by their place (one Hipparcos star within 2
 
 Changed in v2: 1,599 of the 24,290 linked stars down to G 10 (473 too bright, 1,112 bluer than the table, 14 without a BP−RP), 834 of them among the stars drawn in depth; and 23 stars of the sky that Gaia lacks.
 
-**v1 (`living-cosmos.html`) is not changed.** 312 of its stars would change by this rule: 294 too bright (the temperature differs by more than 5 % for 105, by more than 10 % for 55), 16 drawn grey, 2 without BP−RP.
+**v1 (`living-cosmos.html`) follows the same rule since COS-V2-17b** (`assets/cosmos/cosmos-star-colour.json`, built by `tools/cosmos-v2/build-v1-colour.mjs`; it names the data it belongs to by their sha256, and without it v1 shows its old colours). 312 of its stars change: 294 too bright (the temperature differs by more than 5 % for 105, by more than 10 % for 55), 16 drawn grey, 2 without BP−RP.
+
+## Beyond the ends of the table (COS-V2-17b, v2)
+
+A star redder than 5.1 or bluer than −0.12 is drawn with the colour of that end, in the sky and on the diagram. The panel says "Redder than our table" or "Bluer than our table" and gives no temperature. Grey is left for the stars without a colour.
+Redder: 2,927 / 10,343 / 14,018 stars by depth; most are faint ones whose BP is noise. Bluer: 895 / 4,343 / 8,343, of them 12,870 of 13,581 white dwarfs by their M_G (over 8).
+
+No published table joins ours well. Blue: Deng & Sun 2020 ([arXiv:2003.06770](https://arxiv.org/abs/2003.06770)) give BP−RP = 2.442 exp(−2.048 Teff / 10⁴) − 0.318 for B to A dwarfs; at −0.12 it says about 12,270 K where ours says 10,700 K, and it is not made for white dwarfs.
+Red: we found none for L dwarfs; Gaia itself takes their temperature from the RP spectra ([arXiv:2211.03641](https://arxiv.org/abs/2211.03641)).
 
 ## Twenty stars
 

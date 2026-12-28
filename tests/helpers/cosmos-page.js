@@ -36,7 +36,7 @@ function runtimeOf(fail = () => false) {
   return { asked, abortAll: vi.fn(), fetchResource: async ({ url }) => {
     const name = url.split('/').pop(); asked.push(name); expect(url.startsWith('file:')).toBe(true);
     if (fail(name)) throw new Error('HTTP 503');
-    return { data: name === 'cosmos-names.json' ? names : ['cosmos-motion.json', 'cosmos-figures.json'].includes(name) ? JSON.parse(asset(name)) : name.endsWith('.json') ? structuredClone(meta) : name.endsWith('.jpg') ? {} : asset(name) };
+    return { data: name === 'cosmos-names.json' ? names : ['cosmos-motion.json', 'cosmos-figures.json', 'cosmos-star-colour.json'].includes(name) ? JSON.parse(asset(name)) : name.endsWith('.json') ? structuredClone(meta) : name.endsWith('.jpg') ? {} : asset(name) };
   } };
 }
 export const start = async (options = {}) => { const p = page(options); if (options.context2d) p.$('cosmosFigures').getContext = () => options.context2d; const k = kit(options); const runtime = runtimeOf(options.fail); const app = await startCosmos({ doc: p.doc, win: p.win, runtime, loadScene: k.loadScene, storage: p.storage }); return { p, k, runtime, app }; };

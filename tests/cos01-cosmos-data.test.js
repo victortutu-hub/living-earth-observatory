@@ -220,7 +220,7 @@ describe('COS-01: the tool refuses', () => {
 describe('COS-01: nothing visible', () => {
   it('no page and no other module imports the reader, and it holds no address, DOM or three.js', () => {
     const source = fs.readFileSync(path.join(ROOT, 'src/cosmos/cosmos-data.js'), 'utf8');
-    expect(source).not.toMatch(/https?:|\bdocument\b|\bwindow\b|\bfetch\(|^import /m);
+    expect(source).not.toMatch(/https?:|\bdocument\b|\bwindow\b|\bfetch\(/); expect(source.match(/^import .*$/gm)).toEqual(["import { colourChoice, temperatureDoubt } from './cosmos-colour.js';"]); // COS-V2-17b: only the pure colour rule
     const files = [...fs.readdirSync(ROOT).filter((f) => f.endsWith('.html') && f !== 'living-cosmos-v2.html'), /* COS-V2-15: the local v2 page names every module it loads in its head (modulepreload) */ ...fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).map((f) => path.join('src', f)).filter((f) => f.endsWith('.js') && !f.includes('cosmos'))];
     expect(files.filter((f) => fs.readFileSync(path.join(ROOT, f), 'utf8').includes('cosmos-data'))).toEqual([]);
   });

@@ -44,6 +44,7 @@ docs/*
 !docs/cosmos-v2-constellations.md
 !docs/cosmos-v2-colour.md
 !docs/cosmos-v2-diagram.md
+!docs/cosmos-v2-doubtful-distances.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/

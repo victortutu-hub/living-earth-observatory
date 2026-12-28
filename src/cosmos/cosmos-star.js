@@ -72,21 +72,26 @@ export function disputedDistance(entry) {
   return `Distance disputed: ${o.source} gives ${pc.toFixed(1)} pc (parallax ${o.parallaxMas.toFixed(2)} ± ${o.errorMas.toFixed(2)} mas${o.ruwe ? `, RUWE ${o.ruwe.toFixed(1)}` : ''}), ${d.sigma.toFixed(1)} σ from the value used here. A known multiple star: one record is kept by a fixed rule.`;
 }
 
+/** COS-V2-17b: why the temperature from the colour is not to be trusted (cosmos-colour.js temperatureDoubt). */
+const DOUBTED = Object.freeze({ luminous: 'this one is far more luminous', hot: 'this one is hot and more luminous', red: 'for a star this red B−V hardly changes with the temperature', distance: 'without a brightness it is not known what kind of star it is' });
 /** Everything the panel shows. star: cosmos-data.js; entry: its names and planets, or null; i: its index (0 is the nearest). */
 export function starFacts(star, entry, i, relation, gaia = { id: null, state: null }) {
   const title = starTitle(entry); const type = starType(star, relation); const distance = formatDistance(star);
   const bV = star.colorSource === 'bV';
-  const colour = star.bpRp !== null ? { value: star.bpRp.toFixed(3), index: 'BP−RP' } : bV && entry ? { value: entry.bV.toFixed(3), index: 'B−V' } : { value: bV ? '…' : 'not measured', index: bV ? 'B−V' : 'BP−RP' };
+  const own = star.bV ?? null; // COS-V2-17b: B-V in place of a BP-RP that cannot be used
+  const colour = own !== null ? { value: own.toFixed(3), index: 'B−V' } : star.bpRp !== null ? { value: star.bpRp.toFixed(3), index: 'BP−RP' } : bV && entry ? { value: entry.bV.toFixed(3), index: 'B−V' } : { value: bV ? '…' : 'not measured', index: bV ? 'B−V' : 'BP−RP' };
   const fromGaia = star.teffSource === 'Gaia DR4 teff' ? star.teff : null;
-  const temperature = star.colorTeff !== null
-    ? { value: `${thousands(Math.round(star.colorTeff / 10) * 10)} K`, source: `from ${colour.index} (Mamajek’s dwarf sequence)` }
+  const why = own === null ? '' : star.notUsed === 'bright' ? ` · Gaia’s BP−RP ${star.bpRp.toFixed(3)} is not used: the star is too bright for it` : star.notUsed === 'range' ? ` · Gaia’s BP−RP ${star.bpRp.toFixed(3)} is not used: it is outside the table` : '';
+  const doubt = own === null ? null : star.tempDoubt ?? null; const round = (t) => `${thousands(Math.round(t / 10) * 10)} K`;
+  const temperature = doubt ? { value: 'uncertain', source: `an ordinary star of this B−V has about ${round(star.colorTeff)}; ${DOUBTED[doubt]}${why}` } : star.colorTeff !== null
+    ? { value: `${thousands(Math.round(star.colorTeff / 10) * 10)} K`, source: `from ${colour.index} (Mamajek’s dwarf sequence)${why}` }
     : { value: 'not from the colour', source: star.colorLabel ?? '' };
   return {
     i, kind: title?.kind ?? null, also: title ? otherNames(entry, title) : [], ...(title ? { title: title.text, subtitle: null, note: null } : nameless(star, gaia)),
     gaiaId: entry?.gaiaDr4 ?? gaia.id,
     type, nearest: i === 0, distance, lightYears: formatLightYears(star.dist50), colour,
-    temperature: { ...temperature, kelvin: star.colorTeff, gaia: fromGaia === null ? null : `${thousands(fromGaia)} K` },
-    warning: star.teffConflict ? `The two temperatures disagree by more than 25 %: ${temperature.value} from the colour, ${thousands(fromGaia)} K from Gaia DR4. Neither is certain.` : null,
+    temperature: { ...temperature, kelvin: doubt ? null : star.colorTeff, gaia: fromGaia === null ? null : `${thousands(fromGaia)} K` },
+    warning: star.teffConflict && !doubt ? `The two temperatures disagree by more than 25 %: ${temperature.value} from the colour, ${thousands(fromGaia)} K from Gaia DR4. Neither is certain.` : null,
     distanceDisputed: disputedDistance(entry),
     source: star.source, together: Boolean(entry?.combinedLight), onDiagram: star.bpRp !== null && star.absG !== null,
     planets: (entry?.planets || []).map(planetLine), hostMatch: entry?.planets?.length ? HOST_MATCH[entry.hostMatch] ?? entry.hostMatch : null,

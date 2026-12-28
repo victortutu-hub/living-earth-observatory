@@ -159,8 +159,9 @@ export function planRanges(blocks, have, wants) {
  * onLight(block, bytes) and onRecords(block, fromStar, bytes) receive what arrives. onNote(text) is told, once, when the server
  * does not honour Range (the answer to a range is the whole pack): from then on whole packs are loaded, each once.
  * COS-V2-15: known() -> 'range' | 'whole' | null: what is already known of the server (the app asks once, at the start, and stops the answer).
+ * COS-V2-17b: room() is awaited before what came is delivered: several answers in one frame are read one after the other, the page drawing between them.
  */
-export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRecords, onNote = () => {}, concurrency = 6, known = () => null }) {
+export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRecords, onNote = () => {}, concurrency = 6, known = () => null, room = null }) {
   const blocks = index.blocks;
   const have = blocks.map(() => ({ stars: 0, light: false }));
   const whole = new Map(); // pack -> Uint8Array (a pack loaded whole)
@@ -196,7 +197,7 @@ export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRe
     const buf = await fetchRange(index.packs[r.pack].file, r.start, r.end); stats.requests += 1; stats.rangeRequests += 1; stats.bodyBytes += buf.byteLength;
     const asked = r.end - r.start;
     // A range that is the whole pack says nothing about the server: the mode is decided by the next one.
-    if (buf.byteLength === asked) { if (mode === 'unknown' && asked !== index.packs[r.pack].bytes) mode = 'range'; deliver(r, new Uint8Array(buf)); return; }
+    if (buf.byteLength === asked) { if (mode === 'unknown' && asked !== index.packs[r.pack].bytes) mode = 'range'; if (room) await room(); deliver(r, new Uint8Array(buf)); return; }
     if (buf.byteLength === index.packs[r.pack].bytes) {
       // The server ignored Range: what came is the whole pack. Keep it; from now on whole packs, each once.
       if (mode !== 'whole') { mode = 'whole'; onNote(`the server does not answer HTTP Range requests with 206 (a range of ${asked} bytes of ${index.packs[r.pack].file} came back as the whole file, ${buf.byteLength} bytes): loading whole packs instead`); }
@@ -267,13 +268,14 @@ export function levelStarSink(index, out, tables, colourOfBV = null, { dust = tr
   if (camera && !dust) throw new Error('levelStarSink: the camera line starts from the stars as observed (dust: true)');
   const x0Of = camera ? createIntrinsicX0() : null;
   if (camera && !out.dustAttr) out.dustAttr = new Float32Array(first * DUST_ATTR);
-  /** One star (its number k in the set, fromStar + i in the block) from record i of bytes. */
-  const putOne = (b, blk, n, bytes, i) => {
+  out.lacking ??= new Set(); // COS-V2-17b: the stars here with a measurement missing (select.js missingOf), for their rings: found as they come, not looked for among a million
+  /** One star (its number k in the set, fromStar + i in the block) from record i of bytes. held: only its place is held (putSome). */
+  const putOne = (b, blk, n, bytes, i, held = false) => {
     const k = firsts[b] + n; const [x, y, z, c, m, e, a, f] = recordAt(bytes, i);
     putStar(out, k, tables, blk.center, blk.half, x, y, z, c, m, e);
     if (colourOfBV && bvOf[b] !== null) putColourBV(out, k, bvOf[b].get(n), colourOfBV);
     out.dust[k * DUST_STRIDE] = a; out.dust[k * DUST_STRIDE + 1] = f; out.dust[k * DUST_STRIDE + 2] = c;
-    if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
+    if (!held && (out.absG[k] >= 90 || out.colour[k * 4 + 3] === 0)) out.lacking.add(k); if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
     if (camera) {
       const absG = decodeLinear(m, BYTE.absG); const ag = decodeAg(a); const has = absG !== null && ag !== null;
       const coloured = has && c !== BYTE.missing; const x0 = has ? (x0Of(c, a, absG) ?? camera.typical(absG - ag)) : 0;
@@ -296,7 +298,7 @@ export function levelStarSink(index, out, tables, colourOfBV = null, { dust = tr
      */
     putSome(b, bits, records, kept = 0) {
       const blk = index.blocks[b]; const none = new Uint8Array(RECORD_BYTES).fill(255); for (let a = 0; a < 3; a += 1) if (blk.center[a] < 0) { none[2 * a] = 0; none[2 * a + 1] = 0; } none[10] = 0; let i = 0;
-      for (let n = 0; n < blk.count; n += 1) { if (bits[n >> 3] & (1 << (n & 7))) { putOne(b, blk, n, records, i); i += 1; } else if (n >= kept) putOne(b, blk, n, none, 0); }
+      for (let n = 0; n < blk.count; n += 1) { if (bits[n >> 3] & (1 << (n & 7))) { putOne(b, blk, n, records, i); i += 1; } else if (n >= kept) putOne(b, blk, n, none, 0, true); }
       if (i * RECORD_BYTES !== records.byteLength) throw new Error(`cube ${b}: ${records.byteLength} bytes of records for ${i} stars`); return { first: firsts[b], count: blk.count };
     },
   };

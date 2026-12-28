@@ -4,7 +4,7 @@
 // Cosmos v2, COS-V2-10). The places of the data are parameters (urls): the probe passes its own, the app those of its config.
 import { createRequestRuntime } from '../../core/runtime/request-runtime.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
-import { starColour } from '../../cosmos/cosmos-colour.js';
+import { atTableEnd, starColour } from '../../cosmos/cosmos-colour.js';
 import { frameStats } from './math.js';
 import { starArrays, starTables } from './tiles.js';
 import { createLodRenderer } from './lod.js';
@@ -13,16 +13,17 @@ import { levelsOf } from './lod-math.js';
 import { FLUX_LIGHT_FORMAT, FLUX_PER_LEVEL, decodeFluxLight } from './light.js';
 import { createLevelLoader, decodeLight, levelStarSink, summaryOf, wantOf } from './levels.js';
 import { createTierStars } from './tier-stars.js';
+import { createTurns } from './turns.js';
 import { CAMERA_PATH_APPROXIMATE, CAMERA_PATH_ERROR_WORDS, GRID_FORMAT, GRID_HALF, GRID_SIZE, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './dust-grid.js';
 
 /** No cache: every answer is read again (as cosmos-app.js). */
 export const NO_CACHE = Object.freeze({ get: async () => null, set: async (key, value, meta = {}) => ({ key, value, storedAt: Date.now(), ...meta }), touch: async () => null });
 export const WARM_FRAMES = 10; export const GPU_FRAMES = 20;
 
-/** COS-02: the colour from BP-RP only (the relation of cosmos-meta.json), neutral without it; COS-V2-04: the Hipparcos stars (no BP-RP) from their B-V, through relationBV, as the app does. */
+/** COS-02: the colour from BP-RP only (the relation of cosmos-meta.json), neutral without it; COS-V2-04: the Hipparcos stars (no BP-RP) from their B-V, through relationBV, as the app does. COS-V2-17b: beyond an end of the table the colour of that end; grey only without a colour. */
 export function coloursOf(cosmosMeta) {
   const points = cosmosMeta.temperature.relation.points; const pointsBV = cosmosMeta.temperature.relationBV.points;
-  return { colourOf: (bpRp) => starColour(relationTeff(points, bpRp)), colourOfBV: (bV) => starColour(relationTeff(pointsBV, bV)) };
+  return { colourOf: (bpRp) => starColour(relationTeff(points, atTableEnd(points, bpRp))), colourOfBV: (bV) => starColour(relationTeff(pointsBV, atTableEnd(pointsBV, bV))) };
 }
 /** A getter over the shared request runtime (no cache): (key, url, responseType, fetchOptions) -> the data. */
 export const getter = (runtime, prefix = 'cosmos-probe-lod') => async (key, url, responseType, fetchOptions = {}) => (await runtime.fetchResource({ key: `${prefix}:${key}`, url: url.href, responseType, ttl: 0, staleTtl: 0, timeout: 300_000, retries: 1, fetchOptions })).data;
@@ -86,8 +87,9 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   r.setTiles(stars, { summaries, reference: false, loaded: index.blocks.map(() => 0) });
   const fetchRange = app?.range ?? ((file, start, end) => get(`levels:${file}:${start}-${end}`, new URL(file, urls.levels), 'arrayBuffer', { headers: { Range: `bytes=${start}-${end - 1}` }, cache: 'no-store' }));
   const fetchWhole = (file) => get(`levels:${file}:whole`, new URL(file, urls.levels), 'arrayBuffer', app ? {} : { cache: 'no-store' });
+  const turns = createTurns({ ms: 6 }); // COS-V2-17b: for as long as the page is there
   const loader = createLevelLoader({
-    index, fetchRange, fetchWhole, known: app?.known,
+    index, fetchRange, fetchWhole, known: app?.known, room: app ? () => turns.pause() : null,
     onLight: (b, bytes) => {
       if (physical) return;
       const blk = index.blocks[b];

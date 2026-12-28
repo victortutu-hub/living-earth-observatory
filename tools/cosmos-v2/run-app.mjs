@@ -27,7 +27,7 @@ const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 2
 /** COS-V2-11: exported (tools/cosmos-v2/run-background.mjs); profile: the folder of its own Edge profile. */
 export async function openEdge(profile = path.join(OUT, 'profile-edge')) {
   const start = () => spawn(EDGE, [`--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-component-update', '--window-size=1960,1240',
-    '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
+    ...(process.argv.includes('--vsync') ? [] : ['--disable-gpu-vsync', '--disable-frame-rate-limit']), /* COS-V2-17b: --vsync: as a visitor has it */ '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
   let proc = start(); let target = null; // an Edge of the run before, still closing on this profile, takes the new one with it: started again
   for (let k = 0; k < 60 && !target; k += 1) { await sleep(500); if (proc.exitCode !== null) { proc = start(); continue; } try { target = (await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json()).find((t) => t.type === 'page'); } catch (_) { /* not up yet */ } }
   if (!target) { proc.kill(); throw new Error('edge: no DevTools page'); }

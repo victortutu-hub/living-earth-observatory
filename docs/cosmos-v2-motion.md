@@ -66,6 +66,26 @@ gave the same picture byte for byte; `cloud` the same light to 9 digits, but not
 
 By name, by the synonyms of v1, by HIP number and by Gaia DR4 number. The names cover the stars within 100 pc; farther stars are found by their Gaia number. A pick opens the panel; only its button moves the camera.
 
+## The long frames (COS-V2-17b)
+
+Thirty flights recorded in Edge (`run-trace.mjs`: a performance trace and the profile of the processor), WebGPU, 1920 × 1080, frames not held to the screen; every frame above 33 ms tied to what ran in it.
+
+| Cause | Frames over 33 ms, before | Over 50 ms, before | Longest | What was done |
+| --- | --- | --- | --- | --- |
+| Stars that arrive: the law of the dust turned around for each new colour | 35 | 15 | 156 ms | the same root in some 7 steps instead of 40 (ten times faster, the same numbers); several answers in one frame are read one after the other |
+| The rings of stars with a measurement missing, looked for among a million | 19 | 15 | 174 ms | known as the stars arrive (`stars.lacking`) |
+| The diagram prepared at its first opening | 6 | 6 | 296 ms | in slices of 5 ms (`engine/turns.js`) |
+| The weights of the background at a change of depths | 1 | 1 | 76 ms | a plain loop |
+| The browser and the GPU: waiting for the next picture of the screen, shaders, layout | 16 | 4 | 101 ms | not ours |
+| Clearing of memory, and other | 6 | 1 | 53 ms | — |
+
+After: 12 frames over 33 ms and 2 over 50 (55 and 52 ms), both waiting for the GPU or in the browser itself, without work of ours.
+
+**With the screen (60 Hz), as a visitor has it** (`run-frames.mjs --vsync`, 8 kinds of flight): every frame in time, but for one in some runs (33 ms, on the way back to the sky). Before: up to 100 ms at the first opening of the diagram.
+
+**As fast as the page can**, 95 % of the frames within 5–12 ms on WebGPU. Single ones of 50 to 330 ms are left there: the page gives out frames faster than the GPU ends them, the queue fills up and the browser holds the page. A limit of 12 frames under way took them away (none above 60 ms), but the browser then leaves
+out whole intervals and 95 % rise to 21 ms with 300 pc on; so it is not built in. On WebGL2 such a limit is there since COS-V2-16b: 6–20 ms. Not measured: screens of 120 Hz and more.
+
 ## Tools
 
 `run-motion.mjs --part <times | profile | writes | samelight | flights | film | look | ui | opening | phone>`: captures in `tmp/cos-v2-14/`, numbers in `tmp/cos-v2-14/run/`. `build-gaia-index.py` builds the index of

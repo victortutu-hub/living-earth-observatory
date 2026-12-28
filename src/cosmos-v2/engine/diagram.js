@@ -59,11 +59,19 @@ export const wayLook = (t) => ({ hand: smooth(0, HAND, t), field: 1 - smooth(0, 
 /** How far a star has come: v1's flightProgress of its magnitude at the camera. The light goes with it, in even steps of magnitude. */
 export const wayOf = (t, mag) => (t <= 0 ? 0 : t >= 1 ? 1 : flightProgress(t, mag)); export { FLIGHT, flightDelay };
 /**
+ * COS-V2-17b: the light of a star on its way (flux): from the light it has in the picture of the sky to the equal one, in even steps of magnitude. One that the picture of the sky
+ * does not draw (the Sun with the camera at the Sun; sky: 0) starts from nothing and grows evenly. One outside the frame or behind the camera starts from the light it would have in it (outside),
+ * but at most from the equal one. So never more than the greater of the light drawn in the sky and the equal one.
+ */
+export const lightOnWay = (sky, equal, e, outside = 0) => { const from = sky > 0 ? sky : Math.min(outside, equal); return from > 0 ? Math.exp(Math.log(from) + (Math.log(equal) - Math.log(from)) * e) : equal * e; };
+/** Nearer to the camera than this (pc) a star has no direction, nor is it drawn in the sky (lod.js: the Sun): it comes out at its place on the diagram. */
+export const AT_EYE_PC = 1e-3;
+/**
  * Where a star is on the screen (-1..1) at a moment of the way. eye: its place before the camera [x, y, z] (z < 0 in front), to: its place on the diagram, fx, fy: the
  * projection. It keeps its depth, so in front of the camera it goes straight on the screen; one behind the camera comes past it. Null while behind.
  */
 export function onTheWay(eye, to, e, fx, fy) {
-  const d = Math.max(1e-3, Math.abs(eye[2])); const z = eye[2] + (-d - eye[2]) * e; if (z > -1e-4) return null; const at = (v, n, f) => v + ((n * d) / f - v) * e;
+  const d = Math.max(Math.hypot(...eye) < AT_EYE_PC ? 1 : 1e-3, Math.abs(eye[2])); const z = eye[2] + (-d - eye[2]) * e; if (z > -1e-4) return null; const at = (v, n, f) => v + ((n * d) / f - v) * e;
   return { x: (at(eye[0], to.x, fx) * fx) / -z, y: (at(eye[1], to.y, fy) * fy) / -z };
 }
 /** The clock: t goes to `target` in WAY_MS for the whole way; stop() rests where it is; set(t) from the slider. */

@@ -451,10 +451,12 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     blobCache.clear(); clipCache.clear();
   }
   /** The stars of [first, first + count) inside the tiers that are on, as runs of consecutive stars. */
+  const TIERS_SQ = TIERS_PC.map((pc) => pc * pc); // COS-V2-17b: by the square of the distance (Math.hypot held a frame of a million stars for 30 to 100 ms)
+  const inTiersOn = (k) => { const p = starsRef.position; const x = p[k * 3]; const y = p[k * 3 + 1]; const z = p[k * 3 + 2]; return tierOn[tierOfDistance(x * x + y * y + z * z, TIERS_SQ)]; };
   function keptRuns(first, count, block) {
-    const out = []; let start = -1; const p = starsRef.position;
+    const out = []; let start = -1;
     for (let k = first; k < first + count; k += 1) {
-      const keep = tierOn[tierOfDistance(Math.hypot(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]))];
+      const keep = inTiersOn(k);
       if (keep && start < 0) start = k;
       if (!keep && start >= 0) { out.push({ first: start, count: k - start, block }); start = -1; }
     }
@@ -792,6 +794,13 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       }
       return list;
     },
+    /** COS-V2-17b: the same parts, those cut by the edge of a tier whole (cut: true, their stars to be asked by inTiersOn): for the few stars that are looked for. */
+    drawnBlocks() {
+      const list = full?.mesh.visible ? [{ first: 0, count: totalStars, cut: false }] : [];
+      for (const b of blocks) if (b.mesh.visible && b.geometry.instanceCount > 0) list.push({ first: b.first, count: b.geometry.instanceCount, block: b.index, cut: Boolean(shells) && cutBlocks.has(b.index) });
+      return list;
+    },
+    inTiersOn,
     viewProjection() { return new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements.slice(); },
     get leafCount() { return leaves.length; },
     setCamera(v) {
@@ -813,7 +822,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     setLoaded, dustArrived, setDustShare, get dustPending() { return dustPending; }, get dustShare() { return dustShare; },
     setSkyOn(on) { uSkyOn.value = on ? 1 : 0; for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = on; },
     /** COS-V2-17: what the flight to the diagram is drawn with (diagram-stars.js), and what of the sky stays behind. */
-    get stage() { return { THREE, scene, focusScene, camera, renderer, post, uViewport, uDpr, quad: { position: quadPos, index: quadIndex } }; }, setSkyLeft(field, handed) { uField.value = field; uHanded.value = handed; setStarsOn(field > 0 || handed > 0); for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = field > 0 && uSkyOn.value === 1; }, get skyLeft() { return [uField.value, uHanded.value]; },
+    get stage() { return { THREE, scene, focusScene, camera, renderer, post, uViewport, uDpr, quad: { position: quadPos, index: quadIndex }, starAg: dustGpu ? (k) => dustGpu.starNodes(k, uDustOn, vec4(1), uDustShare).ag : null }; }, setSkyLeft(field, handed) { uField.value = field; uHanded.value = handed; setStarsOn(field > 0 || handed > 0); for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = field > 0 && uSkyOn.value === 1; }, get skyLeft() { return [uField.value, uHanded.value]; },
     /** COS-V2-12b, for the times only: the conversion for the screen (and the glow) left out. */
     setPresentOn(on) { presentOn = on; },
     get skyOn() { return uSkyOn.value === 1; },

@@ -18,7 +18,7 @@
 // COS-06g: the sky from Earth (the Sun as the host, by the same rules) and the figures of the constellations (INTERPRETIVE), which
 // follow their stars in time; cosmos-figures.json is asked for only when the figures are first shown.
 import { createRequestRuntime } from '../core/runtime/request-runtime.js';
-import { createCosmosData, relationTeff } from './cosmos-data.js';
+import { createCosmosData, relationTeff, starColoursOf } from './cosmos-data.js';
 import { LEGEND, RAMP, legendGradient, legendPosition, rampGradient, starColour } from './cosmos-colour.js';
 import { FOV_DEG, cameraPosition, createCameraControl, direction, finalView, ringEdgeFade } from './cosmos-camera.js';
 import { MAP_TEXT, SKY_VIEW, apparentMagnitude, brightestFrom, createSkyLook, earthTexts, entryPose, formatMagnitude, formatSkyDistance, lookToward, skyTexts, sunMagnitudeFrom } from './cosmos-sky-view.js';
@@ -118,14 +118,15 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
 
   // ---- The first set, then the scene.
   const showInterface = () => body.classList.remove('is-starting', 'is-opening');
-  let meta; let data = null; let kit;
+  let meta; let data = null; let kit; let starColours = null;
   try {
-    let bytes;
-    [meta, kit, bytes] = await Promise.all([
-      request('meta', 'cosmos-meta.json', 'json'), loadScene(), request(plan.first, `${plan.first}.bin`, 'arrayBuffer'),
+    let bytes; let colours;
+    [meta, kit, bytes, colours] = await Promise.all([
+      request('meta', 'cosmos-meta.json', 'json'), loadScene(), request(plan.first, `${plan.first}.bin`, 'arrayBuffer'), request('star-colour', 'cosmos-star-colour.json', 'json').catch((error) => { if (!destroyed) win.console?.warn(`cosmos: the B−V of the brightest stars could not be loaded (${error.message}); they keep the colour of Gaia`); return null; }),
     ]);
     if (destroyed) return api;
-    data = createCosmosData(meta, bytes, null, plan.first);
+    starColours = colours && starColoursOf(meta, colours); // COS-V2-17b
+    data = createCosmosData(meta, bytes, null, plan.first, starColours);
     scene = kit.createCosmosScene({ canvas, width: win.innerWidth, height: win.innerHeight, dpr: Math.min(win.devicePixelRatio || 1, 2), bloom: !small, sun: meta.sun });
   } catch (error) {
     if (destroyed) return api;
@@ -894,7 +895,7 @@ export async function startCosmos({ doc = document, win = window, runtime = crea
   async function loadAll() {
     const bytes = await request(SET_ALL, `${SET_ALL}.bin`, 'arrayBuffer');
     if (destroyed) return;
-    const all = createCosmosData(meta, bytes, null, SET_ALL);
+    const all = createCosmosData(meta, bytes, null, SET_ALL, starColours);
     const next = kit.createStarArrays(all.starCount());
     for (let i = 0; i < next.count; i += SLICE) {
       kit.fillStarArrays(next, all, i, Math.min(next.count, i + SLICE));

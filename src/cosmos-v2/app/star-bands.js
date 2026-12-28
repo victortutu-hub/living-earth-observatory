@@ -11,6 +11,7 @@ import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { otherNames, starTitle } from '../../cosmos/cosmos-names.js';
 import { HOST_MATCH, disputedDistance, formatDistance, formatPeriod } from '../../cosmos/cosmos-star.js';
 import { GALAXY_WARNING, escapeText, publishedText } from '../../cosmos/cosmos-motion.js';
+import { beyondTable } from '../../cosmos/cosmos-colour.js';
 import { LY_PER_PC, decimalYear, yearWords } from './rings.js';
 
 const thousands = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -97,6 +98,7 @@ export function distanceOf(raw) {
   return { dist50: 1000 / p, dist16: ok ? 1000 / (p + e) : null, dist84: ok ? 1000 / (p - e) : null, ...(e !== null && e >= p ? { atLeast: 1000 / (p + e) } : {}) };
 }
 
+const minus = (text) => text.replace('-', '−');
 /**
  * COS-V2-17: the temperature from the colour, by the rule of engine/tiles.js (colourChoice, temperatureDoubt): { kelvin (null: none, or uncertain), ordinary (that of an ordinary star of this
  * colour, null outside the table), doubt (why it is uncertain, or null), from: 'bpRp' | 'bV' | null, colour, corrected (the colour without the dust, null: not corrected), unused (Gaia's colour,
@@ -108,7 +110,7 @@ export function temperatureOf({ raw, dust, absG, entry, bV, relations, incomplet
   let corrected = pick.from === 'bpRp' && dust && dust.ag !== null ? intrinsicOf(pick.colour, dust.ag, absG).x0 : null; let t = relationTeff(relations[pick.from].points, corrected ?? pick.colour);
   if (t === null && pick.from === 'bpRp' && hip !== null && relationTeff(relations.bV.points, hip) !== null) { pick = { from: 'bV', colour: hip, why: 'range' }; corrected = null; t = relationTeff(relations.bV.points, hip); } // blue enough to leave the table once the dust is taken away
   const { from, colour } = pick; const used = corrected ?? colour; const common = { from, colour, corrected, unused: from === 'bV' ? raw.bpRp : null, whyUnused: pick.why, warning: null };
-  if (t === null) { const [a, b] = from === 'bpRp' ? relations.bpRp.rangeBpRp : [relations.bV.points[0][0], relations.bV.points.at(-1)[0]]; return { ...common, kelvin: null, ordinary: null, doubt: null, why: `its colour (${from === 'bpRp' ? 'BP−RP' : 'B−V'} ${used.toFixed(2)}${corrected === null ? '' : ' without the dust'}) is outside the relation between colour and temperature (${a} to ${b})` }; }
+  if (t === null) { const [a, b] = from === 'bpRp' ? relations.bpRp.rangeBpRp : [relations.bV.points[0][0], relations.bV.points.at(-1)[0]]; const beyond = beyondTable(relations[from].points, used); return { ...common, kelvin: null, ordinary: null, doubt: null, beyond, why: `its colour (${from === 'bpRp' ? 'BP−RP' : 'B−V'} ${minus(used.toFixed(2))}${corrected === null ? '' : ' without the dust'}) is beyond the table of colours and temperatures, which ends at ${minus(String(beyond === 'redder' ? b : a))}, so no temperature is given. It is drawn with the colour of that end` }; }
   const doubt = temperatureDoubt({ from, colour: used, absG: m }); const rows = { colour, name: from === 'bpRp' ? 'BP−RP' : 'B−V', ag: corrected === null ? null : dust.ag, absG, points: relations[from].points, used };
   const warning = from === 'bV' && incomplete && /^V-I /.test(incomplete.reason ?? '') && Number.isFinite(entry?.vI) ? `Its other colour (V−I ${entry.vI}) is that of a far redder, cooler star: this temperature is not reliable.` : null;
   return { ...common, kelvin: doubt ? null : t, ordinary: t, doubt, warning, rows };
@@ -127,7 +129,7 @@ function lightBand({ temperature: t, spectrum, spectraMeta, v1, v1Meta, entry, m
     const colour = t.from === 'bpRp' ? `its colour (BP−RP ${t.colour.toFixed(3)}${t.corrected === null ? ', not corrected for dust' : t.corrected.toFixed(3) === t.colour.toFixed(3) ? ', corrected for dust: it changes by less than 0.001' : `, ${t.corrected.toFixed(3)} once the dust is taken away`})` : `its colour (B−V ${t.colour} of Hipparcos, not corrected for dust)`;
     const said = t.doubt ? { strong: 'Temperature uncertain', text: `: an ordinary star of its colour has about ${kelvin(t.ordinary)}, computed from ${colour}. ${DOUBT_WORDS[t.doubt]}.` } : { strong: kelvin(t.kelvin), text: ` computed from ${colour}.` };
     lines.push({ ...said, how: [derive('temperature', temperatureRows({ ...t.rows, source: t.from === 'bpRp' ? (away?.colourSource ?? source) : 'Hipparcos (ESA 1997)', citation: `the table of Mamajek${(/, version [\d.]+/.exec(relations.citation) ?? [''])[0]}` }), t.doubt ? { title: 'Temperature of an ordinary star of this colour' } : {})] });
-  } else lines.push({ strong: 'No temperature', text: `: ${t.why}.` });
+  } else lines.push({ strong: t.beyond ? `${t.beyond === 'redder' ? 'Redder' : 'Bluer'} than our table` : 'No temperature', text: `: ${t.why}.` });
   if (t.unused !== null) lines.push({ text: t.whyUnused === 'bright' ? `Gaia’s colour (BP−RP ${t.unused.toFixed(3)}) is not used: for stars brighter than G ${COLOUR_RULE.gBpRp} it is off, their light saturates Gaia’s detectors.` : `Gaia’s colour (BP−RP ${t.unused.toFixed(3)}) is not used: the table of temperatures does not reach a colour this blue.`, tone: 'note' });
   if (t.warning) lines.push({ text: t.warning, tone: 'warn' });
   if (gaia !== null) lines.push({ text: `Gaia’s own estimate: ${thousands(gaia)} K${t.kelvin !== null && t.kelvin < COOL_K ? ' (unreliable for a star this cool)' : ''}.${t.kelvin !== null && Math.abs(gaia / t.kelvin - 1) > 0.25 ? ' The two differ by more than 25 %.' : ''}` });

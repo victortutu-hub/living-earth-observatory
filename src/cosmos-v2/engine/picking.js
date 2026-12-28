@@ -23,7 +23,7 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   function drawRings() {
     const ctx = layer.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
     if (!certainty) { state.rings = []; return; }
-    const marks = ringMarks({ stars, ranges: r.drawnRanges(), vp: r.viewProjection(), width, height, nonGaia });
+    const marks = ringMarks({ stars, ranges: r.drawnBlocks(), keeps: r.inTiersOn, vp: r.viewProjection(), width, height, nonGaia });
     ctx.strokeStyle = RING_ANNOTATION.colour; ctx.lineWidth = RING_ANNOTATION.lineWidthPx;
     for (const m of marks) { ctx.beginPath(); ctx.arc(m.x, m.y, RING_ANNOTATION.radiusPx, 0, 2 * Math.PI); ctx.stroke(); }
     state.rings = marks;
@@ -78,7 +78,7 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   function keyOf(key) {
     const e = (nonGaia ?? []).find((x) => x.key === key); if (!e) return null;
     const k = stars.blocks[e.block].first + e.index;
-    return r.drawnRanges().some((p) => k >= p.first && k < p.first + p.count) ? k : null;
+    return r.drawnBlocks().some((p) => k >= p.first && k < p.first + p.count && (!p.cut || r.inTiersOn(k))) ? k : null;
   }
   /** For the runner: a point of the screen with no clickable star (PICK_MAX_MAG) within PICK_RADIUS_PX (a click there clears), or null. */
   function emptySpot() {
