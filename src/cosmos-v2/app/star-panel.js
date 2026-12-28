@@ -91,7 +91,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
   }
   function bandElement(b) {
     const text = el('div', { class: 'cv2-band-text' });
-    for (const l of b.lines) { const p = el('p', l.tone ? { class: `cv2-tone-${l.tone}` } : {}); if (l.mark) p.append(el('span', { class: 'cv2-disputed' }, l.mark), ' '); if (l.strong) p.append(el('strong', {}, l.strong)); p.append(l.mark ? l.text.replace(`${l.mark}: `, '') : l.text); if (l.measured) p.append(' ', el('span', { class: 'cv2-measured' }, l.measured)); text.append(p); if (l.how) text.append(...howElements(l.how)); }
+    for (const l of b.lines) { const p = el('p', l.tone ? { class: `cv2-tone-${l.tone}` } : {}); if (l.mark) p.append(el('span', { class: 'cv2-disputed' }, l.mark), ' '); if (l.strong) p.append(el('strong', {}, l.strong)); p.append(l.mark ? l.text.replace(`${l.mark}: `, '') : l.text); if (l.measured) p.append(' ', el('span', { class: 'cv2-measured' }, l.measured)); if (l.link) p.append(' ', el('a', { href: l.link.url, target: '_blank', rel: 'noopener' }, l.link.text)); text.append(p); if (l.how) text.append(...howElements(l.how)); }
     return el('section', { class: 'cv2-band', 'data-band': b.id, 'data-certainty': b.certainty }, el('h3', { class: 'cv2-caps' }, `${b.title} · ${b.heading}`), strip(b, model), text);
   }
   function rawTable() {

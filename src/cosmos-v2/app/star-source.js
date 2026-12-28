@@ -11,8 +11,10 @@ export const GAIA_INDEX_FORMAT = 'luminomorphism.cosmos-v2-gaia-index/1';
 export function gaiaNumberOf(text) { const m = /^\s*(?:gaia\s*(?:dr4)?\s*)?(\d{8,19})\s*$/i.exec(text ?? ''); return m && BigInt(m[1]) > 0n ? BigInt(m[1]).toString() : null; }
 
 /** get(key, url, responseType, fetchOptions) -> data (engine/session.js getter); urls: { assets, starRaw, spectra, calspec, gaiaIndex }; levelsBuiltAt: of the level set drawn. COS-V2-16: matrix: ICRS -> galactic;
- *  nameOfStar(k): the entry of a star of a constellation that the names of v1 (100 pc) do not have, when the constellations have been read, or null. */
-export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incompleteOf, today = () => new Date(), matrix = null, nameOfStar = () => null }) {
+ *  nameOfStar(k): the entry of a star of a constellation that the names of v1 (100 pc) do not have, when the constellations have been read, or null.
+ *  COS-V2-16b: comparedOf(k): a promise of what the other catalogue gives where Gaia and Hipparcos disagree, or null; asked only for a star as bright as those of the constellations. */
+const COMPARED_G = 6.7; // the faintest star of a constellation: G 6.61
+export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incompleteOf, today = () => new Date(), matrix = null, nameOfStar = () => null, comparedOf = async () => null }) {
   let base = null; const metas = new Map();
   /** The files read once: the index of the raw values, the names, the relations of the colours. */
   const ready = () => {
@@ -65,11 +67,11 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incomple
     },
     /** The model of the panel (star-bands.js) of star k; facts: engine/select.js starFacts; sourceId: a promise or a string or null. */
     async model(k, facts, sourceId) {
-      const { rawMeta, entries, relations, kOf, sun } = await ready(); const raw = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const id = raw.origin < 3 ? await sourceId : null;
+      const { rawMeta, entries, relations, kOf, sun } = await ready(); const raw = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const id = raw.origin < 3 ? await sourceId : null; const compared = raw.g > COMPARED_G ? null : await comparedOf(k).catch((e) => ({ failed: e.message }));
       const entry = (raw.v1 === null ? null : entries.get(raw.v1)) ?? nameOfStar(k); const nonGaia = nonGaiaAt(k);
       const [v1, s] = await Promise.all([raw.v1 === null ? null : record('star-v1', new URL(rawMeta.v1.file, urls.starRaw), raw.v1 * V1_BYTES, V1_BYTES).then((b) => readV1(b)), spectrumOf(id, raw.origin < 3, raw.v1)]);
       const met = encounterOf(entry, rawMeta.v1.encounters); let companion = null; if (met && !met.own && matrix) { const c = kOf.get(met.encounter.i); const [a, b] = await Promise.all([record('star-raw', new URL(rawMeta.file, urls.starRaw), c * RAW_BYTES, RAW_BYTES), record('star-v1', new URL(rawMeta.v1.file, urls.starRaw), met.encounter.i * V1_BYTES, V1_BYTES)]); companion = { raw: readRaw(a), v1: readV1(b) }; }
-      return starModel({ facts, raw, rawMeta, sourceId: id, entry, nonGaia, v1, spectrum: s.spectrum, spectraMeta: s.meta, missingSpectrum: s.why, relations, encounters: rawMeta.v1.encounters, escape: rawMeta.v1.escape, incomplete: incompleteOf(nonGaia), today: today(), matrix, companion, sun });
+      return starModel({ facts, raw, rawMeta, sourceId: id, entry, nonGaia, v1, spectrum: s.spectrum, spectraMeta: s.meta, missingSpectrum: s.why, relations, encounters: rawMeta.v1.encounters, escape: rawMeta.v1.escape, incomplete: incompleteOf(nonGaia), today: today(), matrix, companion, sun, compared });
     },
     /** COS-V2-16: the model of a star of a constellation that is not among the stars of the page; make(what every panel needs) -> the input of starModel (away-star.js). */
     async away(make) { const { rawMeta, relations, sun } = await ready(); return starModel(make({ rawMeta, relations, sun, today: today(), matrix, encounters: [], escape: null })); },

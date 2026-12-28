@@ -52,7 +52,7 @@ describe('COS-V2-16 the light', () => {
     const f = figureOf(SMALL, SMALL.constellations[0], M); const w = Float32Array.from([1, 1, 1, 0, 1, 0]); const m = movedPoints(f, w); expect(m.map((x) => x.p).sort()).toEqual([0, 1, 2, 4]); expect(new Set(m.map((x) => x.p)).size).toBe(m.length); for (const { s, p } of m) expect(s.star.p).toContain(p);
   });
   it('the page takes out of the background exactly what it draws at its place', () => {
-    const main = text('src/cosmos-v2/app/main.js'); expect(main).toMatch(/figures\.retake\(after\); for \(const p of figures\.taken \?\? \[\]\) \{ before\[p\] = 0; after\[p\] = 0; \}/); const lod = text('src/cosmos-v2/engine/lod.js'); expect(lod).toMatch(/weight: select\(inf, float\(1\)\.sub\(uFigure\), uFigure\)/);
+    const main = text('src/cosmos-v2/app/main.js'); expect(main).toMatch(/now\.has\(p\) \? \[p, 0, 0\] : \[p, before\[p\], after\[p\]\]/); expect(main).toMatch(/new Set\(\[\.\.\.was, \.\.\.now\]\)/); const lod = text('src/cosmos-v2/engine/lod.js'); expect(lod).toMatch(/weight: select\(inf, float\(1\)\.sub\(uFigure\), uFigure\)/);
   });
 });
 

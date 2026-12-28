@@ -21,7 +21,7 @@ import { createStarGroups } from './star-groups.js';
 import { glide } from './glide.js';
 
 const { Fn, float, vec2, vec3, vec4, uniform, select, positionGeometry, modelViewMatrix, cameraProjectionMatrix, varying, attribute, instanceIndex,
-  exp, max, mix, dot, length, texture, atan, asin, clamp, normalize, positionWorld, cameraPosition, fract, pow } = THREE.TSL;
+  exp, max, mix, dot, length, texture, uint, atan, asin, clamp, normalize, positionWorld, cameraPosition, fract, pow } = THREE.TSL;
 const SUN = Object.freeze([0, 0, 0]);
 /**
  * COS-V2-09c: the lines camera -> octant centre of the summed light integrated again in one frame, at most (the rest keep the line of
@@ -306,24 +306,52 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     }
     if (skyStars.all !== all) throw new Error('the bright points: another number of them');
     if (n !== skyStars.n) { if (skyStars.n > 0) { [dir, colour, absG].forEach((arr, i) => { if (skyStars.kept[i].array !== arr) skyStars.kept[i].array.set(arr); skyStars.kept[i].needsUpdate = true; }); } skyStars.n = n; skyStars.geometry.instanceCount = n; }
-    const w = skyStars.weights.array; for (let i = 0; i < n; i += 1) { w[2 * i] = before ? before[i] : after[i]; w[2 * i + 1] = after[i]; } skyStars.weights.needsUpdate = true;
+    const w = skyStars.weights.array; for (let i = 0; i < n; i += 1) { w[2 * i] = before ? before[i] : after[i]; w[2 * i + 1] = after[i]; } skyStars.weights.clearUpdateRanges(); skyStars.weights.needsUpdate = true; skyWhole = true;
   }
+  /** COS-V2-16b: the weights of a few points: [[p, before, after]]. skyWhole: all of them are on their way to the GPU already (until the next image). */
+  let skyWhole = false;
+  function setSkyWeights(list) { if (!skyStars || !list.length) return; const a = skyStars.weights; for (const [p, before, after] of list) { a.array[2 * p] = before; a.array[2 * p + 1] = after; if (!skyWhole) a.addUpdateRange(2 * p, 2); } a.needsUpdate = true; }
 
   /**
    * COS-V2-16: the stars of an open constellation that were points of the background, drawn at their distance. list: [{ dir, at, stored (the M_G of the point in setSkyStars), absG (M_G at that distance, as
    * observed from the Sun: its dust is already in it), range (dist16 / dist50, dist84 / dist50), colour (0..1) }] or null. Every star is there twice, at
    * infinity (as the background had it) with the weight 1 - share and at its place with the weight share (setFigureShare), so from the Sun the light is the
    * same at every share. The caller takes the same points out of the background (setSkyStars).
+   * COS-V2-16b: one mesh, kept, its numbers written again for the next figure: a new material for each one was compiled while the page waited (100 to 160 ms on
+   * WebGL2); prepareFigure() makes it before the first use, without holding the page. ks: the stars of the figure that are stars of the tiers. With setFigureKeep
+   * (below 1) the stars of the figure are drawn a second time, alone, by the same materials, into the focus of hdr.js.
    */
-  let figure = null; const uFigure = uniform(0);
-  function setFigureStars(list) {
-    if (figure) { scene.remove(figure.mesh); figure.geometry.dispose(); figure.mesh.material.dispose(); figure = null; }
-    if (!list?.length) return; const n = list.length; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 2 * n;
-    const put = (name, size, of) => { const a = new Float32Array(2 * n * size); for (let i = 0; i < 2 * n; i += 1) a.set(of(list[i % n], i < n), i * size); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, size)); };
+  const FIGURE_MOST = 64; let figure = null; let figureGpu = null; const uFigure = uniform(0); const focusScene = physical ? new THREE.Scene() : null;
+  function makeFigure() {
+    if (figureGpu) return figureGpu; const geometryOf = (n, sizes) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1; for (const [name, size] of Object.entries(sizes)) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size)); return g; };
+    const g = geometryOf(2 * FIGURE_MOST, { f_at: 4, f_absG: 1, f_range: 2, f_colour: 4 }); g.getAttribute('f_absG').array.fill(99); const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
+    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(uFigure), uFigure), exposure: post.uExposure, store: post.uStore });
+    const meshOf = (geometry, m, to) => { const mesh = new THREE.Mesh(geometry, m); mesh.frustumCulled = false; to.add(mesh); return mesh; }; const mesh = meshOf(g, material, scene); const own = meshOf(g, material, focusScene); let tiers = null;
+    if (groups) { // the stars of the tiers, found by their number, with the weight they have in the picture (tierWeights)
+      const t = geometryOf(FIGURE_MOST, { t_star: 2 }); const s = attribute('t_star', 'vec2'); const x = groups.at(uint(s.x)); const position = dustGpu ? dustGpu.positionNode(x.k) : x.position;
+      tiers = { list: [], geometry: t, mesh: meshOf(t, fluxStarMaterial({ position, range: x.range, colour: x.colour, absG: x.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? s.y.mul(tierKeep(position)) : s.y).mul(uSkyShare), exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(x.k, uDustOn, aColour, uDustShare) } : null }), focusScene) };
+    }
+    figureGpu = { geometry: g, mesh, own, tiers }; return figureGpu;
+  }
+  let figureReady = null;
+  /** Everything a constellation is drawn with, made and compiled before the first is opened. */
+  function prepareFigure() {
+    figureReady ??= (async () => {
+      const f = makeFigure(); if (!groups) return; await post.prepareFocus(); const done = []; renderer.setRenderTarget(post.target); // the same kind of image as the focus
+      try { done.push(renderer.compileAsync(f.mesh, camera, scene)); for (const m of [f.own, f.tiers.mesh]) done.push(renderer.compileAsync(m, camera, focusScene)); } finally { renderer.setRenderTarget(null); } await Promise.all(done);
+    })(); figureReady.catch(() => { figureReady = null; }); return figureReady;
+  }
+  /** The weight each star of the figure has in the picture now: 1, the fade of its cube, or 0 (its light is in the summed light). */
+  function tierWeights() {
+    const { list, geometry } = figureGpu.tiers; const a = geometry.getAttribute('t_star'); let changed = false;
+    list.forEach(({ k, block }, i) => { const n = k - block.first; const w = !block.mesh.visible || n >= block.geometry.instanceCount ? 0 : n < block.mesh.userData.kFull ? 1 : block.mesh.userData.fade; if (a.array[2 * i + 1] !== Math.fround(w)) { a.array[2 * i + 1] = w; changed = true; } }); if (changed) a.needsUpdate = true;
+  }
+  function setFigureStars(list, ks = []) {
+    if (!list?.length && !ks.length) { figure = null; if (figureGpu) { figureGpu.mesh.visible = false; figureGpu.own.visible = false; if (figureGpu.tiers) { figureGpu.tiers.list = []; figureGpu.tiers.mesh.visible = false; } } return; }
+    const n = list.length; if (n > FIGURE_MOST || ks.length > FIGURE_MOST) throw new Error(`a figure of more than ${FIGURE_MOST} stars`); const { geometry: g, mesh, own, tiers } = makeFigure(); g.instanceCount = 2 * n; mesh.visible = n > 0; own.visible = n > 0; figure = { mesh, n };
+    if (tiers) { tiers.list = ks.map((k) => ({ k, block: blocks.find((b) => k >= b.first && k < b.first + b.count) })); tiers.geometry.instanceCount = ks.length; tiers.mesh.visible = ks.length > 0; const a = tiers.geometry.getAttribute('t_star'); ks.forEach((k, i) => { a.array[2 * i] = k; a.array[2 * i + 1] = 0; }); a.needsUpdate = true; }
+    const put = (name, size, of) => { const a = g.getAttribute(name); for (let i = 0; i < 2 * n; i += 1) a.array.set(of(list[i % n], i < n), i * size); a.needsUpdate = true; };
     put('f_at', 4, (s, far) => (far ? [...s.dir, 1] : [...s.at, 0])); put('f_absG', 1, (s, far) => [far ? s.stored : s.absG]); put('f_range', 2, (s, far) => (far ? [1, 1] : s.range)); put('f_colour', 4, (s, far) => [...s.colour, far ? 0 : 1]);
-    const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
-    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(uFigure), uFigure), exposure: post.uExposure, store: post.uStore }));
-    mesh.frustumCulled = false; scene.add(mesh); figure = { mesh, geometry: g, n };
   }
 
   let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
@@ -654,7 +682,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   }
 
   // ---- COS-V2-12: the HDR image, and what the checks measure in it (before the exposure and the tone curve).
-  function drawHdr() { const hidden = hideStars(); post.begin(); renderer.setRenderTarget(post.target); renderer.render(scene, camera); renderer.setRenderTarget(null); for (const m of hidden) m.visible = true; }
+  function drawHdr() { const hidden = hideStars(); post.begin(); renderer.setRenderTarget(post.target); renderer.render(scene, camera); skyWhole = false; const focus = post.focus; if (focus && figureGpu?.tiers) { tierWeights(); renderer.setRenderTarget(focus); renderer.render(focusScene, camera); } renderer.setRenderTarget(null); for (const m of hidden) m.visible = true; }
   let starsOn = true; let presentOn = true;
   /** The stars of the tiers and their summed light drawn or not (for the checks: the background alone, the time without them). */
   function setStarsOn(on) { starsOn = on; }
@@ -724,7 +752,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     return { stars: starLight, blobs: blobLight, total: starLight + blobLight, starsCounted: counted };
   }
 
-  const turnChannel = new MessageChannel(); // COS-V2-14: one for every wait of frameDone (a new one each time held the page up to be cleaned away)
+  const turnChannel = new MessageChannel(); let turning = null; // COS-V2-14: one for every wait of frameDone (a new one each time held the page up to be cleaned away)
+  const turn = () => { turning ??= new Promise((r) => { turnChannel.port1.onmessage = () => { turning = null; r(); }; turnChannel.port2.postMessage(0); }); return turning; }; // COS-V2-16b: more than one wait at a time: they share it
   return {
     backend: actual,
     setTiles,
@@ -773,7 +802,9 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     },
     /** COS-V2-11: the background (background.js): the faint map (half floats, w x h RGBA) and the bright stars; on / off. */
     setSkyMap,
-    setSkyStars,
+    setSkyStars, setSkyWeights,
+    /** COS-V2-16b: the light the other stars and the background keep while a figure is open (1: all of it); returns the value in use (1 where the figure cannot be drawn alone: ?grouped=0). */
+    prepareFigure, setFigureKeep: (v) => (groups && figureGpu ? post.setKeep(v) : 1), get figureKeep() { return post?.keep ?? 1; },
     setFigureStars, setFigureShare(v) { uFigure.value = v; }, get figureStars() { return figure ? { n: figure.n, share: uFigure.value } : null; },
     /** COS-V2-15: 0 the first picture (setSkyMap which 0, the weights `before`, no star of the tiers), 1 the finished one. */
     setSkyShare(v) { uSkyShare.value = v; }, get skyShare() { return uSkyShare.value; },
@@ -803,7 +834,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     async frameDone() {
       if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
       const gl = renderer.backend.gl; const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-      try { while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((r) => { turnChannel.port1.onmessage = () => r(); turnChannel.port2.postMessage(0); }); } finally { gl.deleteSync(s); }
+      try { while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED) await turn(); } finally { gl.deleteSync(s); }
     },
     /** COS-V2-09c: whether the camera pass of the dust is done for the camera's place (false while spread over frames). */
     get dustSettled() { return !camJob || camJob.left === 0; },

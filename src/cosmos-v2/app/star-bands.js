@@ -127,14 +127,21 @@ function lightBand({ temperature: t, spectrum, spectraMeta, v1, v1Meta, entry, m
 }
 /** Above this share of the parallax its error leaves the distance poorly known. */
 export const POOR = 0.2;
-function distanceBand({ raw, distance, entry, source, sun, away }) {
+/**
+ * COS-V2-16b: compared: what the other of the two catalogues (Gaia DR4, Hipparcos) gives, for the stars of the constellations where the two parallaxes differ by more
+ * than 3 times their errors: { parallax, error, source, sigma }; { failed: why } when that could not be read; null for every other star. No common interval is made up.
+ */
+export const DISAGREE = 'The two catalogues disagree; the real uncertainty is larger than the interval drawn.';
+const twoCatalogues = (raw, source, c) => [{ strong: 'Two measured parallaxes', text: `: ${withError(raw.parallax, raw.parallaxError)} mas (${source}) and ${withError(c.parallax, c.error)} mas (${c.source}), ${c.sigma} times their errors apart.`, tone: 'warn' }, { text: DISAGREE, tone: 'warn' }];
+function distanceBand({ raw, distance, entry, source, sun, away, compared = null }) {
   if (!distance) return { id: 'distance', title: 'Distance', certainty: 'missing', heading: 'no data', lines: [{ text: 'No parallax of this star is in the data.' }] };
-  const f = formatDistance(distance); const ly = distance.dist50 * LY_PER_PC; const open = distance.atLeast ?? null; const rows = [parallaxRow(raw, source), ...(raw.parallaxError === null ? [] : [errorRow(raw, source)])];
-  const lines = [open !== null ? { strong: `At least ${open.toFixed(1)} pc`, text: ` (68 % interval: from ${open.toFixed(1)} pc, no far end) · at least ${(open * LY_PER_PC).toFixed(1)} light-years`, how: [derive('interval', rows)] }
-    : { strong: f.value, text: `${f.interval ? ` (68 % interval: ${f.interval})` : ' (its uncertainty is not given by the catalogue)'} · ${ly.toFixed(ly < 100 ? 2 : 1)} light-years`, how: [derive('distance', rows.slice(0, 1), { text: f.value }), ...(f.interval ? [derive('interval', rows)] : [])] },
+  const f = formatDistance(distance); const ly = distance.dist50 * LY_PER_PC; const open = distance.atLeast ?? null; const two = compared && !compared.failed ? compared : null; const more = two ? [`${two.source} gives ${withError(two.parallax, two.error)} mas, ${two.sigma} times the two errors away. ${DISAGREE}`] : []; const rows = [parallaxRow(raw, source), ...(raw.parallaxError === null ? [] : [errorRow(raw, source)])];
+  const lines = [open !== null ? { strong: `At least ${open.toFixed(1)} pc`, text: ` (68 % interval: from ${open.toFixed(1)} pc, no far end) · at least ${(open * LY_PER_PC).toFixed(1)} light-years`, how: [derive('interval', rows, { more })] }
+    : { strong: f.value, text: `${f.interval ? ` (68 % interval: ${f.interval})` : ' (its uncertainty is not given by the catalogue)'} · ${ly.toFixed(ly < 100 ? 2 : 1)} light-years`, how: [derive('distance', rows.slice(0, 1), { text: f.value }), ...(f.interval ? [derive('interval', rows, { more })] : [])] },
   { text: `Parallax ${withError(raw.parallax, raw.parallaxError)} mas, ${source}.`, measured: MEASURED }];
   if (raw.parallaxError !== null && raw.parallaxError > POOR * raw.parallax) lines.push({ text: `Distance poorly known: ${open !== null ? 'the error of its parallax is larger than the parallax' : `the error of its parallax is ${Math.round((100 * raw.parallaxError) / raw.parallax)} % of it`}.`, tone: 'warn' });
-  for (const text of away?.distanceNotes ?? []) lines.push({ text, tone: 'note' });
+  if (two) lines.push(...twoCatalogues(raw, source, two)); else if (compared?.failed) lines.push({ text: `Whether Gaia and Hipparcos agree on this star could not be read (${compared.failed}).`, tone: 'note' });
+  lines.push(...(away?.otherDistances ?? []));
   if (sun && open === null) { const g = derive('sun', [sunRow(sun), rows[0]]); lines.push({ text: `From there the Sun would be a star of magnitude ${g.text}.`, how: [g] }); }
   const d = disputedDistance(entry); if (d) lines.push({ text: d, tone: 'warn', mark: 'Distance disputed' });
   return { id: 'distance', title: 'Distance', certainty: 'measured', heading: 'measured parallax', lines, interval: distance.dist16 === null ? null : distance };

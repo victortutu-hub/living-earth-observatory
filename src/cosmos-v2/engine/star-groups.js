@@ -37,19 +37,21 @@ export function instanceOf(table, i) {
 /**
  * The buffers of the grouped drawing. stars: the arrays (starArrays, padded by paddedStars); parts: the most parts drawn at once; position: false
  * when the places are read elsewhere (the dust buffers). Returns { k, weight, position, range, colour, absG } (nodes of the vertex stage),
- * set(parts) -> instances, changed(from, to) (stars that arrived).
+ * set(parts) -> instances, changed(from, to) (stars that arrived), at(k) -> the same nodes for star k (COS-V2-16b: a star drawn outside the table).
  */
 export function createStarGroups({ webgpu, stars, parts, position = true }) {
   const total = stars.absG.length; const rows = chunksFor(stars.count, parts);
   const chunk = instanceIndex.shiftRight(uint(SHIFT)); const at = instanceIndex.bitAnd(uint(CHUNK - 1));
-  let row; let nodes; let uploadTable; let changed; let table;
+  let row; let nodes; let nodesAt; let uploadTable; let changed; let table;
   if (webgpu) {
     table = new Uint32Array(rows * 4); const tableB = new THREE.StorageBufferAttribute(table, 4); row = storage(tableB, 'uvec4', rows).toReadOnly().element(chunk);
     const kept = []; const buffer = (array, size, type) => { const a = new THREE.StorageBufferAttribute(array, size); kept.push([a, array.length / total]); return storage(a, type, array.length / size).toReadOnly(); };
     const k = row.x.add(at); const colour32 = new Uint32Array(stars.colour.buffer, stars.colour.byteOffset, total);
     const r = buffer(stars.range, 2, 'vec2'); const c = buffer(colour32, 1, 'uint'); const m = buffer(stars.absG, 1, 'float'); const p = position ? buffer(stars.position, 1, 'float') : null;
-    const c4 = c.element(k); const byte = (s) => float(c4.shiftRight(uint(s)).bitAnd(uint(255))).div(255); const k3 = k.mul(uint(3));
-    nodes = { k, range: r.element(k), colour: vec4(byte(0), byte(8), byte(16), byte(24)), absG: m.element(k), position: p ? vec3(p.element(k3), p.element(k3.add(uint(1))), p.element(k3.add(uint(2)))) : null };
+    nodesAt = (k) => {
+      const c4 = c.element(k); const byte = (s) => float(c4.shiftRight(uint(s)).bitAnd(uint(255))).div(255); const k3 = k.mul(uint(3));
+      return { k, range: r.element(k), colour: vec4(byte(0), byte(8), byte(16), byte(24)), absG: m.element(k), position: p ? vec3(p.element(k3), p.element(k3.add(uint(1))), p.element(k3.add(uint(2)))) : null };
+    }; nodes = nodesAt(k);
     uploadTable = (n) => { tableB.clearUpdateRanges(); tableB.addUpdateRange(0, n * 4); tableB.needsUpdate = true; };
     changed = (from, to) => { for (const [a, size] of kept) { a.addUpdateRange(from * size, (to - from) * size); a.needsUpdate = true; } };
   } else {
@@ -59,16 +61,17 @@ export function createStarGroups({ webgpu, stars, parts, position = true }) {
     const tableT = plain(new THREE.DataTexture(table, W, H, THREE.RGBAIntegerFormat, THREE.UnsignedIntType));
     const load = (t, uv) => texture(t, uv).setSampler(false);
     row = load(tableT, ivec2(int(chunk.bitAnd(uint(W - 1))), int(chunk.shiftRight(uint(8))))).toVar();
-    const kept = []; const k = row.x.add(at).toVar(); const uv = ivec2(int(k.bitAnd(uint(LAYER - 1))), int(k.shiftRight(uint(LAYER_SHIFT)).bitAnd(uint(LAYER - 1)))); const layer = int(k.shiftRight(uint(2 * LAYER_SHIFT)));
-    const array = (data, format, type) => { const t = plain(new THREE.DataArrayTexture(data, LAYER, LAYER, total / LAYER_STARS)); t.format = format; t.type = type; kept.push(t); return load(t, uv).depth(layer); };
+    const kept = []; const k = row.x.add(at).toVar();
+    const array = (data, format, type) => { const t = plain(new THREE.DataArrayTexture(data, LAYER, LAYER, total / LAYER_STARS)); t.format = format; t.type = type; kept.push(t); return t; };
     const p = position ? array(stars.position, THREE.RGBFormat, THREE.FloatType) : null;
     const r = array(stars.range, THREE.RGFormat, THREE.FloatType); const c = array(stars.colour, THREE.RGBAFormat, THREE.UnsignedByteType); const m = array(stars.absG, THREE.RedFormat, THREE.FloatType);
-    nodes = { k, range: r.xy, colour: c, absG: m.x, position: p ? p.xyz : null };
+    nodesAt = (n) => { const uv = ivec2(int(n.bitAnd(uint(LAYER - 1))), int(n.shiftRight(uint(LAYER_SHIFT)).bitAnd(uint(LAYER - 1)))); const layer = int(n.shiftRight(uint(2 * LAYER_SHIFT))); const of = (t) => load(t, uv).depth(layer); return { k: n, range: of(r).xy, colour: of(c), absG: of(m).x, position: p ? of(p).xyz : null }; };
+    nodes = nodesAt(k);
     uploadTable = () => { tableT.needsUpdate = true; };
     changed = (from, to) => { for (const t of kept) { for (let l = Math.floor(from / LAYER_STARS); l * LAYER_STARS < to; l += 1) t.addLayerUpdate(l); t.needsUpdate = true; } };
   }
   return {
-    ...nodes, table, changed,
+    ...nodes, table, changed, at: nodesAt,
     weight: select(at.lessThan(row.z), float(1), select(at.lessThan(row.y), uintBitsToFloat(row.w), float(0))),
     /** The parts to draw; returns the instances of the one command. */
     set(list) { const n = fillTable(table, list); if (n) uploadTable(n); return n * CHUNK; },

@@ -16,6 +16,12 @@ export const PROPOSED = Object.freeze(['Ori', 'UMa', 'Cas', 'Cyg', 'Sco', 'Cru']
 export const CONVENTION = 'The lines are a human convention. The distances are measured.';
 export const FAR = Object.freeze({ median: 3, nearest: 25 }); export const POOR = 0.2; export const MOST_LABELS = 8;
 export const FOV_RANGE = Object.freeze([14, 140]);
+/** COS-V2-16b: while a constellation is open the light of everything else (stars, background) is divided by this; the same for all 88, chosen from the measured contrast (docs/cosmos-v2-constellations.md). */
+export const DIM_FACTOR = 10;
+/** The factor in words, from the value applied: "8", or "3.4" on the way. */
+export const factorWords = (keep) => { const f = 1 / keep; return Math.abs(f - Math.round(f)) < 0.005 ? String(Math.round(f)) : f.toFixed(1); };
+/** The stars of a figure whose parallaxes in Gaia DR4 and in Hipparcos differ by more than 3 times their errors (match-constellations.mjs). */
+export const disagreeing = (f) => f.stars.filter((s) => s.star.other);
 /** The distance of a parallax and its 68 % interval. open: the parallax minus its error is not above 0: there is no far end, and 1000 / parallax says nothing. */
 export function intervalOf({ plx, e }) { const open = !(e < plx); return { dist50: 1000 / plx, dist16: 1000 / (plx + e), dist84: open ? null : 1000 / (plx - e), open }; }
 
@@ -48,6 +54,7 @@ const known = (i) => { if (i.dist50 < 100) { const w = formatDistance(i); return
 /** The sentences beside a figure: [{ text, tone }]. */
 export function figureWords(f, data) {
   const one = (s) => { const w = known(s.interval); return `${s.name}, ${w.value}${w.interval ? ` (${w.interval})` : ''}`; }; const out = [{ text: CONVENTION, tone: 'lead' }, { text: `Nearest: ${one(f.nearest)}.` }, { text: `Farthest: ${one(f.farthest)}.` }];
+  const two = disagreeing(f); if (two.length) out.push({ text: `At ${two.length} of the ${f.stars.length} stars Gaia and Hipparcos disagree, marked // from the side (${listed(two.map((s) => s.name))}): the real uncertainty is larger than the interval drawn.`, main: true });
   for (const s of f.stars) if (s.interval.open) out.push({ text: `${s.name}: distance poorly known, at least ${pcWords(s.interval.dist16)}. Its parallax is smaller than its error.` }); else if (s.star.e / s.star.plx > POOR) out.push({ text: `${s.name}: distance poorly known (${known(s.interval).interval}).` });
   if (f.outside.length) out.push({ text: `From the side, ${listed(f.outside.map((s) => s.name))} ${f.outside.length > 1 ? 'are' : 'is'} farther than the picture reaches.`, tone: 'note' });
   if (f.moves) {
@@ -134,6 +141,21 @@ export function segmentOnScreen(vp, a, b, width, height, near = 1e-5) {
   const c = [a, b].map((p) => [0, 1, 3].map((i) => vp[i] * p[0] + vp[4 + i] * p[1] + vp[8 + i] * p[2] + vp[12 + i])); if (c[0][2] <= near && c[1][2] <= near) return null;
   for (const [i, j] of [[0, 1], [1, 0]]) if (c[i][2] < near) { const t = (near - c[i][2]) / (c[j][2] - c[i][2]); c[i] = c[i].map((v, n) => v + (c[j][n] - v) * t); }
   return c.flatMap(([x, y, w]) => [(x / w * 0.5 + 0.5) * width, (0.5 - y / w * 0.5) * height]);
+}
+const inBox = (x, y, b, m = 0) => x > b.x - m && x < b.x + b.w + m && y > b.y - m && y < b.y + b.h + m;
+/**
+ * COS-V2-16b: where a line of the figure ends when its star is outside the picture: the last place on the way from (x0, y0), inside the screen, before the
+ * edge or a control: { x, y, dx, dy (the way it goes on) }, or null when no place on it is free. (It may start under one: under the mark of the Sun.)
+ */
+export function exitOf([x0, y0, x1, y1], { width, height, obstacles = [], edge = 14 }) {
+  const n = Math.hypot(x1 - x0, y1 - y0); if (!(n > 1)) return null; const dx = (x1 - x0) / n; const dy = (y1 - y0) / n; const free = (x, y) => x >= edge && x <= width - edge && y >= edge && y <= height - edge && !obstacles.some((b) => inBox(x, y, b, 8));
+  const most = Math.min(n, Math.hypot(width, height)); /* a star beside the camera is billions of px away */ let last = null; for (let t = 0; t < most; t += 2) { if (free(x0 + dx * t, y0 + dy * t)) last = t; else if (last !== null) break; } return last === null ? null : { x: x0 + dx * last, y: y0 + dy * last, dx, dy };
+}
+export const onScreen = (p, width, height) => Boolean(p) && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+/** The middle of the part of a segment that is on the screen, or null: from there a line leaves on both sides. */
+export function middleOnScreen([x0, y0, x1, y1], width, height) {
+  let a = 0; let b = 1; for (const [p, q] of [[x0 - x1, x0], [x1 - x0, width - x0], [y0 - y1, y0], [y1 - y0, height - y0]]) { if (p === 0) { if (q < 0) return null; } else if (p < 0) a = Math.max(a, q / p); else b = Math.min(b, q / p); }
+  return a < b ? { x: mix(x0, x1, (a + b) / 2), y: mix(y0, y1, (a + b) / 2) } : null;
 }
 const overlap = (a, b, gap = 3) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 /** The order in which the stars get their names: the nearest, the farthest, then the brightest. */

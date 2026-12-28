@@ -147,7 +147,7 @@ function drawOverlay(r) {
     const el = document.createElement('div'); el.className = 'cv2-sun-label'; el.textContent = sunWords ?? 'Sun'; el.style.left = `${Math.max(4, Math.round(sun.x + 14))}px`; el.style.top = `${Math.round(sun.y + 8)}px`; labels.push(el);
   }
   const c = state.chosenStar; const away = c?.i === undefined ? null : figures?.placeOf(c.i); const cp = !c ? null : c.i === undefined ? c.position : away ? away.at : c.dir.map((v, i) => v * 1000 + (currentView?.position[i] ?? 0)); // a star that is a point of the background: at infinity
-  const named = open ? figures.draw(ctx, { vp, width, height, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], labels, chosen: c?.i ?? (c ? figures.byK(c.k) : null), position: currentView.position }) : []; state.figure = open ? { ...figures.state(), names: named } : null;
+  const named = open ? figures.draw(ctx, { vp, width, height, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], controls: obstacles(), labels, chosen: c?.i ?? (c ? figures.byK(c.k) : null), position: currentView.position }) : []; state.figure = open ? { ...figures.state(), names: named } : null;
   const chosen = c ? projectPoint(vp, ...cp, width, height) : null; // the chosen star, marked and named
   if (chosen) { corners(ctx, chosen.x, chosen.y, 'rgba(238, 241, 255, 0.9)'); if (!named.some((n) => n.name === c.name)) { const el = document.createElement('div'); el.className = 'cv2-sun-label'; el.textContent = c.name; el.style.left = `${Math.round(chosen.x + 20)}px`; el.style.top = `${Math.round(chosen.y - 10)}px`; labels.push(el); } }
   $('cv2RingLabels').replaceChildren(...labels);
@@ -228,8 +228,11 @@ async function start() {
   const overlayFor = (f, u) => { overlayOf = { rings: f.rings ? f.rings(u) : null, labels: Boolean(f.rings) }; sunDisc = f.name === 'opening' ? ease((u - 0.7) / 0.3) : 0; sunWords = null; };
   let view = opens ? { ...opens.pose(0) } : viewOf(); currentView = view; if (opens) overlayFor(opens, 0);
   const weights = (on) => Float32Array.from({ length: points.count }, (_, i) => (brightInBackground(points.tier[i], on) ? 1 : 0)); let firstOnes = 0;
-  function putPoints(on) { if (!points) return; const before = new Float32Array(points.count); before.fill(1, 0, firstOnes); const after = weights(on);
-    if (figures) { figures.retake(after); for (const p of figures.taken ?? []) { before[p] = 0; after[p] = 0; } } r.setSkyStars({ ...points, n: points.count, before, after }); } // COS-V2-16: the stars of the open constellation are drawn at their place, not here too
+  let pointWeights = null; // of every point, as if no constellation were open
+  function putPoints(on) { if (!points) return; const before = new Float32Array(points.count); before.fill(1, 0, firstOnes); const after = weights(on); pointWeights = { before, after };
+    r.setSkyStars({ ...points, n: points.count, before, after }); if (figures) movePoints(); }
+  /** COS-V2-16: the stars of the open constellation are drawn at their place, not here too. COS-V2-16b: only those points are written, not all of them (that held the page for some 100 ms). */
+  function movePoints() { if (!pointWeights) return; const { before, after } = pointWeights; const was = figures.taken ?? []; figures.retake(after); const now = figures.taken ?? new Set(); r.setSkyWeights([...new Set([...was, ...now])].map((p) => (now.has(p) ? [p, 0, 0] : [p, before[p], after[p]]))); }
   r.setCamera(view);
   if (sky) { firstOnes = points.count; r.setSkyMap(sky.texture, 0); r.setSkyShare(0); putPoints(tierOn); await r.compile(); canvas.style.visibility = 'hidden'; try { r.render(); await r.post.settle(); r.render(); await r.finish(); } finally { canvas.style.visibility = ''; } drawOverlay(r); shown('the light of the sky'); state.skyDrawn = true; } // hidden meanwhile: the first frame has no exposure of its own yet (a dark flash)
 
@@ -310,7 +313,7 @@ async function start() {
   setCinematic(q.get('light') === 'cinematic');
 
   // ---- COS-V2-13: the panel of a chosen star and the sheet of a depth.
-  const source = createStarSource({ get, urls: DATA, levelsBuiltAt: index.builtAt, nonGaiaAt: picking.nonGaiaAt, incompleteOf: picking.incompleteOf, matrix: index.matrixIcrsToGalactic, nameOfStar: (k) => { const i = figures?.byK(k) ?? -1; return i < 0 ? null : figures.entry(i); } });
+  const source = createStarSource({ get, urls: DATA, levelsBuiltAt: index.builtAt, nonGaiaAt: picking.nonGaiaAt, incompleteOf: picking.incompleteOf, matrix: index.matrixIcrsToGalactic, nameOfStar: (k) => { const i = figures?.byK(k) ?? -1; return i < 0 ? null : figures.entry(i); }, comparedOf: async (k) => { const [m, { comparedOf }] = await Promise.all([constellations(), import('./away-star.js')]); return comparedOf(m.data(), m.byK(k)); } });
   const panel = createStarPanel({ onClose: () => { dirty = true; }, fly: { offered: () => (state.panel?.i === undefined ? flyOffer(state.panel?.k) : figureOffer(state.panel.i)), go: () => { const { k, i, name } = state.panel; panel.close(); if (i === undefined) flyToStar(k, name); else openFigure(figures.figureOf(i).abbr); } } }); let choice = 0;
   async function chosen(c) {
     choice += 1; const mine = choice; state.chosenStar = null; if (!c) { panel.close(); dirty = true; return; } panel.open(); state.panel = null;
@@ -323,7 +326,7 @@ async function start() {
   let figuresCome = null;
   function constellations() {
     figuresCome ??= import('./constellation-mode.js').then(async ({ createConstellationMode, createFigureData }) => {
-      const m = createConstellationMode({ load: createFigureData({ base: DATA.constellations, read, levelsBuiltAt: index.builtAt, points }), matrix: index.matrixIcrsToGalactic, points, r, arrived, putPoints: () => putPoints(tiersDrawn), size: () => ({ width, height, narrow }), fovDeg: () => lens().fovDeg, view: () => ({ ...view }), reduced: reducedMotion,
+      const m = createConstellationMode({ load: createFigureData({ base: DATA.constellations, read, levelsBuiltAt: index.builtAt, points }), matrix: index.matrixIcrsToGalactic, points, r, arrived, putPoints: movePoints, size: () => ({ width, height, narrow }), fovDeg: () => lens().fovDeg, view: () => ({ ...view }), reduced: reducedMotion,
         toView(o) { setOrbit(o); place = 'figure'; userMoved = true; moved(); showWhole(); }, fly: (f) => { sheet?.close(); return fly(f); }, stop: () => { flyTurn += 1; flight = null; player.stop({ atOnce: true }); }, back: () => fly(backFlight({ from: viewOf(), fovDeg: lens().fovDeg })), dirty: () => { dirty = true; }, say: tell, boxes: () => { boxesAt = -1e9; dirty = true; } });
       await m.ready(); figures = m; return m;
     }); figuresCome.catch(() => { figuresCome = null; }); return figuresCome;
@@ -506,10 +509,10 @@ async function start() {
 
   /** The first view is complete: its stars, the finished background, the dust of the camera line. */
   const complete = (async () => { await arrived; await dustCame; while ((shareGoes && r.skyShare < 1) || (dustGoes > 0 && r.dustShare < 1)) await new Promise((res) => { setTimeout(res, 30); }); })();
-  let lastTick = 0;
+  let lastTick = 0; let inWork = 0; const mostInWork = r.backend === 'webgl2' ? 6 : Infinity; // COS-V2-16b: the frames the GPU has not finished, at most; more pile up there, and the page is then held (up to 110 ms) at the next reading or upload
   function tick(now) {
     requestAnimationFrame(tick);
-    if (paused || timing) return; const since = now - lastTick; lastTick = now; if (comeIn(since / 1000)) dirty = true; if (figures?.frame(now, since / 1000)) dirty = true;
+    if (paused || timing || inWork >= mostInWork) return; const since = now - lastTick; lastTick = now; if (comeIn(since / 1000)) dirty = true; if (figures?.frame(now, since / 1000)) dirty = true;
     if (motion.turning) { orbit.az += motion.turning * Math.min(0.05, since / 1000); visitorMoves(); moved(); }
     const flying = player.frame(now);
     if (flight) { const t = (now - flight.t0) / FLIGHT_MS; const u = ease(t); setOrbit(orbitBetween(flight.from, flight.to, u)); if (flight.level && t < 1) { const p = flight.level.pose(u); orbit.pose = { ...p, up: p.up ?? [0, 0, 1] }; orbit.fovDeg = p.fovDeg; } if (t >= 1) flight = null; moved(); showWhole(); }
@@ -519,7 +522,7 @@ async function start() {
     const quiet = !(dirty || settling || loading || flight || showTimer || flying || gliding); const time = quiet && !fixedStars && !held && !stars.settled;
     if (!(dirty || settling || loading || adapting || time || gliding)) return;
     const t0 = performance.now(); const inMotion = !fixedStars && !held && (flying || Boolean(flight) || now - movedAt < 200); const n = inMotion ? moving.of(budget) : budget; if (inMotion) dirty = true; else if (motion.was) dirty = true;
-    const c = r.update('lod', n, { gliding: true }); gliding = c.gliding ?? false; r.render(); if (dirty || settling || loading || gliding) r.post.meter(); drawOverlay(r); dirty = inMotion && !flying && !flight; motion.was = inMotion;
+    const c = r.update('lod', n, { gliding: true }); gliding = c.gliding ?? false; r.render(); if (dirty || settling || loading || gliding) r.post.meter(); drawOverlay(r); if (mostInWork < Infinity) { inWork += 1; r.frameDone().finally(() => { inWork -= 1; }); } dirty = inMotion && !flying && !flight; motion.was = inMotion;
     if (!loading) record(c); if (motion.recording && player.flying) motion.frames.push({ ms: since, u: player.active.u, exposure: r.post.state.exposure, missing: c.missing, late: player.active.late, sudden: appeared(), stars: Math.round(c.stars) });
     if (motion.turned) { timing = true; const row = { t: now, stars: Math.round(c.stars), n, sudden: appeared(), missing: c.missing, moving: inMotion }; motion.turned.push(row); const still = budget; r.frameDone().then(() => { row.ms = performance.now() - t0; if (inMotion) moving.sample(row.ms, still); }).finally(() => { timing = false; }); }
     else if (motion.gated && player.flying) { timing = true; const row = motion.frames.at(-1); const still = budget; r.frameDone().then(() => { row.work = performance.now() - t0; if (inMotion) moving.sample(row.work, still); }).finally(() => { timing = false; }); } // measured one frame at a time: until the GPU has finished it
@@ -664,6 +667,8 @@ async function start() {
     // ---- COS-V2-16
     /** The constellations (constellation-mode.js), read; the panel of one of their stars, by its name. */
     figures: () => constellations(), async figureStar(name) { const m = await constellations(); await chooseFigureStar(m.named(name)); return state.panel; }, figureStars: () => r.figureStars, setFigureShare: (v) => { r.setFigureShare(v); return v; },
+    /** COS-V2-16b: the light of the picture now, of the stars of the figure alone and as put on the screen (arrays, for the page itself: run-constellations.mjs dim). */
+    async lights() { paused = true; try { r.update('lod', fixedStars ?? budget); r.render(); await r.finish(); return { ...await r.post.lights(), exposure: r.post.state.exposure }; } finally { paused = false; dirty = true; } },
     // ---- COS-V2-13
     /** Goes to a star by its name, HIP or Gaia number and opens its panel; answers when the panel is filled. */
     async star(text) { const k = await source.find(text); if (k === null) throw new Error(`no star ${text}`); await goToStar(k); for (let i = 0; i < 400 && !state.panel; i += 1) await new Promise((res) => { setTimeout(res, 50); }); return { k, ...state.panel }; },

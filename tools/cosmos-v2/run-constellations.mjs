@@ -1,10 +1,12 @@
 // COS-V2-16: runs Living Cosmos v2 in Edge on this desktop for the captures and the measures of the constellations (local only, explicitly invoked). Its own
 // static server (--port, default 8779) and its own Edge (--devtools, default 9497, a profile in tmp/cos-v2-16/); it stops only those. The captures go to
-// tmp/cos-v2-16/captures/, the numbers to tmp/cos-v2-16/run/<name>.json. Usage: node tools/cosmos-v2/run-constellations.mjs --part look --only Ori
+// tmp/cos-v2-16/captures/ (or tmp/<--out>/), the numbers to tmp/cos-v2-16/run/<name>.json. Usage: node tools/cosmos-v2/run-constellations.mjs --part look --only Ori
 //   look    the way from the Earth to the side in five filmed pictures (--only Ori,UMa  --light cinematic)
 //   light   the light seen from the Sun with the stars of the figure in the background, at their place, and half way
 //   flight  the times of the frames of the flight to the side (--only  --backend webgl2)
 //   ui      the page as a visitor uses it: the list, the flights, Stop, Esc, the slider, a drag, a click, the search, closing
+//   dim     COS-V2-16b: the dimming: the factor said and applied, the light of the figure and the exposure with and without it, the picture after closing
+//   other   COS-V2-16b: the stars where Gaia and Hipparcos disagree and the other published distances, in the panel
 //   panels  the explanations and the panel of a star that is not among those of the page
 //   links   ?constellation= with and without &t=, ?star=; leaving a constellation by another flight
 //   phone   the same on a phone held upright; reduced  with prefers-reduced-motion
@@ -14,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createDevServer } from '../dev-server.mjs';
 import { openEdge } from './run-app.mjs';
 
-const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const OUT = path.join(ROOT, 'tmp', 'cos-v2-16'); const RUN = path.join(OUT, 'run'); const SHOTS = path.join(OUT, 'captures');
+const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const OUT = path.join(ROOT, 'tmp', process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : 'cos-v2-16'); const RUN = path.join(OUT, 'run'); const SHOTS = path.join(OUT, 'captures');
 const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORT = Number(arg('port', 8779)); const PART = arg('part', ''); const BACKEND = arg('backend', 'webgpu'); const ONLY = arg('only', 'Ori,UMa,Cas,Cyg,Sco,Cru').split(','); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
@@ -41,6 +43,31 @@ const PARTS = {
       await page(b, "window.__cosmosV2.figures().then((m) => { m.close({ camera: false }); })"); await app(b, 'calm()'); await app(b, 'settle()'); row.closed = (await app(b, 'hdrLight()')).flux; row.mesh = await app(b, 'figureStars()');
       for (const k of ['share1', 'share0.5', 'share0']) row[`${k}Percent`] = +(100 * (row[k] / row.closed - 1)).toFixed(5); out.rows.push(row); console.log(JSON.stringify(row));
     }
+  },
+  async dim(b, out, shot) {
+    await b.size(1920, 1080); await openApp(b, { stars: '900000' }); out.rows = [];
+    // numbers worked out in the page: the arrays stay there. own: the stars of the figure alone; the rest: the image without them
+    await b.evaluate(`window.__dim = { keep: {}, async take(name) { this.keep[name] = await window.__cosmosV2.lights(); return { keep: this.keep[name].keep, exposure: this.keep[name].exposure }; },
+      compare() { const { on, off } = this.keep; const n = on.all.length; let same = 0; let worst = 0; let extra = 0; let own = 0; let left = 0; let rest = 0; let restSeen = 0; for (let i = 0; i < n; i += 1) { if (i % 4 === 3) continue; const a = on.all[i]; const f = on.focus[i]; const s = on.seen[i]; if (a !== off.all[i]) same += 1; const want = a * on.keep + f * (1 - on.keep); if (want > 1e-6) worst = Math.max(worst, Math.abs(s / want - 1)); if (f > 1e-3) extra = Math.max(extra, f / a - 1); own += f; left += s - on.keep * (a - f); rest += a - f; restSeen += s - f; }
+        return { imageChangedByDimming: same, composedWorst: worst, figureMoreThanInImage: extra, figureLight: left / own - 1, restDivided: rest / restSeen, peaks: this.peaks(on.focus) }; },
+      peaks(a) { const W = 1920; const H = a.length / 4 / W; let n = 0; const v = (x, y) => a[4 * (y * W + x) + 1]; for (let y = 1; y < H - 1; y += 1) for (let x = 1; x < W - 1; x += 1) { const c = v(x, y); if (c > 0 && c >= v(x - 1, y) && c > v(x + 1, y) && c >= v(x, y - 1) && c > v(x, y + 1)) n += 1; } return n; },
+      equal(a, b) { const x = this.keep[a].all; const y = this.keep[b].all; let n = 0; let most = 0; for (let i = 0; i < x.length; i += 1) if (x[i] !== y[i]) { n += 1; most = Math.max(most, Math.abs(x[i] / y[i] - 1)); } return { numbersThatDiffer: n, most, exposure: this.keep[a].exposure === this.keep[b].exposure, keep: [this.keep[a].keep, this.keep[b].keep] }; } }; 1`);
+    for (const a of ONLY) for (const t of [0, 1]) {
+      const set = (on) => b.evaluate(`window.__cosmosV2.figures().then((m) => m.dim(${on}))`); const said = () => page(b, "document.querySelector('.cv2-figure-dim span').textContent"); await set(true); const f = await app(b, `film('figure', ${t}, '${a}')`); const on = await page(b, "window.__dim.take('on')"); const words = await said();
+      await set(false); await until(b, "window.__cosmosV2.state.figure?.dim.factor === 1"); await app(b, `film('figure', ${t}, '${a}')`); const off = await page(b, "window.__dim.take('off')"); const row = { a, t, words, applied: 1 / on.keep, ...await page(b, 'window.__dim.compare()'), exposure: [on.exposure, off.exposure, f.exposure], wordsOff: await said(), keepOff: off.keep }; await sleep(100); if (a === ONLY[0]) await shot(`${a}-dim-off-${t * 100}`); await set(true); out.rows.push(row); console.log(JSON.stringify(row));
+    }
+    // closing: the same view, before any constellation was open and after one was closed
+    await openApp(b, { stars: '900000' }); const view = async () => { await app(b, "film('opening', 1)"); await sleep(200); }; // a filmed picture: the exposure starts from the same place each time
+    const picture = async () => (await b.send('Page.captureScreenshot', { format: 'png' })).data; await b.evaluate("document.getElementById('cv2Flight').style.visibility = 'hidden'"); /* it names the last flight */ await view(); const p0 = await picture(); await b.evaluate("window.__was = null; window.__cosmosV2.lights().then((v) => { window.__was = v; })"); await until(b, 'window.__was !== null');
+    await page(b, "window.__cosmosV2.figures().then((m) => m.open('Ori', { still: true })).then(() => 1)"); await sleep(300); const during = await page(b, "window.__cosmosV2.lights().then((v) => v.keep)"); await page(b, "window.__cosmosV2.figures().then((m) => { m.close({ camera: false }); return 1; })"); await until(b, "document.getElementById('cv2Figure').hidden"); await view(); const p1 = await picture(); for (const [n, p] of [['before', p0], ['after', p1]]) fs.writeFileSync(path.join(SHOTS, `closed-${n}.png`), Buffer.from(p, 'base64'));
+    out.closed = await page(b, "window.__cosmosV2.lights().then((v) => { const w = window.__was; let n = 0; let most = 0; for (let i = 0; i < v.all.length; i += 1) if (v.all[i] !== w.all[i]) { n += 1; most = Math.max(most, Math.abs(v.all[i] - w.all[i]) / Math.max(w.all[i], 1e-9)); } return { numbersThatDiffer: n, of: v.all.length, most, keep: v.keep, exposure: [w.exposure, v.exposure] }; })"); out.closed.during = during; out.closed.pictureTheSame = p1 === p0; console.log(JSON.stringify(out.closed));
+  },
+  async other(b, out, shot) {
+    await b.size(1920, 1080); await openApp(b, {}); const band = () => page(b, "document.querySelector('[data-band=distance]').innerText"); const how = () => b.evaluate("document.querySelector('[data-band=distance] .cv2-how').click()");
+    for (const s of ['Betelgeuse', 'Saiph', 'Mintaka', 'Polaris', 'Deneb', 'Rigel']) { await app(b, `figureStar('${s}')`); await sleep(600); await shot(`panel-${s}`); await how(); await sleep(150); out[s] = await band(); if (['Saiph', 'Mintaka'].includes(s)) await shot(`panel-${s}-how`); await app(b, 'closePanel()'); }
+    // the same star reached by the search, on a page where no constellation was opened; and stars that must not say it
+    for (const s of ['Phecda', 'Sirius', 'Vega', 'Proxima Centauri']) { await openApp(b, {}); await app(b, `star('${s}')`); await sleep(600); if (s === 'Phecda') await shot('panel-Phecda-search'); await how(); await sleep(100); out[`search ${s}`] = await band(); }
+    console.log(JSON.stringify(out, null, 1));
   },
   async flight(b, out) {
     await b.size(1920, 1080); await openApp(b, {}); await app(b, 'calm()'); out.flights = {};

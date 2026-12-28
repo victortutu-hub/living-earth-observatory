@@ -3,7 +3,7 @@
 import { createDataFiles } from './data-files.js';
 import { ease } from './opening.js';
 import { createStarSearch, plain } from '../../cosmos/cosmos-names.js';
-import { CONSTELLATIONS_FORMAT, PROPOSED, absGAt, depthPath, distanceWords, figureOf, levelled, figureWords, freeArea, labelOrder, movedPoints, nameEntry, placeNames, poseBetween, segmentOnScreen, tiltedOrbit } from './constellations.js';
+import { CONSTELLATIONS_FORMAT, DIM_FACTOR, PROPOSED, absGAt, depthPath, disagreeing, distanceWords, exitOf, factorWords, figureOf, middleOnScreen, onScreen, levelled, figureWords, freeArea, labelOrder, movedPoints, nameEntry, placeNames, poseBetween, segmentOnScreen, tiltedOrbit } from './constellations.js';
 
 export const DEPTH_MS = 7000; export const EARTH_MS = 3500; const COME_S = 0.9; const CATCH_MS = 700; const AMBER = '255, 210, 122'; const INK = '238, 241, 255';
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
@@ -24,10 +24,11 @@ export function createFigureData({ base, read, levelsBuiltAt, points }) {
  * the controls again) }. Returns what main.js calls: see the end.
  */
 export function createConstellationMode(app) {
-  const north = app.matrix.map((r) => r[2]); let data = null; let cur = null; let shift = { fig: null, next: null, share: 0 }; let taken = null; let names = new Map(); let catching = null; let search = null;
+  const north = app.matrix.map((r) => r[2]); let data = null; let cur = null; let shift = { fig: null, next: null, share: 0 }; let taken = null; let names = new Map(); let catching = null; let search = null; let dimOn = true; let dark = 0;
   // ---- The elements.
   const title = el('h2'); const main = el('div', { class: 'cv2-figure-main' }); const more = el('details', {}, el('summary', {}, 'More'), el('div')); const far = el('p', { class: 'cv2-figure-far', hidden: '' }, 'The Milky Way behind is the one seen from the Sun, wherever the camera is. Amber: where each star may be, 68 % interval.');
-  const card = el('section', { id: 'cv2Figure', 'aria-label': 'Constellation', hidden: '' }, title, main, more, far); more.addEventListener('toggle', () => app.boxes());
+  const dimText = el('span'); const dimButton = button('', () => { dimOn = !dimOn; showDim(); app.dirty(); }); const dim = el('div', { class: 'cv2-figure-dim' }, dimText, dimButton);
+  const card = el('section', { id: 'cv2Figure', 'aria-label': 'Constellation', hidden: '' }, title, dim, main, more, far); more.addEventListener('toggle', () => app.boxes());
   const slider = el('input', { type: 'range', min: '0', max: '1000', step: '1', value: '0', 'aria-label': 'From Earth to the side' }); const earth = button('From Earth', () => app.fly(depthFlight(0))); const depth = button('See it in depth', () => app.fly(depthFlight(1)));
   const bar = el('nav', { id: 'cv2FigureBar', 'aria-label': 'Constellation view', hidden: '' }, el('label', {}, el('span', {}, 'Earth'), slider, el('span', {}, 'side')), el('div', {}, earth, depth, button('Constellations', () => list()), button('Close', () => close(), { 'aria-label': 'Close the constellation' })));
   const text = el('input', { type: 'text', 'aria-label': 'Find a constellation', placeholder: 'Find a constellation', autocomplete: 'off', spellcheck: 'false' }); const first = el('div', { class: 'cv2-figure-first' }); const all = el('ul'); const none = el('p', { role: 'status' });
@@ -46,7 +47,7 @@ export function createConstellationMode(app) {
 
   // ---- The card, the free part of the screen and the way of the camera.
   function show(fig) {
-    title.replaceChildren(fig.name, ' ', el('small', {}, fig.english)); const lines = figureWords(fig, data).map((x) => el('p', x.tone ? { class: `cv2-figure-${x.tone}` } : {}, x.text)); main.replaceChildren(...lines.slice(0, 3)); more.lastChild.replaceChildren(...lines.slice(3)); more.hidden = lines.length <= 3; more.open = !app.size().narrow;
+    title.replaceChildren(fig.name, ' ', el('small', {}, fig.english)); const words = figureWords(fig, data); const p = (x) => el('p', x.tone ? { class: `cv2-figure-${x.tone}` } : {}, x.text); const first3 = (x, i) => i < 3 || x.main; const rest = words.filter((x, i) => !first3(x, i)); main.replaceChildren(...words.filter(first3).map(p)); more.lastChild.replaceChildren(...rest.map(p)); more.hidden = !rest.length; showDim(); more.open = !app.size().narrow;
     card.hidden = false; bar.hidden = false; document.body.classList.add('cv2-figure-on'); app.boxes();
   }
   function pathOf(fig) {
@@ -63,44 +64,65 @@ export function createConstellationMode(app) {
   }
 
   // ---- The stars that change place. One figure at a time: the light of the old one goes back to infinity before the next leaves it.
+  // COS-V2-16b: the dimming of everything else. dark: 0 none, 1 the whole factor; it goes by equal ratios. The words come from the value the image is drawn with.
+  function setDark(v) { dark = v; app.r.setFigureKeep(v > 0 ? DIM_FACTOR ** -ease(v) : 1); showDim(); }
+  function showDim() { const { figureKeep: keep } = app.r; dimText.textContent = keep < 1 ? `Other stars dimmed ×${factorWords(keep)}` : 'Other stars at their own light'; dimButton.textContent = dimOn ? 'Do not dim' : 'Dim them'; }
   /** weight: of every point of the background with the tiers on. Which points the figure takes, and their stars at their place. */
   function retake(weight) {
     if (!shift.fig) { if (taken) { taken = null; app.r.setFigureStars(null); } return; } const { dir, absG, colour } = app.points; const l = movedPoints(shift.fig, weight); taken = new Set(l.map((x) => x.p));
-    app.r.setFigureStars(l.map(({ s, p }) => { const d = [dir[3 * p], dir[3 * p + 1], dir[3 * p + 2]]; const e = s.star.e / s.star.plx; if (Math.hypot(...d.map((v, i) => v - s.dir[i])) > 6e-5) throw new Error(`${s.name}: the background has another star there`); return { dir: d, at: d.map((v) => v * s.distPc), stored: absG[p], absG: absGAt(absG[p], s.distPc), range: [1 / (1 + e), e < 1 ? 1 / (1 - e) : 1], colour: [0, 1, 2].map((i) => colour[4 * p + i] / 255) }; }));
+    const ks = shift.fig.stars.filter((s) => s.star.k !== null).map((s) => s.star.k); app.r.setFigureStars(l.map(({ s, p }) => { const d = [dir[3 * p], dir[3 * p + 1], dir[3 * p + 2]]; const e = s.star.e / s.star.plx; if (Math.hypot(...d.map((v, i) => v - s.dir[i])) > 6e-5) throw new Error(`${s.name}: the background has another star there`); return { dir: d, at: d.map((v) => v * s.distPc), stored: absG[p], absG: absGAt(absG[p], s.distPc), range: [1 / (1 + e), e < 1 ? 1 / (1 - e) : 1], colour: [0, 1, 2].map((i) => colour[4 * p + i] / 255) }; }), ks);
   }
   const setShare = (v) => { shift.share = v; app.r.setFigureShare(ease(v)); };
-  const swap = (fig) => { shift.fig = fig; setShare(0); app.putPoints(); };
+  const swap = (fig) => { shift.fig = fig; setShare(0); app.putPoints(); if (!fig) leave(); };
   /** Frame by frame; returns whether something still moves. */
   function frame(now, seconds) {
     let busy = false; const step = app.reduced() ? 1 : Math.min(0.05, seconds) / COME_S;
-    if (shift.fig !== shift.next) { if (shift.fig && shift.share > 0) setShare(Math.max(0, shift.share - step)); if (!shift.fig || shift.share === 0) swap(shift.next); busy = true; } else if (shift.fig && shift.share < 1) { setShare(Math.min(1, shift.share + step)); busy = true; }
+    if (shift.fig !== shift.next) { if (shift.fig && shift.share > 0) setShare(Math.max(0, shift.share - step)); if (dark > 0) setDark(Math.max(0, dark - step)); if (!shift.fig || (shift.share === 0 && dark === 0)) swap(shift.next); busy = true; }
+    else { if (shift.fig && shift.share < 1) { setShare(Math.min(1, shift.share + step)); busy = true; } const to = shift.fig && dimOn ? 1 : 0; if (dark !== to) { setDark(to ? Math.min(1, dark + step) : Math.max(0, dark - step)); busy = true; } }
     if (catching && cur) { const t = Math.min(1, (now - catching.t0) / CATCH_MS); app.toView(orbitOf(poseBetween(catching.from, cur.path.at(cur.u), ease(t)))); if (t >= 1) { catching = null; cur.onPath = true; } busy = true; } return busy;
   }
   slider.addEventListener('input', () => { if (!cur) return; const from = app.view(); app.stop(); const u = Number(slider.value) / 1000; put(u); if (cur.onPath || app.reduced()) { cur.onPath = true; app.toView(orbitOf(cur.path.at(u))); } else catching ??= { from, t0: performance.now() }; });
 
   /** Opens a constellation: its stars leave the background, the camera goes to the Sun (still: nothing flies, for a filmed frame). */
   async function open(abbr, { still = false } = {}) {
-    await ready(); await app.arrived; const c = data.constellations.find((x) => x.abbr.toLowerCase() === String(abbr).toLowerCase()); if (!c) throw new Error(`no constellation “${abbr}”; the page takes the three letters of the IAU, for example Ori`);
+    await ready(); await app.r.prepareFigure(); await app.arrived; const c = data.constellations.find((x) => x.abbr.toLowerCase() === String(abbr).toLowerCase()); if (!c) throw new Error(`no constellation “${abbr}”; the page takes the three letters of the IAU, for example Ori`);
     const from = app.view(); const fig = figureOf(data, c, app.matrix); unlist(); show(fig); const path = pathOf(fig); const reach = Math.max(...fig.stars.filter((s) => !fig.outside.includes(s)).map((s) => s.distPc)); cur = { fig, path, u: 0, onPath: false, pivot: path.way.a.map((v) => (v * reach) / 2) }; names = new Map(); put(0); shift.next = fig;
-    if (still) { swap(fig); setShare(1); return cur; } app.dirty(); return app.fly(depthFlight(0, { from, u0: 0, on: false }));
+    if (still) { swap(fig); setShare(1); setDark(dimOn ? 1 : 0); return cur; } app.dirty(); return app.fly(depthFlight(0, { from, u0: 0, on: false }));
   }
-  function close({ camera = true } = {}) { if (!cur) return; cur = null; catching = null; shift.next = null; unlist(); card.hidden = true; bar.hidden = true; document.body.classList.remove('cv2-figure-on'); app.boxes(); app.dirty(); if (camera) app.back(); }
+  function close({ camera = true } = {}) { if (!cur) return; cur = null; catching = null; shift.next = null; unlist(); bar.hidden = true; if (!shift.fig) leave(); app.boxes(); app.dirty(); if (camera) app.back(); }
+  /** The card goes when the last of the dimming has gone: as long as the sky is dimmed, the page says so. */
+  function leave() { if (cur) return; card.hidden = true; document.body.classList.remove('cv2-figure-on'); app.boxes(); }
 
   // ---- Over the picture: annotations, never light. Dashed and pale: a convention; amber: the interval of a distance (as for any chosen star).
-  function draw(ctx, { vp, width, height, obstacles, labels, chosen = null, position }) {
+  let drawn = { exits: [], marked: [] };
+  function draw(ctx, { vp, width, height, obstacles, controls = obstacles, labels, chosen = null, position }) {
     if (!cur) return []; const f = cur.fig; const a = shift.fig === f ? ease(shift.share) : 0; const seg = (p, q) => segmentOnScreen(vp, p, q, width, height); const line = (s, gap = 0) => { if (!s) return; const [x0, y0, x1, y1] = s; const n = Math.hypot(x1 - x0, y1 - y0); if (n <= 2 * gap + 1) return; const [dx, dy] = [((x1 - x0) / n) * gap, ((y1 - y0) / n) * gap]; ctx.moveTo(x0 + dx, y0 + dy); ctx.lineTo(x1 - dx, y1 - dy); };
     const away = Math.hypot(...position); far.hidden = away < 1; ctx.save(); ctx.lineWidth = 1;
     if (away > 0.05) { ctx.strokeStyle = `rgba(${INK}, ${0.11 * a})`; ctx.beginPath(); for (const s of f.stars) line(seg([0, 0, 0], s.at), 0); ctx.stroke(); }
-    ctx.setLineDash([5, 5]); ctx.strokeStyle = `rgba(${INK}, ${0.62 * a})`; ctx.beginPath(); for (const [i, j] of f.edges) line(seg(f.stars[i].at, f.stars[j].at), 7); ctx.stroke(); ctx.setLineDash([]);
+    // the lines of the figure: 2 px, long dashes, bright; to the Sun: a hairline, whole, faint. A star outside the picture: its line ends inside, with a small arrow and the name
+    const spot = (s) => { const p = seg(s.at, s.at); return p && { x: p[0], y: p[1] }; }; const exits = new Map(); const arrows = [];
+    ctx.setLineDash([11, 6]); ctx.lineWidth = 2; ctx.strokeStyle = `rgba(${INK}, ${0.85 * a})`; ctx.beginPath();
+    for (const [i, j] of f.edges) {
+      const [p, q] = [f.stars[i], f.stars[j]]; const s = seg(p.at, q.at); if (!s) continue; const [pin, qin] = [p, q].map((x) => onScreen(spot(x), width, height)); if (pin && qin) { line(s, 7); continue; }
+      const mid = pin || qin ? null : middleOnScreen(s, width, height); if (!pin && !qin && !mid) continue; const from = pin ? [s[0], s[1]] : qin ? [s[2], s[3]] : [mid.x, mid.y];
+      for (const [star, inside, x, y] of [[p, pin, s[0], s[1]], [q, qin, s[2], s[3]]]) { if (inside) continue; const e = exitOf([...from, x, y], { width, height, obstacles: controls }); if (!e) { line([...from, x, y], 7); continue; } line([...from, e.x, e.y], 0); arrows.push(e); if (!exits.has(star)) exits.set(star, e); }
+    }
+    ctx.stroke(); ctx.setLineDash([]); ctx.beginPath(); for (const { x, y, dx, dy } of arrows) { ctx.moveTo(x - 7 * dx - 5 * dy, y - 7 * dy + 5 * dx); ctx.lineTo(x, y); ctx.lineTo(x - 7 * dx + 5 * dy, y - 7 * dy - 5 * dx); } ctx.stroke(); ctx.lineWidth = 1;
     if (away > 0.05) for (const s of f.stars) { ctx.strokeStyle = `rgba(${AMBER}, ${0.8 * a})`; ctx.lineWidth = 1.5; const { dist16, dist84, open: noEnd } = s.interval; ctx.beginPath(); if (noEnd) { ctx.setLineDash([3, 6]); line(seg(s.at, s.dir.map((v) => v * Math.max(4 * dist16, 2 * f.reach)))); } else line(seg(s.dir.map((v) => v * dist16), s.dir.map((v) => v * dist84))); ctx.stroke(); ctx.setLineDash([]); }
-    ctx.restore(); const points = f.stars.map((s) => { const p = seg(s.at, s.at); return p && { s, x: p[0], y: p[1] }; }).filter(Boolean); const at = new Map(points.map((p) => [p.s, p])); ctx.font = '12px Inter, system-ui, sans-serif';
-    const items = [...new Set([...f.stars.filter((s) => s.i === chosen), ...labelOrder(f)])].filter((s) => at.has(s)).map((s) => ({ key: s, words: distanceWords(s), ...at.get(s), w: 0, h: 20 })); for (const p of items) p.w = Math.ceil(ctx.measureText(`${p.key.name} · ${p.words}`).width * 1.04) + 16; const placed = placeNames({ items, points, obstacles, width, height, before: names }); names = new Map(placed.map((p) => [p.key, p.side]));
+    // the two catalogues disagree: two short strokes past the far end of the interval
+    const marked = []; if (away > 0.05) for (const s of disagreeing(f)) { const e = seg(s.at, s.dir.map((v) => v * (s.interval.dist84 ?? s.distPc))); const o = spot(s); const sun = seg([0, 0, 0], s.at); if (!e || !sun || !onScreen(o, width, height)) continue; const n = Math.hypot(sun[2] - sun[0], sun[3] - sun[1]); if (n < 1) continue; const [dx, dy] = [(sun[2] - sun[0]) / n, (sun[3] - sun[1]) / n]; const far = Math.max(10, Math.hypot(e[2] - o.x, e[3] - o.y) + 5);
+      ctx.strokeStyle = `rgba(${AMBER}, ${0.95 * a})`; ctx.lineWidth = 1.5; ctx.beginPath(); for (const k of [0, 4]) { const [x, y] = [o.x + dx * (far + k), o.y + dy * (far + k)]; const [hx, hy] = [-dy * 5 + dx * 2, dx * 5 + dy * 2]; ctx.moveTo(x - hx, y - hy); ctx.lineTo(x + hx, y + hy); } ctx.stroke(); marked.push(s.name); }
+    drawn = { exits: [...exits.keys()].map((s) => s.name), marked };
+    ctx.restore(); const points = f.stars.map((s) => { const p = seg(s.at, s.at); return p && { s, x: p[0], y: p[1] }; }).filter(Boolean); const at = new Map(points.map((p) => [p.s, p])); for (const [s, e] of exits) at.set(s, { s, x: e.x, y: e.y }); ctx.font = '12px Inter, system-ui, sans-serif';
+    const items = [...new Set([...f.stars.filter((s) => s.i === chosen), ...exits.keys(), ...labelOrder(f)])].filter((s) => at.has(s)).map((s) => ({ key: s, words: distanceWords(s), ...at.get(s), w: 0, h: 20 })); for (const p of items) p.w = Math.ceil(ctx.measureText(`${p.key.name} · ${p.words}`).width * 1.04) + 16; const placed = placeNames({ items, points, obstacles, width, height, before: names }); names = new Map(placed.map((p) => [p.key, p.side]));
     for (const p of placed) { const e = el('div', { class: 'cv2-ring-label' }); e.append(el('b', {}, p.key.name), ` · ${distanceWords(p.key)}`); Object.assign(e.style, { left: `${p.box.x}px`, top: `${p.box.y}px`, width: `${p.box.w}px`, opacity: a.toFixed(3) }); labels.push(e); } return placed.map((p) => ({ name: p.key.name, i: p.key.i, box: p.box }));
   }
   const entry = (i) => nameEntry(data.stars[i]); const byK = (k) => (data ? data.stars.findIndex((s) => s.k === k) : -1);
   return {
     ready, list, unlist, open, close, frame, draw, retake, get taken() { return taken; }, get on() { return cur?.fig ?? null; }, get listed() { return !box.hidden; },
-    get busy() { return Boolean(catching) || shift.fig !== shift.next || (Boolean(shift.fig) && shift.share < 1); },
+    get busy() { return Boolean(catching) || shift.fig !== shift.next || (Boolean(shift.fig) && (shift.share < 1 || dark !== (dimOn ? 1 : 0))); },
+    /** COS-V2-16b: the dimming on or off, as the button does it. */
+    dim(on) { if (on !== dimOn) dimButton.click(); return on; },
     /** The visitor turned the view by hand: it is off the way until the slider or a button brings it back. */
     turned() { if (cur) { cur.onPath = false; catching = null; } }, flight: (to = 1, opt = {}) => depthFlight(to, opt), orbitOf: (pose) => orbitOf(pose),
     resized() { if (!cur) return; more.open = !app.size().narrow; cur.path = pathOf(cur.fig); names = new Map(); if (cur.onPath) app.toView(orbitOf(cur.path.at(cur.u))); else app.toView({ ...orbitOf(app.view()) }); },
@@ -111,6 +133,6 @@ export function createConstellationMode(app) {
     find(words) { search ??= createStarSearch(data.stars.map((s, i) => nameEntry(s, i))); return search(words, 8).map((x) => ({ ...x, star: x.i, k: data.stars[x.i].k })); }, star: (i) => data.stars[i], entry, byK, levelled, tilted: tiltedOrbit, directionOf: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].dir,
     /** The star with exactly this name, or null. */
     named(words) { const x = plain(words) ? this.find(words)[0] : null; return x?.rank === 0 ? x.star : null; }, data: () => data, figureOf: (i) => data.constellations.find((c) => c.lines.some((l) => l.includes(i))),
-    state: () => (cur ? { abbr: cur.fig.abbr, u: cur.u, onPath: cur.onPath, share: shift.share, moved: taken?.size ?? 0, stars: cur.fig.stars.length, outside: cur.fig.outside.map((s) => s.name) } : null), slide(u) { slider.value = String(1000 * u); slider.dispatchEvent(new Event('input')); }, path: () => cur?.path ?? null,
+    state: () => (cur ? { abbr: cur.fig.abbr, u: cur.u, onPath: cur.onPath, share: shift.share, moved: taken?.size ?? 0, stars: cur.fig.stars.length, outside: cur.fig.outside.map((s) => s.name), dim: { on: dimOn, factor: 1 / app.r.figureKeep, words: dimText.textContent }, ...drawn } : null), slide(u) { slider.value = String(1000 * u); slider.dispatchEvent(new Event('input')); }, path: () => cur?.path ?? null,
   };
 }

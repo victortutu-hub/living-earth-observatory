@@ -1,4 +1,4 @@
-# Living Cosmos v2: the constellations in depth, and "How was this computed?" (COS-V2-16)
+# Living Cosmos v2: the constellations in depth, and "How was this computed?" (COS-V2-16, COS-V2-16b)
 
 Local only: not linked, not deployed, the data in `tmp/`. The lines are a human convention; the distances are measured, each with its interval.
 
@@ -38,6 +38,20 @@ All 697 identified: 0 ambiguous, 0 where the two roads differ, 0 without a dista
 - **Gaia and Hipparcos differ by more than 3 sigma for 172 of the 600 stars that have both** (list below). With honest errors about 2 were expected. It is not a wrong match: the median is 1.8 sigma
   and the excess is among the stars brighter than G = 5 (169 of 584; 3 of 16 for the fainter), so the published errors are too small for stars this bright. The intervals drawn are the published ones, hence too narrow for many of them.
 - `gaiadr4.bright_source_astrometry` holds 49 of the 51 brightest, but without a published identification: compared, not used; it would change nothing.
+
+**COS-V2-16b: the disagreements are said.** Where the two catalogues are more than 3 sigma apart, the panel gives both parallaxes with their errors and says "The two catalogues disagree; the real uncertainty is larger than the
+interval drawn." No combined interval is made up. The card of the constellation counts and names these stars, a small amber `//` marks them from the side, and "How was this computed?" of the interval says it too. In the six: Orion 4 (Saiph, Mintaka,
+Chi2 Orionis, 11 Orionis), Ursa Major 4 (Phecda, Taiyangshou, Tania Australis, Muscida), Cassiopeia 1 (Ruchbah), Cygnus 2 (Eta Cygni, Aljanah), Scorpius 3 (Alniyat, Eta Scorpii, Iota1 Scorpii), Crux 0.
+The comparison exists only for the 697 stars of the constellations; for any other star the panel says nothing about it.
+
+**Other published distances** (`OTHER_DISTANCES` in `app/away-star.js`), only where the paper was read; the distance drawn does not change:
+
+| Star | Paper | Distance, pc | What it is |
+|---|---|---|---|
+| Betelgeuse | Harper et al. 2017, [arXiv:1706.06020](https://arxiv.org/abs/1706.06020) | 222 (188 to 270) | parallax 4.51 ± 0.80 mas, radio and Hipparcos |
+| | Joyce et al. 2020, [arXiv:2006.09837](https://arxiv.org/abs/2006.09837) | 168 (153 to 195) | from models of the star. The paper prints its parallax as 5.95 in the abstract and 6.06 in the text, so only the distance is shown |
+| Polaris | Bond et al. 2018, [arXiv:1712.08139](https://arxiv.org/abs/1712.08139) | 158 (152 to 164) | parallax 6.26 ± 0.24 mas of its companion Polaris B, Hubble |
+| Deneb | Schiller & Przybilla 2008, [arXiv:0712.0040](https://arxiv.org/abs/0712.0040) | 802 (736 to 868) | the distance of the association Cyg OB7, adopted, not measured on Deneb |
 
 ## The six proposed
 
@@ -81,10 +95,23 @@ So the data support it: five of the seven stars of the Plough travel together, a
 - **The rule of the side**, the same for all 88 (`app/constellations.js`): the figure has a long and a short axis across the line of sight. The camera leaves along the short one, toward celestial east, and goes round
   by 90 degrees. The depth is then seen at full length along the longer side of the screen, and the stars hide each other least. The picture reaches to 3 times the median distance
   of the figure, or 25 times its nearest star if that is more; the stars beyond are left out and named.
-- The flight takes 7 s; the slider "Earth - side" follows the same path, by hand, and ends at the same numbers. Lines: dashed, as every convention on the page; from the Sun to each star: very faint; amber: the interval of the distance.
+- The flight takes 7 s; the slider "Earth - side" follows the same path, by hand, and ends at the same numbers. Lines: dashed, as every convention on the page, since COS-V2-16b 2 px wide and bright; from the Sun to each star: thin and very faint; amber: the interval of the distance.
+- A line whose other star is outside the picture ends at the edge with a small arrow and the name of that star (Chi2 Orionis in Orion).
+- **The framing was looked at again in COS-V2-16b and kept.** The best other rule found, 2 times the median or 25 times the nearest, changes only Orion, Canis Major and Eridanus. Orion's main group becomes about 60 % larger, but Alnilam, the middle star of the belt, leaves the picture;
+  so do Nganurganity, Pi Ceti and Tau8 Eridani. Orion fills mostly the right half because its stars do lie at 8 to 606 pc: that is the depth the view is for.
 - At most 8 names at a time, none over another. No depth of field and no flare: here soft means an unsure distance.
 - The Milky Way behind stays the one seen from the Sun; the card says so once the camera is more than 1 pc away.
 - `?constellation=<IAU letters>` opens one; with `&t=<0..1>` it draws exactly the picture at that moment (two readings are identical, byte by byte). `?star=Betelgeuse` works for these stars too.
+
+## The other stars, dimmed (COS-V2-16b)
+
+While a constellation is open, everything that is not its stars is divided by 10. The card says "Other stars dimmed ×10", written from the value applied, and has a button to stop it; then the picture is the physical one.
+
+- **Why 10.** Measured on all 88, from Earth and from the side: the smallest factor for which, from Earth, in at least 9 of 10 constellations no more than two other stars outshine the middle star of the figure (27 % without dimming, 91 % at 10).
+  From the side the median number of such stars goes from 277 to 10. The sky does not become black.
+- **The figure gets no extra light.** Its stars are drawn a second time alone (`engine/hdr.js`, `focus`), and the picture is sky x keep + figure x (1 - keep). The light of the figure differs by at most 3e-7 (relative) with and without it.
+- **The exposure is measured before the dimming**, so it cannot undo it; it is the same with the dimming on and off.
+- Closing gives back the picture of before: none of its 8,294,400 numbers differ.
 
 ## The light
 
@@ -105,7 +132,7 @@ The largest is 0.008 %; the limit was 0.1 %. Dust beyond our grid is not compute
 ## Speed and weight
 
 - Flight, WebGPU, 1920 x 1080, GTX 1650, p95 in ms: Orion 5.2, Ursa Major 5.1, Cassiopeia 4.7, Cygnus 6.9, Scorpius 5.2, Crux 4.4 (longest frame 17.2). The limit was 16.7.
-- WebGL2: Cygnus 7.6 and 8.3, Orion 10.1; single frames up to 92 ms. Run together with another browser it stalled (p95 15 to 18, stops up to 1.3 s). On a real phone it was not measured.
+- WebGL2 in COS-V2-16: Cygnus 7.6 and 8.3, Orion 10.1; single frames up to 92 ms (repaired in COS-V2-16b, below). Run together with another browser it stalled (p95 15 to 18, stops up to 1.3 s). On a real phone it was not measured.
 - Read only when a constellation is opened or a star is searched: 72,528 bytes of data and at most 40 KB of code. The limit was 200 KB.
 - The start is that of COS-V2-15: 10.00 MB on a desktop and 9.85 on a phone (9.99 and 9.84), the first picture after 1.46 MB (1.45). Times measured in turns with the committed COS-V2-15 on the same day, medians in ms, first picture / complete:
 
@@ -119,6 +146,31 @@ The largest is 0.008 %; the limit was 0.1 %. Dust beyond our grid is not compute
   Two of them were measured again with 12 starts, because the first 6 said +4.6 % and +2.6 % for the first picture: single starts scatter by 100 ms and more, so 2 % is at the edge of what can be measured.
 - The explanations were first a file of their own; that one small request more delayed the first picture by about 50 ms at 50 Mbps, so they are in `star-bands.js`.
 
+### COS-V2-16b
+
+- Flight, same screen and card, alone, p95 / longest frame in ms:
+
+  | | Orion | Ursa Major | Cassiopeia | Cygnus | Scorpius | Crux |
+  |---|---|---|---|---|---|---|
+  | WebGPU | 5.1 / 15.9 | 4.7 / 14.1 | 4.3 / 13.7 | 5.7 / 24.1 | 4.8 / 173.5 | 4.8 / 12.3 |
+  | WebGL2 | 6.8 / 23.6 | 6.7 / 25.5 | 5.9 / 22.4 | 6.1 / 22.0 | 5.7 / 21.9 | 6.5 / 23.8 |
+
+  The single frame of 173.5 ms did not come back in three more flights to Scorpius (longest 17.1, 13.9, 14.8); its cause is not known. An earlier run of the same day had one of 125.5 ms at Ursa Major on WebGL2, also not repeated.
+- **The long frames on WebGL2.** The exposure is read back from the GPU, and that call (`getBufferSubData`) holds the page until the GPU has finished all it was given: 6 to 81 ms, 200 to 300 times in a flight. The page also gave it more frames
+  than it could finish, and compiled the material of the figure at each opening. Now it is read only when the GPU is quiet and at most 8 times a second, at most 6 frames are under way, and the material is made once, ahead.
+- At opening all 474,785 weights of the background were written again; now only those of the figure. Before a flight starts one pause of about 30 to 105 ms remains on WebGL2 (some 50 ms of it also with nothing written); its cause was not found.
+- The start: 10.01 MB on a desktop (10.00 in COS-V2-16), 9.85 on a phone (the same), the first picture after 1.46 MB (the same). Medians in ms, first picture / complete, in turns with the committed COS-V2-16:
+
+  | | COS-V2-16 | now | starts of each |
+  |---|---|---|---|
+  | desktop, 50 Mbps | 1,692 / 5,965 | 1,571 / 5,547 | 6 |
+  | desktop, 20 Mbps | 2,043 / 7,863 | 2,056 / 7,950 | 15 |
+  | phone, 50 Mbps | 1,797 / 5,842 | 1,628 / 5,577 | 6 |
+  | phone, 20 Mbps | 2,053 / 7,433 | 2,055 / 7,522 | 6 |
+
+  The first 6 starts at 20 Mbps on a desktop said +9 % for the complete picture; 9 more said +0.2 %. The gains at 50 Mbps are scatter too, not an improvement.
+- Read when a constellation is opened: the same 72,528 bytes of data and now 43 KB of code (it was at most 40).
+
 ## "How was this computed?"
 
 `DERIVED` in `app/star-bands.js` is the one place: each derived value of the panel (distance, interval, age of the light, temperature, dust, speeds, nearest approach, the Sun seen from there) has a function and its list of inputs. The panel shows the
@@ -129,7 +181,7 @@ Measured values say "measured, not computed", with the source.
 
 ## Tools
 
-`match-constellations.mjs`, then `build-constellations.mjs` (data and tables), `run-constellations.mjs --part <look | light | flight | ui | panels | phone | reduced | links>`: captures in `tmp/cos-v2-16/captures/`, numbers in `tmp/cos-v2-16/run/`.
+`match-constellations.mjs`, then `build-constellations.mjs` (data and tables), `run-constellations.mjs --part <look | light | dim | other | flight | ui | panels | phone | reduced | links> [--out cos-v2-16b]`: captures in `tmp/cos-v2-16/captures/`, numbers in `tmp/cos-v2-16/run/`.
 
 
 ## Nearest and farthest star of all 88
