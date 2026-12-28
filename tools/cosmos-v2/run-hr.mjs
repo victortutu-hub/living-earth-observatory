@@ -1,0 +1,80 @@
+// COS-V2-17: runs Living Cosmos v2 in Edge on this desktop for the captures and the measures of the diagram of colour and brightness (local only, explicitly invoked).
+// Its own static server (--port, default 8785) and its own Edge (--devtools, default 9495, a profile in tmp/cos-v2-17/); it stops only those. Captures go to
+// tmp/cos-v2-17/captures/, numbers to tmp/cos-v2-17/run/<name>.json. Usage: node tools/cosmos-v2/run-hr.mjs --part film [--backend webgl2] [--light cinematic] [--name x]
+//   film     filmed moments of the way (--at 0,0.25,.. --tiers 100,200,300 --constellation Ori --removed)
+//   flight   the times of the frames there and back, and whether the view, the exposure and the picture are the same after it
+//   place    where the GPU draws single stars against where the page says they are, along the way
+//   ui       the page as a visitor uses it: button, Stop, slider, Esc, wheel, drag, click, panel, dust, constellation; when the data is read
+//   more     from the panel of a star and from a constellation, there and back
+//   phone    on a phone held upright and turned; reduced  with prefers-reduced-motion
+//   stars    the panel and the drawn colour of bright stars (--root <folder>: another copy of the page, for "before")
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createDevServer } from '../dev-server.mjs';
+import { openEdge } from './run-app.mjs';
+
+const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const OUT = path.join(ROOT, 'tmp', 'cos-v2-17'); const RUN = path.join(OUT, 'run'); const SHOTS = path.join(OUT, 'captures');
+const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : fallback; }; const has = (name) => process.argv.includes(`--${name}`);
+const T0 = Date.now(); const say = console.log; console.log = (...a) => say(`[${((Date.now() - T0) / 1000).toFixed(0)} s]`, ...a);
+const PORT = Number(arg('port', 8785)); const PART = arg('part', ''); const BACKEND = arg('backend', 'webgpu'); const NAME = arg('name', PART); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
+async function openApp(b, params = {}) {
+  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ opening: '0', ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
+  if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;
+}
+const page = (b, expr) => b.evaluate(json(expr)); const app = (b, expr) => page(b, `window.__cosmosV2.${expr}`);
+const until = async (b, expr, ms = 20000) => { for (let t = 0; t < ms; t += 50) { if (await b.evaluate(expr)) return true; await sleep(50); } return false; };
+const key = async (b, k) => { for (const type of ['keyDown', 'keyUp']) await b.send('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: { Enter: 13, Escape: 27 }[k] }); };
+const mouse = (b, type, x, y) => b.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'left' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+const button = (b, text, root = '#cv2HrBar') => b.evaluate(`[...document.querySelectorAll('${root} button')].find((e) => e.textContent.startsWith(${JSON.stringify(text)}) && !e.hidden).click()`);
+const HR = 'window.__cosmosV2.hr()'; const rest = (b, t) => until(b, `${HR} && !${HR}.moving && ${t === 0 ? `!${HR}.on` : `${HR}.t === ${t}`}`); const state = (b) => page(b, `${HR}?.state()`);
+const PARTS = {
+  async film(b, out, shot) {
+    const [w, h] = arg('size', '1920x1080').split('x').map(Number); await b.size(w, h); out.frames = {};
+    for (const t of arg('at', '0,0.15,0.3,0.45,0.6,0.75,0.9,1').split(',')) { await openApp(b, { view: 'hr', t, ...(arg('tiers', null) ? { tiers: arg('tiers') } : {}), ...(arg('light', null) ? { light: arg('light') } : {}), ...(arg('constellation', null) ? { constellation: arg('constellation') } : {}), ...(arg('star', null) ? { star: arg('star') } : {}), ...(has('removed') ? { removed: '1' } : {}) }); await sleep(200); await shot(`${NAME}-${Math.round(t * 100)}`); const s = await state(b); out.frames[t] = s; console.log(t, JSON.stringify({ t: s.t, exposure: s.exposure, counts: s.counts, equal: s.equal, rect: s.rect, frame: s.frame }), JSON.stringify(await page(b, 'window.__cosmosV2.state.notes'))); if (Number(t) === 1) console.log(s.words.join('\n')); }
+  },
+  async flight(b, out) {
+    await b.size(1920, 1080); await openApp(b, { ...(arg('tiers', null) ? { tiers: arg('tiers') } : {}), ...(arg('stars', null) ? { stars: arg('stars') } : {}) }); await app(b, 'calm()'); await page(b, 'window.__cosmosV2.diagram().then(() => 1)'); await app(b, 'calm()');
+    // the light of every pixel before the exposure (which goes on settling by itself): kept in the page
+    const look = async (name) => { await b.evaluate(`window.__${name} = null; window.__cosmosV2.lights().then((v) => { window.__${name} = v; })`); await until(b, `Boolean(window.__${name})`); return { view: await app(b, 'view()'), exposure: await page(b, `window.__${name}.exposure`) }; };
+    const count = () => page(b, 'window.__cosmosV2.state.drawn?.stars ?? null'); if (has('light')) { await look('control'); await sleep(7000); await app(b, 'calm()'); } const before = await look('before'); before.stars = await count(); out.runs = [];
+    for (const to of has('light') ? [1, 0] : [1, 0, 1, 0]) { const f = await app(b, `sortFlight(${to}, { gated: ${has('gated')} })`); const ms = f.frames.map((x) => x.ms).slice(1).sort((x, y) => x - y); const q = (p) => +ms[Math.min(ms.length - 1, Math.floor(ms.length * p))].toFixed(2); const row = { to, frames: ms.length, tookMs: Math.round(f.tookMs), median: q(0.5), p95: q(0.95), longest: +ms.at(-1).toFixed(1), over16: ms.filter((x) => x > 16.7).length, t: f.t, on: f.on }; out.runs.push(row); console.log(JSON.stringify(row)); await sleep(400); if (to === 0) await app(b, 'calm()'); }
+    const after = await look('after'); after.stars = await count(); out.back = { sameView: JSON.stringify(before.view) === JSON.stringify(after.view), light: await page(b, "(() => { const compare = (v, w) => { let differ = 0; let most = 0; let sum = 0; for (let i = 0; i < v.length; i += 1) { sum += w[i]; if (v[i] !== w[i]) { differ += 1; most = Math.max(most, Math.abs(v[i] - w[i]) / Math.max(w[i], 1e-9)); } } return { numbers: v.length, sum, differ, most }; }; const of = (x) => compare(x.all, window.__before.all); return { flight: of(window.__after), control: window.__control ? of(window.__control) : null }; })()"), stars: [before.stars, after.stars], exposure: [before.exposure, after.exposure] }; console.log(JSON.stringify(out.back));
+  },
+  async place(b, out) {
+    await b.size(1920, 1080); await openApp(b, { view: 'hr', t: '1' }); out.rows = [];
+    await b.evaluate(`window.__placeOf = async (i, t) => { const c = window.__cosmosV2; const m = c.hr(); await m.still(t); m.drawing.only(i); const p = await c.pixels(); m.drawing.only(null); const a = p.data ?? p; const W = p.width ?? innerWidth; const want = m.screenOf(m.positionAt(i), m.placeAt(i)); let sx = 0; let sy = 0; let s = 0; let most = 0; const R = 5; for (let y = Math.round(want.y) - R; y <= want.y + R; y += 1) for (let x = Math.round(want.x) - R; x <= want.x + R; x += 1) { const v = a[4 * (y * W + x) + 1]; if (v > most) most = v; } for (let y = Math.round(want.y) - R; y <= want.y + R; y += 1) for (let x = Math.round(want.x) - R; x <= want.x + R; x += 1) { const v = Math.max(0, a[4 * (y * W + x) + 1] - most / 3); s += v; sx += v * (x + 0.5); sy += v * (y + 0.5); } return { i, t, want, got: s ? { x: sx / s, y: sy / s } : null, most }; }; 1`);
+    for (const i of [100, 50000, 150000, 250000, 300000]) for (const t of [0.5, 0.8, 1]) { const r = await page(b, `window.__placeOf(${i}, ${t})`); r.off = r.got && Math.hypot(r.got.x - r.want.x, r.got.y - r.want.y); out.rows.push(r); console.log(JSON.stringify(r)); }
+  },
+  async ui(b, out, shot) {
+    const put = (n, v) => { out[n] = v; console.log(n, JSON.stringify(v)); }; const short = async () => { const s = await state(b); return s && { on: s.on, t: s.t, target: s.target, removed: s.removed, frame: s.frame }; }; const read = () => page(b, "performance.getEntriesByType('resource').filter((e) => /cos-v2-17|hr-mode|diagram|cosmos-hr/.test(e.name)).map((e) => [e.name.split('/').pop(), e.encodedBodySize])");
+    await b.size(1920, 1080); await openApp(b, {}); await app(b, 'calm()'); put('readAtStart', await read()); await shot('ui-start'); const v0 = JSON.stringify(await app(b, 'view()')); await b.evaluate("document.getElementById('cv2Sort').click()"); await until(b, `${HR}?.on && ${HR}.t > 0.3`); put('readAtOpen', await read()); await b.evaluate("[...document.querySelectorAll('#cv2HrBar button')].find((e) => e.textContent === 'Stop').click()"); await sleep(150); put('stopped', await short()); await shot('ui-stopped');
+    await b.evaluate("(() => { const s = document.querySelector('#cv2HrBar input'); s.value = '700'; s.dispatchEvent(new Event('input')); })()"); await sleep(150); put('slider', await short()); await button(b, 'To the diagram'); put('there', await rest(b, 1)); await sleep(200); await shot('ui-diagram');
+    await button(b, 'Dust removed'); await sleep(700); put('dustMoving', await short()); await sleep(1200); put('dust', await short()); await shot('ui-dust-removed'); await button(b, 'As measured'); await sleep(1800);
+    const { rect } = await state(b); const [cx, cy] = [rect.left + rect.width * 0.4, rect.top + rect.height * 0.5]; await b.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: cx, y: cy, deltaX: 0, deltaY: -900 }); await sleep(250); put('wheel', await short()); await mouse(b, 'mousePressed', cx, cy); for (const d of [10, 60, 120]) await mouse(b, 'mouseMoved', cx + d, cy + d / 2); await mouse(b, 'mouseReleased', cx + 120, cy + 60); await sleep(200); put('drag', await short()); await shot('ui-near'); await button(b, 'Whole diagram'); await sleep(200); put('whole', await short());
+    const p = await page(b, `(() => { const m = ${HR}; for (let i = 0; i < m.data.stars.count; i += 1) { const q = m.placeAt(i); if (q[1] < 1.2 && q[0] < 0.2) { const s = m.screenOf(m.positionAt(i), q); return { i, k: m.data.stars.k[i], place: q, x: s.x, y: s.y }; } } })()`); await mouse(b, 'mousePressed', p.x, p.y); await mouse(b, 'mouseReleased', p.x, p.y); await until(b, "document.querySelector('#cv2Prism[open]')"); await sleep(700); put('clicked', { asked: p, panel: await page(b, 'window.__cosmosV2.state.panel'), chosen: await page(b, 'window.__cosmosV2.state.chosenStar') }); await shot('ui-panel'); await key(b, 'Escape'); await sleep(300); put('escPanel', await short()); await shot('ui-chosen'); await key(b, 'Escape'); await sleep(2500); put('escBack', await short()); await rest(b, 0); await app(b, 'calm()'); put('sameView', JSON.stringify(await app(b, 'view()')) === v0); await shot('ui-back');
+  },
+  async more(b, out, shot) {
+    const put = (n, v) => { out[n] = v; console.log(n, JSON.stringify(v)); }; await b.size(1920, 1080); await openApp(b, {}); await app(b, 'calm()');
+    await app(b, "star('Proxima Centauri')"); await until(b, "document.querySelector('#cv2Prism[open] .cv2-fly')"); await sleep(400); put('panelButtons', await page(b, "[...document.querySelectorAll('#cv2Prism .cv2-fly, #cv2Prism .cv2-pill')].map((e) => e.textContent)")); await b.evaluate("[...document.querySelectorAll('#cv2Prism button')].find((e) => e.textContent === 'See it in the diagram').click()"); await rest(b, 1); await sleep(300); put('proxima', (await state(b)).words.slice(0, 3)); await shot('ui-proxima'); await b.evaluate(`${HR}.go(0)`); await rest(b, 0);
+    await page(b, "window.__cosmosV2.figures().then((m) => m.open('Ori', { still: true })).then(() => 1)"); await app(b, 'calm()'); const f0 = JSON.stringify(await app(b, 'view()')); await button(b, 'See these stars in the diagram', '#cv2FigureBar'); await until(b, `${HR}.t > 0.5`); await shot('ui-orion-flying'); await rest(b, 1); await sleep(300); put('orion', (await state(b)).words.slice(0, 5)); await shot('ui-orion'); await key(b, 'Escape'); await rest(b, 0); await app(b, 'calm()'); put('orionBack', { same: JSON.stringify(await app(b, 'view()')) === f0, figure: await page(b, 'window.__cosmosV2.state.figure?.abbr') }); await shot('ui-orion-back'); put('notes', await page(b, 'window.__cosmosV2.state.notes'));
+  },
+  async phone(b, out, shot) {
+    await b.size(390, 844, { mobile: true, scale: 2 }); await openApp(b, {}); await app(b, 'calm()'); await shot('phone-start'); await app(b, 'openDiagram().then(() => 1)'); await until(b, `${HR}.t > 0.5`); await shot('phone-flying'); await rest(b, 1); await sleep(400); await shot('phone-diagram'); out.up = await state(b); await b.evaluate(`${HR}.dust(1)`); await sleep(1800); await shot('phone-dust-removed');
+    await b.size(844, 390, { mobile: true, scale: 2 }); await sleep(1500); await shot('phone-turned'); out.turned = await state(b); await b.size(390, 844, { mobile: true, scale: 2 }); await sleep(1000); await b.evaluate(`${HR}.go(0)`); await rest(b, 0); await page(b, "window.__cosmosV2.figures().then((m) => m.open('Ori', { still: true })).then(() => 1)"); await app(b, 'calm()'); await shot('phone-orion-sky'); await app(b, 'openDiagram().then(() => 1)'); await rest(b, 1); await sleep(400); await shot('phone-orion'); out.notes = await page(b, 'window.__cosmosV2.state.notes'); console.log(JSON.stringify([out.up.rect, out.turned.rect, out.notes]));
+  },
+  async reduced(b, out, shot) {
+    await b.size(1920, 1080); await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await openApp(b, {}); await app(b, 'calm()'); const v0 = JSON.stringify(await app(b, 'view()')); const t0 = Date.now(); await app(b, 'openDiagram().then(() => 1)'); out.jumpMs = Date.now() - t0; out.t = await page(b, `${HR}.t`); await sleep(300); await shot('reduced-diagram'); await key(b, 'Escape'); await sleep(900); out.back = { on: await page(b, `${HR}.on`), same: JSON.stringify(await app(b, 'view()')) === v0 }; console.log(JSON.stringify(out));
+  },
+  async stars(b, out, shot) {
+    await b.size(1920, 1080); await openApp(b, {}); for (const s of arg('only', 'Saiph').split(',')) { await app(b, `figureStar('${s}')`); await sleep(700); await shot(`${NAME}-panel-${s}`); out[s] = await page(b, "document.querySelector('.cv2-band').innerText"); console.log(s, out[s]); await app(b, 'closePanel()'); }
+    await app(b, "film('figure', 0, 'Ori')"); await sleep(200); await shot(`${NAME}-Orion`);
+  },
+};
+fs.mkdirSync(RUN, { recursive: true }); fs.mkdirSync(SHOTS, { recursive: true }); if (!PARTS[PART]) throw new Error(`no part ${PART}`);
+const out = { task: 'COS-V2-17', part: PART, args: process.argv.slice(2), at: new Date().toISOString(), errors: [] }; const server = await createDevServer({ root: path.resolve(arg('root', ROOT)), port: PORT }); const b = await openEdge(path.join(OUT, `profile-edge-${arg('devtools', '9495')}`)); out.browser = b.version;
+try { await PARTS[PART](b, out, (n) => b.capture(path.join(SHOTS, `${BACKEND === 'webgl2' ? 'webgl2-' : ''}${n}.png`))); } catch (e) { out.errors.push(String(e.stack ?? e)); console.error(e); process.exitCode = 1; }
+out.console = [...new Set(b.consoleLines)].slice(0, 20); if (out.console.length) console.log('console:', out.console.join('\n').slice(0, 3000));
+b.close(); await server.close?.(); fs.writeFileSync(path.join(RUN, `${BACKEND === 'webgl2' ? 'webgl2-' : ''}${NAME}.json`), JSON.stringify(out, null, 1));
+process.exit(process.exitCode ?? 0); // an Edge slow to close must not hold the run

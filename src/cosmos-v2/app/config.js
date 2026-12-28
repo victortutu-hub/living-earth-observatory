@@ -25,6 +25,8 @@ export const DATA = Object.freeze({
   gaiaIndex: new URL('../../../tmp/cos-v2-14/gaia-index/', import.meta.url),
   /** COS-V2-16: the constellations (tools/cosmos-v2/match-constellations.mjs, build-constellations.mjs), read when they are first opened or a star is first searched. */
   constellations: new URL('../../../tmp/cos-v2-16/data/', import.meta.url),
+  /** COS-V2-17: the diagram of colour and brightness (tools/cosmos-v2/build-diagram.mjs), read when it is first opened. */
+  diagram: new URL('../../../tmp/cos-v2-17/data/', import.meta.url),
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
   assets: new URL('../../../assets/cosmos/', import.meta.url),
   /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */

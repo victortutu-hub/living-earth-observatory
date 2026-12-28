@@ -19,6 +19,8 @@
 //        ?flight=<opening | star | lookback | back | tiers | cloud> plays that flight (COS-V2-14); with &t=<0..1>: exactly the picture of that moment,
 //        every datum loaded, and nothing moves (&target=<name>: the star of star, lookback and back)  ?opening=0 (no opening flight)
 //        ?constellation=<the three letters of the IAU, for example Ori> opens it (COS-V2-16); with &t=<0..1>: exactly the picture of that moment of the way to the side
+//        ?view=hr opens the diagram of colour and brightness (COS-V2-17); with &t=<0..1>: exactly the picture of that moment of the way there; &removed=1: without the dust; with ?constellation=: its stars
+// COS-V2-17: the diagram (hr-mode.js, engine/diagram.js): code and data come when it is first opened.
 // COS-V2-16: the constellations in depth (constellation-mode.js, constellations.js): code and data come when they are first opened, or at the first search.
 // COS-V2-15: the start: the light of the whole sky in a small map as soon as it can be, then the finished map, the points and the stars come in over it by
 // the same share, and the dust of the camera line last (docs/cosmos-v2-loading.md); start-data.js asks for the first picture before this file has come.
@@ -82,7 +84,7 @@ const EL0 = Math.asin(0.62); const DIST_MAX = 2500; const DIST_MIN = 2; const DI
 let width = innerWidth; let height = innerHeight; const isNarrow = () => width <= NARROW_MAX_PX; let narrow = isNarrow();
 const dpr = Math.min(Math.round((devicePixelRatio || 1) * 100) / 100, 2);
 const lens = () => ({ fovDeg: fovFor(width / height), aspect: width / height });
-const link = askedView(q); const orbit = { ...link.orbit };
+const askedHr = q.get('view') === 'hr'; if (askedHr) q.delete('view'); const link = askedView(q); const orbit = { ...link.orbit };
 const viewOf = (o = orbit) => ({ ...cameraOf(o), fovDeg: o.fovDeg ?? lens().fovDeg });
 /** Puts the camera on another orbit; the axes, the field and the exact camera of a constellation do not stay behind (COS-V2-16). */
 const LEVEL = Object.freeze({ axes: null, fovDeg: null, pose: null }); const setOrbit = (...o) => Object.assign(orbit, LEVEL, ...o);
@@ -106,7 +108,7 @@ const today = new Date(); let placed = []; let boxes = []; let boxesAt = -1e9; l
 /** What a label must not cover: the controls and the texts of the page (measured again at most 4 times a second). */
 function obstacles() {
   const now = performance.now(); if (now - boxesAt < 250) return boxes; boxesAt = now;
-  boxes = [...document.querySelectorAll('#cv2Head > *, #cv2Top > *, #cv2Flight, #cv2Cloud, #cv2Light, #cv2Look, #cv2Sources, #cv2Legend, #cv2Depth > *, #cv2Sheet, #cv2Figure, #cv2FigureBar, #cv2FigureList')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
+  boxes = [...document.querySelectorAll('#cv2Head > *, #cv2Top > *, #cv2Flight, #cv2Cloud, #cv2Light, #cv2Look, #cv2Sources, #cv2Legend, #cv2Depth > *, #cv2Sheet, #cv2Figure, #cv2FigureBar, #cv2FigureList, #cv2Hr, #cv2HrBar')].map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height }));
   return boxes;
 }
 /** COS-V2-14: what a flight shows of the overlay: null (no flight: everything), or { rings(pc) -> 0..1 | null, labels }; sunDisc: 1 the mark of the Sun has a dot in it, 0 only its corners, around the light the Sun itself gives. */
@@ -117,9 +119,10 @@ function corners(ctx, x, y, colour, half = 14, arm = 6) {
   for (const a of [-1, 1]) for (const b of [-1, 1]) { ctx.moveTo(x + a * half, y + b * (half - arm)); ctx.lineTo(x + a * half, y + b * half); ctx.lineTo(x + a * (half - arm), y + b * half); } ctx.stroke(); ctx.lineWidth = 1;
 }
 let figures = null; // COS-V2-16: constellation-mode.js, once it is asked for
+let hr = null; // COS-V2-17: hr-mode.js, the same
 function drawOverlay(r) {
   const ctx = ringCanvas.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
-  const vp = r.viewProjection(); const open = figures?.on ?? null; const share = overlayOf?.rings ?? (() => 1); const rings = open ? [] : ringsOnScreen(vp, width, height, ringsFor(tierOn).filter((pc) => share(pc) > 0.004));
+  const vp = r.viewProjection(); const open = figures?.on ?? null; const sorted = hr?.on && hr.t > 0 ? wayField(hr.t) : null; const share = sorted !== null ? () => sorted : overlayOf?.rings ?? (() => 1); const rings = open ? [] : ringsOnScreen(vp, width, height, ringsFor(tierOn).filter((pc) => share(pc) > 0.004));
   ctx.lineWidth = 1;
   const labels = []; const words = (pc) => ringLabel(pc, today);
   for (const ring of rings) {
@@ -134,13 +137,14 @@ function drawOverlay(r) {
   const sun = projectPoint(vp, 0, 0, 0, width, height);
   // COS-V2-12: the labels apart from each other, from the controls and from the band of the Milky Way; a line to the ring when away from it
   ctx.font = '12px Inter, system-ui, sans-serif'; const size = (ring) => { const l = words(ring.pc); return { w: Math.ceil(ctx.measureText(`${l.pc} · ${l.text}`).width * 1.04) + 16, h: 20 }; };
-  placed = open || (overlayOf && !overlayOf.labels) ? [] : placeLabels({ rings, size, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], width, height, before: placed, band: currentView && state.background?.flux ? (x, y) => inBand(x, y, currentView, width, height) : undefined });
+  placed = open || (overlayOf && !overlayOf.labels) || sorted !== null ? [] : placeLabels({ rings, size, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], width, height, before: placed, band: currentView && state.background?.flux ? (x, y) => inBand(x, y, currentView, width, height) : undefined });
   for (const p of placed) {
     if (!p) continue; const l = words(p.pc); const el = document.createElement('div'); el.className = 'cv2-ring-label';
     el.style.left = `${p.box.x}px`; el.style.top = `${p.box.y}px`; el.style.width = `${p.box.w}px`; el.style.opacity = share(p.pc).toFixed(3);
     const b = document.createElement('b'); b.textContent = l.pc; el.append(b, ` · ${l.text}`); labels.push(el);
     if (p.line) { ctx.strokeStyle = `rgba(238, 241, 255, ${0.5 * share(p.pc)})`; ctx.beginPath(); ctx.moveTo(p.anchor.x, p.anchor.y); ctx.lineTo(Math.min(p.box.x + p.box.w, Math.max(p.box.x, p.anchor.x)), p.box.y > p.anchor.y ? p.box.y : p.box.y + p.box.h); ctx.stroke(); }
   }
+  if (sorted !== null) { hr.draw(ctx, { labels, obstacles: obstacles(), corners }); $('cv2RingLabels').replaceChildren(...labels); state.rings = []; state.figure = null; return; } // the marks go with their stars
   if (sun && sun.x > -14 && sun.x < width + 14) {
     if (sunDisc > 0) { ctx.fillStyle = `rgba(255, 244, 224, ${sunDisc})`; ctx.beginPath(); ctx.arc(sun.x, sun.y, 4, 0, 2 * Math.PI); ctx.fill(); }
     corners(ctx, sun.x, sun.y, 'rgba(255, 244, 224, 0.85)');
@@ -153,6 +157,9 @@ function drawOverlay(r) {
   $('cv2RingLabels').replaceChildren(...labels);
   state.rings = rings.map((x, i) => ({ pc: x.pc, year: words(x.pc).text, share: share(x.pc), label: placed[i] ? { x: placed[i].box.x, y: placed[i].box.y, w: placed[i].box.w, h: placed[i].box.h } : null }));
 }
+
+/** What of the sky's own marks is left at the moment t of the way to the diagram (as the light: engine/diagram.js wayLook). */
+const wayField = (t) => 1 - ease(t / 0.3);
 
 // ---- The legend (the words of the probe) and the strip.
 let postState = null; let legendBackground = null; let legendStats = null;
@@ -281,7 +288,7 @@ async function start() {
     if (!quiet) status('Loading the stars…');
     loading = (async () => {
       do { again = false; const at = view; try { await lv.aheadAll(flight ? [flight.view, at] : [at], budget); } catch (e) { tell(`Some stars of this view are missing: ${why(e)}.`); } dirty = true; } while (again); // COS-V2-14: the frames draw what came, softly (glide.js)
-      if (!player.active && r.skyShare === 1) picking.drawRings(); status(null); loading = null; if (newView) { newView = false; stars.reset(); }
+      if (!player.active && !hr?.on && r.skyShare === 1) picking.drawRings(); status(null); loading = null; if (newView) { newView = false; stars.reset(); }
     })();
     return loading;
   }
@@ -296,8 +303,8 @@ async function start() {
   onTiers = async (turnedOn = false) => {
     tierTurn += 1; const mine = tierTurn; const on = tierOn.slice(); status('Loading the stars…');
     try { await arrived; if (!same(on, tiersDrawn)) { const made = await madeFor(on); if (mine !== tierTurn) return; drawTiers(on, made); } } catch (e) { if (mine !== tierTurn) return; tierOn = tiersDrawn.slice(); showStrip(); status(null); tell(`This depth could not be loaded: ${why(e)}.`); return; }
-    if (turnedOn && !userMoved) toWhole();
-    showWhole(); await load();
+    if (turnedOn && !userMoved && !hr?.on) toWhole();
+    showWhole(); await load(); hr?.changed();
   };
 
   // ---- COS-V2-12: the exposure and the cinematic look (off at the start), both on the finished image.
@@ -313,12 +320,13 @@ async function start() {
   setCinematic(q.get('light') === 'cinematic');
 
   // ---- COS-V2-13: the panel of a chosen star and the sheet of a depth.
-  const source = createStarSource({ get, urls: DATA, levelsBuiltAt: index.builtAt, nonGaiaAt: picking.nonGaiaAt, incompleteOf: picking.incompleteOf, matrix: index.matrixIcrsToGalactic, nameOfStar: (k) => { const i = figures?.byK(k) ?? -1; return i < 0 ? null : figures.entry(i); }, comparedOf: async (k) => { const [m, { comparedOf }] = await Promise.all([constellations(), import('./away-star.js')]); return comparedOf(m.data(), m.byK(k)); } });
-  const panel = createStarPanel({ onClose: () => { dirty = true; }, fly: { offered: () => (state.panel?.i === undefined ? flyOffer(state.panel?.k) : figureOffer(state.panel.i)), go: () => { const { k, i, name } = state.panel; panel.close(); if (i === undefined) flyToStar(k, name); else openFigure(figures.figureOf(i).abbr); } } }); let choice = 0;
+  const hipBV = new Map((index.colourBV ?? []).map(([b, i, bV]) => [lv.stars.blocks[b].first + i, bV])); // COS-V2-17
+  const source = createStarSource({ get, urls: DATA, levelsBuiltAt: index.builtAt, nonGaiaAt: picking.nonGaiaAt, bVAt: (k) => hipBV.get(k) ?? null, incompleteOf: picking.incompleteOf, matrix: index.matrixIcrsToGalactic, nameOfStar: (k) => { const i = figures?.byK(k) ?? -1; return i < 0 ? null : figures.entry(i); }, comparedOf: async (k) => { const [m, { comparedOf }] = await Promise.all([constellations(), import('./away-star.js')]); return comparedOf(m.data(), m.byK(k)); } });
+  const panel = createStarPanel({ onClose: () => { dirty = true; }, fly: { offered: () => (state.panel?.i === undefined ? flyOffer(state.panel?.k) : figureOffer(state.panel.i)), go: () => { hr?.leave(); const { k, i, name } = state.panel; panel.close(); if (i === undefined) flyToStar(k, name); else openFigure(figures.figureOf(i).abbr); } }, more: { label: 'See it in the diagram', offered: () => Boolean(state.chosenStar) && !hr?.on, go: () => { panel.close(); openDiagram(); } } }); let choice = 0;
   async function chosen(c) {
-    choice += 1; const mine = choice; state.chosenStar = null; if (!c) { panel.close(); dirty = true; return; } panel.open(); state.panel = null;
+    choice += 1; const mine = choice; state.chosenStar = null; if (!c) { panel.close(); hr?.changed(); dirty = true; return; } panel.open(); state.panel = null;
     try {
-      const model = await source.model(c.k, c.facts, c.sourceId); if (mine !== choice) return; state.panel = { k: c.k, name: model.name.text }; state.chosenStar = { k: c.k, name: model.name.text, position: c.facts.position };
+      const model = await source.model(c.k, c.facts, c.sourceId); if (mine !== choice) return; state.panel = { k: c.k, name: model.name.text }; const v = (key) => model.raw.find((x) => x.key === key); state.chosenStar = { k: c.k, name: model.name.text, position: c.facts.position, values: { g: v('g')?.value ?? null, bpRp: v('bp_rp')?.value ?? null, parallax: v('parallax')?.value ?? null, error: v('parallax')?.error ?? null, ag: c.facts.dust?.ag ?? null } }; hr?.changed();
       dirty = true; if (panel.box.open) panel.show(model);
     } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${why(e)}.${e instanceof RangeRefused ? '' : ' Choose the star again to try once more.'}`); } }
   }
@@ -327,20 +335,37 @@ async function start() {
   function constellations() {
     figuresCome ??= import('./constellation-mode.js').then(async ({ createConstellationMode, createFigureData }) => {
       const m = createConstellationMode({ load: createFigureData({ base: DATA.constellations, read, levelsBuiltAt: index.builtAt, points }), matrix: index.matrixIcrsToGalactic, points, r, arrived, putPoints: movePoints, size: () => ({ width, height, narrow }), fovDeg: () => lens().fovDeg, view: () => ({ ...view }), reduced: reducedMotion,
-        toView(o) { setOrbit(o); place = 'figure'; userMoved = true; moved(); showWhole(); }, fly: (f) => { sheet?.close(); return fly(f); }, stop: () => { flyTurn += 1; flight = null; player.stop({ atOnce: true }); }, back: () => fly(backFlight({ from: viewOf(), fovDeg: lens().fovDeg })), dirty: () => { dirty = true; }, say: tell, boxes: () => { boxesAt = -1e9; dirty = true; } });
+        toView(o) { setOrbit(o); place = 'figure'; userMoved = true; moved(); showWhole(); }, fly: (f) => { sheet?.close(); return fly(f); }, stop: () => { flyTurn += 1; flight = null; player.stop({ atOnce: true }); }, back: () => fly(backFlight({ from: viewOf(), fovDeg: lens().fovDeg })), dirty: () => { dirty = true; }, say: tell, boxes: () => { boxesAt = -1e9; dirty = true; }, diagram: () => openDiagram() });
       await m.ready(); figures = m; return m;
     }); figuresCome.catch(() => { figuresCome = null; }); return figuresCome;
   }
   /** Does something with them, or says why not. */
   async function withFigures(then) { status(figures ? null : 'Loading the constellations…'); try { const m = await constellations(); status(null); return await then(m); } catch (e) { status(null); tell(`The constellations could not be shown: ${why(e)}.`); return null; } }
-  const openFigure = (abbr) => withFigures((m) => m.open(abbr));
+  const openFigure = (abbr) => { hr?.leave(); return withFigures((m) => m.open(abbr)); };
   const figureOffer = (i) => { const c = figures.figureOf(i); return figures.on?.abbr === c.abbr ? null : { on: true, note: null, label: `See it in ${c.name}` }; };
+  // ---- COS-V2-17: the diagram of colour and brightness. Asked for once; after a failure, again at the next asking. The camera stays where it is and the exposure is held, so the way back ends in the view it left.
+  let diagramCome = null;
+  function diagram() {
+    diagramCome ??= import('./hr-mode.js').then(async ({ createHrMode, createDiagramData }) => {
+      const cosmosMeta = await files.json('cosmos-meta.json'); const { coloursOf } = await import('../engine/session.js'); const colours = coloursOf(cosmosMeta); const other = new Map(index.nonGaia.map((e) => [lv.stars.blocks[e.block].first + e.index, e.bV ?? null]));
+      const m = await createHrMode({ load: createDiagramData({ base: DATA.diagram, read, levelsBuiltAt: index.builtAt, index, colours, bVOf: (k) => hipBV.get(k) ?? other.get(k) ?? null }), r, colours, sun: { ...cosmosMeta.sun, colour: lv.sun.colour, words: 'Casagrande et al. 2021, MNRAS 507, 2684' }, relation: cosmosMeta.temperature.relation.points, on: () => tierOn, size: () => ({ width, height, narrow }), figures: () => figures, chosen: () => state.chosenStar ?? null, skyRemoved: q.get('dust') === '0', reduced: reducedMotion, hold, dissolve,
+        choose: async (k) => { status('Loading the star…'); try { await lv.loadStar(k); } finally { status(null); } return picking.choose(k); }, chooseFigure: (i) => chooseFigureStar(i), dirty: () => { dirty = true; }, boxes: () => { boxesAt = -1e9; }, entered() { figures?.unlist(); sheet?.close(); clearMarks(); journeys(false); }, left() { dirty = true; showWhole(); picking.drawRings(); canvas.focus({ preventScroll: true }); } });
+      hr = m; return m;
+    }); diagramCome.catch(() => { diagramCome = null; }); return diagramCome;
+  }
+  let sortTurn = 0;
+  /** Opens it and lets the stars fly; the flight of the camera under way, if any, is stopped first. */
+  async function openDiagram() {
+    sortTurn += 1; const mine = sortTurn; flyTurn += 1; player.stop({ atOnce: true }); flight = null; if (!hr) status('Loading the diagram…');
+    try { await arrived; const m = await diagram(); status(null); if (mine !== sortTurn) return null; if (player.active) player.stop({ atOnce: true }); return await m.go(1); } catch (e) { status(null); hr?.leave(); tell(`The diagram could not be shown: ${why(e)}.`); return null; }
+  }
+  $('cv2Sort').addEventListener('click', () => { openDiagram(); });
   $('cv2Constellations').addEventListener('click', () => withFigures((m) => m.list()));
   /** Star i of the constellations: one of the page has its own panel; for another, what we have of it. */
   async function chooseFigureStar(i) {
     const s = figures.star(i); if (s.k !== null) { status('Loading the star…'); try { await lv.loadStar(s.k); } finally { status(null); } return picking.choose(s.k); }
     await picking.choose(null); choice += 1; const mine = choice; panel.open(); state.panel = null;
-    try { const { awayInput } = await import('./away-star.js'); const model = await source.away((common) => awayInput(figures.data(), i, common)); if (mine !== choice) return null; const dir = figures.directionOf(i); state.panel = { i, name: model.name.text }; state.chosenStar = { i, name: model.name.text, dir }; dirty = true; if (panel.box.open) panel.show(model); return state.panel; } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${why(e)}.`); } return null; }
+    try { const { awayInput } = await import('./away-star.js'); const model = await source.away((common) => awayInput(figures.data(), i, common)); if (mine !== choice) return null; const dir = figures.directionOf(i); state.panel = { i, name: model.name.text }; state.chosenStar = { i, name: model.name.text, dir }; hr?.changed(); dirty = true; if (panel.box.open) panel.show(model); return state.panel; } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${why(e)}.`); } return null; }
   }
   /** The search over the names of the page and those of the constellations, one list. */
   async function findStars(text) {
@@ -357,7 +382,7 @@ async function start() {
   // COS-V2-13: the button is there from the start; "Back to the Sun" goes back to the very view of the opening.
   const showWhole = () => { const pc = largestOn(tierOn, TIERS_PC); const at = flight ? flight.to : orbit; const out = pc !== null && at.at.every((v) => v === 0) && wholeInView(at.dist * 1.000001, pc, lens()); $('cv2Whole').hidden = pc === null || out; $('cv2Back').hidden = sameOrbit(at, OPENING); $('cv2LookBack').hidden = place !== 'star'; };
   function flyTo(to, where) {
-    figures?.close({ camera: false });     place = where; player.stop({ atOnce: true }); sunIsStar = false; sunDisc = 1; sunWords = null; cloudBox(false); if (reducedMotion()) { flight = null; setOrbit(to); moved(); } else {
+    hr?.leave(); sortTurn += 1; figures?.close({ camera: false });     place = where; player.stop({ atOnce: true }); sunIsStar = false; sunDisc = 1; sunWords = null; cloudBox(false); if (reducedMotion()) { flight = null; setOrbit(to); moved(); } else {
       const tilt = orbit.axes ? viewOf() : null; const from = tilt ? orbitFromPose(tilt, orbit.dist) : { ...orbit }; flight = { from, to, t0: performance.now(), view: viewOf(to), level: tilt ? figures.levelled({ pose: (u) => viewOf(orbitBetween(from, to, u)) }, tilt) : null }; // COS-V2-16: level: from the tilted view of a constellation
     }
     showWhole(); dirty = true;
@@ -411,13 +436,14 @@ async function start() {
   /** Plays a flight. What other tiers need is brought first, while the camera is still the visitor's (COS-V2-15). */
   let flyTurn = 0;
   async function fly(f0) {
+    hr?.leave(); sortTurn += 1;
     let f = f0; if (f.place !== 'figure') { figures?.close({ camera: false }); const from = viewOf(); if ((from.up || orbit.fovDeg) && !f.cut) f = figures.levelled(f, from); } // COS-V2-16: from the tilted view of a constellation, level again on the way
     flyTurn += 1; const mine = flyTurn; if (f.name !== 'opening' && r.skyShare < 1) await arrived;
     if (f.tiers) { const next = forScreen(TIERS_PC.map((pc) => f.tiers.includes(pc)), { narrow }); if (!same(next, tiersDrawn)) { status('Getting the stars of the way…'); try { await madeFor(next, f.pose(0)); } catch (e) { tell(`The flight could not start: ${why(e)}.`); return 'failed'; } finally { status(null); } } }
     return mine === flyTurn ? player.start(f) : 'replaced';
   }
   $('cv2FlightStop').addEventListener('click', () => player.stop());
-  addEventListener('keydown', (e) => { if (e.key !== 'Escape' || panel.box.open) return; if (figures?.listed) figures.unlist(true); else if (player.active) player.stop(); else if (figures?.on) figures.close(); });
+  addEventListener('keydown', (e) => { if (e.key !== 'Escape' || panel.box.open || e.defaultPrevented) return; if (hr?.on) hr.escape(); else if (figures?.listed) figures.unlist(true); else if (player.active) player.stop(); else if (figures?.on) figures.close(); });
   document.addEventListener('pointerdown', (e) => { if (player.active?.flight.finishes && e.target.id !== 'cv2FlightStop') player.stop(); }, { capture: true });
   const placeOfStar = (k) => [0, 1, 2].map((i) => lv.stars.position[k * 3 + i]); const absGOf = (k) => (lv.stars.absG[k] > 90 ? null : lv.stars.absG[k]);
   /** Whether the panel offers the flight to star k: not to the Sun's side of nothing, nor where this screen does not show the stars. */
@@ -458,7 +484,7 @@ async function start() {
    */
   const firstTiers = tierOn.slice(); // the tiers of the link: a filmed frame does not depend on what was seen before
   async function film(f, u) {
-    await complete; paused = true; player.stop({ atOnce: true }); f.moved?.(u); clearTimeout(showTimer); showTimer = 0; status(null); held2d.hidden = true; await useTiers(f.tiers ?? TIERS_PC.filter((_, i) => firstTiers[i]), f.pose(u)); clearMarks(); if (f.star) state.chosenStar = { ...f.star }; else state.chosenStar = null;
+    await complete; hr?.leave(); paused = true; player.stop({ atOnce: true }); f.moved?.(u); clearTimeout(showTimer); showTimer = 0; status(null); held2d.hidden = true; await useTiers(f.tiers ?? TIERS_PC.filter((_, i) => firstTiers[i]), f.pose(u)); clearMarks(); if (f.star) state.chosenStar = { ...f.star }; else state.chosenStar = null;
     const n = fixedStars ?? BUDGET; const moments = filmMoments(f, u).map((t) => ({ t, pose: f.pose(t) })); await lv.aheadAll(moments.map((m) => m.pose), n); const goals = []; let before = null;
     const still = async (pose) => { putCamera(pose); r.renewDust(); for (let k = 0; k < 900; k += 1) { record(r.update('lod', n)); r.render(); await r.finish(); if (r.dustSettled && !((r.dustStats?.absorbStale ?? 0) > 0)) break; } r.post.restart(); for (let k = 0; k < 4; k += 1) { r.render(); await r.post.settle(); } };
     for (const m of moments) { if (m.t !== before) { await still(m.pose); before = m.t; } goals.push(r.post.exposureOf(r.post.logMean)); }
@@ -479,7 +505,7 @@ async function start() {
       if (next.some((v, i) => v !== tierOn[i])) { tierOn = next; showStrip(); onTiers(); } else showStrip();
       showLegend(dustSaid()); offerJourneys();
     }
-    if (place === 'whole' && !flight) Object.assign(orbit, wholeOrbit()); if (figures?.on) figures.resized(); else if (!flight) moved(); // the field of the view follows the shape of the screen
+    if (place === 'whole' && !flight) Object.assign(orbit, wholeOrbit()); if (figures?.on) figures.resized(); else if (!flight) moved(); hr?.resized(); // the field of the view follows the shape of the screen
     showWhole(); dirty = true; scheduleLoad();
   }
   addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resized, 120); });
@@ -517,15 +543,15 @@ async function start() {
     const flying = player.frame(now);
     if (flight) { const t = (now - flight.t0) / FLIGHT_MS; const u = ease(t); setOrbit(orbitBetween(flight.from, flight.to, u)); if (flight.level && t < 1) { const p = flight.level.pose(u); orbit.pose = { ...p, up: p.up ?? [0, 0, 1] }; orbit.fovDeg = p.fovDeg; } if (t >= 1) flight = null; moved(); showWhole(); }
     const settling = !r.dustSettled || (r.dustStats?.absorbStale ?? 0) > 0;
-    const adapting = r.post.step(now);
+    if (hr?.on && hr.frame(now, since / 1000)) dirty = true; const adapting = hr?.on ? false : r.post.step(now);
     // COS-V2-12b: a frame with nothing under way is timed (star-budget.js); a still view is drawn on only until its number of stars is found
-    const quiet = !(dirty || settling || loading || flight || showTimer || flying || gliding); const time = quiet && !fixedStars && !held && !stars.settled;
+    const quiet = !(hr?.on || dirty || settling || loading || flight || showTimer || flying || gliding); const time = quiet && !fixedStars && !held && !stars.settled;
     if (!(dirty || settling || loading || adapting || time || gliding)) return;
     const t0 = performance.now(); const inMotion = !fixedStars && !held && (flying || Boolean(flight) || now - movedAt < 200); const n = inMotion ? moving.of(budget) : budget; if (inMotion) dirty = true; else if (motion.was) dirty = true;
-    const c = r.update('lod', n, { gliding: true }); gliding = c.gliding ?? false; r.render(); if (dirty || settling || loading || gliding) r.post.meter(); drawOverlay(r); if (mostInWork < Infinity) { inWork += 1; r.frameDone().finally(() => { inWork -= 1; }); } dirty = inMotion && !flying && !flight; motion.was = inMotion;
-    if (!loading) record(c); if (motion.recording && player.flying) motion.frames.push({ ms: since, u: player.active.u, exposure: r.post.state.exposure, missing: c.missing, late: player.active.late, sudden: appeared(), stars: Math.round(c.stars) });
+    const c = r.update('lod', n, { gliding: true }); gliding = c.gliding ?? false; r.render(); if (!hr?.on && (dirty || settling || loading || gliding)) r.post.meter(); drawOverlay(r); if (mostInWork < Infinity) { inWork += 1; r.frameDone().finally(() => { inWork -= 1; }); } dirty = inMotion && !flying && !flight; motion.was = inMotion;
+    if (!loading) record(c); if (motion.recording && hr?.flying) motion.frames.push({ ms: since, u: hr.t, exposure: r.post.state.exposure, late: false }); else if (motion.recording && player.flying) motion.frames.push({ ms: since, u: player.active.u, exposure: r.post.state.exposure, missing: c.missing, late: player.active.late, sudden: appeared(), stars: Math.round(c.stars) });
     if (motion.turned) { timing = true; const row = { t: now, stars: Math.round(c.stars), n, sudden: appeared(), missing: c.missing, moving: inMotion }; motion.turned.push(row); const still = budget; r.frameDone().then(() => { row.ms = performance.now() - t0; if (inMotion) moving.sample(row.ms, still); }).finally(() => { timing = false; }); }
-    else if (motion.gated && player.flying) { timing = true; const row = motion.frames.at(-1); const still = budget; r.frameDone().then(() => { row.work = performance.now() - t0; if (inMotion) moving.sample(row.work, still); }).finally(() => { timing = false; }); } // measured one frame at a time: until the GPU has finished it
+    else if (motion.gated && (player.flying || hr?.flying) && motion.frames.length) { timing = true; const row = motion.frames.at(-1); const still = budget; r.frameDone().then(() => { row.work = performance.now() - t0; if (inMotion) moving.sample(row.work, still); }).finally(() => { timing = false; }); } // measured one frame at a time: until the GPU has finished it
     else if (inMotion && !motion.pending) { motion.pending = true; const still = budget; r.frameDone().then(() => { moving.sample(performance.now() - t0, still); }).finally(() => { motion.pending = false; }); }
     state.moving = moving.state;
     if (time) { timing = true; r.frameDone().then(() => { const next = stars.sample(performance.now() - t0, !c.overBudget); if (next !== null) { const more = next > budget; budget = next; dirty = true; if (more) load(true); } state.stars = stars.state; }).finally(() => { timing = false; }); }
@@ -543,19 +569,20 @@ async function start() {
 
   // ---- Moving: drag turns the view around the Sun, the wheel brings it nearer or farther; a click (no drag) chooses a star.
   let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { takeOver(); if (player.active) { if (player.active.flight.finishes) return; player.stop({ atOnce: true }); } drag = { x: e.clientX, y: e.clientY, az: orbit.az, el: orbit.el, moved: false }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerdown', (e) => { if (hr?.on) { canvas.setPointerCapture(e.pointerId); hr.pointer(e); return; } takeOver(); if (player.active) { if (player.active.flight.finishes) return; player.stop({ atOnce: true }); } drag = { x: e.clientX, y: e.clientY, az: orbit.az, el: orbit.el, moved: false }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {
+    if (hr?.on) { hr.pointer(e); return; }
     if (!drag) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < 4) return; drag.moved = true; visitorMoves();
     orbit.az = drag.az - dx * 0.005; orbit.el = Math.max(-1.5, Math.min(1.5, drag.el + dy * 0.005)); moved();
   });
-  canvas.addEventListener('pointerup', (e) => { const d = drag; drag = null; if (!d || d.moved) return; const i = figures?.hit(r.viewProjection(), e.clientX, e.clientY, width, height) ?? null; if (i !== null) chooseFigureStar(i); else picking.pickAt(e.clientX, e.clientY); });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); takeOver(); if (player.active) { const { finishes } = player.active.flight; player.stop({ atOnce: true }); if (finishes) return; } orbit.dist = Math.max(orbit.at.every((v) => v === 0) ? DIST_MIN : DIST_MIN_STAR, Math.min(orbit.axes ? Math.max(DIST_MAX, orbit.dist) : DIST_MAX, orbit.dist * Math.exp(e.deltaY * 0.001))); visitorMoves(); moved(); }, { passive: false });
+  canvas.addEventListener('pointercancel', (e) => { if (hr?.on) hr.pointer(e); }); canvas.addEventListener('pointerup', (e) => { if (hr?.on) { drag = null; hr.pointer(e); return; } const d = drag; drag = null; if (!d || d.moved) return; const i = figures?.hit(r.viewProjection(), e.clientX, e.clientY, width, height) ?? null; if (i !== null) chooseFigureStar(i); else picking.pickAt(e.clientX, e.clientY); });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (hr?.on) { hr.pointer(e); return; } takeOver(); if (player.active) { const { finishes } = player.active.flight; player.stop({ atOnce: true }); if (finishes) return; } orbit.dist = Math.max(orbit.at.every((v) => v === 0) ? DIST_MIN : DIST_MIN_STAR, Math.min(orbit.axes ? Math.max(DIST_MAX, orbit.dist) : DIST_MAX, orbit.dist * Math.exp(e.deltaY * 0.001))); visitorMoves(); moved(); }, { passive: false });
 
   // ---- COS-V2-13: a link to a star (?star=) or to a view (?view=).
   /** Turns the camera to star k, loads it and chooses it (its panel opens). */
   async function goToStar(k) {
-    const to = orbitOfStar(await source.placeOf(k, index.matrixIcrsToGalactic)); place = 'free'; flight = null; figures?.close({ camera: false }); setOrbit(to); moved(); showWhole();
+    const to = orbitOfStar(await source.placeOf(k, index.matrixIcrsToGalactic)); hr?.leave(); place = 'free'; flight = null; figures?.close({ camera: false }); setOrbit(to); moved(); showWhole();
     await load(); await lv.loadStar(k); return picking.choose(k);
   }
   /** COS-V2-16: the same for a star of the constellations: one that is not among the stars of the page is looked at from beside the Sun. */
@@ -566,7 +593,13 @@ async function start() {
   state.link = link.kind;
   if (askedFlight) { try { const f = await flightNamed(askedFlight, q.get('target') ?? undefined); const t = q.get('t'); if (t === null) fly(f); else state.filmed = await film(f, Math.min(1, Math.max(0, Number(t) || 0))); } catch (e) { tell(`The flight could not be shown: ${why(e)}.`); } }
 
-  if (askedFigure) { try { const t = q.get('t'); const m = await constellations(); if (t === null) m.open(askedFigure).catch((e) => tell(`The constellation could not be shown: ${why(e)}.`)); else state.filmed = await film(await flightNamed('figure', askedFigure), Math.min(1, Math.max(0, Number(t) || 0))); } catch (e) { tell(`The constellation could not be shown: ${why(e)}.`); } }
+  /** COS-V2-17: the picture of the moment t of the way to the diagram: the sky of the link with everything loaded and its exposure, then the way at t. */
+  async function filmDiagram(t, { removed = false } = {}) {
+    const m = await diagram(); await complete; m.leave(); player.stop({ atOnce: true }); await load(); paused = true; status(null); held2d.hidden = true; document.body.classList.add('cv2-film'); const size = fixedStars ?? BUDGET; const still = async () => { for (let k = 0; k < 900; k += 1) { record(r.update('lod', size)); r.render(); await r.finish(); if (r.dustSettled && !((r.dustStats?.absorbStale ?? 0) > 0)) break; } };
+    await still(); r.post.restart(); for (let k = 0; k < 4; k += 1) { r.render(); await r.post.settle(); } if (t !== null) await m.still(t, { dustRemoved: removed }); r.update('lod', size); r.render(); await r.finish(); boxesAt = -1e9; drawOverlay(r); return m.state();
+  }
+  if (askedHr) { try { const t = q.get('t'); if (askedFigure) { const c = await constellations(); await film(await flightNamed('figure', askedFigure), 0); document.body.classList.remove('cv2-flying'); $('cv2Flight').hidden = true; setOrbit(c.orbitOf(view)); } if (t === null) { paused = false; await openDiagram(); } else state.filmed = await filmDiagram(Math.min(1, Math.max(0, Number(t) || 0)), { removed: q.get('removed') === '1' }); } catch (e) { tell(`The diagram could not be shown: ${why(e)}.`); } }
+  if (askedFigure && !askedHr) { try { const t = q.get('t'); const m = await constellations(); if (t === null) m.open(askedFigure).catch((e) => tell(`The constellation could not be shown: ${why(e)}.`)); else state.filmed = await film(await flightNamed('figure', askedFigure), Math.min(1, Math.max(0, Number(t) || 0))); } catch (e) { tell(`The constellation could not be shown: ${why(e)}.`); } }
 
   // ---- For the runner.
   Object.assign(window.__cosmosV2, {
@@ -669,6 +702,11 @@ async function start() {
     figures: () => constellations(), async figureStar(name) { const m = await constellations(); await chooseFigureStar(m.named(name)); return state.panel; }, figureStars: () => r.figureStars, setFigureShare: (v) => { r.setFigureShare(v); return v; },
     /** COS-V2-16b: the light of the picture now, of the stars of the figure alone and as put on the screen (arrays, for the page itself: run-constellations.mjs dim). */
     async lights() { paused = true; try { r.update('lod', fixedStars ?? budget); r.render(); await r.finish(); return { ...await r.post.lights(), exposure: r.post.state.exposure }; } finally { paused = false; dirty = true; } },
+    // ---- COS-V2-17
+    /** The diagram (hr-mode.js), read; its filmed moments; the flight as a visitor starts it, every frame's time; the picture as numbers. */
+    diagram, filmDiagram, openDiagram, hr: () => hr,
+    async sortFlight(to = 1, { gated = false } = {}) { const m = await diagram(); if (to === 0 && !m.on) throw new Error('not on the diagram'); Object.assign(motion, { recording: true, gated, frames: [], parts: null }); const t0 = performance.now(); await (to ? openDiagram() : m.go(0)); while (m.flying) await new Promise((res) => { setTimeout(res, 5); }); motion.recording = false; motion.gated = false; return { frames: motion.frames, tookMs: performance.now() - t0, t: m.t, on: m.on }; },
+    async pixels() { const was = paused; paused = true; try { r.render(); return await r.post.screen(); } finally { paused = was; dirty = true; } },
     // ---- COS-V2-13
     /** Goes to a star by its name, HIP or Gaia number and opens its panel; answers when the panel is filled. */
     async star(text) { const k = await source.find(text); if (k === null) throw new Error(`no star ${text}`); await goToStar(k); for (let i = 0; i < 400 && !state.panel; i += 1) await new Promise((res) => { setTimeout(res, 50); }); return { k, ...state.panel }; },
@@ -689,7 +727,7 @@ async function start() {
     files: () => ({ times: files.times, ranges: files.ranges, moving: moving.state, budget, mbps: state.mbps, openingFlight: state.openingFlight }), setMotion: (n) => { movedAt = performance.now() + n; dirty = true; },
     network: () => { const list = performance.getEntriesByType('resource').filter((e) => /\/data\//.test(e.name)); return { requests: list.length, bodyBytes: list.reduce((s, e) => s + e.encodedBodySize, 0) }; },
   });
-  await complete; if (!opens && !player.active) { record(r.update('lod', budget)); drawOverlay(r); picking.drawRings(); } state.firstFrameMs = performance.now(); shown('complete'); say(`complete at ${state.firstFrameMs.toFixed(0)} ms: ${state.drawn?.stars.toLocaleString('en-US')} stars, ${state.drawn?.blobs} light blobs, missing ${state.drawn?.missing}`);
+  await complete; if (!opens && !player.active) { record(r.update('lod', budget)); drawOverlay(r); if (!hr?.on) picking.drawRings(); } state.firstFrameMs = performance.now(); shown('complete'); say(`complete at ${state.firstFrameMs.toFixed(0)} ms: ${state.drawn?.stars.toLocaleString('en-US')} stars, ${state.drawn?.blobs} light blobs, missing ${state.drawn?.missing}`);
   state.status = 'ready'; resolveReady(state);
 }
 

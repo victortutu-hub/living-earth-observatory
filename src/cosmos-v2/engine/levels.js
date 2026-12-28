@@ -256,7 +256,8 @@ export function drawnDigest(stars, parts) {
 export const DUST_ATTR = 4;
 export function levelStarSink(index, out, tables, colourOfBV = null, { dust = true, camera = null } = {}) {
   const firsts = []; let first = 0; for (const b of index.blocks) { firsts.push(first); first += b.count; }
-  const bvOf = new Map(); for (const e of index.nonGaia ?? []) bvOf.set(`${e.block}:${e.index}`, e.bV);
+  // COS-V2-17: the stars drawn with their B-V: those not from Gaia, and those of Gaia whose BP-RP cannot be used (tiles.js COLOUR_RULE; index.colourBV: [block, index, B-V, HIP], pack-loading.mjs)
+  const bvOf = index.blocks.map(() => null); const drawnBy = (b, i, bV) => { (bvOf[b] ??= new Map()).set(i, bV); }; for (const e of index.nonGaia ?? []) drawnBy(e.block, e.index, e.bV); for (const [b, i, bV] of index.colourBV ?? []) drawnBy(b, i, bV);
   if (!out.dust) out.dust = new Uint8Array(first * DUST_STRIDE).fill(255);
   const intrinsic = dust ? null : createIntrinsicColours();
   // COS-V2-09b, camera ({ typical: M_G -> BP-RP, the Mamajek dwarf rows }): the stars stay as observed (their M_G and colour hold the
@@ -270,7 +271,7 @@ export function levelStarSink(index, out, tables, colourOfBV = null, { dust = tr
   const putOne = (b, blk, n, bytes, i) => {
     const k = firsts[b] + n; const [x, y, z, c, m, e, a, f] = recordAt(bytes, i);
     putStar(out, k, tables, blk.center, blk.half, x, y, z, c, m, e);
-    if (colourOfBV && n < (blk.protected ?? 0)) putColourBV(out, k, bvOf.get(`${b}:${n}`), colourOfBV);
+    if (colourOfBV && bvOf[b] !== null) putColourBV(out, k, bvOf[b].get(n), colourOfBV);
     out.dust[k * DUST_STRIDE] = a; out.dust[k * DUST_STRIDE + 1] = f; out.dust[k * DUST_STRIDE + 2] = c;
     if (!dust) removeDust(out, k, tables, intrinsic, c, m, a);
     if (camera) {

@@ -42,6 +42,8 @@ docs/*
 !docs/cosmos-v2-motion.md
 !docs/cosmos-v2-loading.md
 !docs/cosmos-v2-constellations.md
+!docs/cosmos-v2-colour.md
+!docs/cosmos-v2-diagram.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/

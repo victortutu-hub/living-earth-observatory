@@ -29,7 +29,7 @@ not from the rounded level set.
   CALSPEC, STScI (Bohlin, Hubeny & Rauch 2020, AJ 160, 21), named in the panel. Alpha Centauri A and B and the other bright stars without Gaia are not in CALSPEC: none. The archive answers slowly: `fetch-spectra.mjs` continues where it stopped, and a star not downloaded yet says so.
 - **Colours.** CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013). Outside 380 to 780 nm no colour is invented: neutral, labelled. The whole measured curve has a neutral fill
   under the colour, so 700 to 780 nm no longer looks like a gap; its note: "measured, barely visible to the eye".
-- **Temperature.** From the colour, corrected for dust when BP-RP is measured (B-V of Hipparcos is not, and the panel says so). Gaia's own estimate is labelled, and unreliable below 4,000 K (COS-V2-08a).
+- **Temperature.** From the colour, corrected for dust when BP-RP is measured (B-V of Hipparcos is not, and the panel says so). Gaia's own estimate is labelled, and unreliable below 4,000 K (COS-V2-08a). For stars brighter than G 4 the colour is B-V, and where no colour tells the temperature the panel says "temperature uncertain" (COS-V2-17, [the rule](cosmos-v2-colour.md)).
 - **Planets.** NASA Exoplanet Archive, as read by v1. Its composite table may hold a radius or a mass it calculated: said under the raw data.
 - **Since COS-V2-16:** "How was this computed?" at each derived value, and the interval of the nearest approach is called what it is, 90 % (it said 68 %): `docs/cosmos-v2-constellations.md`.
 

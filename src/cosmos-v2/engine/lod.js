@@ -124,6 +124,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let dustPending = Boolean(dust?.pending); let dustShare = dustPending ? 0 : 1; const uDustShare = uniform(dustShare);
   // COS-V2-15: the share of the finished picture (background.js map of the tiers on, its points, the stars and their summed light) against the first one (all the light in a small map).
   const uSkyShare = uniform(1);
+  // COS-V2-17: what the flight to the diagram takes out of the sky (diagram-stars.js; 1: nothing): uField everything that stays behind, uHanded the stars that leave (those within 100 pc, the Sun, the figure).
+  const uField = uniform(1); const uHanded = uniform(1);
   const uFirst = uniform(0, 'uint').onObjectUpdate(({ object }) => object.userData.first ?? 0);
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
   const maxSteps = dust?.steps;
@@ -132,7 +134,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const uTierOn = shells ? TIERS_PC.map(() => uniform(1)) : null;
   const tierKeep = (pos) => {
     const d = length(pos); let keep = uTierOn[TIERS_PC.length - 1];
-    for (let i = TIERS_PC.length - 2; i >= 0; i -= 1) keep = select(d.lessThan(TIERS_PC[i]), uTierOn[i], keep);
+    if (physical) keep = keep.mul(uField); for (let i = TIERS_PC.length - 2; i >= 0; i -= 1) keep = select(d.lessThan(TIERS_PC[i]), physical ? uTierOn[i].mul(i === 0 ? uHanded : uField) : uTierOn[i], keep);
     return keep;
   };
   const PER = physical ? FLUX_PER_LEVEL : PER_LEVEL; const diffuse = physical ? diffuseFluxAt : diffuseAt; const dim = physical ? transmission : dimming;
@@ -248,7 +250,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     const s = max(bSigma.mul(uFocal).div(max(depth, NEAR_Z)), BLOB_MIN_PX * dpr); // px
     const u = positionGeometry.xy.mul(BLOB_REACH); vU.assign(u);
     // amplitude: light / (2 pi s^2 x the share inside 3 sigma), so the light summed over the pixels is the light given.
-    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)).mul(physical ? post.uStore.mul(uSkyShare) : 1));
+    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)).mul(physical ? post.uStore.mul(uSkyShare).mul(uField) : 1));
     const ndc = clip.xy.div(clip.w).add(u.mul(s).mul(2).div(uViewport));
     return select(depth.lessThan(NEAR_Z), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
   })();
@@ -281,7 +283,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
         const dir = normalize(positionWorld.sub(cameraPosition));
         const uv = vec2(fract(atan(dir.y, dir.x).div(2 * Math.PI)), asin(clamp(dir.z, -1, 1)).div(Math.PI).add(0.5));
         const c = max(dot(dir, uForward), 0); const light = maps.map((x) => x.node.sample(uv).level(0).xyz.div(x.uCellSr));
-        return vec4(mix(light[0], light[1], uSkyShare).mul(uPixSr.mul(pow(c, 3))).mul(uSkyOn).mul(post.uStore), 1);
+        return vec4(mix(light[0], light[1], uSkyShare).mul(uPixSr.mul(pow(c, 3))).mul(uSkyOn).mul(uField).mul(post.uStore), 1);
       })();
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_STAR_PC * 2, 64, 32), m); mesh.frustumCulled = false; mesh.renderOrder = -3;
       if (view) mesh.position.fromArray(view.position); scene.add(mesh); sky = { maps, mesh };
@@ -300,7 +302,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       const put = (name, arr, size, normal = false) => { const a = new THREE.InstancedBufferAttribute(arr, size, normal); g.setAttribute(name, a); return a; };
       const kept = [put('s_dir', dir, 3), put('s_colour', colour, 4, true), put('s_absG', absG, 1)]; const weights = put('s_weight', new Float32Array(2 * all), 2);
       const w2 = attribute('s_weight', 'vec2');
-      const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: vec2(1, 1), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: mix(w2.x, w2.y, uSkyShare).mul(uSkyOn) };
+      const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: vec2(1, 1), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: mix(w2.x, w2.y, uSkyShare).mul(uSkyOn).mul(uField) };
       const mesh = new THREE.Mesh(g, fluxStarMaterial({ ...skyArgs, exposure: post.uExposure, store: post.uStore })); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh);
       skyStars = { all, geometry: g, mesh, kept, weights, n: 0 };
     }
@@ -325,7 +327,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   function makeFigure() {
     if (figureGpu) return figureGpu; const geometryOf = (n, sizes) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1; for (const [name, size] of Object.entries(sizes)) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size)); return g; };
     const g = geometryOf(2 * FIGURE_MOST, { f_at: 4, f_absG: 1, f_range: 2, f_colour: 4 }); g.getAttribute('f_absG').array.fill(99); const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
-    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(uFigure), uFigure), exposure: post.uExposure, store: post.uStore });
+    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(uFigure), uFigure).mul(uHanded), exposure: post.uExposure, store: post.uStore });
     const meshOf = (geometry, m, to) => { const mesh = new THREE.Mesh(geometry, m); mesh.frustumCulled = false; to.add(mesh); return mesh; }; const mesh = meshOf(g, material, scene); const own = meshOf(g, material, focusScene); let tiers = null;
     if (groups) { // the stars of the tiers, found by their number, with the weight they have in the picture (tierWeights)
       const t = geometryOf(FIGURE_MOST, { t_star: 2 }); const s = attribute('t_star', 'vec2'); const x = groups.at(uint(s.x)); const position = dustGpu ? dustGpu.positionNode(x.k) : x.position;
@@ -659,7 +661,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const SUN_NEAR_PC = 1e-3; let sunStar = null; const uSunWeight = uniform(0); const uSunAg = uniform(0); const uSunColour = uniform(new THREE.Vector3(1, 1, 1));
   function setSunStar({ absG, bpRp, colour }) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1;
-    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: vec3(0, 0, 0), range: vec2(1, 1), colour: vec4(uSunColour, 0), absG: float(absG).add(uSunAg), viewport: uViewport, dpr: uDpr, weight: uSunWeight, exposure: post.uExposure, store: post.uStore }));
+    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: vec3(0, 0, 0), range: vec2(1, 1), colour: vec4(uSunColour, 0), absG: float(absG).add(uSunAg), viewport: uViewport, dpr: uDpr, weight: uSunWeight.mul(uHanded), exposure: post.uExposure, store: post.uStore }));
     mesh.frustumCulled = false; scene.add(mesh); sunStar = { mesh, absG, bpRp, colour, g: null }; placeSun();
   }
   /** The G magnitude of the Sun from the camera (with the dust between them), or null too near it. */
@@ -810,6 +812,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     setSkyShare(v) { uSkyShare.value = v; }, get skyShare() { return uSkyShare.value; },
     setLoaded, dustArrived, setDustShare, get dustPending() { return dustPending; }, get dustShare() { return dustShare; },
     setSkyOn(on) { uSkyOn.value = on ? 1 : 0; for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = on; },
+    /** COS-V2-17: what the flight to the diagram is drawn with (diagram-stars.js), and what of the sky stays behind. */
+    get stage() { return { THREE, scene, focusScene, camera, renderer, post, uViewport, uDpr, quad: { position: quadPos, index: quadIndex } }; }, setSkyLeft(field, handed) { uField.value = field; uHanded.value = handed; setStarsOn(field > 0 || handed > 0); for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = field > 0 && uSkyOn.value === 1; }, get skyLeft() { return [uField.value, uHanded.value]; },
     /** COS-V2-12b, for the times only: the conversion for the screen (and the glow) left out. */
     setPresentOn(on) { presentOn = on; },
     get skyOn() { return uSkyOn.value === 1; },
@@ -822,7 +826,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     get size() { return { width, height, bufferW, bufferH }; },
     render() {
       flushDust(); if (!physical) { renderer.render(scene, camera); return; }
-      drawHdr(); if (presentOn) post.present(); if (selection) { renderer.autoClear = false; renderer.render(overlay, camera); renderer.autoClear = true; }
+      drawHdr(); if (presentOn) post.present(); if (selection && uField.value === 1) { renderer.autoClear = false; renderer.render(overlay, camera); renderer.autoClear = true; }
     },
     /** COS-V2-12: the HDR image and its conversion (null for the probe): hdr.js. */
     get post() { return post; },

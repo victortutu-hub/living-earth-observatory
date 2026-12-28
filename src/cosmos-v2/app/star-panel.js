@@ -59,8 +59,9 @@ function strip(band, model) {
 }
 
 /** COS-V2-14: fly: { offered() -> { on, note, label? } | null, go() }: the button "Fly to <name>" (null: not offered; on false: shown with the reason).
+ *  more (COS-V2-17): { label, offered() -> boolean, go() }: a second button.
  *  onClose(): the panel was closed (by its button, Esc or a click beside it). announce(text): said to a screen reader. */
-export function createStarPanel({ host = document.body, onClose = () => {}, fly = null, today = () => new Date() }) {
+export function createStarPanel({ host = document.body, onClose = () => {}, fly = null, more = null, today = () => new Date() }) {
   const title = el('h2', { id: 'cv2PrismTitle' }); const rawButton = el('button', { class: 'cv2-pill', type: 'button', 'aria-pressed': 'false' }, 'Raw data');
   const x = el('button', { class: 'cv2-pill cv2-round', type: 'button', 'aria-label': 'Close the prism' }); x.append(svg('svg', { width: 14, height: 14, viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'aria-hidden': 'true' }, svg('line', { x1: 2, y1: 2, x2: 12, y2: 12 }), svg('line', { x1: 12, y1: 2, x2: 2, y2: 12 })));
   const handle = el('button', { class: 'cv2-handle', type: 'button', 'aria-label': 'Make the drawer taller', 'aria-expanded': 'false' });
@@ -71,7 +72,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
   /** The star, the prism and a ray to every band in sight. */
   function drawFan() {
     fan.replaceChildren(); if (!box.open || !model || getComputedStyle(fan).display === 'none') return;
-    const W = box.clientWidth; const H = box.clientHeight; fan.setAttribute('viewBox', `0 0 ${W} ${H}`); const left = bands.getBoundingClientRect(); const origin = box.getBoundingClientRect(); const cy = H / 2; const sx = W * 0.16; const px = W * 0.36; const bx = left.left - origin.left; const colour = cssColour(starColour(model.temperature.kelvin)); const half = Math.min(250, H * 0.28);
+    const W = box.clientWidth; const H = box.clientHeight; fan.setAttribute('viewBox', `0 0 ${W} ${H}`); const left = bands.getBoundingClientRect(); const origin = box.getBoundingClientRect(); const cy = H / 2; const sx = W * 0.16; const px = W * 0.36; const bx = left.left - origin.left; const colour = cssColour(starColour(model.temperature.ordinary)); const half = Math.min(250, H * 0.28);
     fan.append(svg('circle', { cx: sx, cy, r: 26, fill: colour, opacity: 0.16 }), svg('circle', { cx: sx, cy, r: 15, fill: colour, opacity: 0.22 }), svg('circle', { cx: sx, cy, r: 7, fill: colour }), svg('path', { d: `M${sx + 7} ${cy}L${px} ${cy}`, stroke: colour, 'stroke-width': 3, 'stroke-opacity': 0.85 }),
       svg('path', { d: `M${px} ${cy}L${px + 0.055 * W} ${cy - half}L${px + 0.055 * W} ${cy + half}Z`, fill: INK, 'fill-opacity': 0.03, stroke: INK, 'stroke-opacity': 0.28 }));
     const from = px + 0.03 * W; for (const b of bands.querySelectorAll('.cv2-band')) {
@@ -106,6 +107,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
     rawButton.setAttribute('aria-pressed', String(raw)); rawButton.textContent = raw ? 'Back to the prism' : 'Raw data'; rawButton.disabled = !model; box.classList.toggle('cv2-raw-on', raw); bands.scrollTop = 0; if (!model) return;
     title.textContent = `The light of ${model.name.text}, split into what we know`; nameBox.replaceChildren(el('div', { class: 'cv2-name-outline' }, model.name.text), el('div', { class: 'cv2-name-note' }, `${model.name.note}.${model.name.also.length ? ` Also: ${model.name.also.join(', ')}.` : ''}`));
     const offer = fly?.offered() ?? null; if (offer) { const b = el('button', { class: 'cv2-pill cv2-fly', type: 'button' }, offer.label ?? `Fly to ${model.name.text}`); b.disabled = !offer.on; b.addEventListener('click', () => { fly.go(); }); nameBox.append(b); if (offer.note) nameBox.append(el('div', { class: 'cv2-name-note' }, offer.note)); }
+    if (more?.offered()) { const b = el('button', { class: 'cv2-pill cv2-fly', type: 'button' }, more.label); b.addEventListener('click', () => { more.go(); }); nameBox.append(b); }
     bands.replaceChildren(...(raw ? [rawTable()] : [...model.bands.map(bandElement), el('section', { class: 'cv2-band', 'data-band': 'sources', 'data-certainty': 'convention' }, el('h3', { class: 'cv2-caps' }, 'Sources'), el('div', { class: 'cv2-strip', 'data-certainty': 'convention' }), el('ul', { class: 'cv2-band-text' }, ...model.sources.map((s) => el('li', {}, s))))])); drawFan();
   }
   rawButton.addEventListener('click', () => { raw = !raw; fill(); }); x.addEventListener('click', () => box.close());

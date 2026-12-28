@@ -24,13 +24,13 @@ export function createFigureData({ base, read, levelsBuiltAt, points }) {
  * the controls again) }. Returns what main.js calls: see the end.
  */
 export function createConstellationMode(app) {
-  const north = app.matrix.map((r) => r[2]); let data = null; let cur = null; let shift = { fig: null, next: null, share: 0 }; let taken = null; let names = new Map(); let catching = null; let search = null; let dimOn = true; let dark = 0;
+  const north = app.matrix.map((r) => r[2]); let data = null; let cur = null; let shift = { fig: null, next: null, share: 0 }; let taken = null; let names = new Map(); let catching = null; let search = null; let dimOn = true; let dark = 0; let lifted = 0;
   // ---- The elements.
   const title = el('h2'); const main = el('div', { class: 'cv2-figure-main' }); const more = el('details', {}, el('summary', {}, 'More'), el('div')); const far = el('p', { class: 'cv2-figure-far', hidden: '' }, 'The Milky Way behind is the one seen from the Sun, wherever the camera is. Amber: where each star may be, 68 % interval.');
   const dimText = el('span'); const dimButton = button('', () => { dimOn = !dimOn; showDim(); app.dirty(); }); const dim = el('div', { class: 'cv2-figure-dim' }, dimText, dimButton);
   const card = el('section', { id: 'cv2Figure', 'aria-label': 'Constellation', hidden: '' }, title, dim, main, more, far); more.addEventListener('toggle', () => app.boxes());
   const slider = el('input', { type: 'range', min: '0', max: '1000', step: '1', value: '0', 'aria-label': 'From Earth to the side' }); const earth = button('From Earth', () => app.fly(depthFlight(0))); const depth = button('See it in depth', () => app.fly(depthFlight(1)));
-  const bar = el('nav', { id: 'cv2FigureBar', 'aria-label': 'Constellation view', hidden: '' }, el('label', {}, el('span', {}, 'Earth'), slider, el('span', {}, 'side')), el('div', {}, earth, depth, button('Constellations', () => list()), button('Close', () => close(), { 'aria-label': 'Close the constellation' })));
+  const bar = el('nav', { id: 'cv2FigureBar', 'aria-label': 'Constellation view', hidden: '' }, el('label', {}, el('span', {}, 'Earth'), slider, el('span', {}, 'side')), el('div', {}, earth, depth, button('Constellations', () => list()), button('See these stars in the diagram', () => app.diagram()), button('Close', () => close(), { 'aria-label': 'Close the constellation' })));
   const text = el('input', { type: 'text', 'aria-label': 'Find a constellation', placeholder: 'Find a constellation', autocomplete: 'off', spellcheck: 'false' }); const first = el('div', { class: 'cv2-figure-first' }); const all = el('ul'); const none = el('p', { role: 'status' });
   const box = el('section', { id: 'cv2FigureList', role: 'dialog', 'aria-label': 'Constellations', hidden: '' }, el('div', { class: 'cv2-figure-top' }, text, button('×', () => unlist(true), { class: 'cv2-pill cv2-round', 'aria-label': 'Close the list' })), first, none, all); document.body.append(card, bar, box); let opener = null;
 
@@ -65,7 +65,7 @@ export function createConstellationMode(app) {
 
   // ---- The stars that change place. One figure at a time: the light of the old one goes back to infinity before the next leaves it.
   // COS-V2-16b: the dimming of everything else. dark: 0 none, 1 the whole factor; it goes by equal ratios. The words come from the value the image is drawn with.
-  function setDark(v) { dark = v; app.r.setFigureKeep(v > 0 ? DIM_FACTOR ** -ease(v) : 1); showDim(); }
+  function setDark(v) { dark = v; app.r.setFigureKeep(v > 0 && lifted < 1 ? DIM_FACTOR ** (-ease(v) * (1 - lifted)) : 1); showDim(); }
   function showDim() { const { figureKeep: keep } = app.r; dimText.textContent = keep < 1 ? `Other stars dimmed ×${factorWords(keep)}` : 'Other stars at their own light'; dimButton.textContent = dimOn ? 'Do not dim' : 'Dim them'; }
   /** weight: of every point of the background with the tiers on. Which points the figure takes, and their stars at their place. */
   function retake(weight) {
@@ -123,6 +123,10 @@ export function createConstellationMode(app) {
     get busy() { return Boolean(catching) || shift.fig !== shift.next || (Boolean(shift.fig) && (shift.share < 1 || dark !== (dimOn ? 1 : 0))); },
     /** COS-V2-16b: the dimming on or off, as the button does it. */
     dim(on) { if (on !== dimOn) dimButton.click(); return on; },
+    /** COS-V2-17: on the diagram nothing is dimmed: v 0 (the dimming as it is) to 1 (none). */
+    lift(v) { if (v === lifted) return; lifted = v; setDark(dark); }, starAt: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].at, valuesOf: (i) => { const s = data.stars[i]; return { g: s.g, bpRp: s.bpRp, parallax: s.plx, error: s.e, ag: null }; },
+    /** The colour a star of the figure has as a point of the sky (linear, 0..1), or null for one of the depths. */
+    drawnColour: (s) => { const p = s.star.p?.[0]; return p === undefined || !app.points ? null : [0, 1, 2].map((i) => app.points.colour[4 * p + i] / 255); },
     /** The visitor turned the view by hand: it is off the way until the slider or a button brings it back. */
     turned() { if (cur) { cur.onPath = false; catching = null; } }, flight: (to = 1, opt = {}) => depthFlight(to, opt), orbitOf: (pose) => orbitOf(pose),
     resized() { if (!cur) return; more.open = !app.size().narrow; cur.path = pathOf(cur.fig); names = new Map(); if (cur.onPath) app.toView(orbitOf(cur.path.at(cur.u))); else app.toView({ ...orbitOf(app.view()) }); },

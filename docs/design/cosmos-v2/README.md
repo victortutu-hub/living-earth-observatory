@@ -33,4 +33,6 @@ following their layout, hierarchy and text, with real data in place of the sampl
    *Status, COS-V2-16 (28 December 2026):* the physical light is built, since COS-V2-12
    (`docs/cosmos-v2-light.md`). The uncertainty that grows with time is not built; it
    comes with time mode.
+   *COS-V2-17 (28 December 2026):* the diagram of colour and brightness and the flight to it
+   (`docs/cosmos-v2-diagram.md`); the colour of the brightest stars (`docs/cosmos-v2-colour.md`).
 5. No accent colour rule from the mockups stays in force.

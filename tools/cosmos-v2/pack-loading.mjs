@@ -15,12 +15,14 @@ import { cubeState, tierOfDistance, TIERS_PC } from '../../src/cosmos-v2/engine/
 import { RECORD_BYTES } from '../../src/cosmos-v2/engine/levels.js';
 import { decodeCoord } from '../../src/cosmos-v2/engine/tiles.js';
 import { coloursOf } from '../../src/cosmos-v2/engine/session.js';
-import { cellOfIcrs, createBackground, galacticToIcrs } from '../../src/cosmos-v2/engine/background.js';
+import { cellOfIcrs, createBackground, galacticToIcrs, raDecToGalactic } from '../../src/cosmos-v2/engine/background.js';
 import { createSmoother, varianceFor, starsBehind } from '../../src/cosmos-v2/engine/smooth.js';
 import { G_ZERO, lumaOf } from '../../src/cosmos-v2/engine/light.js';
 import { FIRST_POINTS, SKY_FORMAT, coarser, decodeMap, encodeMap, encodePoints, joinParts, skyName } from '../../src/cosmos-v2/engine/sky-maps.js';
 import { TIER_STARS_FORMAT, cubeFile } from '../../src/cosmos-v2/engine/tier-stars.js';
 import { FILES_FORMAT } from '../../src/cosmos-v2/app/data-files.js';
+import { colourChoice } from '../../src/cosmos-v2/engine/tiles.js';
+import { colourBVOf } from './build-star-colour.mjs';
 
 const OUT = 'tmp/cos-v2-15/data'; const t0 = Date.now(); const log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${s}`);
 fs.mkdirSync(OUT, { recursive: true }); const files = {}; const made = new Set(['files.json']);
@@ -39,7 +41,8 @@ async function ranged(name, from) {
 
 // ---- The lists, and what is read by ranges.
 const index = JSON.parse(fs.readFileSync('tmp/cos-v2-06/index.json', 'utf8')); const cosmosMeta = JSON.parse(fs.readFileSync('assets/cosmos/cosmos-meta.json', 'utf8'));
-wholeFile('index.json', 'tmp/cos-v2-06/index.json'); wholeFile('cosmos-meta.json', 'assets/cosmos/cosmos-meta.json'); wholeFile('cosmos-names.json', 'assets/cosmos/cosmos-names.json');
+const starColour = JSON.parse(fs.readFileSync('tmp/cos-v2-17/star-colour.json', 'utf8')); index.colourBV = colourBVOf(index, starColour); // COS-V2-17
+whole('index.json', Buffer.from(JSON.stringify(index))); wholeFile('cosmos-meta.json', 'assets/cosmos/cosmos-meta.json'); wholeFile('cosmos-names.json', 'assets/cosmos/cosmos-names.json');
 wholeFile('flux-light.json', 'tmp/cos-v2-12/flux-light/flux-light.json'); wholeFile('flux-light.bin', 'tmp/cos-v2-12/flux-light/flux-light.bin');
 wholeFile('star-raw.json', 'tmp/cos-v2-13/star-raw/star-raw.json'); wholeFile('spectra.json', 'tmp/cos-v2-13/spectra-app/spectra.json'); wholeFile('calspec.json', 'tmp/cos-v2-14/calspec-app/calspec.json');
 const gaiaIndex = JSON.parse(fs.readFileSync('tmp/cos-v2-14/gaia-index/gaia-index.json', 'utf8')); wholeFile('gaia-index.json', 'tmp/cos-v2-14/gaia-index/gaia-index.json'); wholeFile(gaiaIndex.top, `tmp/cos-v2-14/gaia-index/${gaiaIndex.top}`);
@@ -64,6 +67,14 @@ const gridMeta = JSON.parse(fs.readFileSync('tmp/cos-v2-09/grid/grid-192.json', 
 // ---- The background: the finished map of every set of tiers, by background.js itself.
 const dir = 'tmp/cos-v2-13/background'; const meta = JSON.parse(fs.readFileSync(`${dir}/background.json`, 'utf8')); const buf = (p) => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
 const faint = buf(`${dir}/${meta.faint.file}`); const brightBuf = buf(`${dir}/${meta.bright.file}`); const { colourOf, colourOfBV } = coloursOf(cosmosMeta);
+// COS-V2-17: the same rule for the points of the sky: the stars of Gaia of the list, found by their place and G as build-background.mjs wrote them; those Gaia lacks (source 2) have a BP-RP worked out from Hipparcos, so their measured B-V goes first
+{
+  const n = meta.bright.count; const p = new Float32Array(brightBuf, 0, n * 7); const source = new Uint8Array(brightBuf, n * 28, n * 2); const key = (a, b, c, g) => [a, b, c, g].map(Math.fround).join(','); const by = new Map(starColour.stars.filter((s) => s.from === 'bV').map((s) => [key(...raDecToGalactic(index.matrixIcrsToGalactic, s.ra, s.dec), s.g), s])); let gaia = 0; let lacked = 0; const found = new Set();
+  for (let i = 0; i < n; i += 1) { const o = 7 * i; const lack = source[2 * i + 1] === 2; if (!lack && !(p[o + 3] <= 10 && by.has(key(p[o], p[o + 1], p[o + 2], p[o + 3])))) continue; const bV = lack ? (Number.isNaN(p[o + 5]) ? null : p[o + 5]) : by.get(key(p[o], p[o + 1], p[o + 2], p[o + 3])).bV; if (colourChoice({ g: p[o + 3], bpRp: null, bV }).trusted) { p[o + 4] = Number.NaN; p[o + 5] = bV; if (lack) lacked += 1; else { gaia += 1; found.add(by.get(key(p[o], p[o + 1], p[o + 2], p[o + 3]))); } } }
+  // the rest are points taken from Hipparcos and not from Gaia, with the same B-V already: each is looked for, none may be missing
+  const already = (s) => { const v = raDecToGalactic(index.matrixIcrsToGalactic, s.ra, s.dec); for (let i = 0; i < n; i += 1) { const o = 7 * i; if (source[2 * i + 1] !== 0 && Math.abs(p[o + 5] - s.bV) < 1e-4 && Math.hypot(p[o] - v[0], p[o + 1] - v[1], p[o + 2] - v[2]) < 60 / 206265) return true; } return false; };
+  const rest = [...by.values()].filter((s) => !found.has(s)); const lost = rest.filter((s) => !already(s)); log(`taken from Hipparcos before, with the same B-V: ${rest.length - lost.length}; missing: ${JSON.stringify(lost.map((s) => [s.hip, s.g]))}`); if (lost.length) throw new Error('the points of the background are not those of the list'); log(`points drawn with their B-V: ${gaia} of Gaia, ${lacked} Gaia lacks`);
+}
 const bg = createBackground(meta, faint, brightBuf, { matrix: index.matrixIcrsToGalactic, colourOf, colourOfBV, texW: 8, texH: 4 }); const report = { maps: {} }; const wantReport = process.argv.includes('--report');
 const pct = (a, q) => a[Math.min(a.length - 1, Math.floor(q * a.length))];
 /** What an encoding loses: per channel, |decoded - map| / map: over all the cells, over the faintest tenth, and the total. */

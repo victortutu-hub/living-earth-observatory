@@ -11,17 +11,17 @@ const LOG2_10 = Math.log2(10); const NEAR_W = 1e-4;
 const asNode = (x) => (typeof x === 'number' ? float(x) : x);
 const OPS = Object.freeze({ sub: (a, b) => asNode(a).sub(b), div: (a, b) => asNode(a).div(b), mul: (a, b) => asNode(a).mul(b), add: (a, b) => asNode(a).add(b), clamp: (a, lo, hi) => clamp(asNode(a), lo, hi) });
 
-export function fluxStarMaterial({ position, range, colour, absG, viewport, dpr, weight, exposure, store, dust = null }) {
+export function fluxStarMaterial({ position, range, colour, absG, viewport, dpr, weight, exposure, store, dust = null, way = null }) { // way (COS-V2-17): { eye, flux } -> { clip, flux, spread } where the star is on its way to the diagram (diagram-stars.js)
   const vP = varying(vec3(0), 'vFluxP'); // the place in the profile, r / alpha (x, y), and (R / alpha)^2
   const vTint = varying(vec3(0), 'vFluxTint'); const vEdge = varying(float(0), 'vFluxEdge');
   const m = new THREE.NodeMaterial(); m.transparent = true; m.depthTest = false; m.depthWrite = false;
   m.blending = THREE.CustomBlending; m.blendSrc = THREE.OneFactor; m.blendDst = THREE.OneFactor; m.blendEquation = THREE.AddEquation;
   m.vertexNode = Fn(() => {
     const dd = dust ? dust.nodes(colour) : null; const rgb = dd ? dd.rgb : colour.xyz; const ag = dd ? dd.ag : float(0);
-    const eye = modelViewMatrix.mul(vec4(position, 1)); const clip = cameraProjectionMatrix.mul(eye);
+    const eye = modelViewMatrix.mul(vec4(position, 1));
     // flux = 10^(-0.4 (M_G + A_G - G_ZERO - 5)) / d^2
-    const flux = exp2(absG.add(ag).sub(G_ZERO + 5).mul(-0.4 * LOG2_10)).div(max(dot(eye.xyz, eye.xyz), 1e-12));
-    const g = select(colour.w.greaterThan(0.5), certaintySpread(float(1).div(max(range.x, 1e-6)).sub(1), OPS), float(1));
+    const flux0 = exp2(absG.add(ag).sub(G_ZERO + 5).mul(-0.4 * LOG2_10)).div(max(dot(eye.xyz, eye.xyz), 1e-12)); const gone = way ? way({ eye, flux: flux0 }) : null; const clip = gone ? gone.clip : cameraProjectionMatrix.mul(eye); const flux = gone ? gone.flux : flux0;
+    const g0 = select(colour.w.greaterThan(0.5), certaintySpread(float(1).div(max(range.x, 1e-6)).sub(1), OPS), float(1)); const g = gone ? gone.spread(g0) : g0;
     const peak = flux.mul(PSF_PEAK).div(g.mul(g)); const alpha = g.mul(PSF_ALPHA);
     // light.js psfRadius, psfInside
     const R = clamp(alpha.mul(exp2(log2(max(peak.mul(exposure).div(PSF.edge), 1e-12)).div(2 * PSF.beta))), g.mul(PSF.minRadius), PSF.maxRadius);

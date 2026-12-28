@@ -6,6 +6,7 @@
 import { brightnessLine } from '../engine/select.js';
 import { DUST_SOURCE, agOf, dustLines, intrinsicOf } from '../engine/dust.js';
 import { short32 } from '../engine/star-raw.js';
+import { COLOUR_RULE, colourChoice, temperatureDoubt } from '../engine/tiles.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { otherNames, starTitle } from '../../cosmos/cosmos-names.js';
 import { HOST_MATCH, disputedDistance, formatDistance, formatPeriod } from '../../cosmos/cosmos-star.js';
@@ -96,34 +97,46 @@ export function distanceOf(raw) {
   return { dist50: 1000 / p, dist16: ok ? 1000 / (p + e) : null, dist84: ok ? 1000 / (p - e) : null, ...(e !== null && e >= p ? { atLeast: 1000 / (p + e) } : {}) };
 }
 
-/** The temperature from the colour: { kelvin, from: 'bpRp' | 'bV', colour, corrected (the colour without the dust, null: not corrected), warning } or { kelvin: null, why }. */
+/**
+ * COS-V2-17: the temperature from the colour, by the rule of engine/tiles.js (colourChoice, temperatureDoubt): { kelvin (null: none, or uncertain), ordinary (that of an ordinary star of this
+ * colour, null outside the table), doubt (why it is uncertain, or null), from: 'bpRp' | 'bV' | null, colour, corrected (the colour without the dust, null: not corrected), unused (Gaia's colour,
+ * when it is not the one used) and whyUnused, warning, why (there is none), rows (for "How was this computed?") }.
+ */
 export function temperatureOf({ raw, dust, absG, entry, bV, relations, incomplete = null }) {
-  if (raw.bpRp !== null) {
-    const colour = raw.bpRp; const has = dust && dust.ag !== null; const corrected = has ? intrinsicOf(colour, dust.ag, absG).x0 : null; const used = corrected ?? colour; const t = relationTeff(relations.bpRp.points, used);
-    if (t === null) { const [a, b] = relations.bpRp.rangeBpRp; return { kelvin: null, from: 'bpRp', colour, corrected, why: `its colour (BP−RP ${used.toFixed(2)}${has ? ' without the dust' : ''}) is outside the relation between colour and temperature (${a} to ${b})` }; }
-    return { kelvin: t, from: 'bpRp', colour, corrected, warning: null, rows: { colour, name: 'BP−RP', ag: has ? dust.ag : null, absG, points: relations.bpRp.points, used } };
-  }
-  const c = bV ?? entry?.bV ?? null;
-  if (c === null) return { kelvin: null, from: null, colour: null, corrected: null, why: 'no colour of this star is in the data' };
-  const t = relationTeff(relations.bV.points, c); if (t === null) return { kelvin: null, from: 'bV', colour: c, corrected: null, why: `its colour (B−V ${c}) is outside the relation between colour and temperature` };
-  const other = incomplete && /^V-I /.test(incomplete.reason ?? '') && Number.isFinite(entry?.vI) ? `Its other colour (V−I ${entry.vI}) is that of a far redder, cooler star: this temperature is not reliable.` : null;
-  return { kelvin: t, from: 'bV', colour: c, corrected: null, warning: other, rows: { colour: c, name: 'B−V', ag: null, absG, points: relations.bV.points, used: c } };
+  const hip = bV ?? entry?.bV ?? null; let pick = colourChoice({ g: raw.g, bpRp: raw.bpRp, bV: hip }); const has = Boolean(dust) && dust.ag !== null && absG !== null; const m = absG === null ? null : absG - (has ? dust.ag : 0);
+  if (pick.from === null) return { kelvin: null, ordinary: null, doubt: null, from: null, colour: null, corrected: null, unused: null, why: 'no colour of this star is in the data' };
+  let corrected = pick.from === 'bpRp' && dust && dust.ag !== null ? intrinsicOf(pick.colour, dust.ag, absG).x0 : null; let t = relationTeff(relations[pick.from].points, corrected ?? pick.colour);
+  if (t === null && pick.from === 'bpRp' && hip !== null && relationTeff(relations.bV.points, hip) !== null) { pick = { from: 'bV', colour: hip, why: 'range' }; corrected = null; t = relationTeff(relations.bV.points, hip); } // blue enough to leave the table once the dust is taken away
+  const { from, colour } = pick; const used = corrected ?? colour; const common = { from, colour, corrected, unused: from === 'bV' ? raw.bpRp : null, whyUnused: pick.why, warning: null };
+  if (t === null) { const [a, b] = from === 'bpRp' ? relations.bpRp.rangeBpRp : [relations.bV.points[0][0], relations.bV.points.at(-1)[0]]; return { ...common, kelvin: null, ordinary: null, doubt: null, why: `its colour (${from === 'bpRp' ? 'BP−RP' : 'B−V'} ${used.toFixed(2)}${corrected === null ? '' : ' without the dust'}) is outside the relation between colour and temperature (${a} to ${b})` }; }
+  const doubt = temperatureDoubt({ from, colour: used, absG: m }); const rows = { colour, name: from === 'bpRp' ? 'BP−RP' : 'B−V', ag: corrected === null ? null : dust.ag, absG, points: relations[from].points, used };
+  const warning = from === 'bV' && incomplete && /^V-I /.test(incomplete.reason ?? '') && Number.isFinite(entry?.vI) ? `Its other colour (V−I ${entry.vI}) is that of a far redder, cooler star: this temperature is not reliable.` : null;
+  return { ...common, kelvin: doubt ? null : t, ordinary: t, doubt, warning, rows };
 }
+/** Why a temperature is uncertain, with how far the published temperatures (PASTEL) are from it for stars of that kind (docs/cosmos-v2-colour.md). */
+export const DOUBT_WORDS = Object.freeze({
+  luminous: 'This star is far more luminous than those of the table; for such stars the number is off by 14 % or more in half of the cases, by more than 45 % in one of six',
+  hot: 'This star is hot and more luminous than those of the table; for such stars the number is off by 10 % or more in half of the cases, by more than 25 % in one of six',
+  red: 'For a star this red B−V hardly changes with the temperature; the number is off by 13 % or more in half of the cases',
+  distance: 'Without a distance it is not known what kind of star it is',
+});
 
 function lightBand({ temperature: t, spectrum, spectraMeta, v1, v1Meta, entry, missingSpectrum, incomplete, facts, source, relations, away }) {
   const lines = []; const gaia = v1 && v1.teff !== null && v1Meta.teffSources[v1.teffSource] === 'Gaia DR4 teff' ? v1.teff : null;
-  if (t.kelvin !== null) {
+  if (t.ordinary !== null) {
     const colour = t.from === 'bpRp' ? `its colour (BP−RP ${t.colour.toFixed(3)}${t.corrected === null ? ', not corrected for dust' : t.corrected.toFixed(3) === t.colour.toFixed(3) ? ', corrected for dust: it changes by less than 0.001' : `, ${t.corrected.toFixed(3)} once the dust is taken away`})` : `its colour (B−V ${t.colour} of Hipparcos, not corrected for dust)`;
-    lines.push({ strong: kelvin(t.kelvin), text: ` computed from ${colour}.`, how: [derive('temperature', temperatureRows({ ...t.rows, source: t.from === 'bpRp' ? (away?.colourSource ?? source) : 'Hipparcos (ESA 1997)', citation: `the table of Mamajek${(/, version [\d.]+/.exec(relations.citation) ?? [''])[0]}` }))] });
+    const said = t.doubt ? { strong: 'Temperature uncertain', text: `: an ordinary star of its colour has about ${kelvin(t.ordinary)}, computed from ${colour}. ${DOUBT_WORDS[t.doubt]}.` } : { strong: kelvin(t.kelvin), text: ` computed from ${colour}.` };
+    lines.push({ ...said, how: [derive('temperature', temperatureRows({ ...t.rows, source: t.from === 'bpRp' ? (away?.colourSource ?? source) : 'Hipparcos (ESA 1997)', citation: `the table of Mamajek${(/, version [\d.]+/.exec(relations.citation) ?? [''])[0]}` }), t.doubt ? { title: 'Temperature of an ordinary star of this colour' } : {})] });
   } else lines.push({ strong: 'No temperature', text: `: ${t.why}.` });
+  if (t.unused !== null) lines.push({ text: t.whyUnused === 'bright' ? `Gaia’s colour (BP−RP ${t.unused.toFixed(3)}) is not used: for stars brighter than G ${COLOUR_RULE.gBpRp} it is off, their light saturates Gaia’s detectors.` : `Gaia’s colour (BP−RP ${t.unused.toFixed(3)}) is not used: the table of temperatures does not reach a colour this blue.`, tone: 'note' });
   if (t.warning) lines.push({ text: t.warning, tone: 'warn' });
-  if (gaia !== null) lines.push({ text: `Gaia’s own estimate: ${thousands(gaia)} K${t.kelvin !== null && t.kelvin < COOL_K ? ' (unreliable for a star this cool)' : ''}.${v1.teffConflict ? ' The two differ by more than 25 %.' : ''}` });
+  if (gaia !== null) lines.push({ text: `Gaia’s own estimate: ${thousands(gaia)} K${t.kelvin !== null && t.kelvin < COOL_K ? ' (unreliable for a star this cool)' : ''}.${t.kelvin !== null && Math.abs(gaia / t.kelvin - 1) > 0.25 ? ' The two differ by more than 25 %.' : ''}` });
   if (spectrum) lines.push({ text: `Filled: the spectrum measured by ${spectraMeta.measuredBy ?? `Gaia (${spectraMeta.release})`}.${t.kelvin !== null ? ` Fine line: a black body at ${kelvin(t.kelvin)}, computed, with the same total light.` : ''}`, measured: `Spectrum: ${MEASURED.toLowerCase()}` });
   else { lines.push({ text: `No measured spectrum here: ${missingSpectrum}.` }); if (t.kelvin !== null) lines.push({ text: `Fine line: a black body at ${kelvin(t.kelvin)}, computed.` }); }
   for (const text of away?.lightNotes ?? []) lines.push({ text, tone: 'note' });
   if (entry?.combinedLight) lines.push({ text: 'Its light was measured together with that of its companion.' });
   if (!facts.magnitudeKnown) lines.push({ text: `${brightnessLine(incomplete) ?? 'Brightness: no Gaia G magnitude in the data'}.`, tone: 'warn' });
-  return { id: 'light', title: 'Light', certainty: spectrum ? 'measured' : t.kelvin !== null ? 'computed' : 'missing', heading: spectrum ? 'measured spectrum, computed curve' : t.kelvin !== null ? 'computed from its colour' : 'no data', lines, spectrum: spectrum ?? null, kelvin: t.kelvin };
+  return { id: 'light', title: 'Light', certainty: spectrum ? 'measured' : t.kelvin !== null ? 'computed' : 'missing', heading: spectrum ? (t.kelvin !== null ? 'measured spectrum, computed curve' : 'measured spectrum') : t.kelvin !== null ? 'computed from its colour' : t.doubt ? 'temperature uncertain' : 'no data', lines, spectrum: spectrum ?? null, kelvin: t.kelvin };
 }
 /** Above this share of the parallax its error leaves the distance poorly known. */
 export const POOR = 0.2;
@@ -215,7 +228,7 @@ const hipOf = (entry) => { for (const n of [entry?.name, ...(entry?.aliases ?? [
 /** The archive's composite table may fill a radius or a mass that was not measured; it is not known here which ones. */
 export const PLANET_NOTE = 'A radius or a mass that was not measured may be one the archive calculated from the other.';
 /** Every raw value of the star: { key, label, value (null: not in the data), error, unit, source }. */
-export function rawRows({ raw, rawMeta, sourceId, nonGaia, entry, v1, v1Meta, dust, spectrum, spectraMeta, source, away = null }) {
+export function rawRows({ raw, rawMeta, sourceId, nonGaia, entry, v1, v1Meta, dust, spectrum, spectraMeta, source, away = null, bV = null }) {
   const f = (v) => (v === null || v === undefined ? null : short32(Math.fround(v))); const gaia = raw.origin < 3; const hip = 'Hipparcos (ESA 1997, VizieR I/239)'; const epoch = gaia ? 'J2017.5' : 'J2000';
   const rows = [
     { key: 'source_id', label: 'Gaia DR4 source_id', value: sourceId ?? null, error: null, unit: null, source: gaia ? 'Gaia DR4 gaia_source' : 'not in Gaia DR4' },
@@ -226,7 +239,7 @@ export function rawRows({ raw, rawMeta, sourceId, nonGaia, entry, v1, v1Meta, du
     { key: 'g', label: gaia ? 'G magnitude' : 'G magnitude (from V and V−I)', value: f(raw.g), error: null, unit: 'mag', source: gaia ? 'Gaia DR4 gaia_source' : `converted from ${hip}` },
     { key: 'bp_rp', label: 'BP−RP colour', value: f(raw.bpRp), error: null, unit: 'mag', source: 'Gaia DR4 gaia_source' },
     { key: 'v', label: 'V magnitude', value: entry?.vMag ?? null, error: null, unit: 'mag', source: hip },
-    { key: 'b_v', label: 'B−V colour', value: entry?.bV ?? nonGaia?.bV ?? null, error: null, unit: 'mag', source: hip },
+    { key: 'b_v', label: 'B−V colour', value: entry?.bV ?? nonGaia?.bV ?? bV, error: null, unit: 'mag', source: hip },
     { key: 'v_i', label: 'V−I colour', value: entry?.vI ?? null, error: null, unit: 'mag', source: hip },
     { key: 'radial_velocity', label: 'Radial velocity', value: f(raw.rv), error: f(raw.rvError), unit: 'km/s', source: 'Gaia DR4 gaia_source' },
     { key: 'teff_gaia', label: 'Temperature estimated by Gaia', value: v1 && v1Meta.teffSources[v1.teffSource] === 'Gaia DR4 teff' ? v1.teff : null, error: null, unit: 'K', source: 'Gaia DR4 gaia_source.teff' },
@@ -255,13 +268,13 @@ export function starModel(input) {
   const { facts, raw, rawMeta, entry, nonGaia, v1, spectrum, spectraMeta, relations, today } = input; const v1Meta = rawMeta.v1;
   const source = nonGaia ? nonGaia.sourceName : rawMeta.origins[raw.origin]; const distance = distanceOf(raw); const dust = facts.dust ?? null;
   const absG = raw.g !== null && distance ? raw.g - 5 * Math.log10(distance.dist50) + 5 : null;
-  const temperature = temperatureOf({ raw, dust, absG, entry, bV: nonGaia?.bV ?? null, relations, incomplete: input.incomplete });
+  const temperature = temperatureOf({ raw, dust, absG, entry, bV: nonGaia?.bV ?? input.bV ?? null, relations, incomplete: input.incomplete });
   const all = { ...input, v1Meta, source, distance, dust, temperature, absG };
   const bands = [lightBand(all), distanceBand(all), ageBand(all), dustBand(all), motionBand(all), planetsBand(all)];
   const gaia = raw.origin < 3; const sources = [
     gaia ? 'ESA Gaia DR4 (Gaia Collaboration et al. 2026): position, parallax, brightness, colour, radial velocity' : `${source}: position and parallax; ESA 1997, Hipparcos: brightness and colour`,
     ...(spectrum ? [`${spectraMeta.citation}; ${spectraMeta.calibration}`] : []),
-    ...(temperature.kelvin !== null ? [relations.citation] : []),
+    ...(temperature.ordinary !== null ? [relations.citation] : []), ...(temperature.from === 'bV' && gaia ? ['ESA 1997, Hipparcos: the colour B−V'] : []),
     ...(dust?.ag != null ? ['Edenhofer et al. 2024, 3D dust map; the Gaia EDR3 extinction law'] : []),
     ...(v1 && v1Meta.kinds[v1.kind].includes('XHIP') ? ['Anderson & Francis 2012, XHIP: radial velocity'] : []),
     ...(entry?.planets?.length ? ['NASA Exoplanet Archive: planets'] : []),
