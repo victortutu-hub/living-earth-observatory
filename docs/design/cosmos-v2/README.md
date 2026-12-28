@@ -30,4 +30,7 @@ following their layout, hierarchy and text, with real data in place of the sampl
 4. **Physical light** instead of the stylised halo (linear HDR accumulation + point-source
    profile), and **uncertainty that grows with time** in time mode — both decided in the
    vision document, not yet built.
+   *Status, COS-V2-16 (28 December 2026):* the physical light is built, since COS-V2-12
+   (`docs/cosmos-v2-light.md`). The uncertainty that grows with time is not built; it
+   comes with time mode.
 5. No accent colour rule from the mockups stays in force.

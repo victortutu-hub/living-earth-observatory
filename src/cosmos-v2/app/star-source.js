@@ -4,14 +4,15 @@
 import { RAW_BYTES, STAR_RAW_FORMAT, STAR_V1_FORMAT, V1_BYTES, readRaw, readV1 } from '../engine/star-raw.js';
 import { SPECTRA_FORMAT, readSpectrum } from '../engine/spectrum.js';
 import { createStarSearch, plain } from '../../cosmos/cosmos-names.js';
-import { starModel } from './star-bands.js';
+import { encounterOf, starModel } from './star-bands.js';
 
 export const GAIA_INDEX_FORMAT = 'luminomorphism.cosmos-v2-gaia-index/1';
 /** COS-V2-14: the Gaia DR4 number in a text ("Gaia DR4 5853498713190525696", or the number alone), or null. */
 export function gaiaNumberOf(text) { const m = /^\s*(?:gaia\s*(?:dr4)?\s*)?(\d{8,19})\s*$/i.exec(text ?? ''); return m && BigInt(m[1]) > 0n ? BigInt(m[1]).toString() : null; }
 
-/** get(key, url, responseType, fetchOptions) -> data (engine/session.js getter); urls: { assets, starRaw, spectra, calspec, gaiaIndex }; levelsBuiltAt: of the level set drawn. */
-export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incompleteOf, today = () => new Date() }) {
+/** get(key, url, responseType, fetchOptions) -> data (engine/session.js getter); urls: { assets, starRaw, spectra, calspec, gaiaIndex }; levelsBuiltAt: of the level set drawn. COS-V2-16: matrix: ICRS -> galactic;
+ *  nameOfStar(k): the entry of a star of a constellation that the names of v1 (100 pc) do not have, when the constellations have been read, or null. */
+export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incompleteOf, today = () => new Date(), matrix = null, nameOfStar = () => null }) {
   let base = null; const metas = new Map();
   /** The files read once: the index of the raw values, the names, the relations of the colours. */
   const ready = () => {
@@ -20,7 +21,7 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incomple
       if (rawMeta.format !== STAR_RAW_FORMAT || rawMeta.v1.format !== STAR_V1_FORMAT) throw new Error(`star values: format ${rawMeta.format}, expected ${STAR_RAW_FORMAT}`);
       if (rawMeta.levelsBuiltAt !== levelsBuiltAt) throw new Error(`star values: made for the level set of ${rawMeta.levelsBuiltAt}, this one is of ${levelsBuiltAt}`);
       const entries = new Map([...names.entries, ...names.supplement.entries].map((e) => [e.i, e])); const t = meta.temperature;
-      return { rawMeta, entries, kOf: new Map(rawMeta.named), relations: { bpRp: t.relation, bV: t.relationBV, citation: t.relation.citation } };
+      return { rawMeta, entries, kOf: new Map(rawMeta.named), relations: { bpRp: t.relation, bV: t.relationBV, citation: t.relation.citation }, sun: meta.sun ?? null };
     })();
     base.catch(() => { base = null; }); return base; // a failed read is tried again at the next star
   };
@@ -55,20 +56,23 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, incomple
   }
   return {
     ready, kOfGaia,
-    /** The stars for what was typed, nearest to the words first: [{ k, title, matched }]. */
+    /** The stars for what was typed, nearest to the words first: [{ k, title, matched, rank, key }]. */
     async search(text, most = 8) {
       const { entries, kOf } = await ready(); named ??= createStarSearch([...entries.values()].filter((e) => kOf.has(e.i)));
-      const found = named(text, most).map((x) => ({ k: kOf.get(x.i), title: x.title, matched: x.matched })); const number = gaiaNumberOf(text);
-      if (!found.length && number) { const k = await kOfGaia(number); if (k !== null) found.push({ k, title: `Gaia DR4 ${number}`, matched: number }); }
+      const found = named(text, most).map((x) => ({ k: kOf.get(x.i), title: x.title, matched: x.matched, rank: x.rank, key: x.key })); const number = gaiaNumberOf(text);
+      if (!found.length && number) { const k = await kOfGaia(number); if (k !== null) found.push({ k, title: `Gaia DR4 ${number}`, matched: number, rank: 0, key: number }); }
       return found;
     },
     /** The model of the panel (star-bands.js) of star k; facts: engine/select.js starFacts; sourceId: a promise or a string or null. */
     async model(k, facts, sourceId) {
-      const { rawMeta, entries, relations } = await ready(); const raw = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const id = raw.origin < 3 ? await sourceId : null;
-      const entry = raw.v1 === null ? null : entries.get(raw.v1) ?? null; const nonGaia = nonGaiaAt(k);
+      const { rawMeta, entries, relations, kOf, sun } = await ready(); const raw = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const id = raw.origin < 3 ? await sourceId : null;
+      const entry = (raw.v1 === null ? null : entries.get(raw.v1)) ?? nameOfStar(k); const nonGaia = nonGaiaAt(k);
       const [v1, s] = await Promise.all([raw.v1 === null ? null : record('star-v1', new URL(rawMeta.v1.file, urls.starRaw), raw.v1 * V1_BYTES, V1_BYTES).then((b) => readV1(b)), spectrumOf(id, raw.origin < 3, raw.v1)]);
-      return starModel({ facts, raw, rawMeta, sourceId: id, entry, nonGaia, v1, spectrum: s.spectrum, spectraMeta: s.meta, missingSpectrum: s.why, relations, encounters: rawMeta.v1.encounters, escape: rawMeta.v1.escape, incomplete: incompleteOf(nonGaia), today: today() });
+      const met = encounterOf(entry, rawMeta.v1.encounters); let companion = null; if (met && !met.own && matrix) { const c = kOf.get(met.encounter.i); const [a, b] = await Promise.all([record('star-raw', new URL(rawMeta.file, urls.starRaw), c * RAW_BYTES, RAW_BYTES), record('star-v1', new URL(rawMeta.v1.file, urls.starRaw), met.encounter.i * V1_BYTES, V1_BYTES)]); companion = { raw: readRaw(a), v1: readV1(b) }; }
+      return starModel({ facts, raw, rawMeta, sourceId: id, entry, nonGaia, v1, spectrum: s.spectrum, spectraMeta: s.meta, missingSpectrum: s.why, relations, encounters: rawMeta.v1.encounters, escape: rawMeta.v1.escape, incomplete: incompleteOf(nonGaia), today: today(), matrix, companion, sun });
     },
+    /** COS-V2-16: the model of a star of a constellation that is not among the stars of the page; make(what every panel needs) -> the input of starModel (away-star.js). */
+    async away(make) { const { rawMeta, relations, sun } = await ready(); return starModel(make({ rawMeta, relations, sun, today: today(), matrix, encounters: [], escape: null })); },
     /** A star by its name, its HIP number ("HIP 32349") or its Gaia DR4 number: its number k in the level set, or null. */
     async find(text) {
       const { entries, kOf } = await ready(); const q = plain(text).replace(/^gaia dr4 /, ''); if (!q) return null;

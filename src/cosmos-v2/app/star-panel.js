@@ -1,7 +1,7 @@
 // COS-V2-13: the panel of a chosen star, "the star as a prism" (docs/design/cosmos-v2/Prism.dc.html; on a phone the drawer of
 // Mobile.dc.html). It only draws what star-bands.js says. A <dialog> opened with showModal(): the browser keeps the focus inside, Esc closes
 // it and the focus goes back where it was. NOT DEPLOYED.
-import { HOW_DRAWN, CERTAINTY, PLANET_NOTE, rawJson } from './star-bands.js';
+import { CERTAINTY, HOW_DRAWN, PLANET_NOTE, inputWords, rawJson } from './star-bands.js';
 import { VISIBLE_NM, blackBodyCurve, gridOf, wavelengthColour } from '../engine/spectrum.js';
 import { cssColour, starColour } from '../../cosmos/cosmos-colour.js';
 
@@ -58,7 +58,7 @@ function strip(band, model) {
   return s;
 }
 
-/** COS-V2-14: fly: { offered() -> { on, note } | null, go() }: the button "Fly to <name>" (null: not offered; on false: shown with the reason).
+/** COS-V2-14: fly: { offered() -> { on, note, label? } | null, go() }: the button "Fly to <name>" (null: not offered; on false: shown with the reason).
  *  onClose(): the panel was closed (by its button, Esc or a click beside it). announce(text): said to a screen reader. */
 export function createStarPanel({ host = document.body, onClose = () => {}, fly = null, today = () => new Date() }) {
   const title = el('h2', { id: 'cv2PrismTitle' }); const rawButton = el('button', { class: 'cv2-pill', type: 'button', 'aria-pressed': 'false' }, 'Raw data');
@@ -81,9 +81,17 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
       fan.append(svg('path', { d, fill: 'none', stroke: INK, 'stroke-opacity': { measured: 0.7, reported: 0.6, computed: 0.5, predicted: 0.25, convention: 0.35, missing: 0.22 }[c], ...(c === 'missing' || c === 'convention' ? { 'stroke-dasharray': '3 4' } : {}), ...(c === 'predicted' ? { 'stroke-width': 4 } : {}) }));
     }
   }
+  /** COS-V2-16: "How was this computed?": the button of a line and what it opens: the formula, the inputs with their sources, what is assumed. */
+  let hows = 0;
+  function howElements(list) {
+    hows += 1; const id = `cv2How${hows}`; const button = el('button', { class: 'cv2-how', type: 'button', 'aria-expanded': 'false', 'aria-controls': id }, 'How was this computed?'); const box = el('div', { id, class: 'cv2-how-box', hidden: '' });
+    const said = new Set(); /* an input already shown in this box is not repeated */
+    for (const h of list) { const rows = h.inputs.filter((x) => !said.has(x.key)); const again = h.inputs.length - rows.length; rows.forEach((x) => said.add(x.key)); box.append(el('p', { class: 'cv2-how-title' }, el('strong', {}, `${h.title}: ${h.text}`)), el('p', { class: 'cv2-how-formula' }, h.formula), el('dl', {}, ...rows.flatMap((x) => [el('dt', {}, x.label), el('dd', { 'data-input': x.key }, el('b', {}, inputWords(x.value)), `${x.unit ? ` ${x.unit}` : ''}`, el('small', {}, x.source))])), ...(again ? [el('p', { class: 'cv2-tone-note' }, `${rows.length ? 'The other values' : 'Its values'} are those above.`)] : []), ...h.assumptions.map((t) => el('p', { class: 'cv2-tone-note' }, t))); }
+    button.addEventListener('click', () => { box.hidden = !box.hidden; button.setAttribute('aria-expanded', String(!box.hidden)); drawFan(); }); return [button, box];
+  }
   function bandElement(b) {
     const text = el('div', { class: 'cv2-band-text' });
-    for (const l of b.lines) { const p = el('p', l.tone ? { class: `cv2-tone-${l.tone}` } : {}); if (l.mark) p.append(el('span', { class: 'cv2-disputed' }, l.mark), ' '); if (l.strong) p.append(el('strong', {}, l.strong)); p.append(l.mark ? l.text.replace(`${l.mark}: `, '') : l.text); text.append(p); }
+    for (const l of b.lines) { const p = el('p', l.tone ? { class: `cv2-tone-${l.tone}` } : {}); if (l.mark) p.append(el('span', { class: 'cv2-disputed' }, l.mark), ' '); if (l.strong) p.append(el('strong', {}, l.strong)); p.append(l.mark ? l.text.replace(`${l.mark}: `, '') : l.text); if (l.measured) p.append(' ', el('span', { class: 'cv2-measured' }, l.measured)); text.append(p); if (l.how) text.append(...howElements(l.how)); }
     return el('section', { class: 'cv2-band', 'data-band': b.id, 'data-certainty': b.certainty }, el('h3', { class: 'cv2-caps' }, `${b.title} · ${b.heading}`), strip(b, model), text);
   }
   function rawTable() {
@@ -97,7 +105,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
   function fill() {
     rawButton.setAttribute('aria-pressed', String(raw)); rawButton.textContent = raw ? 'Back to the prism' : 'Raw data'; rawButton.disabled = !model; box.classList.toggle('cv2-raw-on', raw); bands.scrollTop = 0; if (!model) return;
     title.textContent = `The light of ${model.name.text}, split into what we know`; nameBox.replaceChildren(el('div', { class: 'cv2-name-outline' }, model.name.text), el('div', { class: 'cv2-name-note' }, `${model.name.note}.${model.name.also.length ? ` Also: ${model.name.also.join(', ')}.` : ''}`));
-    const offer = fly?.offered() ?? null; if (offer) { const b = el('button', { class: 'cv2-pill cv2-fly', type: 'button' }, `Fly to ${model.name.text}`); b.disabled = !offer.on; b.addEventListener('click', () => { fly.go(); }); nameBox.append(b); if (offer.note) nameBox.append(el('div', { class: 'cv2-name-note' }, offer.note)); }
+    const offer = fly?.offered() ?? null; if (offer) { const b = el('button', { class: 'cv2-pill cv2-fly', type: 'button' }, offer.label ?? `Fly to ${model.name.text}`); b.disabled = !offer.on; b.addEventListener('click', () => { fly.go(); }); nameBox.append(b); if (offer.note) nameBox.append(el('div', { class: 'cv2-name-note' }, offer.note)); }
     bands.replaceChildren(...(raw ? [rawTable()] : [...model.bands.map(bandElement), el('section', { class: 'cv2-band', 'data-band': 'sources', 'data-certainty': 'convention' }, el('h3', { class: 'cv2-caps' }, 'Sources'), el('div', { class: 'cv2-strip', 'data-certainty': 'convention' }), el('ul', { class: 'cv2-band-text' }, ...model.sources.map((s) => el('li', {}, s))))])); drawFan();
   }
   rawButton.addEventListener('click', () => { raw = !raw; fill(); }); x.addEventListener('click', () => box.close());

@@ -23,8 +23,13 @@ export function askedView(q) {
   if (!ok) return { kind: 'opening', star: null, orbit: { ...OPENING }, bad: text };
   return { kind: 'view', star: null, orbit: { az: ((v[0] + 180) * Math.PI) / 180, el: (v[1] * Math.PI) / 180, dist: v[2], at: OPENING.at }, bad: null };
 }
-/** The camera of an orbit: { position, forward }. */
+/**
+ * The camera of an orbit: { position, forward }. COS-V2-16: an orbit may have axes of its own (constellations.js tiltedOrbit: back, right, up at az 0, el 0),
+ * then its camera has an `up`; pose: exactly this camera, until the visitor turns it.
+ */
 export function cameraOf(o) {
+  if (o.pose) return { position: o.pose.position.slice(), forward: o.pose.forward.slice(), up: o.pose.up.slice() };
+  if (o.axes) { const c = cameraOf({ az: o.az, el: o.el, dist: o.dist, at: [0, 0, 0] }); const out = (v) => [0, 1, 2].map((i) => o.axes.reduce((s, a, n) => s + a[i] * v[n], 0)); return { position: out(c.position).map((v, i) => v + o.at[i]), forward: out(c.forward), up: o.axes[2].slice() }; }
   const p = [o.dist * Math.cos(o.el) * Math.cos(o.az), o.dist * Math.cos(o.el) * Math.sin(o.az), o.dist * Math.sin(o.el)]; const n = Math.hypot(...p);
   return { position: p.map((v, i) => v + o.at[i]), forward: p.map((v) => -v / n) };
 }

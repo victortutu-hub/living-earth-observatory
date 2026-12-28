@@ -159,6 +159,7 @@ WebGPU, 1920 x 1080, median / p95 in ms. "COS-V2-12" was measured from the old, 
 | 100-200-300 | cinematic | 20.2 / 22.3 | 17.8 / 19.5 | 14.0 / 15.8 | 17.9 / 19.3 | 300,000 |
 
 - **p95 under 16.7 ms with the camera still: met** for every combination. While the camera moves with every tier on it is not (about 20 ms).
+  *Since COS-V2-15:* met on WebGPU while the camera moves at 300 pc too, with fewer stars drawn one by one as long as it moves: `docs/cosmos-v2-loading.md`.
 - 100+200 cannot shrink: the cubes cut by the edge at 200 pc must be drawn whole (3.08 million stars). It fits, without room to spare.
 - Part of the gain: the GPU timers of three.js were always on; now only with `?times=1`. With them, every tier: 21.3 / 24.6 (fixed).
 

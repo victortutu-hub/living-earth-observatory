@@ -1,9 +1,9 @@
 // COS-V2-15: what Living Cosmos v2 reads and when, measured from the network of a real browser (Edge), not estimated; the times of the start on
 // a slowed network; the second visit; the film of the start; the same image before and after. Local only, explicitly invoked.
 //
-// Usage: node tools/cosmos-v2/run-loading.mjs --version <before | fixed | now> --part <inventory,times,second,film,steps,image> [--reps 5]
+// Usage: node tools/cosmos-v2/run-loading.mjs --version <before | fixed | v15 | now> --part <inventory,times,second,film,steps,image> [--reps 5]
 //        [--screen desktop,phone] [--net 50,20] [--port 8773] [--devtools 9491]
-// before: the version of COS-V2-14 as committed (tmp/cos-v2-15/before); fixed: the same with the subtraction of the drawn stars at the start put back.
+// before: the version of COS-V2-14 as committed (tmp/cos-v2-15/before); fixed: the same with the subtraction of the drawn stars at the start put back. v15: COS-V2-15 as committed (tmp/cos-v2-16/v15).
 // Its own server (launch-server.mjs: the headers of the launch) and its own Edge; stops only those. Writes tmp/cos-v2-15/<version>/.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -16,7 +16,7 @@ const PORT = Number(arg('port', 8773)); if (!process.argv.includes('--devtools')
 const { openEdge } = await import('./run-app.mjs');
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const VERSION = arg('version', 'now'); const PARTS = arg('part', 'inventory').split(','); const REPS = Number(arg('reps', 5));
 const OUT = path.join(ROOT, 'tmp/cos-v2-15', `run-${VERSION}`); fs.mkdirSync(OUT, { recursive: true });
-const OVERLAY = { before: 'tmp/cos-v2-15/before', fixed: 'tmp/cos-v2-15/before-fixed', now: null }[VERSION]; if (OVERLAY === undefined) throw new Error(`--version ${VERSION}`);
+const OVERLAY = { before: 'tmp/cos-v2-15/before', fixed: 'tmp/cos-v2-15/before-fixed', v15: 'tmp/cos-v2-16/v15', now: null }[VERSION]; if (OVERLAY === undefined) throw new Error(`--version ${VERSION}`);
 const NETS = { free: null, 50: { mbps: 50, ms: 40 }, 20: { mbps: 20, ms: 60 }, 4: { mbps: 4, ms: 100 } }; const SCREENS = { desktop: [1920, 1080, {}], phone: [390, 844, { mobile: true, scale: 2 }] };
 const screens = arg('screen', 'desktop,phone').split(','); const nets = arg('net', '50,20').split(',');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const median = (a) => a.slice().sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)];

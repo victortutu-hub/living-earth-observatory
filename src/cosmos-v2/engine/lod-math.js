@@ -152,10 +152,10 @@ export function exactLight({ position, colour, absG }, from, to, camera, dpr) {
 }
 
 // ---- Choosing the cubes.
-/** The camera's frame: forward, right, up (unit vectors; up of the scene is +z, as cosmos-camera.js). */
-export function cameraFrame({ position, forward, fovDeg }, aspect, heightPx) {
+/** The camera's frame: forward, right, up (unit vectors; up of the scene is +z, as cosmos-camera.js; COS-V2-16: or the view's own `up`). */
+export function cameraFrame({ position, forward, fovDeg, up = null }, aspect, heightPx) {
   const n = Math.hypot(...forward); const f = forward.map((v) => v / n);
-  let r = [f[1], -f[0], 0]; const rn = Math.hypot(...r) || 1; r = r.map((v) => v / rn); // forward x (0, 0, 1)
+  let r = up ? [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]] : [f[1], -f[0], 0]; const rn = Math.hypot(...r) || 1; r = r.map((v) => v / rn); // forward x (0, 0, 1)
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const tanV = Math.tan((fovDeg * Math.PI) / 360); const tanH = tanV * aspect;
   return { position, f, r, u, tanV, tanH, focalPx: heightPx / (2 * tanV) };

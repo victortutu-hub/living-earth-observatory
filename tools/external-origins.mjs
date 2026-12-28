@@ -47,7 +47,7 @@ export const EXTERNAL_ORIGINS = Object.freeze([
   e({ origin: 'https://alphafold.ebi.ac.uk', role: 'data', derivedFrom: 'https://alphafold.ebi.ac.uk/api/', paths: ['/files/'], pages: ['protein'], note: 'AlphaFold model files: Living Protein requests AF-{acc}-F1-model_v6.cif directly at its known URL (the API only confirms the version); the gateway preview still follows the pdbUrl of the prediction record' }),
   // --- Doc-links (never requested).
   ...[
-    ['https://www.uniprot.org', 'UniProt entry links'], ['https://www.rcsb.org', 'PDB entry links'], ['https://doi.org', 'citations'],
+    ['https://www.uniprot.org', 'UniProt entry links'], ['https://www.rcsb.org', 'PDB entry links'], ['https://doi.org', 'citations'], ['https://creativecommons.org', 'licence links'],
     ['https://www.openstreetmap.org', 'OSM links and copyright'], ['https://www.wikidata.org', 'Wikidata links'], ['https://www.himalayandatabase.com', 'Himalayan Database link'],
     ['https://volcano.si.edu', 'GVP volcano pages'], ['https://firms.modaps.eosdis.nasa.gov', 'FIRMS endpoint named in event provenance (requests go through the proxy)'],
     ['https://svs.gsfc.nasa.gov', 'NASA SVS source pages and file URLs in provenance'], ['https://codeberg.org', 'HYG catalogue source'],

@@ -309,6 +309,23 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     const w = skyStars.weights.array; for (let i = 0; i < n; i += 1) { w[2 * i] = before ? before[i] : after[i]; w[2 * i + 1] = after[i]; } skyStars.weights.needsUpdate = true;
   }
 
+  /**
+   * COS-V2-16: the stars of an open constellation that were points of the background, drawn at their distance. list: [{ dir, at, stored (the M_G of the point in setSkyStars), absG (M_G at that distance, as
+   * observed from the Sun: its dust is already in it), range (dist16 / dist50, dist84 / dist50), colour (0..1) }] or null. Every star is there twice, at
+   * infinity (as the background had it) with the weight 1 - share and at its place with the weight share (setFigureShare), so from the Sun the light is the
+   * same at every share. The caller takes the same points out of the background (setSkyStars).
+   */
+  let figure = null; const uFigure = uniform(0);
+  function setFigureStars(list) {
+    if (figure) { scene.remove(figure.mesh); figure.geometry.dispose(); figure.mesh.material.dispose(); figure = null; }
+    if (!list?.length) return; const n = list.length; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 2 * n;
+    const put = (name, size, of) => { const a = new Float32Array(2 * n * size); for (let i = 0; i < 2 * n; i += 1) a.set(of(list[i % n], i < n), i * size); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, size)); };
+    put('f_at', 4, (s, far) => (far ? [...s.dir, 1] : [...s.at, 0])); put('f_absG', 1, (s, far) => [far ? s.stored : s.absG]); put('f_range', 2, (s, far) => (far ? [1, 1] : s.range)); put('f_colour', 4, (s, far) => [...s.colour, far ? 0 : 1]);
+    const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
+    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(uFigure), uFigure), exposure: post.uExposure, store: post.uStore }));
+    mesh.frustumCulled = false; scene.add(mesh); figure = { mesh, geometry: g, n };
+  }
+
   let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
   let totalStars = 0;
 
@@ -641,7 +658,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let starsOn = true; let presentOn = true;
   /** The stars of the tiers and their summed light drawn or not (for the checks: the background alone, the time without them). */
   function setStarsOn(on) { starsOn = on; }
-  function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...(groups ? [groupMesh] : blocks.map((b) => b.mesh)), blobMesh, sunStar?.mesh]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
+  function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...(groups ? [groupMesh] : blocks.map((b) => b.mesh)), blobMesh, sunStar?.mesh, figure?.mesh]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
   /** The luminance of the image summed over its pixels / dpr^2: the flux drawn (light.js units); how many pixels are not finite. */
   async function hdrLight() {
     flushDust(true); drawHdr();
@@ -747,7 +764,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     viewProjection() { return new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements.slice(); },
     get leafCount() { return leaves.length; },
     setCamera(v) {
-      view = v; camera.fov = v.fovDeg; camera.aspect = width / height; camera.position.fromArray(v.position);
+      view = v; camera.fov = v.fovDeg; camera.aspect = width / height; camera.position.fromArray(v.position); if (v.up) camera.up.fromArray(v.up); else camera.up.set(0, 0, 1); // COS-V2-16: a view may have its own up (a constellation as seen from Earth)
       camera.lookAt(v.position[0] + v.forward[0], v.position[1] + v.forward[1], v.position[2] + v.forward[2]); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
       uFocal.value = bufferH / (2 * Math.tan((v.fovDeg * Math.PI) / 360));
       const t = 2 * Math.tan((v.fovDeg * Math.PI) / 360) / height; uPixSr.value = t * t; uForward.value.fromArray(v.forward).normalize();
@@ -757,6 +774,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     /** COS-V2-11: the background (background.js): the faint map (half floats, w x h RGBA) and the bright stars; on / off. */
     setSkyMap,
     setSkyStars,
+    setFigureStars, setFigureShare(v) { uFigure.value = v; }, get figureStars() { return figure ? { n: figure.n, share: uFigure.value } : null; },
     /** COS-V2-15: 0 the first picture (setSkyMap which 0, the weights `before`, no star of the tiers), 1 the finished one. */
     setSkyShare(v) { uSkyShare.value = v; }, get skyShare() { return uSkyShare.value; },
     setLoaded, dustArrived, setDustShare, get dustPending() { return dustPending; }, get dustShare() { return dustShare; },
