@@ -22,13 +22,13 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   document.body.append(layer);
   /** COS-V2-21: "Light as time" shows the stars up to a distance: what is not lit yet has no ring and answers no click. */
   const lit = (k) => !r.reach || r.reach.R === Infinity || Math.hypot(stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]) <= r.reach.R;
-  function drawRings() {
+  let marked = []; function drawRings() {
     const ctx = layer.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
     if (!certainty) { state.rings = []; return; }
     const marks = ringMarks({ stars, ranges: r.drawnBlocks(), keeps: r.inTiersOn, vp: r.viewProjection(), width, height, nonGaia }).filter((m) => lit(m.k));
     ctx.strokeStyle = RING_ANNOTATION.colour; ctx.lineWidth = RING_ANNOTATION.lineWidthPx;
     for (const m of marks) { ctx.beginPath(); ctx.arc(m.x, m.y, RING_ANNOTATION.radiusPx, 0, 2 * Math.PI); ctx.stroke(); }
-    state.rings = marks;
+    state.rings = marks; marked = marks;
   }
   drawRings();
   const box = document.createElement('div'); box.id = boxId;
@@ -109,6 +109,6 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
     setView(v) { view = v; },
     /** COS-V2-11: a new size of the screen (CSS px): the layer of the rings follows. */
     resize(w, h) { width = w; height = h; layer.width = Math.round(w * ratio); layer.height = Math.round(h * ratio); layer.style.width = `${w}px`; layer.style.height = `${h}px`; drawRings(); },
-    get view() { return view; },
+    get view() { return view; }, /** COS-V2-22: where the rings of the stars were drawn last. */ get marks() { return marked; },
   };
 }

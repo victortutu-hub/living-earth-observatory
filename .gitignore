@@ -48,6 +48,7 @@ docs/*
 !docs/cosmos-v2-distances.md
 !docs/cosmos-v2-sky.md
 !docs/cosmos-v2-light-time.md
+!docs/cosmos-v2-entry.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/
@@ -67,3 +68,6 @@ solar-activity-reel.html
 galaxie-nivel2-praf-turbulent.html
 galaxie-nivel3-nbody-webgpu.html
 __pycache__/
+
+# COS-V2-22: made by tools/cosmos-v2/build-entry-page.mjs
+/cosmos-entry-probe.html

@@ -47,7 +47,7 @@ describe('COS-V2-10 the app stays out of the deploy archive', () => {
   });
 
   it('the page is linked from nowhere', () => {
-    const pages = fs.readdirSync(ROOT).filter((n) => n.endsWith('.html') && n !== 'living-cosmos-v2.html');
+    const pages = fs.readdirSync(ROOT).filter((n) => n.endsWith('.html') && n !== 'living-cosmos-v2.html' && n !== 'cosmos-entry-probe.html'); // COS-V2-22: the probe page is made on this machine and ignored by git
     for (const p of pages) expect(read(p)).not.toMatch(/living-cosmos-v2|cosmos-v2\//);
     expect(read('sw.js')).not.toMatch(/cosmos-v2/);
   });

@@ -14,6 +14,7 @@ following their layout, hierarchy and text, with real data in place of the sampl
 | `Tier.dc.html` | Tier sheet | The 200 pc tier (Pleiades example): what it contains, quality, risks, cost, sources. Values marked [from data] must come from the real tier data. |
 | `Mobile.dc.html` | Phone, 390 × 844 | The light version for the phone. |
 | `interface-simplified-2026-12-30.jpg` | The simplified interface, desktop and phone | Approved by Mihai Victor on 30 December 2026, built in COS-V2-21. It gives the structure, the order and the words; the colours, the font and the pills stay those of v2. The labels drawn in its background are not asked for. |
+| `entry-living-cosmos-2026-12-30.jpg` | The entrance from the first page, eight moments | Approved by Mihai Victor on 30 December 2026, built in COS-V2-22 (0, 0.6, 0.95, 1.6, 2.1, 5.6, 7.6, 8.4 s). Its last picture shows the old interface: the one of COS-V2-21 holds. |
 
 ## Decisions taken after the mockups (they override the mockups)
 

@@ -40,14 +40,26 @@ export function inBand(x, y, view, width, height, halfDeg = BAND_DEG) {
   // z of f + sx right + sy up: right is level, up_z = |f_xy|
   return Math.abs(f2 + sy * n) / Math.hypot(1, sx, sy) < Math.sin((halfDeg * Math.PI) / 180);
 }
+/** COS-V2-22: the rings a small screen names. */
+export const NARROW_LABELS_PC = Object.freeze([10, 100]);
+/** Whether a line of points (null: a gap) goes through a box, `gap` px around it included. */
+export function crosses(points, box, gap = 3) {
+  const [x0, y0, x1, y1] = [box.x - gap, box.y - gap, box.x + box.w + gap, box.y + box.h + gap];
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1]; const b = points[i]; if (!a || !b) continue; let from = 0; let to = 1; let out = false;
+    for (const [p, d, lo, hi] of [[a.x, b.x - a.x, x0, x1], [a.y, b.y - a.y, y0, y1]]) { if (d === 0) { if (p < lo || p > hi) out = true; continue; } const [u, v] = [(lo - p) / d, (hi - p) / d]; from = Math.max(from, Math.min(u, v)); to = Math.min(to, Math.max(u, v)); }
+    if (!out && from <= to) return true;
+  } return false;
+}
 const overlap = (a, b, gap = 4) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
 /**
  * COS-V2-12: a place for the label of every ring: next to a point of its ring, or away from it with a line to that point; never over
  * another label, a control of the page (obstacles: { x, y, w, h }), the edge of the screen or the band (band(x, y)). A label without
  * such a place is left out (null). size(ring) -> { w, h }; before: the last answer (a label stays where it is while that is good).
+ * lines: rings the labels must not cover (COS-V2-22), as lists of points.
  * Returns per ring { pc, box, anchor, line (drawn when the label is away from the ring), key } | null.
  */
-export function placeLabels({ rings, size, obstacles = [], width, height, band = () => false, before = [] }) {
+export function placeLabels({ rings, size, obstacles = [], width, height, band = () => false, before = [], lines = [] }) {
   const taken = obstacles.slice(); const out = new Array(rings.length).fill(null); const reach = [0, 24, 60, 110, 170, 240, 320, 420].filter((v) => v < height * 0.6);
   for (let i = rings.length - 1; i >= 0; i -= 1) { // the largest ring first: it has the most room
     const ring = rings[i]; const { w, h } = size(ring); const last = before.find((b) => b?.pc === ring.pc)?.key; let best = null;
@@ -59,6 +71,7 @@ export function placeLabels({ rings, size, obstacles = [], width, height, band =
         if (box.x < 4 || box.y < 4 || box.x + w > width - 4 || box.y + h > height - 4) continue;
         if (taken.some((t) => overlap(box, t))) continue;
         if ([0, 0.5, 1].some((u) => [0, 1].some((v) => band(box.x + u * w, box.y + v * h)))) continue;
+        if (lines.some((l) => crosses(l, box))) continue;
         best = { cost, key, pc: ring.pc, box, anchor: { x: p.x, y: p.y }, line: far > 0 };
       }
     });

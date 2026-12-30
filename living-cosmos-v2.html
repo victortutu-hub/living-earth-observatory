@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
+  <script>if (/[?&]entry=/.test(location.search)) document.documentElement.className = 'cv2-entry'; /* COS-V2-22: the entrance from the first page: black from the first picture on */</script>
   <title>Living Cosmos v2 · the Sun among its neighbours (local, not published)</title>
   <style>
     :root { --st: env(safe-area-inset-top, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --sl: env(safe-area-inset-left, 0px); }
@@ -48,8 +49,9 @@
     .cv2-tier small { font-size: 10px; }
     #cv2Caption { margin-top: 12px; font-size: 13px; line-height: 19px; color: #b9bfdc; } #cv2LegendRows { padding: 4px 12px 0 0; }
     .cv2-link { min-height: 44px; padding: 0 10px; border: 0; background: none; color: #eef1ff; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-    :focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
-    #cv2Stage:focus-visible { outline-offset: -3px; }
+    :focus-visible { outline: none; } .cv2-keys :focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; } /* COS-V2-22: only for the keyboard (main.js) */
+    .cv2-keys #cv2Stage:focus-visible { outline-offset: -3px; }
+    .cv2-entry, .cv2-entry body { background: #000; } .cv2-entry body > * { visibility: hidden; } #cv2Prism .cv2-unsure[hidden], .cv2-band-text p[hidden] { display: none; }
     .cv2-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .cv2-pill:disabled { opacity: 0.5; cursor: default; }
     .cv2-handle { display: none; }
@@ -209,6 +211,7 @@
   <link rel="modulepreload" href="./lib/three@0.185.1/build/three.core.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/main.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/tier-strip.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/sun-mark.js">
   <link rel="modulepreload" href="./src/cosmos-v2/engine/tiers.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/rings.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/whole-sphere.js">
@@ -257,6 +260,7 @@
   <link rel="modulepreload" href="./src/cosmos-v2/app/legend.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/menus.js">
   <link rel="modulepreload" href="./src/cosmos-v2/engine/picking.js">
+  <script>if (document.documentElement.className === 'cv2-entry') { const e = document.createElement('script'); e.type = 'module'; e.async = false; e.src = './src/cosmos-v2/entry/page-entry.js'; document.body.append(e); setTimeout(() => { document.documentElement.classList.remove('cv2-entry'); }, 8000); /* never a black page */ }</script>
   <script type="module" src="./src/cosmos-v2/app/start-data.js"></script>
   <script type="module" src="./src/cosmos-v2/app/main.js"></script>
 </body>

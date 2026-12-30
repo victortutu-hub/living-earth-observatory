@@ -96,7 +96,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   if (backend === 'webgpu' && !navigator.gpu) throw new Error('WebGPU is not available in this browser');
   if (dust && backend !== 'webgpu') throw new Error('the dust of the camera line is computed in compute passes: it needs ?backend=webgpu (use ?dustpath=sun or ?dust=0 with webgl2)');
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, alpha: false, forceWebGL: backend === 'webgl2', trackTimestamp: timestamps, powerPreference: 'high-performance' });
-  await renderer.init();
+  await renderer.init(); let ended = false; let onLost = null; renderer.onDeviceLost = (e) => { if (!ended) onLost?.(new Error(e?.message || e?.reason || 'the device was lost')); }; // COS-V2-22
   const actual = renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2';
   if (actual !== backend) { renderer.dispose(); throw new Error(`asked for ${backend}, the renderer gave ${actual}`); }
   renderer.setPixelRatio(dpr); renderer.setSize(width, height, false);
@@ -978,6 +978,9 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       if (actual === 'webgpu') { await renderer.backend.device.queue.onSubmittedWorkDone(); return; }
       const gl = renderer.backend.gl; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     },
+    set onLost(f) { onLost = f; },
+    /** COS-V2-22: everything it holds on the graphics card is given back; nothing may be drawn after it. */
+    dispose() { if (ended) return; ended = true; const { device, gl } = renderer.backend; try { renderer.dispose(); } finally { device?.destroy?.(); gl?.getExtension?.('WEBGL_lose_context')?.loseContext(); } },
     async compile() { flushDust(true); if (physical) renderer.setRenderTarget(post.target); await renderer.compileAsync(scene, camera); if (physical) renderer.setRenderTarget(null); },
     async gpuMs() { if (!timestamps) return null; try { const ms = await renderer.resolveTimestampsAsync(THREE.TimestampQuery.RENDER); return Number.isFinite(ms) && ms > 0 ? ms : null; } catch (_) { return null; } },
     /** The light of the frame summed over its pixels (linear, before any output conversion), drawn into a float target. */

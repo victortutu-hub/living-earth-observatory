@@ -36,8 +36,9 @@ export function createDataFiles({ base, read, range = fetchRange, onRefused = ()
     }
   }
   const statusOf = (e) => e.status ?? e.cause?.status;
+  const early = new Map(); // COS-V2-22: asked for ahead, each given to the first who asks for it
   async function whole(name) {
-    if (kept.has(name)) return kept.get(name);
+    if (early.has(name)) { const p = early.get(name); early.delete(name); return p; } if (kept.has(name)) return kept.get(name);
     const p = from(name, async (e, retried) => {
       let packed; try { packed = await read(new URL(e.file, base), 'arrayBuffer', retried ? { cache: 'reload' } : {}); } catch (x) { throw Object.assign(new Error(x.message), { status: statusOf(x) }); }
       const t0 = now(); let out; try { out = e.raw === undefined ? packed : await unpack(packed); } catch (x) { throw Object.assign(new Error(`cannot be unpacked (${x.message})`), { mismatch: typeof DecompressionStream !== 'undefined' }); }
@@ -46,7 +47,8 @@ export function createDataFiles({ base, read, range = fetchRange, onRefused = ()
     kept.set(name, p); const drop = () => { kept.delete(name); }; p.then(drop, drop); return p; // two asking at once share one request; the browser's cache keeps the file
   }
   const files = {
-    ready, whole, times, json: async (name) => JSON.parse(new TextDecoder().decode(await whole(name))),
+    ready, whole, times, /** COS-V2-22: files wanted soon, asked for now, in this order; one that fails is asked for again by whoever needs it. */
+    ahead(names) { for (const name of names) { if (early.has(name) || kept.has(name)) continue; const p = whole(name); early.set(name, p); p.catch(() => { if (early.get(name) === p) early.delete(name); }); } }, json: async (name) => JSON.parse(new TextDecoder().decode(await whole(name))),
     get ranges() { return refused === null ? null : !refused; },
     async range(name, start, end) {
       if (refused) throw new RangeRefused(name);

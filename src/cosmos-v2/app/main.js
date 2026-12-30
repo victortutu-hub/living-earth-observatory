@@ -22,6 +22,7 @@
 //        ?constellation=<the three letters of the IAU, for example Ori> opens it (COS-V2-16); with &t=<0..1>: exactly the picture of that moment of the way to the side
 //        ?sky=<name | HIP n | Gaia DR4 number | earth> opens the sky seen from that star (COS-V2-19); with &t=<0..1>: exactly the picture of that place on the way from the Earth (0) to the star (1)
 //        ?view=hr opens the diagram of colour and brightness (COS-V2-17); with &t=<0..1>: exactly the picture of that moment of the way there; &removed=1: without the dust; with ?constellation=: its stars
+//        ?entry=full | short | light: the entrance from the first page (COS-V2-22); ?entry=1&t=<seconds>: exactly the picture of that second of it (from 2: before that it is the first page's)
 // COS-V2-17: the diagram (hr-mode.js, engine/diagram.js): code and data come when it is first opened.
 // COS-V2-19: the sky from another star (sky-mode.js, sky.js) and the stars with planets (planets-mode.js): the same.
 // COS-V2-20: "Light as time" (light-mode.js, light-time.js) and the names of the stars: the same.
@@ -34,7 +35,7 @@
 // change of the window's size (and a turn of a phone) without loading again.
 import { BUDGET, BUDGET_MIN, DATA, NARROW_MAX_PX } from './config.js';
 import { DEFAULT_ON, forScreen, stripCaption, tierButtons, toggleTier } from './tier-strip.js';
-import { LY_PER_PC, inBand, placeLabels, ringLabel, ringsFor, ringsOnScreen } from './rings.js';
+import { LY_PER_PC, NARROW_LABELS_PC, inBand, placeLabels, ringLabel, ringsFor, ringsOnScreen } from './rings.js';
 import { FLIGHT_MS, largestOn, outlineOf, wholeDistance, wholeInView } from './whole-sphere.js';
 import { OPENING, askedView, cameraOf, ease, fovFor, orbitBetween, orbitOfStar, sameOrbit } from './opening.js';
 import { createStarPanel } from './star-panel.js';
@@ -59,9 +60,12 @@ import { createMenus, depthWords, firstVisit, isFilmLink, megabytes } from './me
 import { createPicking } from '../engine/picking.js';
 import { TIERS_PC, cubeState, tierOfDistance } from '../engine/tiers.js';
 import { projectPoint } from '../engine/select.js';
+import { corners, sunMark } from './sun-mark.js';
 
 const q = new URLSearchParams(location.search); const filmLink = isFilmLink(q);
 const debug = q.get('debug') === '1';
+// COS-V2-22: the yellow frame of the focus is for the keyboard. A browser also shows it when the page itself moves the focus before anything was pressed: so it waits for a key, and goes with a press of the mouse or of a finger.
+for (const [type, on] of [['keydown', true], ['pointerdown', false]]) addEventListener(type, (e) => { if (!on || !['Control', 'Shift', 'Alt', 'Meta'].includes(e.key)) document.documentElement.classList.toggle('cv2-keys', on); }, { capture: true });
 const $ = (id) => document.getElementById(id);
 const fixedStars = Number(q.get('stars')) || null; let budget = fixedStars ?? BUDGET;
 const lines = [];
@@ -119,11 +123,6 @@ function obstacles() {
 }
 /** COS-V2-14: what a flight shows of the overlay: null (no flight: everything), or { rings(pc) -> 0..1 | null, labels }; sunDisc: 1 the mark of the Sun has a dot in it, 0 only its corners, around the light the Sun itself gives. */
 let overlayOf = null; let sunDisc = 1; let sunWords = null;
-/** COS-V2-15: the mark of the Sun and of the chosen star: four short corners around it. A ring only ever means that a measurement is missing (picking.js). */
-function corners(ctx, x, y, colour, half = 14, arm = 6) {
-  ctx.strokeStyle = colour; ctx.lineWidth = 1.5; ctx.beginPath();
-  for (const a of [-1, 1]) for (const b of [-1, 1]) { ctx.moveTo(x + a * half, y + b * (half - arm)); ctx.lineTo(x + a * half, y + b * half); ctx.lineTo(x + a * (half - arm), y + b * half); } ctx.stroke(); ctx.lineWidth = 1;
-}
 let figures = null; // COS-V2-16: constellation-mode.js, once it is asked for
 let hr = null; // COS-V2-17: hr-mode.js, the same
 let sky2 = null; let planets = null; // COS-V2-19: sky-mode.js and planets-mode.js, the same (sky: the picture of the background)
@@ -145,7 +144,9 @@ function drawOverlay(r) {
   const sun = projectPoint(vp, 0, 0, 0, width, height);
   // COS-V2-12: the labels apart from each other, from the controls and from the band of the Milky Way; a line to the ring when away from it
   ctx.font = '12px Inter, system-ui, sans-serif'; const size = (ring) => { const l = words(ring.pc); return { w: Math.ceil(ctx.measureText(`${l.pc} · ${l.text}`).width * 1.04) + 16, h: 20 }; };
-  placed = open || inSky || (overlayOf && !overlayOf.labels) || sorted !== null ? [] : placeLabels({ rings, size, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], width, height, before: placed, band: currentView && state.background?.flux ? (x, y) => inBand(x, y, currentView, width, height) : undefined });
+  // COS-V2-22: on a small screen only the nearest and the farthest are named, at places that depend on the view alone (not on what is open): with a menu open they are hidden, not moved; never over a ring, of a distance or of a star
+  const room = narrow && !timed && !hr?.on && !planets?.on ? smallRoom() : obstacles(); const some = narrow ? rings.filter((x) => NARROW_LABELS_PC.includes(x.pc)) : rings; const lines = narrow ? [...rings.map((x) => x.points), ...outlinePoints(vp, outline)] : []; const keep = narrow ? ringMarksNow().map((c) => ({ x: c.x - 10, y: c.y - 10, w: 20, h: 20 })) : [];
+  placed = open || inSky || (overlayOf && !overlayOf.labels) || sorted !== null ? [] : placeLabels({ rings: some, size, lines, obstacles: [...room, ...keep, ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], width, height, before: placed, band: currentView && state.background?.flux ? (x, y) => inBand(x, y, currentView, width, height) : undefined }); if (narrow && (menus.open || (sheet?.openAt ?? null) !== null)) placed = placed.map(() => null);
   for (const p of placed) {
     if (!p) continue; const l = words(p.pc); const el = document.createElement('div'); el.className = 'cv2-ring-label';
     el.style.left = `${p.box.x}px`; el.style.top = `${p.box.y}px`; el.style.width = `${p.box.w}px`; el.style.opacity = share(p.pc).toFixed(3);
@@ -153,11 +154,7 @@ function drawOverlay(r) {
     if (p.line) { ctx.strokeStyle = `rgba(238, 241, 255, ${0.5 * share(p.pc)})`; ctx.beginPath(); ctx.moveTo(p.anchor.x, p.anchor.y); ctx.lineTo(Math.min(p.box.x + p.box.w, Math.max(p.box.x, p.anchor.x)), p.box.y > p.anchor.y ? p.box.y : p.box.y + p.box.h); ctx.stroke(); }
   }
   if (sorted !== null) { hr.draw(ctx, { labels, obstacles: obstacles(), corners }); $('cv2RingLabels').replaceChildren(...labels); state.rings = []; state.figure = null; return; } // the marks go with their stars
-  if (sun && sun.x > -14 && sun.x < width + 14 && (!timed || timed.sun > 0)) { ctx.globalAlpha = timed ? timed.sun : 1;
-    if (sunDisc > 0) { ctx.fillStyle = `rgba(255, 244, 224, ${sunDisc})`; ctx.beginPath(); ctx.arc(sun.x, sun.y, 4, 0, 2 * Math.PI); ctx.fill(); }
-    corners(ctx, sun.x, sun.y, 'rgba(255, 244, 224, 0.85)'); ctx.globalAlpha = 1;
-    const el = document.createElement('div'); el.className = 'cv2-sun-label'; el.textContent = sunWords ?? 'Sun'; el.style.left = `${Math.max(4, Math.min(width - 8 - Math.ceil(ctx.measureText(el.textContent).width * 1.1) - 12, Math.round(sun.x + 14)))}px`; el.style.top = `${Math.round(sun.y + 8)}px`; if (timed) el.style.opacity = timed.sun.toFixed(3); labels.push(el);
-  }
+  if (sun && sun.x > -14 && sun.x < width + 14 && (!timed || timed.sun > 0)) { labels.push(sunMark(ctx, sun, { width, disc: sunDisc, alpha: timed ? timed.sun : 1, words: sunWords ?? 'Sun', faded: Boolean(timed) })); }
   const c = state.chosenStar; const away = c?.i === undefined ? null : figures?.placeOf(c.i); const cp = !c ? null : c.i === undefined ? c.position : away ? away.at : c.dir.map((v, i) => v * 1000 + (currentView?.position[i] ?? 0)); // a star that is a point of the background: at infinity
   const named = open ? figures.draw(ctx, { vp, width, height, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 60, h: 42 }] : [])], controls: obstacles(), labels, chosen: c?.i ?? (c ? figures.byK(c.k) : null), position: currentView.position }) : []; state.figure = open ? { ...figures.state(), names: named } : null;
   if (timed) state.lightNames = light.draw(ctx, { vp, project: (m, p) => projectPoint(m, ...p, width, height), width, height, obstacles: [...obstacles(), ...(sun ? [{ x: sun.x - 14, y: sun.y - 14, w: 56, h: 42 }] : []), ...placed.filter((p) => p && share(p.pc) > 0.004).map((p) => p.box)], labels, corners, chosen: c?.k ?? null, position: currentView.position });
@@ -165,8 +162,11 @@ function drawOverlay(r) {
   const chosen = c ? projectPoint(vp, ...cp, width, height) : null; // the chosen star, marked and named
   if (chosen) { corners(ctx, chosen.x, chosen.y, 'rgba(238, 241, 255, 0.9)'); if (!named.some((n) => n.name === c.name)) { const el = document.createElement('div'); el.className = 'cv2-sun-label'; el.textContent = c.name; el.style.left = `${Math.round(chosen.x + 20)}px`; el.style.top = `${Math.round(chosen.y - 10)}px`; labels.push(el); } }
   $('cv2RingLabels').replaceChildren(...labels);
-  state.rings = rings.map((x, i) => ({ pc: x.pc, year: words(x.pc).text, share: share(x.pc), label: placed[i] ? { x: placed[i].box.x, y: placed[i].box.y, w: placed[i].box.w, h: placed[i].box.h } : null }));
+  state.rings = rings.map((x) => { const p = placed.find((q) => q?.pc === x.pc); return { pc: x.pc, year: words(x.pc).text, share: share(x.pc), label: p ? { x: p.box.x, y: p.box.y, w: p.box.w, h: p.box.h } : null }; });
 }
+/** COS-V2-22: what the labels of a small screen keep clear of: the title and the buttons at the top, the buttons and the row of the first visit at the bottom, there or not. */
+const smallRoom = () => { const low = height <= 500; const top = low ? 62 : 72; const foot = low ? 104 : 116; return [{ x: 0, y: 0, w: width, h: top }, { x: 0, y: height - foot, w: width, h: foot }]; };
+const outlinePoints = (vp, outline) => (outline.length ? [outline.map((p) => projectPoint(vp, ...p, width, height))] : []); let ringMarksNow = () => [];
 
 /** What of the sky's own marks is left at the moment t of the way to the diagram (as the light: engine/diagram.js wayLook). */
 const wayField = (t) => 1 - ease(t / 0.3);
@@ -231,7 +231,9 @@ async function renderer(backend, canvas) {
   const r = await createLodRenderer({ canvas, backend, dpr, width, height, certainty: true, dust, shells: true, light: 'physical', hdr: q.get('hdr') ?? 'auto', timestamps: q.get('times') === '1', grouped: q.get('grouped') !== '0' });
   if (plan.note) { say(`NOTE: ${plan.note}`); state.notes.push(plan.note); } return { r, plan, dust };
 }
+let entry = null; // COS-V2-22: the entrance from the first page (../entry/page-entry.js), only when the address asks for one
 async function start() {
+  if (q.has('entry')) { try { ({ entry } = await import('../entry/page-entry.js')); } catch (e) { document.documentElement.classList.remove('cv2-entry'); say(`WARNING: the entrance: ${e.message}`); } }
   let canvas = $('cv2Stage'); onRangesRefused(() => { state.rangeFallback = true; tell('This server does not send parts of files (HTTP Range). The stars within 100 pc are all here; the measured values of a star cannot be shown, and the depths beyond 100 pc load slowly.'); });
   const want = q.get('backend') === 'webgl2' || !navigator.gpu ? 'webgl2' : 'webgpu';
   let opened;
@@ -248,7 +250,7 @@ async function start() {
   const askedFlight = q.get('flight'); const askedFigure = (q.get('constellation') ?? '').trim(); const askedSky = (q.get('sky') ?? '').trim(); const askedLight = /^\d*\.?\d+$/.test(q.get('light') ?? '') ? Math.min(1, Number(q.get('light'))) : null; const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches; let sky = null; let points = null;
   try { sky = await first; points = sky.points; } catch (e) { state.background = { error: e.message }; tell(`The glow of the Milky Way is missing: ${why(e)}.`); }
   state.mbps = measuredMbps(); state.slow = Boolean(navigator.connection?.saveData) || (state.mbps !== null && state.mbps < SLOW_MBPS);
-  let opens = link.kind === 'opening' && link.bad === null && place === 'opening' && !askedFlight && !askedFigure && !askedSky && askedLight === null && q.get('opening') !== '0' && !state.slow && openingMode({ storage: safeStorage(), reducedMotion: reducedMotion() }) === 'full' ? openingFlight({ fovDeg: lens().fovDeg }) : null;
+  let opens = link.kind === 'opening' && link.bad === null && place === 'opening' && !askedFlight && !askedFigure && !askedSky && askedLight === null && q.get('opening') !== '0' && !entry && !state.slow && openingMode({ storage: safeStorage(), reducedMotion: reducedMotion() }) === 'full' ? openingFlight({ fovDeg: lens().fovDeg }) : null;
   const overlayFor = (f, u) => { overlayOf = { rings: f.rings ? f.rings(u) : null, labels: Boolean(f.rings) }; sunDisc = f.name === 'opening' ? ease((u - 0.7) / 0.3) : 0; sunWords = null; };
   let view = opens ? { ...opens.pose(0) } : viewOf(); currentView = view; if (opens) overlayFor(opens, 0);
   const weights = (on) => { const { count, tier } = points; const of = Float32Array.from({ length: 256 }, (_, t) => (brightInBackground(t, on) ? 1 : 0)); const out = new Float32Array(count); for (let i = 0; i < count; i += 1) out[i] = of[tier[i]]; return out; }; let firstOnes = 0;
@@ -294,7 +296,7 @@ async function start() {
   const stars = createStarBudget({ max: BUDGET, min: BUDGET_MIN }); state.stars = stars.state; const moving = createMovingBudget({ min: BUDGET_MIN });
   const picking = createPicking({ r, stars: lv.stars, canvas, width, height, view, nonGaia: index.nonGaia, sourceIdOf: lv.sourceIdOf, state, show: lv.show, certainty: true,
     incomplete: index.nonGaiaChain?.incomplete ?? [], listen: false, layerId: 'cv2Annotations', boxId: 'cv2Selection',
-    showBox: false, onChoice: (c) => chosen(c) });
+    showBox: false, onChoice: (c) => chosen(c) }); ringMarksNow = () => picking.marks;
   const record = (c) => {
     state.drawn = { tiers: TIERS_PC.filter((_, i) => tierOn[i]), stars: Math.round(c.stars), instances: c.instances, blobs: c.blobs, missing: c.missing, lightMissing: c.lightMissing,
       overBudget: c.overBudget ?? false, cutBlocks: r.cutBlocks.length, nearHidden: r.nearHidden, requests: c.requests ?? null };
@@ -389,17 +391,17 @@ async function start() {
   /** The view the scene is made for: that of the opening, or with deeper depths on the one that holds the largest sphere. */
   const lightView = () => ((largestOn(tierOn, TIERS_PC) ?? 0) > TIERS_PC[0] ? { orbit: { ...wholeOrbit(), el: EL0 }, place: 'whole' } : { orbit: { ...OPENING }, place: 'opening' });
   /** Puts the camera there with everything loaded and all the light in, and holds the exposure of that finished view: the scene keeps it, so the light grows as the stars come. */
-  async function lightBase({ still = false } = {}) {
-    await complete; const to = lightView(); const n = still ? fixedStars ?? BUDGET : budget; await lv.aheadAll([viewOf({ ...to.orbit, ...LEVEL })], n); if (!still) hold(); const was = paused; paused = true;
+  async function lightBase({ still = false, wanted = () => true } = {}) {
+    await complete; const to = lightView(); const n = still ? fixedStars ?? BUDGET : budget; await lv.aheadAll([viewOf({ ...to.orbit, ...LEVEL })], n); if (!wanted()) return false; if (!still && !entry?.covers) hold(); const was = paused; paused = true;
     try {
       flight = null; setOrbit(to.orbit); place = to.place; userMoved = false; sunIsStar = false; sunDisc = 1; sunWords = null; overlayOf = null; r.setReach(Infinity, 1); r.setSunKeep(1); moved(); clearTimeout(showTimer); showTimer = 0; if (still) r.renewDust();
       for (let k = 0; k < 900; k += 1) { record(r.update('lod', n)); r.render(); await r.finish(); if (r.dustSettled && !((r.dustStats?.absorbStale ?? 0) > 0)) break; } r.post.restart(); for (let k = 0; k < 4; k += 1) { r.render(); await r.post.settle(); }
-    } finally { paused = was; dirty = true; showWhole(); }
+    } finally { paused = was; dirty = true; showWhole(); } return true;
   }
   function lightTime() {
     lightCome ??= import('./light-mode.js').then(({ createLightMode }) => {
       light = createLightMode({ r, now: today, names: () => source.names(), load: (ks) => (ks.length ? lv.loadStars(ks) : Promise.resolve()), base: lightBase, maxPc: () => largestOn(tierOn, TIERS_PC) ?? TIERS_PC[0], place: placeOfStar, project: (p) => { const s = projectPoint(r.viewProjection(), ...p, width, height); return s && s.x > 0 && s.x < width && s.y > 0 && s.y < height ? s : null; },
-        uncover, reduced: reducedMotion, dirty: () => { dirty = true; }, boxes: () => { boxesAt = -1e9; dirty = true; }, say: tell, choose: chooseStar, size: () => ({ width, height, narrow, fovDeg: lens().fovDeg }),
+        uncover, reduced: reducedMotion, dirty: () => { dirty = true; }, boxes: () => { boxesAt = -1e9; dirty = true; }, anew: () => { boxesAt = -1e9; placed = []; }, say: tell, choose: chooseStar, size: () => ({ width, height, narrow, fovDeg: lens().fovDeg }),
         camera: { dist: () => orbit.dist, set(dist) { flight = null; setOrbit({ dist }); place = 'free'; moved(); } }, home() { const to = lightView(); flyTo(to.orbit, to.place); }, whole: (on) => { if (on) picking.drawRings(); else clearMarks(); } }); return light;
     }); lightCome.catch(() => { lightCome = null; }); return lightCome;
   }
@@ -412,6 +414,19 @@ async function start() {
   async function filmLight(t, { slow = q.get('stops') !== '0' } = {}) {
     await complete; await onlyTheSky(true); clearTimeout(showTimer); showTimer = 0; held2d.hidden = true; await useTiers(TIERS_PC.filter((_, i) => firstTiers[i])); state.chosenStar = null; const m = await lightTime(); await m.open({ still: true, slow }); paused = true; clearMarks(); const scene = m.still(t); record(r.update('lod', fixedStars ?? BUDGET)); r.render(); await r.finish(); status(null); placed = []; boxesAt = -1e9; document.body.classList.add('cv2-film', 'cv2-light-playing'); if (m.whole) picking.drawRings(); drawOverlay(r);
     return { t, ms: scene.ms, exposure: r.post.state.exposure, drawn: state.drawn, ...m.state() };
+  }
+  /** COS-V2-22: the entrance (../entry/page-entry.js keeps its time): "Light as time" without slowings, names and controls, made ready under its cover; the reduced one waits only for the finished view. */
+  let entryDrawn = 0;
+  async function enter() {
+    try {
+      if (await arrived === false) throw new Error('the stars did not come'); if (entry.mode === 'light') { await complete; if (!sky) throw new Error('no sky'); entry.ready({ at() {}, settled: () => true, end() {} }); return; }
+      const m = await lightTime(); if (!await m.enter({ wanted: () => entry.on })) return; entryDrawn = 0;
+      if (!entry.ready({ at: (share) => { m.at(share); }, settled: () => entryDrawn > 2, end(soft) { if (soft) hold(); m.close(); if (soft) dissolve().catch(() => { held2d.hidden = true; }); } })) m.close();
+    } catch (e) { light?.close(); entry.fail(e); }
+  }
+  /** The picture of the second t of the entrance, as ?entry=1&t=. */
+  async function filmEntry(t) {
+    const m = await lightTime(); await m.enter({ still: true }); paused = true; const { pageAt } = await import('../entry/entry-path.js'); m.at(pageAt(t).share); record(r.update('lod', fixedStars ?? BUDGET)); r.render(); await r.finish(); status(null); document.body.classList.add('cv2-film'); entry.film({ keep: t < 2 || q.get('cover') === '1' }); if (pageAt(t).share >= 1) m.close(); m.anew(); drawOverlay(r); return { t, exposure: r.post.state.exposure, drawn: state.drawn };
   }
   $('cv2GoLight').addEventListener('click', () => { openLight(); });
   // ---- COS-V2-17: the diagram of colour and brightness. Asked for once; after a failure, again at the next asking. The camera stays where it is and the exposure is held, so the way back ends in the view it left.
@@ -622,18 +637,21 @@ async function start() {
   let shareGoes = false; let share = 0; let dustGoes = 0;
   /** One frame of what comes in: the finished picture over the first one, then the camera line of the dust over the Sun line. Returns whether something still does. */
   function comeIn(seconds) {
-    if (shareGoes && r.skyShare < 1) { share = Math.min(1, share + Math.min(0.05, seconds) / COME_IN_S); r.setSkyShare(share < 1 ? ease(share) : 1); if (share === 1 && !player.active) picking.drawRings(); return true; }
+    if (shareGoes && r.skyShare < 1) { share = entry?.covers ? 1 : Math.min(1, share + Math.min(0.05, seconds) / COME_IN_S); /* under the cover of the entrance: at once */ r.setSkyShare(share < 1 ? ease(share) : 1); if (share === 1 && !player.active) picking.drawRings(); return true; }
     if (dustGoes > 0 && dustGoes < 4) { dustGoes += 1; return true; } // the passes over the new grid are asked for by the next choice
-    if (dustGoes >= 4 && r.dustShare < 1 && r.dustSettled) { r.setDustShare(Math.min(1, r.dustShare + Math.min(0.05, seconds) / COME_IN_S)); return true; }
+    if (dustGoes >= 4 && r.dustShare < 1 && r.dustSettled) { r.setDustShare(entry?.covers ? 1 : Math.min(1, r.dustShare + Math.min(0.05, seconds) / COME_IN_S)); return true; }
     return false;
   }
 
   /** The first view is complete: its stars, the finished background, the dust of the camera line. */
   const complete = (async () => { await arrived; await dustCame; while ((shareGoes && r.skyShare < 1) || (dustGoes > 0 && r.dustShare < 1)) await new Promise((res) => { setTimeout(res, 30); }); })();
+  let left = false; // COS-V2-22: the first page has taken its place back
+  r.onLost = (e) => { if (left) return; state.lost = e; if (entry?.on) entry.fail(e); tell(`The drawing stopped: the graphics card took it back (${e.message}). Load the page again to go on.`); if (parent !== window) parent.postMessage({ type: 'living-cosmos', step: 'lost' }, location.origin); };
+  if (parent !== window && q.get('embedded') === 'atlas') import('../entry/return.js').then(({ addReturn }) => addReturn({ async release() { left = true; paused = true; await r.finish().catch(() => {}); r.dispose(); } })).catch((e) => say(`WARNING: the way back: ${e.message}`));
   let lastTick = 0; let inWork = 0; const mostInWork = r.backend === 'webgl2' ? 6 : Infinity; // COS-V2-16b: the frames the GPU has not finished, at most; more pile up there, and the page is then held (up to 110 ms) at the next reading or upload
   function tick(now) {
-    requestAnimationFrame(tick);
-    if (firstWaits && !paused && r.skyShare === 1 && !opens && !flight && !player.active && !menus.open && !panel.box.open && (sheet?.openAt ?? null) === null && !(figures?.on || sky2?.on || light?.on || hr?.on || planets?.on)) showFirst();
+    if (left) return; requestAnimationFrame(tick);
+    if (firstWaits && !entry?.on && !paused && r.skyShare === 1 && !opens && !flight && !player.active && !menus.open && !panel.box.open && (sheet?.openAt ?? null) === null && !(figures?.on || sky2?.on || light?.on || hr?.on || planets?.on)) showFirst();
     if (paused || timing || inWork >= mostInWork) return; const since = now - lastTick; lastTick = now; if (comeIn(since / 1000)) dirty = true; if (figures?.frame(now, since / 1000)) dirty = true; if (sky2?.frame(now, since / 1000)) dirty = true; if (planets?.frame(now, since / 1000)) dirty = true; if (light?.frame(now, since / 1000)) dirty = true;
     if (motion.turning) { orbit.az += motion.turning * Math.min(0.05, since / 1000); visitorMoves(); moved(); }
     const flying = player.frame(now);
@@ -644,7 +662,7 @@ async function start() {
     const quiet = !(hr?.on || dirty || settling || loading || flight || showTimer || flying || gliding || light?.playing); const time = quiet && !fixedStars && !held && !stars.settled;
     if (!(dirty || settling || loading || adapting || time || gliding)) return;
     const t0 = performance.now(); const inMotion = !fixedStars && !held && (flying || Boolean(flight) || now - movedAt < 200); const n = inMotion ? moving.of(budget) : budget; if (inMotion) dirty = true; else if (motion.was) dirty = true;
-    const c = r.update('lod', n, { gliding: true }); gliding = c.gliding ?? false; r.render(); if (!hr?.on && !light?.on && (dirty || settling || loading || gliding)) r.post.meter(); drawOverlay(r); if (mostInWork < Infinity) { inWork += 1; r.frameDone().finally(() => { inWork -= 1; }); } dirty = inMotion && !flying && !flight; motion.was = inMotion;
+    const c = r.update('lod', n, { gliding: true }); gliding = c.gliding ?? false; r.render(); if (entry?.covers) entryDrawn += 1; if (!hr?.on && !light?.on && (dirty || settling || loading || gliding)) r.post.meter(); drawOverlay(r); if (mostInWork < Infinity) { inWork += 1; r.frameDone().finally(() => { inWork -= 1; }); } dirty = inMotion && !flying && !flight; motion.was = inMotion;
     if (!loading) record(c); if (motion.recording && hr?.flying) motion.frames.push({ ms: since, u: hr.t, exposure: r.post.state.exposure, late: false }); else if (motion.recording && player.flying) motion.frames.push({ ms: since, u: player.active.u, exposure: r.post.state.exposure, missing: c.missing, late: player.active.late, sudden: appeared(), stars: Math.round(c.stars) });
     if (motion.turned) { timing = true; const row = { t: now, stars: Math.round(c.stars), n, sudden: appeared(), missing: c.missing, moving: inMotion }; motion.turned.push(row); const still = budget; r.frameDone().then(() => { row.ms = performance.now() - t0; if (inMotion) moving.sample(row.ms, still); }).finally(() => { timing = false; }); }
     else if (motion.gated && (player.flying || hr?.flying) && motion.frames.length) { timing = true; const row = motion.frames.at(-1); const still = budget; r.frameDone().then(() => { row.work = performance.now() - t0; if (inMotion) moving.sample(row.work, still); }).finally(() => { timing = false; }); } // measured one frame at a time: until the GPU has finished it
@@ -654,7 +672,7 @@ async function start() {
   }
   /** The stars on the screen that came or went at once since the frame before (glide.js SUDDEN); 0 is the rule. */
   function appeared() { const parts = r.drawnParts; const was = motion.parts; motion.parts = parts; if (!was) return 0; const vp = r.viewProjection(); const s = lv.stars.position; return suddenStars(was, parts, (k) => { const p = projectPoint(vp, s[k * 3], s[k * 3 + 1], s[k * 3 + 2], width, height); return Boolean(p) && p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height; }); }
-  requestAnimationFrame(tick);
+  requestAnimationFrame(tick); if (entry?.on && entry.filmed === null) enter();
   // COS-V2-15: the opening flight starts when the stars of its first pictures are there; the rest of its way comes while it flies. If they take longer than
   // OPENING_WAIT_MS, or the visitor has moved, there is no flight: the view it would have ended at.
   if (opens) {
@@ -694,6 +712,7 @@ async function start() {
     const m = await diagram(); await complete; m.leave(); player.stop({ atOnce: true }); await load(); paused = true; status(null); held2d.hidden = true; document.body.classList.add('cv2-film'); const size = fixedStars ?? BUDGET; const still = async () => { for (let k = 0; k < 900; k += 1) { record(r.update('lod', size)); r.render(); await r.finish(); if (r.dustSettled && !((r.dustStats?.absorbStale ?? 0) > 0)) break; } };
     await still(); r.post.restart(); for (let k = 0; k < 4; k += 1) { r.render(); await r.post.settle(); } if (t !== null) await m.still(t, { dustRemoved: removed }); r.update('lod', size); r.render(); await r.finish(); boxesAt = -1e9; drawOverlay(r); return m.state();
   }
+  if (entry && entry.filmed !== null) { try { state.filmed = await filmEntry(entry.filmed); } catch (e) { status(null); entry.fail(e); } }
   if (askedLight !== null) { try { state.filmed = await filmLight(askedLight); } catch (e) { status(null); tell(`“Light as time” could not be shown: ${why(e)}.`); } }
   if (askedHr) { try { const t = q.get('t'); if (askedFigure) { const c = await constellations(); await film(await flightNamed('figure', askedFigure), 0); document.body.classList.remove('cv2-flying'); $('cv2Flight').hidden = true; setOrbit(c.orbitOf(view)); } if (t === null) { paused = false; await openDiagram(); } else state.filmed = await filmDiagram(Math.min(1, Math.max(0, Number(t) || 0)), { removed: q.get('removed') === '1' }); } catch (e) { tell(`The diagram could not be shown: ${why(e)}.`); } }
   if (askedFigure && !askedHr) { try { const t = q.get('t'); const m = await constellations(); if (t === null) m.open(askedFigure).catch((e) => tell(`The constellation could not be shown: ${why(e)}.`)); else state.filmed = await film(await flightNamed('figure', askedFigure), Math.min(1, Math.max(0, Number(t) || 0))); } catch (e) { tell(`The constellation could not be shown: ${why(e)}.`); } }
@@ -809,6 +828,7 @@ async function start() {
     lightTime, openLight, filmLight, lightState: () => light?.state() ?? null, names: () => source.names(), find: (text) => source.search(text),
     // ---- COS-V2-21
     /** What each journey would still bring (bytes); Orion in depth as its card starts it. */
+    /** COS-V2-22: the graphics card takes the drawing back, for the check of what the page does then. */ loseDevice() { const { backend } = r.stage.renderer; if (backend.device) backend.device.destroy(); else backend.gl.getExtension('WEBGL_lose_context').loseContext(); r.stage.renderer.onDeviceLost({ message: 'taken back on purpose' }); return true; },
     menus, orionInDepth, costs: async () => Object.fromEntries(await Promise.all(Object.entries(costOf).map(async ([k, f]) => [k, await f()]))),
     // ---- COS-V2-17
     /** The diagram (hr-mode.js), read; its filmed moments; the flight as a visitor starts it, every frame's time; the picture as numbers. */
@@ -835,7 +855,7 @@ async function start() {
     files: () => ({ times: files.times, ranges: files.ranges, moving: moving.state, budget, mbps: state.mbps, openingFlight: state.openingFlight }), setMotion: (n) => { movedAt = performance.now() + n; dirty = true; },
     network: () => { const list = performance.getEntriesByType('resource').filter((e) => /\/data\//.test(e.name)); return { requests: list.length, bodyBytes: list.reduce((s, e) => s + e.encodedBodySize, 0) }; },
   });
-  await complete; if (!opens && !player.active) { record(r.update('lod', budget)); drawOverlay(r); if (!hr?.on) picking.drawRings(); } state.firstFrameMs = performance.now(); shown('complete'); say(`complete at ${state.firstFrameMs.toFixed(0)} ms: ${state.drawn?.stars.toLocaleString('en-US')} stars, ${state.drawn?.blobs} light blobs, missing ${state.drawn?.missing}`);
+  await complete; if (!opens && !player.active && !entry?.on) { record(r.update('lod', budget)); drawOverlay(r); if (!hr?.on) picking.drawRings(); } state.firstFrameMs = performance.now(); shown('complete'); say(`complete at ${state.firstFrameMs.toFixed(0)} ms: ${state.drawn?.stars.toLocaleString('en-US')} stars, ${state.drawn?.blobs} light blobs, missing ${state.drawn?.missing}`);
   state.status = 'ready'; resolveReady(state);
 }
 
@@ -843,7 +863,7 @@ async function start() {
 function safeStorage() { try { return sessionStorage; } catch (_) { return null; } }
 performance.setResourceTimingBufferSize?.(100_000);
 start().catch((e) => {
-  state.error = String(e?.stack ?? e); console.error(e); say(`ERROR: ${e?.message ?? e}`); status(null);
+  entry?.fail(e); state.error = String(e?.stack ?? e); console.error(e); say(`ERROR: ${e?.message ?? e}`); status(null);
   // COS-V2-15: the large message only when there is no sky to look at; else what is missing, in the short one
   if (state.skyDrawn) { state.status = 'ready'; tell(`The stars are missing: ${why(e)}. What you see is the light of the whole sky.`); resolveReady(state); return; } state.status = 'error';
   const box = document.createElement('div'); box.id = 'cv2Error'; box.textContent = `The sky could not be drawn: ${why(e)}`; $('cv2Note').hidden = true; document.body.append(box);

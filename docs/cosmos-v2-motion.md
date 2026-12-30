@@ -65,6 +65,14 @@ a way of 130 pc, A0 3.66, A_G 2.8 mag. Share of the light of the stars that gets
 The effect on the screen is weaker than the numbers: the exposure adapts to the darker view, and the glow of the far Milky Way is the one seen from the Sun, so the cloud does not dim it. The panel says so.
 WebGL2 draws the dust of the Sun's line only, so the flight is not offered there.
 
+## The entrance from the first page (COS-V2-22)
+
+`docs/cosmos-v2-entry.md`. It is a pure function of time too: `entry/entry-path.js`. From second 2 on it is the scene "Light as time" without its stops, so nothing is drawn twice; its last frame is the opening view.
+
+- **The frame of the focus** shows only after a key was pressed (`.cv2-keys`), and goes with a press of the mouse or of a finger. Before, a browser drew it when the page itself moved the focus and nothing had been pressed yet.
+- **On a small screen** the marks name 10 and 100 pc only, stand still, cover neither a ring nor the name of the Sun, and go while a menu is open.
+- **The card "From the Sun to 300 pc"** shows the first 100 pc from outside, without the background of the sky (`depthCard` in `run-interface.mjs`).
+
 ## Filming
 
 `?flight=<opening | star | lookback | back | tiers | cloud>&t=<0..1>` (`&target=<name>` for star, lookback and back) draws that moment with every datum loaded, the dust of that exact place and the exposure

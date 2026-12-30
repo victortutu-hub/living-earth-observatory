@@ -17,7 +17,7 @@ const button = (text, go, attrs = {}) => { const b = el('button', { class: 'cv2-
  */
 export function createLightMode(app) {
   const { r, now } = app; let on = false; let turn = 0; let rows = []; let maxPc = 100; let scene = null; let playing = null; let look = stillAt(100, 100); let withStops = true; let stops = []; let year = null; let found = null; let edgeAt = 0; let opener = null;
-  let goal = null; let speed = 0; let framed = false; // COS-V2-21: the distance the camera goes to for a year; whether a year has moved it
+  let goal = null; let speed = 0; let entering = false; let framed = false; // COS-V2-22: the entrance from the first page plays it; COS-V2-21: the distance the camera goes to for a year; whether a year has moved it
 
   // ---- The elements.
   const slider = el('input', { type: 'range', min: '0', step: '1', 'aria-label': 'How long ago the light left, in years' }); const oldest = el('span'); const label = el('label', {}, el('span', {}, 'Now'), slider, oldest);
@@ -28,6 +28,11 @@ export function createLightMode(app) {
 
   // ---- The picture.
   function show(next) { look = next; r.setReach(next.R, next.behind); r.setSunKeep(next.sun); said.style.opacity = playing ? next.words.toFixed(3) : '1'; app.dirty(); }
+  /** COS-V2-22: a moment of the entrance (the share of the scene): only its words are there, and once they are gone the bar goes, so the labels of the rings find the places they have in the opening view. */
+  function at(share) { const next = scene.at(share); show(next); bar.style.opacity = next.words.toFixed(3); if (next.behind > 0 && next.words === 0) { if (!bar.hidden) { bar.hidden = true; app.anew(); } if (share > 0.93 && !marked) { marked = true; app.whole(true); } } }
+  let marked = false;
+  /** COS-V2-22: the scene for the entrance: no slowings, no names, no controls. False: nobody wants it any more. */
+  async function enter({ still = false, wanted = () => true } = {}) { turn += 1; maxPc = app.maxPc(); if (await app.base({ still, wanted }) === false) return false; stops = []; scene = createLightTime({ maxPc, stops }); on = true; entering = true; marked = false; opener = null; year = null; found = null; framed = false; goal = null; speed = 0; app.whole(false); for (const e of [skip, halt, label, form, again, shut, card]) e.hidden = true; bar.hidden = false; at(0); app.anew(); return true; }
   const yearNow = () => now.getUTCFullYear(); const oldestYear = () => lightLeftYear(maxPc, now);
   /** The controls for what is going on: the scene, or the slider and the card. */
   function controls() {
@@ -81,9 +86,9 @@ export function createLightMode(app) {
   /** Closed by the visitor: the camera goes back to the view of the scene, unless the hand has it. */
   function leave() { const back = on && framed && !byHand; close(); if (back) app.home(); }
   let byHand = false;
-  function close() { turn += 1; if (!on) return; on = false; playing = null; goal = null; speed = 0; r.setReach(Infinity, 1); r.setSunKeep(1); look = stillAt(maxPc, maxPc); card.hidden = true; bar.hidden = true; document.body.classList.remove('cv2-light-on', 'cv2-light-playing'); app.boxes(); app.whole(true); app.dirty(); if (opener?.isConnected) opener.focus?.({ preventScroll: true }); }
+  function close() { turn += 1; if (!on) return; on = false; entering = false; bar.style.opacity = ''; playing = null; goal = null; speed = 0; r.setReach(Infinity, 1); r.setSunKeep(1); look = stillAt(maxPc, maxPc); card.hidden = true; bar.hidden = true; document.body.classList.remove('cv2-light-on', 'cv2-light-playing'); app.boxes(); app.whole(true); app.dirty(); if (opener?.isConnected) opener.focus?.({ preventScroll: true }); }
   /** Another shape of the screen: another view, so another exposure; the scene goes to its end, a year stays. */
-  async function resized() { if (!on) return; const mine = turn; const y = playing ? null : year; playing = null; await prepare(false); if (mine !== turn) return; listBox.open = !app.size().narrow; if (y === null) { framed = false; finish(); } else setYear(y, { atOnce: true }); app.uncover(); }
+  async function resized() { if (!on) return; if (entering) { await app.base({ still: false }); show(look); app.uncover(); return; } const mine = turn; const y = playing ? null : year; playing = null; await prepare(false); if (mine !== turn) return; listBox.open = !app.size().narrow; if (y === null) { framed = false; finish(); } else setYear(y, { atOnce: true }); app.uncover(); }
 
   // ---- Over the picture: the edge of the sphere with its year, the names; never light.
   function draw(ctx, { vp, project, position, width, height, obstacles, labels, corners, chosen = null }) {
@@ -101,5 +106,5 @@ export function createLightMode(app) {
     return shown;
   }
   const state = () => (on ? { playing: playing?.t ?? null, ms: scene.ms, maxPc, year, frames: { goal, free: freePart() }, edge: edgeOf(look.radius, now), look: { ...look, R: look.R === Infinity ? 'all' : look.R, stops: look.stops.map((s) => [s.stop.row.title, s.alpha]) }, stops: stops.map((s) => ({ title: s.row.title, g: s.row.g, pc: s.pc, year: lightLeftYear(s.pc, now), t: scene.whenAt(s.pc), x: s.p.x, y: s.p.y })), stars: found?.stars.map((x) => ({ title: x.row.title, year: x.year, error: x.error })) ?? [], nearest: found?.nearest ? { title: found.nearest.row.title, year: found.nearest.year, error: found.nearest.error } : null, card: card.textContent, bar: bar.textContent } : null);
-  return { open, play, stop, finish, close, leave, frame, /** The hand has taken the camera: it is not pulled back until another year is chosen. */ turned() { byHand = true; goal = null; speed = 0; }, get busy() { return goal !== null; }, draw, setYear, resized, state, get on() { return on; }, get playing() { return Boolean(playing); }, get whole() { return look.R === Infinity && look.behind === 1; }, get look() { return look; }, /** The picture of the moment t of the scene (0..1), for a filmed frame. */ still(t) { playing = { t, still: true }; show(scene.at(t)); playing = null; bar.hidden = t >= 1; /* the last picture is the opening view and nothing else */ return scene; } };
+  return { open, enter, at, anew: app.anew, play, stop, finish, close, leave, frame, /** The hand has taken the camera: it is not pulled back until another year is chosen. */ turned() { byHand = true; goal = null; speed = 0; }, get busy() { return goal !== null; }, draw, setYear, resized, state, get on() { return on; }, get playing() { return Boolean(playing) || entering; }, get whole() { return look.R === Infinity && look.behind === 1; }, get look() { return look; }, /** The picture of the moment t of the scene (0..1), for a filmed frame. */ still(t) { playing = { t, still: true }; show(scene.at(t)); playing = null; bar.hidden = t >= 1; /* the last picture is the opening view and nothing else */ return scene; } };
 }
