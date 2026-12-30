@@ -5,7 +5,7 @@ import { SKY_VIEW, apparentMagnitude, createSkyLook, formatMagnitude } from '../
 import { absGAt, figureOf, levelled, placeNames, poseBetween, segmentOnScreen, tiltedOrbit } from './constellations.js';
 import { createDataFiles } from './data-files.js';
 import { ease } from './opening.js';
-import { NAKED_EYE, SKY_DATA_FORMAT, besidePc, besideWords, brightest, constellationAt, cubeBound, figuresFrom, figuresWords, hostError, keepNear, lookOf, pcOf, placeOn, poseOf, rankFigures, skyWords, toIcrs, tooNear } from './sky.js';
+import { NAKED_EYE, SKY_DATA_FORMAT, besidePc, besideWords, brightest, constellationAt, cubeBound, eyeWords, EYE_NOTES, figuresFrom, figuresWords, hostError, keepNear, lookOf, pcOf, placeOn, poseOf, rankFigures, skyWords, toIcrs, tooNear } from './sky.js';
 
 export const ENTRY_MS = SKY_VIEW.entryMs; export const EARTH_MS = 3500; export const LEAVE_MS = 3500; export const SLIDE_MS = 6000; const COME_S = 0.9; const TURN_MS = 700; const INK = '238, 241, 255'; const FAR = 100;
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
@@ -31,11 +31,17 @@ export function createSkyMode(app) {
   let figs = null; let figuresOn = false; let figuresAt = null; let ranked = null; let figsAt = null; let list = []; let listFor = 0; let listTimer = 0; let names = new Map(); let sunIn = null; let besideNow = [];
 
   // ---- The elements.
-  const title = el('h2'); const words = el('div', { class: 'cv2-figure-main' }); const figuresBox = el('div'); const rows = el('ol', { class: 'cv2-sky-list' }); const listNote = el('p', { class: 'cv2-figure-note' }); const listBox = el('details', {}, el('summary', {}, 'Brightest in this sky'), rows, listNote); const more = el('details', {}, el('summary', {}, 'More'), el('div'));
-  const card = el('section', { id: 'cv2Sky', 'aria-label': 'The sky from another star', hidden: '' }, title, words, figuresBox, listBox, more); for (const d of [listBox, more]) d.addEventListener('toggle', () => app.boxes());
+  const title = el('h2'); const eyeText = el('p', { class: 'cv2-eye' }); const words = el('div', { class: 'cv2-figure-main' }); const figuresBox = el('div'); const rows = el('ol', { class: 'cv2-sky-list' }); const listNote = el('p', { class: 'cv2-figure-note' }); const listBox = el('details', {}, el('summary', {}, 'Brightest in this sky'), rows, listNote); const more = el('details', {}, el('summary', {}, 'More'), el('div'));
+  const card = el('section', { id: 'cv2Sky', 'aria-label': 'The sky from another star', hidden: '' }, title, eyeText, words, figuresBox, listBox, more); for (const d of [listBox, more]) d.addEventListener('toggle', () => app.boxes());
   const slider = el('input', { type: 'range', min: '0', max: '1000', step: '1', value: '1000', 'aria-label': 'From Earth to the star' }); const end = el('span'); const label = el('label', {}, el('span', {}, 'Earth'), slider, end);
-  const lines = button('Show our constellations from here', () => showFigures(!figuresOn), { 'aria-pressed': 'false' }); const toSun = button('Look toward the Sun', () => turnTo(app.view().position.map((v) => -v)));
-  const bar = el('nav', { id: 'cv2SkyBar', 'aria-label': 'The sky from another star', hidden: '' }, label, el('div', {}, lines, toSun, button('Back', () => back(), { 'aria-label': 'Back to the view before' }))); document.body.append(card, bar);
+  const lines = button('Show our constellations from here', () => showFigures(!figuresOn), { 'aria-pressed': 'false' }); const eyeButton = button('As the eye sees it', () => setEye(!eyeOn), { 'aria-pressed': 'true' }); const toSun = button('Look toward the Sun', () => turnTo(app.view().position.map((v) => -v)));
+  const bar = el('nav', { id: 'cv2SkyBar', 'aria-label': 'The sky from another star', hidden: '' }, label, el('div', {}, eyeButton, lines, toSun, button('Back', () => back(), { 'aria-label': 'Back to the view before' }))); document.body.append(card, bar);
+
+  // ---- COS-V2-20: as the eye sees it: on when a sky opens, off by its button; it comes and goes softly with the points.
+  let eyeOn = true; let eye = 0; let seen = null;
+  function putEye(v) { eye = v; r.setEye(ease(v)); app.dirty(); }
+  function sayEye() { eyeText.textContent = eyeWords(eyeOn, seen); eyeButton.setAttribute('aria-pressed', String(eyeOn)); }
+  function setEye(on) { eyeOn = on; sayEye(); app.boxes(); app.dirty(); }
 
   const ready = async () => { data ??= await app.load(); await r.prepareMoved(data.stars.p.length); return data; };
 
@@ -56,6 +62,7 @@ export function createSkyMode(app) {
     let busy = false; const step = app.reduced() ? 1 : Math.min(0.05, seconds) / COME_S;
     if (want && !taken) { if (app.free()) { setShare(0); app.putPoints(); say(); busy = true; } else busy = true; } else if (want && share < 1) { setShare(Math.min(1, share + step)); busy = true; }
     else if (!want && taken) { setShare(Math.max(0, share - step)); if (share === 0) app.putPoints(); busy = true; }
+    const eyeTo = cur && want && eyeOn ? 1 : 0; if (eye !== eyeTo) { putEye(eyeTo ? Math.min(1, eye + step) : Math.max(0, eye - step)); busy = true; }
     if (turning && cur) { const t = Math.min(1, (now - turning.t0) / TURN_MS); const e = ease(t); look.set({ az: turning.from.az + turning.turn * e, el: turning.from.el + (turning.to.el - turning.from.el) * e }); put(); if (t >= 1) turning = null; busy = true; }
     return busy;
   }
@@ -71,7 +78,7 @@ export function createSkyMode(app) {
   function put() { hide(cur.u); app.toView(orbitOf(poseAt(cur.u))); }
   /** Turns to a direction (galactic): where a star or the Sun is. */
   function turnTo(dir) { if (!cur || !(Math.hypot(...dir) > 0)) return; const to = lookOf(matrix, dir); if (app.reduced()) { look.set(to); put(); return; } const all = 2 * Math.PI; let da = (to.az - look.az) % all; if (da > Math.PI) da -= all; if (da < -Math.PI) da += all; turning = { t0: performance.now(), from: { az: look.az, el: look.el }, to, turn: da }; app.dirty(); }
-  slider.addEventListener('input', () => { if (!cur) return; app.stop(); if (!cur) return; setU(Number(slider.value) / 1000); put(); say(); later(); });
+  slider.addEventListener('input', () => { if (!cur) return; app.stop(); if (!cur) return; setU(Number(slider.value) / 1000); put(); say(); seen = null; sayEye(); later(); });
   // the hand: a drag turns, the wheel and two fingers zoom
   const fingers = new Map(); let pinch = null; let dragged = false;
   /** Returns 'click' when a press ended where it began. */
@@ -97,8 +104,8 @@ export function createSkyMode(app) {
   async function open(host, { still = false } = {}) {
     turn += 1; const mine = turn; await ready(); await app.arrived; const h = await hostOf(host); if (mine !== turn) return null; const before = cur ? null : app.here(); const old = cur; const from = app.view();
     const l = createSkyLook({ ...lookOf(matrix, h.k === null ? from.forward : h.at.map((v) => -v)), fovDeg: SKY_VIEW.fovDeg }); const target = poseOf(matrix, l, h.at); let first = null; if (!still && h.k !== null && !app.at(h.k)) { first = await app.starFlight(h.k, h.name, from); if (mine !== turn) return null; }
-    const me = { ...h, u: null }; const start = () => { if (before) saved = before; look = l; turning = null; fingers.clear(); cur = me; want = true; figuresAt = null; list = []; label.hidden = h.k === null; end.textContent = h.name; setU(1); toSun.hidden = h.k === null; say(); card.hidden = false; bar.hidden = false; listBox.open = !app.size().narrow; document.body.classList.add('cv2-figure-on'); app.boxes(); app.dirty(); };
-    if (still) { start(); app.putPoints(); setShare(1); say(); if (cur) hide(1); return me; }
+    const me = { ...h, u: null }; const start = () => { if (before) saved = before; look = l; turning = null; fingers.clear(); cur = me; want = true; figuresAt = null; list = []; label.hidden = h.k === null; end.textContent = h.name; setU(1); toSun.hidden = h.k === null; say(); card.hidden = false; bar.hidden = false; listBox.open = !app.size().narrow; document.body.classList.add('cv2-sky-on'); eyeOn = true; seen = null; sayEye(); app.boxes(); app.dirty(); };
+    if (still) { start(); app.putPoints(); setShare(1); putEye(1); say(); if (cur) hide(1); return me; }
     const a = first ? first.ms / (first.ms + ENTRY_MS) : 0; const last = first ? first.pose(1) : from; const ms = first ? first.ms + ENTRY_MS : h.k === null ? EARTH_MS : ENTRY_MS; let begun = false; const hostSunKeep = h.k === null ? 0 : 1;
     const f = { name: 'sky', place: 'sky', own: true, title: h.k === null ? 'The sky from Earth' : `To the sky of ${h.name}`, ms, tiers: null, cut: false, finishes: false, rings: null, target: h.at, end: orbitOf(target), pose: (t) => (t >= 1 ? target : t <= a ? (first ? first.pose(a > 0 ? t / a : 0) : from) : poseBetween(last, target, ease((t - a) / (1 - a)))),
       moved(t) { if (!begun && t >= a) { begun = true; start(); } if (!begun) { if (old) leaving(old, first.pose(t / a).position); return; } const e = Math.min(1, Math.max(0, (t - a) / (1 - a))); r.setHost(h.k, 1 - ease(2 * e), h.near); r.setSunKeep(hostSunKeep ? 1 : 1 - ease(2 * e)); if (t >= 1) { hide(1); later(0); } } };
@@ -111,13 +118,13 @@ export function createSkyMode(app) {
   }
   /** Leaves the sky where the camera is. atOnce: the points of the background too (a filmed frame). */
   function close({ atOnce = false } = {}) {
-    turn += 1; if (cur) { cur = null; card.hidden = true; bar.hidden = true; document.body.classList.remove('cv2-figure-on'); app.boxes(); } want = false; turning = null; saved = null; clearTimeout(listTimer); listFor += 1; show(); showFigures(false); if (atOnce && taken) { setShare(0); app.putPoints(); } app.dirty();
+    turn += 1; if (cur) { cur = null; card.hidden = true; bar.hidden = true; document.body.classList.remove('cv2-sky-on'); app.boxes(); } want = false; turning = null; saved = null; clearTimeout(listTimer); listFor += 1; show(); showFigures(false); if (atOnce && taken) { setShare(0); app.putPoints(); } if (atOnce) putEye(0); app.dirty();
   }
 
   // ---- The words.
   function say() {
     if (!cur) return; const host = cur.k === null ? null : { name: cur.name, distPc: Math.hypot(...cur.at), error: cur.error }; const at = placeOn(cur.at, cur.u); const d = Math.hypot(...at); const sunG = cur.k === null || cur.u <= 0 ? null : r.sunFrom(at); sunIn = sunG !== null && sunG < NAKED_EYE ? data.names[constellationAt(toIcrs(matrix, at.map((v) => -v)), data.borders)] ?? null : null;
-    title.textContent = cur.k === null || cur.u <= 0 ? 'The sky from Earth' : cur.u >= 1 ? `The sky from ${cur.name}` : `${pcOf(d)} from the Sun`; const all = skyWords({ host, u: cur.u, sunG, sunIn, ...counts, depthPc: app.depthPc(), webgpu: r.backend === 'webgpu' && r.dustOn }); const p = (x) => el('p', x.tone ? { class: `cv2-figure-${x.tone}` } : {}, x.text); const first = (x) => x.tone === 'lead' || x.tone === 'warn' || x.text.startsWith('The Sun is');
+    title.textContent = cur.k === null || cur.u <= 0 ? 'The sky from Earth' : cur.u >= 1 ? `The sky from ${cur.name}` : `${pcOf(d)} from the Sun`; const all = skyWords({ host, u: cur.u, sunG, sunIn, ...counts, depthPc: app.depthPc(), webgpu: r.backend === 'webgpu' && r.dustOn }); all.push(...EYE_NOTES.map((text) => ({ text, tone: 'note' }))); const p = (x) => el('p', x.tone ? { class: `cv2-figure-${x.tone}` } : {}, x.text); const first = (x) => x.tone === 'lead' || x.tone === 'warn' || x.text.startsWith('The Sun is');
     words.replaceChildren(...all.filter(first).map(p)); more.lastChild.replaceChildren(...all.filter((x) => !first(x)).map(p)); figuresBox.replaceChildren(...(figuresOn && cur.u > 0 && cur.k !== null && ranked ? figuresWords(ranked).map(p) : [])); app.boxes();
   }
 
@@ -136,7 +143,7 @@ export function createSkyMode(app) {
 
   // ---- The ten brightest: every star that could be among them is looked at, the cubes that are not loaded that far first (cubeBound).
   function later(ms = 220) { clearTimeout(listTimer); listTimer = setTimeout(() => { fill().catch((e) => app.say(`The list of the brightest stars could not be made: ${e.message}.`)); }, ms); }
-  const STEP = 0.6; // the magnitudes of the level set are rounded to 0.1, and one star (Canopus) is 0.5 brighter than the brightest it can keep
+  const STEP = 0.1; // the magnitudes of the level set are rounded to 0.1 (half of it either way); those of the brightest stars are exact (COS-V2-20)
   const exact = new Map(); const published = (k) => { if (!exact.has(k)) { const p = app.magnitudeOf(k); p.catch(() => exact.delete(k)); exact.set(k, p); } return exact.get(k); };
   const absGOfLight = (l) => 10.2 - Math.log10(l) / 0.26; // lod-math.js: kept per cube: 10^(-0.26 (M_G - 10.2)) of the brightest star from each level on
   async function brightestNow() {
@@ -157,11 +164,20 @@ export function createSkyMode(app) {
     }
     throw new Error('the stars around this place did not all come');
   }
+  /** COS-V2-20: how many stars are brighter than the limit of the eye in this sky (the Sun too, not the host): those of the depths, whose cubes are loaded that far first, and the bright points. */
+  async function countSeen(me, u) {
+    const at = placeOn(me.at, u); const s = lv.stars; const { blocks } = lv.index; for (let round = 0; ; round += 1) {
+      const wants = new Map(); blocks.forEach((c, b) => { const n = lv.loadedOf(b); if (n >= c.count || !app.reaches(c)) return; let j = 0; while (j < c.levels.length - 1 && c.levels[j + 1] <= n) j += 1; if (c.brightest[j] > 0 && cubeBound(at, c.center, c.half, absGOfLight(c.brightest[j])) < NAKED_EYE + STEP) wants.set(b, { stars: c.levels[Math.min(c.levels.length - 1, j + 2)], light: false }); });
+      if (!wants.size) break; if (round > 20) throw new Error('the stars around this place did not all come'); await lv.ensure(wants); if (cur !== me || cur.u !== u) return null;
+    }
+    let n = 0; blocks.forEach((c, b) => { const { first } = s.blocks[b]; const loaded = lv.loadedOf(b); const dn = Math.hypot(...at.map((v, i) => Math.max(0, Math.abs(v - c.center[i]) - c.half))); for (let i = 0; i < loaded; i += 1) { const k = first + i; const m = s.absG[k]; if (m > 90 || k === me.k) continue; if (i >= (c.protected ?? 0) && dn > 0 && apparentMagnitude(m, dn) > NAKED_EYE + STEP) break; const d = Math.hypot(s.position[3 * k] - at[0], s.position[3 * k + 1] - at[1], s.position[3 * k + 2] - at[2]); if (d > (u >= 1 ? me.near?.pc ?? 0 : 0) && apparentMagnitude(m, d) < NAKED_EYE + 0.5 && app.shows(k) && apparentMagnitude(m, d) + (u > 0 ? r.dustFrom(k, at) : 0) < NAKED_EYE) n += 1; } });
+    for (const x of placed) if (apparentMagnitude(x.absG, Math.hypot(...x.at.map((v, i) => v - at[i]))) < NAKED_EYE) n += 1; for (const x of far) if (x.g < NAKED_EYE) n += 1; if (me.k !== null && u > 0 && (r.sunFrom(at) ?? 99) < NAKED_EYE) n += 1; return n;
+  }
   async function fill() {
     if (!cur || !taken || share < 1) { if (cur) later(300); return null; } if (figuresOn && !ranked) { whereFigures(true); say(); } listFor += 1; const mine = listFor; const me = cur; const got = await brightestNow(); if (mine !== listFor || cur !== me) return null;
     const named = await Promise.all(got.top.map(async (x) => ({ ...x, name: x.name ?? await app.nameOf(x.k) }))); if (mine !== listFor || cur !== me) return null; list = named; besideNow = await Promise.all(got.beside.map((x) => app.nameOf(x.k))); if (mine !== listFor || cur !== me) return null; const infinite = list.some((x) => x.kind === 'far');
     rows.replaceChildren(...list.map((x) => { const b = el('button', { type: 'button', class: 'cv2-figure-item' }); b.append(el('span', {}, `${x.name === 'the Sun' ? 'The Sun' : x.name}${x.kind === 'far' ? ' *' : ''}`), el('small', {}, `G ${formatMagnitude(x.g)}${x.earth === null ? '' : ` · from Earth ${formatMagnitude(x.earth)}`}`)); b.addEventListener('click', () => { if (cur) turnTo(x.dir ?? x.at.map((v, i) => v - placeOn(cur.at, cur.u)[i])); }); return el('li', {}, b); }));
-    listNote.textContent = `G magnitudes; smaller is brighter.${infinite ? ' * its distance is not known well enough: the magnitude is the one from Earth.' : ''}${besideWords(besideNow, me.name)}`; app.boxes(); app.dirty(); return got;
+    listNote.textContent = `G magnitudes; smaller is brighter.${infinite ? ' * its distance is not known well enough: the magnitude is the one from Earth.' : ''}${besideWords(besideNow, me.name)}`; app.boxes(); app.dirty(); const n = await countSeen(me, me.u); if (n !== null && mine === listFor && cur === me) { seen = n; sayEye(); app.boxes(); } return got;
   }
 
   // ---- Over the picture: names and lines, never light.
@@ -184,10 +200,10 @@ export function createSkyMode(app) {
   }
 
   return {
-    ready, open, close, back, frame, draw, retake, pointer, levelled, tilted: tiltedOrbit, orbitOf, get taken() { return taken; }, get on() { return Boolean(cur); }, get busy() { return Boolean(turning) || (want ? !taken || share < 1 : Boolean(taken)); }, resized() { if (cur) { listBox.open = !app.size().narrow; put(); } },
+    ready, open, close, back, frame, draw, retake, pointer, levelled, tilted: tiltedOrbit, orbitOf, get taken() { return taken; }, get on() { return Boolean(cur); }, get busy() { return Boolean(turning) || eye !== (cur && want && eyeOn ? 1 : 0) || (want ? !taken || share < 1 : Boolean(taken)); }, resized() { if (cur) { listBox.open = !app.size().narrow; put(); } },
     /** The way of the slider as a flight, for a filmed frame. */
     slide() { const me = cur; return { name: 'sky', place: 'sky', own: true, title: me.k === null ? 'The sky from Earth' : `Earth — ${me.name}`, ms: SLIDE_MS, tiers: null, cut: false, finishes: false, rings: null, target: me.at, end: orbitOf(poseAt(1)), pose: (u) => poseAt(u), moved(u) { setU(u); hide(u); figuresAt = null; say(); } }; },
-    set(u) { slider.value = String(1000 * u); slider.dispatchEvent(new Event('input')); }, figures: showFigures, ranked: () => { whereFigures(true); return ranked && Object.fromEntries(Object.entries(ranked).map(([k, v]) => [k, Array.isArray(v) ? v.map((f) => ({ abbr: f.abbr, name: f.name, change: f.change })) : v])); }, changes: () => whereFigures(true).map((f) => ({ abbr: f.abbr, change: f.change })), list: () => list, fill, turnTo, look: () => ({ az: look.az, el: look.el, fovDeg: look.fovDeg }), setLook(l) { look.set(l); put(); }, zoom(f) { look.zoom(f); put(); },
-    placedAt: () => placed.map((x) => ({ p: x.p, name: x.name, at: x.at, g: x.g })), state: () => (cur ? { k: cur.k, name: cur.name, u: cur.u, error: cur.error, sunIn, sun: r.sunMagnitude, ...counts, share, moved: taken?.size ?? 0, constellations: figuresOn, list: list.map(({ name, g, earth, kind }) => ({ name, g, earth, kind })), beside: besideNow, words: card.textContent } : null),
+    set(u) { slider.value = String(1000 * u); slider.dispatchEvent(new Event('input')); }, figures: showFigures, eye: setEye, ranked: () => { whereFigures(true); return ranked && Object.fromEntries(Object.entries(ranked).map(([k, v]) => [k, Array.isArray(v) ? v.map((f) => ({ abbr: f.abbr, name: f.name, change: f.change })) : v])); }, changes: () => whereFigures(true).map((f) => ({ abbr: f.abbr, change: f.change })), list: () => list, fill, turnTo, look: () => ({ az: look.az, el: look.el, fovDeg: look.fovDeg }), setLook(l) { look.set(l); put(); }, zoom(f) { look.zoom(f); put(); },
+    placedAt: () => placed.map((x) => ({ p: x.p, name: x.name, at: x.at, g: x.g })), state: () => (cur ? { k: cur.k, name: cur.name, u: cur.u, error: cur.error, sunIn, sun: r.sunMagnitude, ...counts, share, moved: taken?.size ?? 0, constellations: figuresOn, eye: { on: eyeOn, share: eye, seen }, list: list.map(({ name, g, earth, kind }) => ({ name, g, earth, kind })), beside: besideNow, words: card.textContent } : null),
   };
 }

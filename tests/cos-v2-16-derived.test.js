@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { namesOf } from './helpers-cos-v2-names.js';
 import { DERIVED, MEASURED, PC_PER_YEAR, inputWords, readInput, starModel } from '../src/cosmos-v2/app/star-bands.js';
 import { createStarSource } from '../src/cosmos-v2/app/star-source.js';
 import { ORIGIN } from '../src/cosmos-v2/engine/star-raw.js';
@@ -45,7 +46,7 @@ describe('COS-V2-16 how it was computed', () => {
 const has = ['tmp/cos-v2-13/star-raw/star-raw.json', 'tmp/cos-v2-13/spectra-app/spectra.json', 'tmp/cos-v2-06/index.json'].every((p) => fs.existsSync(at(p)));
 describe.skipIf(!has)('COS-V2-16 on the local data', () => {
   const dir = (p) => new URL(`file:///${at(p).replace(/\\/g, '/')}/`); const get = async (key, url, type, opt) => { const f = fileURLToPath(url); if (type === 'json') return JSON.parse(fs.readFileSync(f, 'utf8')); const m = /bytes=(\d+)-(\d+)/.exec(opt?.headers?.Range ?? ''); const n = m[2] - m[1] + 1; const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, Number(m[1])); fs.closeSync(fd); return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
-  const index = has ? json('tmp/cos-v2-06/index.json') : {}; const source = createStarSource({ get, urls: { assets: dir('assets/cosmos'), starRaw: dir('tmp/cos-v2-13/star-raw'), spectra: dir('tmp/cos-v2-13/spectra-app') }, levelsBuiltAt: index.builtAt, nonGaiaAt: () => null, incompleteOf: () => null, today: () => TODAY, matrix: index.matrixIcrsToGalactic });
+  const index = has ? json('tmp/cos-v2-06/index.json') : {}; const source = createStarSource({ get, namesOf, urls: { assets: dir('assets/cosmos'), starRaw: dir('tmp/cos-v2-13/star-raw'), spectra: dir('tmp/cos-v2-13/spectra-app') }, levelsBuiltAt: index.builtAt, nonGaiaAt: () => null, incompleteOf: () => null, today: () => TODAY, matrix: index.matrixIcrsToGalactic });
   it.each([['Proxima Centauri', 'alphaCentauri'], ['Gliese 710', 'gliese710'], ['Vega', null], ['Barnard\'s Star', null]])('%s: every explanation gives the value of its panel, the approach that of the build', async (name, key) => {
     const k = await source.find(name); const m = await source.model(k, { position: [1, 0, 0], distPc: 1, magnitudeKnown: true, dust: { ag: 0.01, flags: NO } }, null); check(m); if (!key) return; const { rawMeta } = await source.ready(); const e = rawMeta.v1.encounters.find((x) => x.key === key); const h = explained(m).find((x) => x.h.id === 'encounter').h; expect(h.value[0] / e.pc).toBeCloseTo(1, 5); expect(h.value[1] / e.years).toBeCloseTo(1, 5);
   });

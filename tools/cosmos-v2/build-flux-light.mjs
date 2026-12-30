@@ -11,11 +11,13 @@ import { RECORD_BYTES, levelStarSink } from '../../src/cosmos-v2/engine/levels.j
 import { starArrays, starTables } from '../../src/cosmos-v2/engine/tiles.js';
 import { coloursOf } from '../../src/cosmos-v2/engine/session.js';
 import { colourBVOf } from './build-star-colour.mjs';
+import { absGOf } from './bright-mag.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const LV = path.join(ROOT, 'tmp', 'cos-v2-06'); const OUT = path.join(ROOT, 'tmp', 'cos-v2-12', 'flux-light');
 const t0 = Date.now(); const index = JSON.parse(fs.readFileSync(path.join(LV, 'index.json'), 'utf8'));
 index.colourBV = colourBVOf(index, JSON.parse(fs.readFileSync(path.join(ROOT, 'tmp', 'cos-v2-17', 'star-colour.json'), 'utf8'))); // COS-V2-17: the stars drawn with their B-V
+index.absG = absGOf(index, ROOT).list; // COS-V2-20: and with their exact M_G
 const colours = coloursOf(JSON.parse(fs.readFileSync(path.join(ROOT, 'assets', 'cosmos', 'cosmos-meta.json'), 'utf8')));
 const parts = { observed: [], dustRemoved: [] }; const blocks = index.blocks.map(() => null); let bytes = 0;
 index.blocks.forEach((b, i) => { if (b.kind !== 'leaf') return; blocks[i] = { offset: bytes, from: b.lightFrom, stored: b.lightLevels }; bytes += 2 * b.lightLevels * FLUX_PER_LEVEL * 4; });

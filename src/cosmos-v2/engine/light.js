@@ -18,6 +18,16 @@ export const transmission = (ag) => 10 ** (-0.4 * ag);
 /** flux = fluxScale(M_G) / d^2, d in pc. */
 export const fluxScale = (absG) => 10 ** (-0.4 * (absG - G_ZERO - 5));
 
+/**
+ * COS-V2-20: "As the eye sees it", for the sky from a place. A star brighter than magnitude `full` keeps the light worked out for it; a fainter one fades out softly and is gone at
+ * `gone`. background: what is left of the light of the sky map and of the summed light of the cubes; ev: the exposure under the
+ * automatic one, which alone would bring that glow back to where it was. full: the limit of the Bright Star Catalogue (Hoffleit & Warren 1991,
+ * VizieR V/50), a star list of what the naked eye sees; a magnitude V, compared here with G.
+ */
+export const EYE = Object.freeze({ full: 6.5, gone: 7, background: 0.2, ev: -1.5 });
+/** The share of its light a star of magnitude g keeps in that view (star-flux.js does the same). */
+export const eyeKeep = (g) => { const t = Math.min(1, Math.max(0, (EYE.gone - g) / (EYE.gone - EYE.full))); return t * t * (3 - 2 * t); };
+
 // ---- The profile of a star: the Moffat function (Moffat 1969, A&A 3, 455), as normalised in Trujillo et al. 2001 (MNRAS 328, 977,
 // eq. 1): I(r) = (beta - 1) / (pi alpha^2) [1 + (r / alpha)^2]^-beta, FWHM = 2 alpha sqrt(2^(1/beta) - 1). beta = 2.5: the default of
 // IRAF and the low end (the widest wings) of real images, 2.5 - 4 (same paper, 2.4 and 3.2). It is a telescope's profile through air.

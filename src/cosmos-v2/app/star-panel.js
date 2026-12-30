@@ -1,6 +1,7 @@
 // COS-V2-13: the panel of a chosen star, "the star as a prism" (docs/design/cosmos-v2/Prism.dc.html; on a phone the drawer of
 // Mobile.dc.html). It only draws what star-bands.js says. A <dialog> opened with showModal(): the browser keeps the focus inside, Esc closes
 // it and the focus goes back where it was. NOT DEPLOYED.
+import { shownPlanet } from './names.js';
 import { CERTAINTY, HOW_DRAWN, PLANET_NOTE, inputWords, rawJson } from './star-bands.js';
 import { VISIBLE_NM, blackBodyCurve, gridOf, wavelengthColour } from '../engine/spectrum.js';
 import { cssColour, starColour } from '../../cosmos/cosmos-colour.js';
@@ -100,7 +101,7 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
     copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(rawJson(model, { today: today() })); said.textContent = 'Copied.'; } catch (e) { said.textContent = `The browser did not let it be copied (${e.message}).`; } });
     const t = el('table', { class: 'cv2-raw' }, el('caption', { class: 'cv2-caps' }, 'Raw values, as published')); t.append(el('thead', {}, el('tr', {}, ...['Value', '', 'Source'].map((h) => el('th', { scope: 'col' }, h)))));
     const body = el('tbody'); for (const r of model.raw) body.append(el('tr', { 'data-key': r.key }, el('th', { scope: 'row' }, r.label), el('td', r.value === null ? { class: 'cv2-none' } : {}, r.value === null ? 'not in the data' : `${r.value}${r.error === null ? '' : ` ± ${r.error}`}${r.unit && r.key !== 'spectrum' ? ` ${r.unit}` : ''}`), el('td', {}, r.source)));
-    for (const p of model.planets) body.append(el('tr', {}, el('th', { scope: 'row' }, `Planet ${p.name}`), el('td', {}, [p.periodDays ? `period ${p.periodDays} days` : null, p.radiusEarth ? `radius ${p.radiusEarth} Earths` : null, p.massEarth ? `mass ${p.massEarth} Earths${p.massKind ? ` (${p.massKind})` : ''}` : null].filter(Boolean).join('; ') || 'no values given'), el('td', {}, `NASA Exoplanet Archive (${p.method}, ${p.year})`)));
+    for (const p of model.planets) body.append(el('tr', {}, el('th', { scope: 'row' }, `Planet ${shownPlanet(p.name)}`), el('td', {}, [p.periodDays ? `period ${p.periodDays} days` : null, p.radiusEarth ? `radius ${p.radiusEarth} Earths` : null, p.massEarth ? `mass ${p.massEarth} Earths${p.massKind ? ` (${p.massKind})` : ''}` : null].filter(Boolean).join('; ') || 'no values given'), el('td', {}, `NASA Exoplanet Archive (${p.method}, ${p.year})`)));
     t.append(body); return el('div', { class: 'cv2-raw-box' }, el('div', { class: 'cv2-raw-top' }, copy, said), t, ...(model.planets.length ? [el('p', { class: 'cv2-name-note' }, PLANET_NOTE)] : []));
   }
   function fill() {

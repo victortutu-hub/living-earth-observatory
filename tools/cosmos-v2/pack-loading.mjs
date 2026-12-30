@@ -23,6 +23,7 @@ import { TIER_STARS_FORMAT, cubeFile } from '../../src/cosmos-v2/engine/tier-sta
 import { FILES_FORMAT } from '../../src/cosmos-v2/app/data-files.js';
 import { colourChoice } from '../../src/cosmos-v2/engine/tiles.js';
 import { colourBVOf } from './build-star-colour.mjs';
+import { absGOf } from './bright-mag.mjs';
 
 const OUT = 'tmp/cos-v2-15/data'; const t0 = Date.now(); const log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)} s] ${s}`);
 fs.mkdirSync(OUT, { recursive: true }); const files = {}; const made = new Set(['files.json']);
@@ -41,7 +42,7 @@ async function ranged(name, from) {
 
 // ---- The lists, and what is read by ranges.
 const index = JSON.parse(fs.readFileSync('tmp/cos-v2-06/index.json', 'utf8')); const cosmosMeta = JSON.parse(fs.readFileSync('assets/cosmos/cosmos-meta.json', 'utf8'));
-const starColour = JSON.parse(fs.readFileSync('tmp/cos-v2-17/star-colour.json', 'utf8')); index.colourBV = colourBVOf(index, starColour); // COS-V2-17
+const starColour = JSON.parse(fs.readFileSync('tmp/cos-v2-17/star-colour.json', 'utf8')); index.colourBV = colourBVOf(index, starColour); /* COS-V2-17 */ index.absG = absGOf(index).list; // COS-V2-20
 whole('index.json', Buffer.from(JSON.stringify(index))); wholeFile('cosmos-meta.json', 'assets/cosmos/cosmos-meta.json'); wholeFile('cosmos-names.json', 'assets/cosmos/cosmos-names.json');
 wholeFile('flux-light.json', 'tmp/cos-v2-12/flux-light/flux-light.json'); wholeFile('flux-light.bin', 'tmp/cos-v2-12/flux-light/flux-light.bin');
 wholeFile('star-raw.json', 'tmp/cos-v2-13/star-raw/star-raw.json'); wholeFile('spectra.json', 'tmp/cos-v2-13/spectra-app/spectra.json'); wholeFile('calspec.json', 'tmp/cos-v2-14/calspec-app/calspec.json');

@@ -8,7 +8,7 @@ import { DUST_SOURCE, agOf, dustLines, intrinsicOf } from '../engine/dust.js';
 import { distanceOf, short32, statisticalDistance } from '../engine/star-raw.js';
 import { COLOUR_RULE, colourChoice, temperatureDoubt } from '../engine/tiles.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
-import { otherNames, starTitle } from '../../cosmos/cosmos-names.js';
+import { alsoOf, shownPlanet, titleOf } from './names.js';
 import { HOST_MATCH, disputedDistance, formatDistance, formatPeriod } from '../../cosmos/cosmos-star.js';
 import { GALAXY_WARNING, escapeText, publishedText } from '../../cosmos/cosmos-motion.js';
 import { beyondTable } from '../../cosmos/cosmos-colour.js';
@@ -225,13 +225,13 @@ function motionBand({ raw, v1, v1Meta, facts, entry, encounters, today, escape, 
 }
 function planetsBand({ raw, entry, away }) {
   const list = entry?.planets ?? [];
-  if (list.length) return { id: 'planets', title: 'Planets', certainty: 'reported', heading: 'measured by others', lines: [...list.map((p) => ({ strong: p.name, text: ` · ${p.method} · ${p.year} · ${formatPeriod(p.periodDays)}${p.controversial ? ' · disputed' : ''}` })), { text: `NASA Exoplanet Archive; ${HOST_MATCH[entry.hostMatch] ?? entry.hostMatch}.`, tone: 'note' }] };
+  if (list.length) return { id: 'planets', title: 'Planets', certainty: 'reported', heading: 'measured by others', lines: [...list.map((p) => ({ strong: shownPlanet(p.name), text: ` · ${p.method} · ${p.year} · ${formatPeriod(p.periodDays)}${p.controversial ? ' · disputed' : ''}` })), { text: `NASA Exoplanet Archive; ${HOST_MATCH[entry.hostMatch] ?? entry.hostMatch}.`, tone: 'note' }] };
   return { id: 'planets', title: 'Planets', certainty: 'missing', heading: 'no data', lines: [{ text: away ? away.planetsWhy : raw.v1 === null ? `The planets in the data of this page reach ${V1_PC} pc; this star is farther.` : 'No confirmed planet of this star is in the NASA Exoplanet Archive as read by this page. It may still have some.' }] };
 }
 
 /** The name, what it is, and the other names. */
 export function nameOf({ entry, sourceId, nonGaia }) {
-  const t = starTitle(entry); if (t) return { text: t.text, also: otherNames(entry, t), note: t.kind === 'IAU' ? 'Name: an IAU convention, so drawn as an outline' : `Name: ${t.kind === 'host' ? 'as the NASA Exoplanet Archive calls it' : t.kind === 'traditional' ? 'traditional, in use by astronomers' : 'a catalogue designation'}, a convention, so drawn as an outline` };
+  const t = titleOf(entry); if (t) return { text: t.text, also: alsoOf(entry, t), note: t.kind === 'IAU' ? 'Name: an IAU convention, so drawn as an outline' : `Name: ${t.kind === 'host' ? 'as the NASA Exoplanet Archive calls it' : t.kind === 'traditional' ? 'traditional, in use by astronomers' : 'a catalogue designation'}, a convention, so drawn as an outline` };
   if (sourceId) return { text: `Gaia DR4 ${sourceId}`, also: [], note: 'No common name: this is its number in the Gaia catalogue' };
   return { text: nonGaia ? nonGaia.mainId ?? nonGaia.key : 'A star of Gaia DR4', also: [], note: nonGaia ? 'Name: a catalogue designation' : 'Its number could not be loaded' };
 }

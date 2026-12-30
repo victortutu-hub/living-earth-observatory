@@ -1,4 +1,4 @@
-// COS-V2-19: the data of the sky seen from another star and of the stars with planets (NOT DEPLOYED; explicitly invoked, after build-constellations.mjs and build-background.mjs):
+// COS-V2-19: the data of the sky seen from another star and of the stars with planets (NOT DEPLOYED; explicitly invoked, after build-constellations.mjs, build-names.mjs and build-background.mjs):
 //
 //   node tools/cosmos-v2/build-sky.mjs
 //
@@ -21,6 +21,7 @@ import { ORIGIN, distanceOf } from '../../src/cosmos-v2/engine/star-raw.js';
 import { MOST_ERROR, SKY_DATA_FORMAT } from '../../src/cosmos-v2/app/sky.js';
 import { intervalOf } from '../../src/cosmos-v2/app/constellations.js';
 import { designations } from './build-constellations.mjs';
+import { properName, shownName } from '../../src/cosmos-v2/app/names.js';
 import { readDistances, readPriors } from './star-distances.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const at = (...p) => path.join(ROOT, ...p); const text = (...p) => fs.readFileSync(at(...p), 'utf8'); const read = (...p) => JSON.parse(text(...p));
@@ -61,7 +62,8 @@ async function main() {
   const n = index.counts.stars; const check = fs.readFileSync(at('tmp', 'cos-v2-06', 'tiles-check.bin')); const all = new BigInt64Array(check.buffer.slice(check.byteOffset, check.byteOffset + 8 * n)); const asked = new Map(rows.map((r) => [BigInt(r.source_id), r.source_id])); const kOf = new Map(); for (let k = 0; k < n; k += 1) { const i = asked.get(all[k]); if (i) kOf.set(i, k); }
   const D = readDistances(); const priors = readPriors(); const iau = new Map(readStarNames(text('tmp', 'cos01', 'source', 'iau-csn.txt')).filter((x) => x.hip).map((x) => [String(x.hip), x.name]));
   const bsc = new Map(readVizier(text('tmp', 'cos-v2-16', 'cat', 'bsc.tsv')).filter((r) => r.HD).map((r) => [r.HD, r])); const hdOf = new Map(readVizier(text('tmp', 'cos01', 'source', 'hip-hd.tsv')).map((r) => [r.HIP, r.HD])); const v1 = read('assets', 'cosmos', 'cosmos-names.json'); const v1Name = new Map([...v1.entries, ...v1.supplement.entries].filter((e) => e.gaiaDr4).map((e) => [e.gaiaDr4, e.name]));
-  const nameOf = (hip, id) => { const r = hip ? bsc.get(hdOf.get(hip)) : null; return (hip && iau.get(hip)) || (id && v1Name.get(id)) || (r && (designations(r.Name.replace(/\s+/g, ' ').trim())[0] ?? `HR ${r.HR}`)) || (hip ? `HIP ${hip}` : `Gaia DR4 ${id}`); };
+  const file20 = read('tmp', 'cos-v2-20', 'data', 'files.json').files['names.json'].file; const names = JSON.parse(zlib.gunzipSync(fs.readFileSync(at('tmp', 'cos-v2-20', 'data', file20)))); if (names.levelsBuiltAt !== index.builtAt) throw new Error('run tools/cosmos-v2/build-names.mjs first'); const titleOfK = new Map(names.stars.filter((s) => s.k !== null).map((s) => [s.k, s.title])); // COS-V2-20: one name per star, on every list
+  const rawName = (hip, id) => { const r = hip ? bsc.get(hdOf.get(hip)) : null; return (hip && iau.get(hip)) || (id && v1Name.get(id)) || (r && (designations(r.Name.replace(/\s+/g, ' ').trim())[0] ?? `HR ${r.HR}`)) || (hip ? `HIP ${hip}` : `Gaia DR4 ${id}`); }; const nameOf = (hip, id) => properName(rawName(hip, id));
 
   // ---- every bright point: its distance
   const stars = []; const count = { points: 0, placed: 0, poor: 0, none: 0, figure: 0, page: 0, gaia: 0, hipparcos: 0, disagree: 0, stayed: [] };
@@ -73,12 +75,12 @@ async function main() {
       if (list.length > 1 && Math.abs(list[0].parallax - list[1].parallax) > 3 * Math.hypot(list[0].error, list[1].error)) count.disagree += 1; if (list.length) { [{ source: from }] = list; d = distanceOf({ parallax: list[0].parallax, parallaxError: list[0].error, prior: from === 'gaia' ? { bias: num(r.bias), ...priors.of(id) } : null }); }
     }
     const e = d ? errorOf(d) : Infinity; const good = e < MOST_ERROR; if (g < BRIGHT_G) { count[good ? 'placed' : from === 'none' ? 'none' : 'poor'] += 1; if (good && from !== 'none') count[from] += 1; if (!good) count.stayed.push([nameOf(hip, id) + (id || hip ? '' : JSON.stringify(o ?? h)), Number(g.toFixed(2)), Number.isFinite(e) ? Number((100 * e).toFixed(0)) : null]); }
-    stars.push({ p, k, name: own !== undefined ? cons.stars[own].name : nameOf(hip, id), d: good ? d : null });
+    stars.push({ p, k, name: titleOfK.get(k) ?? (own !== undefined ? properName(cons.stars[own].name) : nameOf(hip, id)), d: good ? d : null });
   }
   // ---- the borders, and the stars with planets
   const borders = readBorders(text('tmp', 'cos-v2-19', 'cat', 'vi42.tsv')); if (borders.length !== 357 || new Set(borders.map((x) => x[3])).size !== 88) throw new Error(`the borders: ${borders.length} rows`);
   const raw = read('tmp', 'cos-v2-13', 'star-raw', 'star-raw.json'); const named = new Map(raw.named); const meta = read('assets', 'cosmos', 'cosmos-meta.json'); const list = meta.sources.find((s) => s.name === 'nasa-pscomppars.json'); const planets = []; let left = 0; const nonGaiaAt = new Map(index.nonGaia.map((e) => [firsts[e.block] + e.index, e]));
-  for (const e of v1.entries) { if (!e.planets?.length) continue; const k = named.get(e.i); if (k === undefined) { left += 1; continue; } const o = nonGaiaAt.get(k); const pc = o ? o.distPc : D.med[D.find(all[k])]; planets.push([k, e.name, Number(pc.toPrecision(6)), e.planets.length, e.planets.filter((x) => x.controversial).length]); } planets.sort((x, y) => x[2] - y[2]);
+  for (const e of v1.entries) { if (!e.planets?.length) continue; const k = named.get(e.i); if (k === undefined) { left += 1; continue; } const o = nonGaiaAt.get(k); const pc = o ? o.distPc : D.med[D.find(all[k])]; const title = titleOfK.get(k) ?? shownName(e.name); planets.push([k, title, Number(pc.toPrecision(6)), e.planets.length, e.planets.filter((x) => x.controversial).length, [e.name, ...(e.aliases ?? [])].filter((x) => shownName(x) !== title)]); /* the other names: found too */ } planets.sort((x, y) => x[2] - y[2]);
   const six = (v) => (v === null ? null : Number(v.toPrecision(7))); const col = (get) => stars.map(get);
   const data = { format: SKY_DATA_FORMAT, levelsBuiltAt: index.builtAt, points: N, brightG: BRIGHT_G, mostError: MOST_ERROR, stars: { p: col((s) => s.p), k: col((s) => s.k), name: col((s) => s.name), d50: col((s) => six(s.d?.dist50 ?? null)), d16: col((s) => six(s.d?.dist16 ?? null)), d84: col((s) => six(s.d?.dist84 ?? null)) }, borders, names: Object.fromEntries(cons.constellations.map((c) => [c.abbr, c.name])),
     planets: { source: 'NASA Exoplanet Archive', table: 'pscomppars', date: list.date, stars: planets } };

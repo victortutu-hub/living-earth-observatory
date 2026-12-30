@@ -229,3 +229,8 @@ export function chooseLevels(leaves, frame, { budget, nearCount = 0, lightLimit 
   }
   return { kappa, stars, instances, mandatory, overBudget: mandatory > budget, choice };
 }
+/** COS-V2-20: the share of a list of distances, in order, that lie within R: 0 before the first, 1 from the last on, straight between two of them (it never jumps and never falls as R grows). */
+export function shareReached(list, R) {
+  const n = list.length; if (R <= list[0]) return 0; if (R >= list[n - 1]) return 1; let a = 0; let b = n - 1; while (b - a > 1) { const m = (a + b) >> 1; if (list[m] <= R) a = m; else b = m; }
+  return (a + (R - list[a]) / (list[b] - list[a])) / (n - 1);
+}

@@ -29,6 +29,8 @@ export const DATA = Object.freeze({
   diagram: new URL('../../../tmp/cos-v2-17/data/', import.meta.url),
   /** COS-V2-19: the sky from another star and the stars with planets (tools/cosmos-v2/build-sky.mjs), read when one of the two is first opened. */
   sky: new URL('../../../tmp/cos-v2-19/data/', import.meta.url),
+  /** COS-V2-20: the names of the stars (tools/cosmos-v2/build-names.mjs), read at the first search, link to a star or journey that names stars. */
+  names: new URL('../../../tmp/cos-v2-20/data/', import.meta.url),
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
   assets: new URL('../../../assets/cosmos/', import.meta.url),
   /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */

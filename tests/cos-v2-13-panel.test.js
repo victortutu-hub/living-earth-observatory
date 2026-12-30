@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { namesOf } from './helpers-cos-v2-names.js';
 import { distanceOf, encounterOf, lightAge, rawJson, starModel } from '../src/cosmos-v2/app/star-bands.js';
 import { createStarSource } from '../src/cosmos-v2/app/star-source.js';
 import { ORIGIN, RAW_BYTES, V1_BYTES, readRaw, readV1, writeRaw, writeV1 } from '../src/cosmos-v2/engine/star-raw.js';
@@ -89,8 +90,8 @@ describe('COS-V2-13 the spectrum', () => {
 const has = ['tmp/cos-v2-13/star-raw/star-raw.json', 'tmp/cos-v2-13/spectra-app/spectra.json', 'tmp/cos-v2-06/index.json'].every((p) => fs.existsSync(at(p)));
 describe.skipIf(!has)('COS-V2-13 on the local data', () => {
   const dir = (p) => new URL(`file:///${at(p).replace(/\\/g, '/')}/`);
-  const get = async (key, url, type, opt) => { const f = fileURLToPath(url); if (type === 'json') return JSON.parse(fs.readFileSync(f, 'utf8')); const m = /bytes=(\d+)-(\d+)/.exec(opt?.headers?.Range ?? ''); const n = m[2] - m[1] + 1; const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, Number(m[1])); fs.closeSync(fd); return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
-  const source = createStarSource({ get, urls: { assets: dir('assets/cosmos'), starRaw: dir('tmp/cos-v2-13/star-raw'), spectra: dir('tmp/cos-v2-13/spectra-app') }, levelsBuiltAt: has ? json('tmp/cos-v2-06/index.json').builtAt : '', nonGaiaAt: () => null, incompleteOf: () => null, today: () => TODAY });
+  const get = async (key, url, type, opt) => { const f = fileURLToPath(url); if (type === 'json') return JSON.parse(fs.readFileSync(f, 'utf8')); const m = /bytes=(\d+)-(\d+)/.exec(opt?.headers?.Range ?? ''); if (!m) { const all = fs.readFileSync(f); return all.buffer.slice(all.byteOffset, all.byteOffset + all.byteLength); } const n = m[2] - m[1] + 1; const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, Number(m[1])); fs.closeSync(fd); return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
+  const source = createStarSource({ get, namesOf, urls: { assets: dir('assets/cosmos'), starRaw: dir('tmp/cos-v2-13/star-raw'), spectra: dir('tmp/cos-v2-13/spectra-app'), gaiaIndex: dir('tmp/cos-v2-14/gaia-index') }, levelsBuiltAt: has ? json('tmp/cos-v2-06/index.json').builtAt : '', nonGaiaAt: () => null, incompleteOf: () => null, today: () => TODAY });
   it('Proxima: its values are those of the assets of v1, its spectrum is there, its encounter and its planets too', async () => {
     const k = await source.find('Proxima Centauri'); expect(k).toBe(await source.find('Gaia DR4 5853498713190525696')); const m = await source.model(k, { position: [1, 0, 0], distPc: 1, magnitudeKnown: true, dust: { ag: 0, flags: NO_FLAGS } }, '5853498713190525696');
     const names = json('assets/cosmos/cosmos-names.json'); const e = [...names.entries, ...names.supplement.entries].find((x) => (x.name === 'Proxima Centauri') || (x.aliases ?? []).includes('Proxima Centauri') || x.gaiaDr4 === '5853498713190525696'); expect(m.planets).toEqual(e.planets);

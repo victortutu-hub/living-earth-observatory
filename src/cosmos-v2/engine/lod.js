@@ -7,14 +7,14 @@
 // light exactly (1 - f) x the light of the stars from K_j on + f x the light of the stars from K_j+1 on. The near block (25 pc)
 // is always drawn star by star. mode 'all': every star as a streak, no summed light (the reference).
 import * as THREE from '../../../lib/three@0.185.1/build/three.webgpu.js';
-import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, dimming, screenLightOf, starLightAt, summariseBlock } from './lod-math.js';
+import { PER_LEVEL, cameraFrame, chooseLevels, diffuseAt, dimming, screenLightOf, shareReached, starLightAt, summariseBlock } from './lod-math.js';
 import { streakMaterial } from './streaks.js';
 import { LINE_KEYS, agAt, colourAt, correctedDust, createDustSchedule, createLineCache, integrateA0Path, methodWeight, nearestColour, raySphere, reddeningAt } from './dust-grid.js';
 import { createDustCompute, densityMesh, dustTexture } from './dust-gpu.js';
 import { DUST_ATTR } from './levels.js';
 import { TIERS_PC, allOn, cubeState, tierOfDistance } from './tiers.js';
 import { SKY_STAR_PC } from './background.js';
-import { FLUX_PER_LEVEL, diffuseFluxAt, fluxOfG, lumaOf, transmission } from './light.js';
+import { EYE, FLUX_PER_LEVEL, diffuseFluxAt, fluxOfG, lumaOf, transmission } from './light.js';
 import { fluxStarMaterial } from './star-flux.js';
 import { createHdrPipeline } from './hdr.js';
 import { createStarGroups } from './star-groups.js';
@@ -128,6 +128,9 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const uField = uniform(1); const uHanded = uniform(1);
   // COS-V2-19: the star the camera stands in (its number; NO_HOST: none) and the light it keeps: beside a star its light is all there would be to see.
   const NO_HOST = 0xffffffff; const uHost = uniform(NO_HOST, 'uint'); const uHostKeep = uniform(1); const uHostAt = uniform(new THREE.Vector3()); const uHostNear = uniform(0); const hostKeep = (k, pos) => select(k.equal(uHost).or(length(pos.sub(uHostAt)).lessThan(uHostNear)), uHostKeep, float(1)); // uHostNear (pc): what stands closer to it goes with it, how far it is not being known
+  // COS-V2-20: uEye the view as the eye sees it (light.js EYE), uDim what it leaves of the light that is no single star (the sky map and the summed light of the cubes); "Light as time": uReach how far
+  // from the Sun its light has come (pc: a star beyond is not lit, one within has all its light), uBehind the share of the background (the map and its points).
+  const uEye = uniform(0); const uDim = uniform(1); const uReach = uniform(1e9); const uBehind = uniform(1);
   const uFirst = uniform(0, 'uint').onObjectUpdate(({ object }) => object.userData.first ?? 0);
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
   const maxSteps = dust?.steps;
@@ -137,7 +140,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const tierKeep = (pos) => {
     const d = length(pos); let keep = uTierOn[TIERS_PC.length - 1];
     if (physical) keep = keep.mul(uField); for (let i = TIERS_PC.length - 2; i >= 0; i -= 1) keep = select(d.lessThan(TIERS_PC[i]), physical ? uTierOn[i].mul(i === 0 ? uHanded : uField) : uTierOn[i], keep);
-    return keep;
+    return physical ? keep.mul(select(d.lessThanEqual(uReach), float(1), float(0))) : keep;
   };
   const PER = physical ? FLUX_PER_LEVEL : PER_LEVEL; const diffuse = physical ? diffuseFluxAt : diffuseAt; const dim = physical ? transmission : dimming;
   const amount = physical ? (o, p) => lumaOf(o[p], o[p + 1], o[p + 2]) : (o, p) => o[p] + o[p + 1] + o[p + 2];
@@ -146,7 +149,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const makeStarMaterial = () => {
     const k = groups ? groups.k : instanceIndex.add(uFirst);
     const position = dustGpu ? dustGpu.positionNode(k) : groups ? groups.position : attribute('i_position', 'vec3');
-    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? groups.weight.mul(tierKeep(position)) : groups.weight).mul(uSkyShare).mul(hostKeep(k, position)), exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour, uDustShare) } : null });
+    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? groups.weight.mul(tierKeep(position)) : groups.weight).mul(uSkyShare).mul(hostKeep(k, position)), eye: uEye, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour, uDustShare) } : null });
     const weight = shells ? select(whole, float(1), uFade).mul(tierKeep(position)) : select(whole, float(1), uFade);
     if (physical) return fluxStarMaterial({ position, range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'), viewport: uViewport, dpr: uDpr, weight, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null });
     return streakMaterial({
@@ -252,7 +255,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     const s = max(bSigma.mul(uFocal).div(max(depth, NEAR_Z)), BLOB_MIN_PX * dpr); // px
     const u = positionGeometry.xy.mul(BLOB_REACH); vU.assign(u);
     // amplitude: light / (2 pi s^2 x the share inside 3 sigma), so the light summed over the pixels is the light given.
-    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)).mul(physical ? post.uStore.mul(uSkyShare).mul(uField) : 1));
+    vAmp.assign(bLight.div(s.mul(s).mul(2 * Math.PI * BLOB_KEPT)).mul(physical ? post.uStore.mul(uSkyShare).mul(uField).mul(uDim) : 1));
     const ndc = clip.xy.div(clip.w).add(u.mul(s).mul(2).div(uViewport));
     return select(depth.lessThan(NEAR_Z), vec4(2, 2, 2, 1), vec4(ndc, 0, 1));
   })();
@@ -285,7 +288,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
         const dir = normalize(positionWorld.sub(cameraPosition));
         const uv = vec2(fract(atan(dir.y, dir.x).div(2 * Math.PI)), asin(clamp(dir.z, -1, 1)).div(Math.PI).add(0.5));
         const c = max(dot(dir, uForward), 0); const light = maps.map((x) => x.node.sample(uv).level(0).xyz.div(x.uCellSr));
-        return vec4(mix(light[0], light[1], uSkyShare).mul(uPixSr.mul(pow(c, 3))).mul(uSkyOn).mul(uField).mul(post.uStore), 1);
+        return vec4(mix(light[0], light[1], uSkyShare).mul(uPixSr.mul(pow(c, 3))).mul(uSkyOn).mul(uField).mul(uDim).mul(uBehind).mul(post.uStore), 1);
       })();
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(SKY_STAR_PC * 2, 64, 32), m); mesh.frustumCulled = false; mesh.renderOrder = -3;
       if (view) mesh.position.fromArray(view.position); scene.add(mesh); sky = { maps, mesh };
@@ -304,7 +307,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       const put = (name, arr, size, normal = false) => { const a = new THREE.InstancedBufferAttribute(arr, size, normal); g.setAttribute(name, a); return a; };
       const kept = [put('s_dir', dir, 3), put('s_colour', colour, 4, true), put('s_absG', absG, 1)]; const weights = put('s_weight', new Float32Array(2 * all), 2);
       const w2 = attribute('s_weight', 'vec2');
-      const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: vec2(1, 1), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: mix(w2.x, w2.y, uSkyShare).mul(uSkyOn).mul(uField) };
+      const skyArgs = { position: attribute('s_dir', 'vec3').mul(SKY_STAR_PC).add(cameraPosition), range: vec2(1, 1), colour: attribute('s_colour', 'vec4'), absG: attribute('s_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: mix(w2.x, w2.y, uSkyShare).mul(uSkyOn).mul(uField).mul(uBehind), eye: uEye };
       const mesh = new THREE.Mesh(g, fluxStarMaterial({ ...skyArgs, exposure: post.uExposure, store: post.uStore })); mesh.frustumCulled = false; mesh.renderOrder = -2; scene.add(mesh);
       skyStars = { all, geometry: g, mesh, kept, weights, n: 0 };
     }
@@ -332,7 +335,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   /** The points that go from infinity to their place, `most` of them: their numbers and their material; share: a uniform, 0 at infinity, 1 at their place. */
   function movedPoints(most, share) {
     const g = geometryOf(2 * most, { f_at: 4, f_absG: 1, f_range: 2, f_colour: 4 }); g.getAttribute('f_absG').array.fill(99); const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
-    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(share), share).mul(uHanded), exposure: post.uExposure, store: post.uStore });
+    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(share), share).mul(uHanded), eye: uEye, exposure: post.uExposure, store: post.uStore });
     const put = (name, size, n, of) => { const a = g.getAttribute(name); for (let i = 0; i < 2 * n; i += 1) a.array.set(of(i % n, i < n), i * size); a.needsUpdate = true; };
     return { geometry: g, material, set(list) {
       const n = list.length; if (n > most) throw new Error(`more than ${most} stars that change place`); g.instanceCount = 2 * n;
@@ -489,6 +492,18 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     if (start >= 0) out.push({ first: start, count: first + count - start, block });
     return out;
   }
+  /**
+   * COS-V2-20: how much of an octant of a cube the sphere of radius R around the Sun holds (lod-math.js shareReached, over the distances of REACH_GRID^3 places spread evenly in it, in order):
+   * its summed light comes in by that share, which only grows with R and never jumps. The cubes are few there (the stars near the Sun are drawn one by one).
+   */
+  let reach = Infinity; const REACH_GRID = 6; const octantPlaces = new Map();
+  function octantShare(i, o) {
+    if (reach === Infinity) return 1; const key = i * 8 + o; let list = octantPlaces.get(key);
+    if (!list) { const { center } = leaves[i].summary; const h = leaves[i].half; const at = (axis, n) => center[axis] + ((o >> axis) & 1 ? 1 : -1) * h * ((n + 0.5) / REACH_GRID); list = new Float64Array(REACH_GRID ** 3); let n = 0; for (let a = 0; a < REACH_GRID; a += 1) for (let b = 0; b < REACH_GRID; b += 1) for (let c = 0; c < REACH_GRID; c += 1) { list[n] = Math.hypot(at(0, a), at(1, b), at(2, c)); n += 1; } list.sort(); octantPlaces.set(key, list); }
+    return shareReached(list, reach);
+  }
+  /** "Light as time": R (pc) and the share of the background; (Infinity, 1): everything, exactly the picture without it. */
+  function setReach(R, behind = 1) { reach = R; uReach.value = R === Infinity ? 1e9 : R; uBehind.value = behind; }
   const outA = new Float64Array(56); const outB = new Float64Array(56); const outRA = new Float64Array(56); const outRB = new Float64Array(56);
   const outGA = new Float64Array(56); const outGB = new Float64Array(56);
   /** COS-V2-09c: out = w out + (1 - w) grid, per octant: the light linearly, the centre and the spread weighted by the light. */
@@ -617,9 +632,9 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
       for (let o = 0; o < 8; o += 1) {
         const p = o * 7; const la = amount(outA, p); const lb = amount(outB, p); const lt = la + lb;
         if (!(lt > 0)) continue;
-        const wa = la / lt; const wb = lb / lt;
+        const wa = la / lt; const wb = lb / lt; const lit = octantShare(i, o); if (!(lit > 0)) continue;
         for (let k = 0; k < 3; k += 1) {
-          blobArrays.light[blobs * 3 + k] = outA[p + k] + outB[p + k]; summed[k] += outA[p + k] + outB[p + k];
+          const l = (outA[p + k] + outB[p + k]) * lit; blobArrays.light[blobs * 3 + k] = l; summed[k] += l;
           blobArrays.center[blobs * 3 + k] = wa * outA[p + 3 + k] + wb * outB[p + 3 + k];
         }
         blobArrays.sigma[blobs] = Math.sqrt(wa * outA[p + 6] ** 2 + wb * outB[p + 6] ** 2);
@@ -689,7 +704,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const SUN_NEAR_PC = 1e-3; let sunStar = null; let sunKeep = 1; /* COS-V2-19: on the way out from the Sun its light comes in */ const uSunWeight = uniform(0); const uSunAg = uniform(0); const uSunColour = uniform(new THREE.Vector3(1, 1, 1));
   function setSunStar({ absG, bpRp, colour }) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1;
-    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: vec3(0, 0, 0), range: vec2(1, 1), colour: vec4(uSunColour, 0), absG: float(absG).add(uSunAg), viewport: uViewport, dpr: uDpr, weight: uSunWeight.mul(uHanded), exposure: post.uExposure, store: post.uStore }));
+    const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: vec3(0, 0, 0), range: vec2(1, 1), colour: vec4(uSunColour, 0), absG: float(absG).add(uSunAg), viewport: uViewport, dpr: uDpr, weight: uSunWeight.mul(uHanded), eye: uEye, exposure: post.uExposure, store: post.uStore }));
     mesh.frustumCulled = false; scene.add(mesh); sunStar = { mesh, absG, bpRp, colour, g: null }; placeSun();
   }
   /** The G magnitude of the Sun from the camera (with the dust between them), or null too near it. */
@@ -850,6 +865,10 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     // ---- COS-V2-19, the sky from another star
     prepareMoved, setMovedStars, setMovedShare(v) { uMoved.value = v; }, get movedStars() { return moved?.n ? { n: moved.n, share: uMoved.value } : null; }, dustFrom,
     /** The star the camera stands in (null: none) and the share of its light that is drawn; and of the Sun's. */
+    // ---- COS-V2-20
+    setReach, get reach() { return { R: reach, behind: uBehind.value }; },
+    /** The view as the eye sees it: 0 off, 1 on (between: on its way). */
+    setEye(v) { uEye.value = v; uDim.value = 1 + (EYE.background - 1) * v; post.setBias(EYE.ev * v); }, get eye() { return uEye.value; },
     setHost(k, keep = 0, near = null) { uHost.value = k ?? NO_HOST; uHostNear.value = near?.pc ?? 0; if (near) uHostAt.value.set(...near.at); uHostKeep.value = k === null ? 1 : keep; }, get host() { return uHost.value === NO_HOST ? null : { k: uHost.value, keep: uHostKeep.value }; }, setSunKeep(v) { sunKeep = v; if (view) placeSun(); }, get sunKeep() { return sunKeep; },
     setLoaded, dustArrived, setDustShare, get dustPending() { return dustPending; }, get dustShare() { return dustShare; },
     setSkyOn(on) { uSkyOn.value = on ? 1 : 0; for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = on; },

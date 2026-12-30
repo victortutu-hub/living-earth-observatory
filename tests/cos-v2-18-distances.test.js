@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { namesOf } from './helpers-cos-v2-names.js';
 import { ORIGIN, RAW_BYTES, distanceOf, readRaw, statisticalDistance, writeRaw } from '../src/cosmos-v2/engine/star-raw.js';
 import { DERIVED, DOUBTFUL_WORDS, starModel } from '../src/cosmos-v2/app/star-bands.js';
 import { createStarSource } from '../src/cosmos-v2/app/star-source.js';
@@ -53,7 +54,7 @@ const big = (p, n) => { const b = fs.readFileSync(at(p)); return new BigInt64Arr
 describe.skipIf(!has)('COS-V2-18 on the local data', () => {
   const index = has ? json('tmp/cos-v2-06/index.json') : {}; const raw = has ? json('tmp/cos-v2-13/star-raw/star-raw.json') : {}; const dir = (p) => new URL(`file:///${at(p).replace(/\\/g, '/')}/`);
   const get = async (key, url, type, opt) => { const f = fileURLToPath(url); if (type === 'json') return JSON.parse(fs.readFileSync(f, 'utf8')); const m = /bytes=(\d+)-(\d+)/.exec(opt?.headers?.Range ?? ''); if (!m) { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } const n = m[2] - m[1] + 1; const fd = fs.openSync(f, 'r'); const b = Buffer.alloc(n); fs.readSync(fd, b, 0, n, Number(m[1])); fs.closeSync(fd); return b.buffer.slice(b.byteOffset, b.byteOffset + n); };
-  const source = createStarSource({ get, urls: { assets: dir('assets/cosmos'), starRaw: dir('tmp/cos-v2-13/star-raw'), spectra: dir('tmp/cos-v2-13/spectra-app'), gaiaIndex: dir('tmp/cos-v2-14/gaia-index') }, levelsBuiltAt: index.builtAt, nonGaiaAt: () => null, incompleteOf: () => null, today: () => new Date('2026-12-28T12:00:00Z'), matrix: index.matrixIcrsToGalactic });
+  const source = createStarSource({ get, namesOf, urls: { assets: dir('assets/cosmos'), starRaw: dir('tmp/cos-v2-13/star-raw'), spectra: dir('tmp/cos-v2-13/spectra-app'), gaiaIndex: dir('tmp/cos-v2-14/gaia-index') }, levelsBuiltAt: index.builtAt, nonGaiaAt: () => null, incompleteOf: () => null, today: () => new Date('2026-12-28T12:00:00Z'), matrix: index.matrixIcrsToGalactic });
   it('the rule was applied as it was written: the class under 5 % is not within 1 % in the middle, or too many stars move', () => { const r = json('tmp/cos-v2-18/report.json'); const all = r.compare.filter((c) => c.depth === 'all'); expect(all).toHaveLength(3); expect(all.every((c) => Math.abs(c.medianPercent) < 1 && c.withinQuarter >= 0.99)).toBe(false); expect(r.keepInverse).toBe(false); });
   it('every candidate is accounted for: shown + taken out as doubtful + beyond 300 pc; none of the marked is drawn (COS-V2-19: the 54 that waited are out too)', () => {
     const D = readDistances(); const n = index.counts.stars; const ids = big('tmp/cos-v2-06/tiles-check.bin', n); const removed = new Set(big('tmp/cos-v2-13/star-raw/removed-ids.bin')); expect(removed.size).toBe(raw.removed.count); let gaia = 0; let far = 0; let gone = 0; const mine = new Set(); for (const id of ids) { if (id === 0n) continue; gaia += 1; if (removed.has(id)) gone += 1; const i = D.find(id); if (i < 0) throw new Error(`${id}`); if (D.doubtful[i] === 1) mine.add(id); if (D.med[i] > 300.0001) far += 1; } expect(gone).toBe(0); expect(n - gaia).toBe(index.nonGaia.length); expect(far).toBe(0); expect(mine.size).toBe(0); expect(removed.size).toBe(183594);

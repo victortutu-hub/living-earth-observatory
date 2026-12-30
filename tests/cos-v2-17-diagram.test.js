@@ -44,7 +44,7 @@ describe('COS-V2-17 the way there and back', () => {
     w.to(1); w.frame(0); w.frame(16); w.stop(); const { t } = w; expect(w.moving).toBe(false); expect(w.frame(500)).toBe(false); expect(w.t).toBe(t); w.to(1); w.frame(1000); w.frame(9000); expect(w.t - t).toBeLessThanOrEqual(FLIGHT.maxStepMs / WAY_MS + 1e-12);
   });
   it('the way back leaves the camera alone: the page neither moves it nor lets the exposure go on while the diagram is on', () => {
-    const mode = text('src/cosmos-v2/app/hr-mode.js'); for (const w of ['setCamera', 'setOrbit', 'setView']) expect(mode).not.toContain(w); expect(mode).toContain('r.post.hold(exposure)'); expect(text('src/cosmos-v2/app/main.js')).toMatch(/hr\?\.on \? false : r\.post\.step/);
+    const mode = text('src/cosmos-v2/app/hr-mode.js'); for (const w of ['setCamera', 'setOrbit', 'setView']) expect(mode).not.toContain(w); expect(mode).toContain('r.post.hold(exposure)'); expect(text('src/cosmos-v2/app/main.js')).toMatch(/hr\?\.on \|\| light\?\.on \? false : r\.post\.step/);
   });
   it('the equal light: fainter with more stars, stronger closer, never without a limit', () => { const f = firstFrame(); expect(equalPeak(6e6, f)).toBeLessThan(equalPeak(3e5, f)); expect(equalPeak(3e5, { x: [0, 1], y: [0, 3] })).toBeGreaterThan(equalPeak(3e5, f)); expect(equalPeak(1, { x: [0, 0.3], y: [0, 1] })).toBe(2.5); });
 });

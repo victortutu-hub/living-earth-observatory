@@ -9,7 +9,7 @@
 // of the figure, or FAR.nearest times its nearest star if that is more; the farther ones are left outside it, and the page says which. On the way the camera
 // keeps the stars of the picture in the middle and at the size they go to.
 import { formatDistance } from '../../cosmos/cosmos-star.js';
-import { writtenDesignation } from '../../cosmos/cosmos-names.js';
+import { properName, shownName } from './names.js';
 import { distanceOf } from '../engine/star-raw.js';
 
 export const CONSTELLATIONS_FORMAT = 'luminomorphism.cosmos-v2-constellations/2';
@@ -32,7 +32,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; const cross = (a,
 const unit = (v) => { const n = Math.hypot(...v); return v.map((c) => c / n); }; const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k); const mix = (a, b, t) => a + (b - a) * t; const RAD = Math.PI / 180;
 
 // ---- What a figure is.
-export const writtenName = (s) => (s.iau ? s.name : writtenDesignation(s.name)?.text ?? s.name);
+export const writtenName = (s) => (s.iau ? properName(s.name) : shownName(s.name));
 export const pcWords = (d) => `${d < 100 ? d.toFixed(1) : Math.round(d).toLocaleString('en-US')} pc`;
 /** "8.0 pc", or "at least 68 pc" for an interval without a far end. */
 export const distanceWords = (s) => (s.interval.open ? `at least ${pcWords(s.interval.dist16)}` : pcWords(s.interval.dist50));

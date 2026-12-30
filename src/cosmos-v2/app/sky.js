@@ -1,6 +1,7 @@
 // COS-V2-19: the sky seen from another star, the calculations. Pure (no DOM, no three.js, no request). The magnitudes, the look and the ways of writing are those
 // of v1 (src/cosmos/cosmos-sky-view.js), imported and not changed. NOT DEPLOYED. Directions and places: galactic axes, pc, the Sun at 0.
 import { SKY_VIEW, apparentMagnitude, formatMagnitude } from '../../cosmos/cosmos-sky-view.js';
+import { EYE } from '../engine/light.js';
 import { axesOf } from './constellations.js';
 
 export const SKY_DATA_FORMAT = 'luminomorphism.cosmos-v2-sky-from/1';
@@ -8,8 +9,8 @@ export const SKY_DATA_FORMAT = 'luminomorphism.cosmos-v2-sky-from/1';
 export const MOST_ERROR = 0.2;
 /** From this error of the distance of the host on, the panel warns. */
 export const HOST_ERROR = 0.05;
-/** The faintest magnitude seen with the naked eye. */
-export const NAKED_EYE = 6.5;
+/** The faintest magnitude seen with the naked eye under a dark sky (light.js EYE: whose limit it is). */
+export const NAKED_EYE = EYE.full;
 /** The distance the words about the Milky Way take as an example (pc). */
 export const EXAMPLE_PC = 500;
 /** On the slider, the Sun and the host go out between these magnitudes as the camera comes to them: from beside a star its light would be all there is to see. */
@@ -82,6 +83,16 @@ export const besidePc = (pc, error) => clamp(3 * Math.SQRT2 * pc * error, 1e-3, 
 /** The brightest a star can be, seen from `at`, when it is in the cube (center, half) and no brighter than absG; -Infinity when the place is in the cube. */
 export function cubeBound(at, center, half, absG) { const d = Math.hypot(...at.map((v, i) => Math.max(0, Math.abs(v - center[i]) - half))); return d > 0 ? apparentMagnitude(absG, d) : -Infinity; }
 
+// ---- COS-V2-20: "As the eye sees it".
+/** What the label says: exactly what was done to the picture. count: the stars above the limit there, or null while they are counted. */
+export function eyeWords(on, count = null) {
+  if (!on) return 'Every star with the light worked out for it, also the ones too faint for the eye.'; const many = count === null ? '' : ` ${count.toLocaleString('en-US')} stars are brighter than that here.`;
+  return `As the eye sees it, under a dark sky: stars brighter than magnitude ${EYE.full} keep the light worked out for them, fainter ones fade out and are gone at ${EYE.gone}; the glow of the Milky Way ×${EYE.background}, the exposure ${String(EYE.ev).replace('-', '−')} EV.${many}`;
+}
+/** The same view in "More": whose limit, and what G is not. */
+export const EYE_NOTES = Object.freeze([`The limit of ${EYE.full} is that of the Bright Star Catalogue (Hoffleit & Warren 1991), the list of the stars the naked eye sees under a dark sky; under the lights of a town it is far lower, and eyes differ.`,
+  'The magnitudes here are G, those of Gaia, not V, the ones the eye goes by. For most stars the two are close; a red star is brighter in G than the eye sees it, by a magnitude or more for the reddest.', `The glow ×${EYE.background} is the light of the stars not drawn one by one. The exposure follows the sky by itself and would make up for that; so it is kept ${-EYE.ev} EV lower.`]);
+
 // ---- The words of the panel.
 const n0 = (v) => Math.round(v).toLocaleString('en-US'); export const pcOf = (d) => `${d < 10 ? d.toFixed(2) : d < 100 ? d.toFixed(1) : n0(d)} pc`; const degrees = (d) => `${d < 1 ? d.toFixed(2) : d.toFixed(1)}°`; const listed = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
 /** How far, at most, something EXAMPLE_PC away stands from where the Sun has it, for a place d pc from the Sun (degrees; null: the place is farther than that). */
@@ -94,7 +105,7 @@ export function skyWords({ host, u = 1, sunG = null, sunIn = null, placed, stay,
   const out = []; const here = !host ? 'the Sun' : u >= 1 ? host.name : u <= 0 ? 'the Sun' : `a place ${pcOf(host.distPc * u)} from the Sun, on the way to ${host.name}`; const d = host ? host.distPc * u : 0;
   out.push({ text: `The sky as seen from space, ${host && u > 0 && u < 1 ? 'from' : 'beside'} ${here}. No planets, landscapes or atmosphere are shown: we have no data for them.`, tone: 'lead' });
   if (host && host.error > HOST_ERROR) out.push({ text: `The distance of ${host.name} is known only to ${errorWords(host.error)}: the sky from there is uncertain.`, tone: 'warn' });
-  if (sunG !== null) out.push({ text: `The Sun is a star of magnitude G ${formatMagnitude(sunG)} from here${sunIn && sunG < NAKED_EYE ? `, in our constellation ${sunIn}` : ''}${sunG >= NAKED_EYE ? ': too faint for the naked eye' : ''}.` });
+  if (sunG !== null) out.push({ text: `The Sun is a star of magnitude G ${formatMagnitude(sunG)} from here${sunIn && sunG < NAKED_EYE ? `, in our constellation ${sunIn}` : ''}${sunG >= NAKED_EYE ? ': too faint to be seen with the naked eye. It is only marked' : ''}.` });
   out.push({ text: `${n0(placed)} bright stars beyond the depths switched on stand at their distance. ${n0(stay)} stay where the Earth sees them: their distance is not known well enough.` });
   if (d > 0) out.push({ text: `Stars fainter than G ${NAKED_EYE} beyond ${depthPc} pc also stay where the Earth sees them.`, tone: 'note' });
   if (host && u >= 1) out.push({ text: `Nothing closer than ${Number(besidePc(d, host.error).toPrecision(1))} pc to ${host.name} is drawn: distances are not known that finely.`, tone: 'note' });

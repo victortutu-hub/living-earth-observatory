@@ -63,6 +63,26 @@ From Vega, Lyra is without Vega itself: the other stars lie far behind it.
 
 "Stars with planets" keeps their light and dims the rest ten times, with the factor written, as for the constellations. 1,085 stars within 100 pc with 1,608 planets, from the [NASA Exoplanet Archive](https://exoplanetarchive.ipac.caltech.edu/) (table `pscomppars`), list of 20 December 2026. The archive has 1,101 such hosts; those left out have no star in the page. "Confirmed" means only that the archive lists it so; 35 planets it marks as controversial, and the page says it. The list has a search and two orders, by distance and by the number of planets. Nothing is said of life or of planets like the Earth.
 
+## As the eye sees it (COS-V2-20)
+
+On by default each time a sky is opened, with a button to switch it off. Stars brighter than magnitude 6.5 there keep the light worked out for them; fainter ones fade out and are gone at 7. The glow of the Milky Way, and the summed light of the stars not drawn one by one, is ×0.2, and the exposure 1.5 EV lower, since the automatic one would bring that glow back. The label says all of it.
+
+6.5 is the limit of the [Bright Star Catalogue](https://cdsarc.cds.unistra.fr/viz-bin/cat/V/50) (Hoffleit & Warren 1991), under a dark sky. The magnitudes here are G and not V: a red star is brighter in G than to the eye, so there are more stars here than the roughly 9,100 of that catalogue.
+
+| From | Stars brighter than 6.5 |
+| --- | --- |
+| Earth | 11,888 |
+| Rigil Kentaurus | 11,849 |
+| Vega | 11,638 |
+| Canopus | 8,263 (too few: see Limits) |
+
+The Sun stays marked under the limit (from Canopus, G 9.6), and the panel then says that the naked eye would not see it.
+
+## Names, and the brightest stars (COS-V2-20)
+
+- `app/names.js` writes every designation in full ("mu. Her Aa" is Mu Herculis A, "eps Eri" Epsilon Eridani) and reads every way of typing one ("Alpha Centauri", "Alpha Cen", "α Cen"), by one rule for all of them.
+- The level set keeps M_G in one byte, from −5 on, so Canopus was drawn 0.53 mag too faint and two more stars 0.11 and 0.15. The index now has the exact M_G of the 50 stars that are of G under 2 or more luminous than the byte can say (`tools/cosmos-v2/bright-mag.mjs`). Against the published G: at most 0.525 mag off before, 0.000005 after. The packs are unchanged.
+
 ## Speed and weight
 
 With the screen (60 Hz, 1920 × 1080), as a visitor has it: the flight, the slider, turning, and both with the lines of all the constellations, for Proxima and Vega: median 16.7 ms, 95 % within 16.8 ms (17.0 on the slider with the lines, Vega), which is the interval of the screen itself. One to three frames missed in a flight and in the first run of the slider (33 to 67 ms). WebGL2: the same, up to six frames missed on the slider.
@@ -77,7 +97,7 @@ The start is as before: 10.01 MB in 105 requests. The data (278 kB) and the modu
 
 ## Limits
 
-- **Canopus is drawn too faint, 0.53 mag, in every view of the page.** The level set keeps M_G in one byte, from −5 on, and Canopus has −5.53. Two more stars lose 0.11 and 0.15 mag. The list has the true value (from the Earth G −0.6). This is older than this lot; correcting it means changing the format of the level set or a list of exceptions.
+- From a star far from the Sun the count of the stars the eye would see is too low: those beyond the depths and fainter than 6.5 from the Earth are not at their distance, though some would be brighter there.
 - On WebGL2 the dust is that of the line from the Sun; the panel says so.
 - Bright stars beyond the depths keep the dust of the line from the Sun, on WebGPU too.
 - The motion of the stars is not followed: the places are those of the catalogues.

@@ -3,8 +3,9 @@
 import { createDataFiles } from './data-files.js';
 import { ease } from './opening.js';
 import { distanceOf } from '../engine/star-raw.js';
-import { createStarSearch, plain } from '../../cosmos/cosmos-names.js';
-import { CONSTELLATIONS_FORMAT, DIM_FACTOR, PROPOSED, absGAt, depthPath, disagreeing, distanceWords, exitOf, factorWords, figureOf, middleOnScreen, onScreen, levelled, figureWords, freeArea, labelOrder, movedPoints, nameEntry, placeNames, poseBetween, rawOf, segmentOnScreen, tiltedOrbit } from './constellations.js';
+import { plain } from '../../cosmos/cosmos-names.js';
+import { createNameSearch, theOne } from './names.js';
+import { CONSTELLATIONS_FORMAT, DIM_FACTOR, PROPOSED, absGAt, depthPath, disagreeing, distanceWords, exitOf, factorWords, figureOf, middleOnScreen, onScreen, levelled, figureWords, freeArea, labelOrder, writtenName, movedPoints, nameEntry, placeNames, poseBetween, rawOf, segmentOnScreen, tiltedOrbit } from './constellations.js';
 
 export const DEPTH_MS = 7000; export const EARTH_MS = 3500; const COME_S = 0.9; const CATCH_MS = 700; const AMBER = '255, 210, 122'; const INK = '238, 241, 255';
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
@@ -137,9 +138,9 @@ export function createConstellationMode(app) {
     hit(vp, x, y, width, height, px = 12) { if (!cur) return null; let best = null; for (const s of cur.fig.stars) { const p = segmentOnScreen(vp, s.at, s.at, width, height); if (!p) continue; const d = Math.hypot(p[0] - x, p[1] - y); if (d <= px && (!best || d < best.d)) best = { i: s.i, d }; } return best?.i ?? null; },
     /** Where star i is drawn now: at its place while its figure is open, else null (in the background, at infinity). */
     placeOf: (i) => (shift.fig && shift.fig === cur?.fig ? cur.fig.stars.find((s) => s.i === i) ?? null : null),
-    find(words) { search ??= createStarSearch(data.stars.map((s, i) => nameEntry(s, i))); return search(words, 8).map((x) => ({ ...x, star: x.i, k: data.stars[x.i].k })); }, star: (i) => data.stars[i], entry, byK, levelled, tilted: tiltedOrbit, directionOf: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].dir,
-    /** The star with exactly this name, or null. */
-    named(words) { const x = plain(words) ? this.find(words)[0] : null; return x?.rank === 0 ? x.star : null; }, data: () => data, figureOf: (i) => data.constellations.find((c) => c.lines.some((l) => l.includes(i))),
+    star: (i) => data.stars[i], entry, byK, levelled, tilted: tiltedOrbit, directionOf: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].dir,
+    /** The star this name says (names.js theOne), or null. */
+    named(words) { search ??= createNameSearch(data.stars.map((s, i) => ({ i, g: s.g, title: writtenName(s), names: [s.name, ...s.also, ...(s.hip ? [`HIP ${s.hip}`] : [])] }))); return theOne(search, words)?.i ?? null; }, data: () => data, figureOf: (i) => data.constellations.find((c) => c.lines.some((l) => l.includes(i))),
     state: () => (cur ? { abbr: cur.fig.abbr, u: cur.u, onPath: cur.onPath, share: shift.share, moved: taken?.size ?? 0, stars: cur.fig.stars.length, outside: cur.fig.outside.map((s) => s.name), dim: { on: dimOn, factor: 1 / app.r.figureKeep, words: dimText.textContent }, ...drawn } : null), slide(u) { slider.value = String(1000 * u); slider.dispatchEvent(new Event('input')); }, path: () => cur?.path ?? null,
   };
 }
