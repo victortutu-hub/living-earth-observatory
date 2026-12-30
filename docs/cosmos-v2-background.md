@@ -131,6 +131,8 @@ of 786,432, and the light missing is 6·10^-8 of the sky.
 
 **COS-V2-18.** The level set changed (6,211,715 stars: 6,047,355 faint, 164,273 bright points, 84 not from Gaia, 3 without G) and the sums were made again. The light of the stars taken out is back in their cells. For each of the 8 sets of depths the whole light seen from the Sun is that of before within 0.003 %.
 
+**COS-V2-19.** The 54 marked stars that had stayed are out too (6,211,663 stars) and the sums were made again. An error since COS-V2-11 was found and corrected: three stars of the page without a G magnitude (Mira, mu Ori B, gam02 Leo) stood in the background as points of G 0, three false bright stars. They held 0.54 % of the total. It is now 9.8622·10^12 e-/s, an integrated G = −6.86, 49.2 % of it in the points; the numbers above are those of before.
+
 ## Drawing
 
 - The faint cells: a galactic equirectangular texture 2048×1024 (RGBA half float, linear filtering), on a sphere around the camera,

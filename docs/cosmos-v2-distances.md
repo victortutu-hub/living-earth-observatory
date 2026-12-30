@@ -56,7 +56,7 @@ By depth, the middle differences:
 | 200–300 pc | 0 | 50,149 | 3,866,294 | 131,581 | 119,588 |
 | beyond 300 pc | 0 | 0 | 174,760 | — | — |
 
-With the 87 stars not from Gaia: **310,820 / 1,838,391 / 4,062,504, together 6,211,715** (before 312,503 / 1,871,961 / 4,167,612, together 6,352,076). None of the stars that came in or left has a name, planets, or a place in a constellation; the 131,581 that left had 9 of the Gaia Catalogue of Nearby Stars (parallax about 3.4 mas now).
+With the 87 stars not from Gaia: **310,820 / 1,838,391 / 4,062,504, together 6,211,715** (before 312,503 / 1,871,961 / 4,167,612, together 6,352,076). COS-V2-19 took out the 52 marked ones that were still drawn: 310,818 / 1,838,355 / 4,062,490, together 6,211,663, and `check-links.mjs` found again every link on the same star. None of the stars that came in or left has a name, planets, or a place in a constellation; the 131,581 that left had 9 of the Gaia Catalogue of Nearby Stars (parallax about 3.4 mas now).
 
 The rules of the selection (parallax at least 5 times its error) are still read on the published parallax. The candidates between 3.2 and 3.333 mas were asked from the archive, so that those the correction brings inside 300 pc are not missing.
 

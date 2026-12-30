@@ -148,6 +148,8 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   }
   /** COS-V2-13: loads star k whatever the view draws (a star asked for by its name). */
   async function loadStar(k) { let b = blocks.length - 1; while (blocks[b].first > k) b -= 1; await loader.ensure(new Map([[b, { stars: b === nearIndex ? index.blocks[b].count : k - blocks[b].first + 1, light: false }]])); }
+  /** COS-V2-19: the same for many stars at once, whatever holds their cubes now; nothing is asked for what is there. */
+  async function loadStars(ks) { const wants = new Map(); for (const k of ks) { let b = blocks.length - 1; while (blocks[b].first > k) b -= 1; const n = b === nearIndex ? index.blocks[b].count : k - blocks[b].first + 1; if (loadedOf(b) < n) wants.set(b, { stars: Math.max(n, wants.get(b)?.stars ?? 0), light: false }); } if (wants.size) await ensure(wants); }
   /** COS-V2-07: the Gaia DR4 source_id of star k, one range of 8 bytes of tiles-check.bin (only once ranges are known to work). */
   async function sourceIdOf(k) {
     if (app ? app.known() !== 'range' : loader.mode !== 'range') return null;
@@ -155,7 +157,9 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
     if (buf.byteLength !== 8) return null;
     const id = new DataView(buf).getBigInt64(0, true); return id === 0n ? null : id.toString();
   }
-  return { index, stars, r, loader, tierStars, show, ahead, aheadAll, loadStar, loadCubeOf, sourceIdOf, loadLight, readyFor, setTiers, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
+  /** COS-V2-19: how many of the first stars of cube b are there (all, for a cube that holds its stars of the only tier on). */
+  const loadedOf = (b) => (tierStars?.held.has(b) ? index.blocks[b].count : loader.have[b].stars);
+  return { index, stars, r, loader, tierStars, ensure, loadedOf, show, ahead, aheadAll, loadStar, loadStars, loadCubeOf, sourceIdOf, loadLight, readyFor, setTiers, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
 }
 /** COS-V2-15: the dust of the camera line before its grid has come: an empty grid of the same size (lod.js dust.pending). */
 export const emptyDust = () => ({ grid: makeGrid(GRID_SIZE, new Float32Array(GRID_SIZE ** 3), GRID_HALF), halfBits: new Uint16Array(GRID_SIZE ** 3), lut: null, steps: STEPS, pending: true });

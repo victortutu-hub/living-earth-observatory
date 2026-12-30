@@ -46,6 +46,7 @@ docs/*
 !docs/cosmos-v2-diagram.md
 !docs/cosmos-v2-doubtful-distances.md
 !docs/cosmos-v2-distances.md
+!docs/cosmos-v2-sky.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/
@@ -64,3 +65,4 @@ live-earth-data-v2_Claude.html
 solar-activity-reel.html
 galaxie-nivel2-praf-turbulent.html
 galaxie-nivel3-nbody-webgpu.html
+__pycache__/

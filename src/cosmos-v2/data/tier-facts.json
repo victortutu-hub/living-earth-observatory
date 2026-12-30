@@ -1,8 +1,8 @@
 {
  "format": "luminomorphism.cosmos-v2-tier-facts/2",
  "note": "COS-V2-13: the figures of the sheets \"About this depth\", written by tools/cosmos-v2/build-tier-facts.mjs from the data of the tiers; never edited by hand",
- "builtAt": "2026-12-30T04:42:25.996Z",
- "levelsBuiltAt": "2026-12-30T04:38:00.299Z",
+ "builtAt": "2026-12-30T07:37:27.294Z",
+ "levelsBuiltAt": "2026-12-30T06:08:41.040Z",
  "how": {
   "medianErrorPercent": "median of half the 68 % interval of the distance over the distance",
   "removed": "stars taken out for a doubtful distance (more likely false than true), by the distance their parallax would give",
@@ -17,50 +17,50 @@
   "frameMs": "median frame with this tier and the nearer ones on, the camera moving (measured)"
  },
  "measured": {
-  "at": "2026-12-30T04:41:39.544Z",
+  "at": "2026-12-30T07:27:59.544Z",
   "where": "a desktop computer (1920 × 1080)",
   "browser": "Edg/159.0.4402.78"
  },
  "starsBeyondTheTiers": 0,
- "removedBeyondTheTiers": 38981,
+ "removedBeyondTheTiers": 38983,
  "tiers": [
   {
    "pc": 100,
    "from": 0,
-   "stars": 310820,
-   "removed": 4280,
+   "stars": 310818,
+   "removed": 4282,
    "falseLeft": 270,
    "notJudged": 28851,
    "medianErrorPercent": 0.178,
-   "softPercent": 0.665,
+   "softPercent": 0.664,
    "velocityPercent": 62.3,
    "medianDustMag": 0.012,
    "faintestAbsG": 16,
    "megabytes": 3.42,
    "openMegabytes": 9,
-   "frameMs": 8.3
+   "frameMs": 7.3
   },
   {
    "pc": 200,
    "from": 100,
-   "stars": 1838391,
-   "removed": 43341,
+   "stars": 1838355,
+   "removed": 43377,
    "falseLeft": 10954,
    "notJudged": 126251,
    "medianErrorPercent": 0.693,
-   "softPercent": 7.38,
+   "softPercent": 7.37,
    "velocityPercent": 42,
    "medianDustMag": 0.025,
    "faintestAbsG": 14.5,
    "megabytes": 20.2,
    "openMegabytes": 37,
-   "frameMs": 11.3
+   "frameMs": 13.4
   },
   {
    "pc": 300,
    "from": 200,
-   "stars": 4062504,
-   "removed": 96938,
+   "stars": 4062490,
+   "removed": 96952,
    "falseLeft": 45728,
    "notJudged": 230667,
    "medianErrorPercent": 1.73,
@@ -70,7 +70,7 @@
    "faintestAbsG": 14,
    "megabytes": 44.7,
    "openMegabytes": 35,
-   "frameMs": 13.2
+   "frameMs": 16.6
   }
  ]
 }

@@ -98,19 +98,21 @@ async function main() {
 
   // ---- The 87 stars not from Gaia and their DR4 counterparts.
   const counterparts = []; const used = new Set(); const corrections = [];
-  const ng = index.nonGaia.map((e) => ({ e, cands: readRaw(`cone-${e.key.replace(/[^A-Za-z0-9]+/g, '_')}`).rows.map((r) => ({ id: r.source_id, g: num(r.phot_g_mean_mag), sep: num(r.sep), flux: num(r.phot_g_mean_flux), fbp: num(r.phot_bp_mean_flux) ?? 0, frp: num(r.phot_rp_mean_flux) ?? 0, parallax: num(r.parallax) })).filter((c) => c.g !== null && Math.abs(c.g - e.gMag) < CONE_DG).sort((a, b) => a.sep - b.sep) }));
+  const ng = index.nonGaia.map((e) => ({ e, cands: readRaw(`cone-${e.key.replace(/[^A-Za-z0-9]+/g, '_')}`).rows.map((r) => ({ id: r.source_id, g: num(r.phot_g_mean_mag), sep: num(r.sep), flux: num(r.phot_g_mean_flux), fbp: num(r.phot_bp_mean_flux) ?? 0, frp: num(r.phot_rp_mean_flux) ?? 0, parallax: num(r.parallax) })).filter((c) => c.g !== null && e.gMag !== null && Math.abs(c.g - e.gMag) < CONE_DG).sort((a, b) => a.sep - b.sep) }));
   ng.sort((a, b) => (a.cands[0]?.sep ?? 1e9) - (b.cands[0]?.sep ?? 1e9));
   // every DR4 source of the cone within COMPONENT_ARCSEC and of similar G is the star itself or one of its components (29 of the 87
   // have the light of their components together, cosmos-meta.json hipparcos.combinedLight; DR4 often has two components): all are
   // taken out, the star of the app stands for them (its G). The nearest-only rule left a second component counted twice.
   for (const { e, cands } of ng) {
     const taken = cands.filter((x) => x.sep < COMPONENT_ARCSEC && !used.has(x.id)); for (const c of taken) used.add(c.id);
-    const appFlux = fluxOfMag(e.gMag, zp.g); const removed = taken.reduce((s2, c) => s2 + c.flux, 0);
-    counterparts.push({ key: e.key, hip: e.hip ?? null, gApp: e.gMag, removed: taken.map((c) => ({ id: c.id, g: c.g, sep: Number(c.sep.toFixed(2)), parallax: c.parallax, bright: c.g < BRIGHT_G })), removedOverApp: removed / appFlux, candidates: cands.length });
+    const appFlux = e.gMag === null ? 0 : fluxOfMag(e.gMag, zp.g); const removed = taken.reduce((s2, c) => s2 + c.flux, 0);
+    counterparts.push({ key: e.key, hip: e.hip ?? null, gApp: e.gMag, removed: taken.map((c) => ({ id: c.id, g: c.g, sep: Number(c.sep.toFixed(2)), parallax: c.parallax, bright: c.g < BRIGHT_G })), removedOverApp: appFlux > 0 ? removed / appFlux : 0, candidates: cands.length });
     for (const c of taken) {
       const b = byId.get(c.id); if (b) { list.splice(list.indexOf(b), 1); byId.delete(c.id); }
       else { const h = cellOfSourceId(c.id, LEVEL); C.fg[h] -= c.flux; C.fbp[h] -= c.fbp; C.frp[h] -= c.frp; C.n[h] -= 1; C.ng[h] -= 1; sq[h] = Math.max(0, sq[h] - c.flux ** 2); corrections.push({ key: e.key, cell: h }); }
     }
+    // COS-V2-19: no magnitude known (3 of them: Mira, mu Ori B, gam02 Leo): no light. Before, the missing number became G 0: three bright stars that are not there
+    if (e.gMag === null) { counterparts.at(-1).noMagnitude = true; continue; }
     const nge = { id: null, key: e.key, ra: e.raJ2000, dec: e.decJ2000, g: e.gMag, flux: fluxOfMag(e.gMag, zp.g), fbp: 0, frp: 0, bpRp: null, bV: e.bV ?? null, tier: 255, source: SOURCE.nonGaia, cell: cellOfRaDec(NSIDE, e.raJ2000, e.decJ2000), block: e.block, index: e.index };
     list.push(nge);
   }

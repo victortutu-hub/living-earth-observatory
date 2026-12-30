@@ -40,7 +40,7 @@
 // order: checked by source_id), and stores the light of every cube twice: as observed, and with the dust taken away.
 // COS-V2-18: the distance of a star from Gaia is the statistical one (tools/cosmos-v2/distances.py, by source_id; relErr: half its 68 % interval over it), so
 // some stars leave the 300 pc and some of parallax 3.2 to 3.333 mas come in (tools/cosmos-v2/fetch-distances.mjs); the stars marked doubtful are taken out
-// (removed-ids.bin next to the tiles), except those held for the user. The rules of the selection above are read on the published parallax, as before. Check
+// (removed-ids.bin next to the tiles). The rules of the selection above are read on the published parallax, as before. Check
 // 3c: the stars of v1 that are marked doubtful are missing here, and only they.
 //
 // Usage:
@@ -59,7 +59,7 @@ import { PER_LEVEL, summariseBlock } from '../src/cosmos-v2/engine/lod-math.js';
 import { createCosmosData, relationTeff } from '../src/cosmos/cosmos-data.js';
 import { starColour } from '../src/cosmos/cosmos-colour.js';
 import { SAME_PLACE, compareIds, duplicateIds, hipLinks, identifierCounterparts, matchExtras, placeCounterparts, samePlace } from './cosmos-tiles-checks.mjs';
-import { HELD, readDistances } from './cosmos-v2/star-distances.mjs';
+import { readDistances } from './cosmos-v2/star-distances.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const SOURCE = path.join(ROOT, 'tmp', 'cos01', 'source');
@@ -352,6 +352,16 @@ export function readExtinction(dir = DUST_DIR, set = 'tiles') {
   return { meta, n, ids, col, flags: new Uint8Array(buf, at, n), flags2: new Uint8Array(buf, at + n, n) };
 }
 /**
+ * COS-V2-19: the output of extinction.py put in the order of `ids` when stars have only been taken out since: the dust of a star depends on its own place alone. A star it
+ * does not have is an error. The stars not from Gaia have no number: keys, their names in the two orders, must be the same.
+ */
+export function extinctionFor(ext, ids, keys = null) {
+  if (ext.n === ids.length && ext.ids.every((v, k) => v === ids[k])) return ext;
+  if (!keys || keys.was.length !== keys.now.length || keys.was.some((k, i) => k !== keys.now[i])) throw new Error('dust: the stars not from Gaia are not in the same order');
+  const at = new Map(); const none = []; ext.ids.forEach((v, k) => { if (v === 0n) none.push(k); else at.set(v, k); }); let z = 0; const from = Array.from(ids, (v) => { const k = v === 0n ? none[z++] : at.get(v); if (k === undefined) throw new Error(`dust: no value for ${v}: run extinction.py again`); return k; }); if (z !== none.length) throw new Error('dust: another number of stars not from Gaia');
+  const pick = (a) => { const o = new a.constructor(ids.length); from.forEach((k, i) => { o[i] = a[k]; }); return o; }; return { ...ext, n: ids.length, ids: pick(ext.ids), col: Object.fromEntries(Object.entries(ext.col).map(([c, a]) => [c, pick(a)])), flags: pick(ext.flags), flags2: pick(ext.flags2) };
+}
+/**
  * The two dust bytes of every star (engine/dust.js) from the output of extinction.py, in the order of `ids` (the build's own:
  * BigInt64, 0 for a star not from Gaia), which must be that of the extinction (checked). extra: |tangent - edge| + the colour range.
  */
@@ -461,7 +471,7 @@ function filesChecks(levels, links) {
   return { dir, checks: { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp(), removed: readRemoved(dir) }) } };
 }
 function writeLevels({ meta, bin, check, links, log, ids, doubtfulIds }) {
-  const dust = dustBytes(readExtinction(), ids);
+  const named = (list) => list.map((s) => s.key); const old = path.join(OUT, 'tiles.json'); const dust = dustBytes(extinctionFor(readExtinction(), ids, fs.existsSync(old) ? { was: named(JSON.parse(fs.readFileSync(old, 'utf8')).nonGaia), now: named(meta.nonGaia) } : null), ids);
   log(`dust: ${JSON.stringify(dust.counts)}; quantisation ${JSON.stringify(dust.quantisation)}`);
   const { index, packs } = toLevels(meta, bin, probeColours(readApp().meta), { dust });
   fs.mkdirSync(OUT_LEVELS, { recursive: true });
@@ -492,9 +502,9 @@ function build() {
   const D = readDistances(); if (!D.meta.statistical) throw new Error('the rule kept 1/parallax: this build is for the statistical distances'); const edge = selectEdge(D);
   const inner = selectInner(sources, gcns); const far = selectFar(); for (const s of far.stars) s.far = true;
   // COS-V2-18: the doubtful stars go first (not the ones the app drops as duplicates), those of the edge come in
-  const doubtful = new Set(); const held = []; const reliable = (s) => { const i = D.find(BigInt(s.id)); if (i < 0) throw new Error(`${s.id}: no distance`); s.row = i; if (D.doubtful[i] === 1 && HELD.has(D.ids[i])) held.push(s.id); if (!D.out(i)) return true; if (!app.dropped.has(s.id)) doubtful.add(s.id); return false; };
+  const doubtful = new Set(); const reliable = (s) => { const i = D.find(BigInt(s.id)); if (i < 0) throw new Error(`${s.id}: no distance`); s.row = i; if (!D.out(i)) return true; if (!app.dropped.has(s.id)) doubtful.add(s.id); return false; };
   inner.stars = inner.stars.filter(reliable); far.stars = far.stars.filter(reliable); const goneBefore = doubtful.size; for (const id of edge.doubtful) doubtful.add(id); for (const s of edge.stars) { s.row = D.find(BigInt(s.id)); s.far = true; far.stars.push(s); }
-  log(`taken out as doubtful: ${goneBefore}, and ${edge.doubtful.size} of the edge; held: ${held.length}; the edge brings ${edge.stars.length} (${JSON.stringify(edge.counts)})`);
+  log(`taken out as doubtful: ${goneBefore}, and ${edge.doubtful.size} of the edge; the edge brings ${edge.stars.length} (${JSON.stringify(edge.counts)})`);
   log(`tiles before the duplicates: ${inner.stars.length} within 100 pc, ${far.stars.length} at 100-300 pc`);
 
   // Duplicates 1: the pairs the app drops (its own choice).
@@ -557,7 +567,7 @@ function build() {
     format: TILES.format, note: 'COS-V2-03/04 probe data, not versioned, not used by any page. Galactic heliocentric axes, pc, as cosmos-data.js.',
     builtAt: new Date().toISOString(), tiles: { ...TILES, leafMax }, doubtful: DOUBTFUL, byte: BYTE, bytesPerStar: BYTES_PER_STAR, matrixIcrsToGalactic: GALACTIC_MATRIX,
     sources: { values: sourceNames, note: 'the source of a star not from Gaia (nonGaia[].source), as binary.flags.source of cosmos-meta.json; every other star is from Gaia DR4' },
-    counts: { stars: total, gaia: total - nonGaia.length, nonGaia: nonGaia.length, near: near.length, leafStarsBelowNearPc: leafBelowNear, leafStarsBelowNearPcAfterQuantisation: leafBelowNearDecoded, leaves: leaves.length, blocks: blocks.length, inner: inner.counts, innerRejected: inner.rejected, far: far.counts, edge: edge.counts, doubtfulOut: doubtful.size, doubtfulHeld: held.length, beyondByDistance: beyond, enteredByDistance: entered, maxLeaf: Math.max(...leaves.map((l) => l.stars.length)), depths: Object.fromEntries([...new Set(leaves.map((l) => l.depth))].sort((a, b) => a - b).map((d) => [d, leaves.filter((l) => l.depth === d).length])) },
+    counts: { stars: total, gaia: total - nonGaia.length, nonGaia: nonGaia.length, near: near.length, leafStarsBelowNearPc: leafBelowNear, leafStarsBelowNearPcAfterQuantisation: leafBelowNearDecoded, leaves: leaves.length, blocks: blocks.length, inner: inner.counts, innerRejected: inner.rejected, far: far.counts, edge: edge.counts, doubtfulOut: doubtful.size, beyondByDistance: beyond, enteredByDistance: entered, maxLeaf: Math.max(...leaves.map((l) => l.stars.length)), depths: Object.fromEntries([...new Set(leaves.map((l) => l.depth))].sort((a, b) => a - b).map((d) => [d, leaves.filter((l) => l.depth === d).length])) },
     duplicates: { droppedAsTheAppDoes: inner.stars.length - innerKept.length, droppedByTheSameRule: dedup.removed.length, pairKinds, sample: dedup.removed.slice(0, 20),
       gaiaCounterpartsOfTheNonGaia: found, droppedAsCounterparts: dropIds.size, counterpartsThatAreStarsOfTheApp: inAppToo,
       byPlace: { rule: `listed: Gaia stars of the tiles within ${SELECTION.brightMatch.arcsec} arcsec of a star not from Gaia (J2000; taken back by their proper motion when known; the stars at 100-300 pc have none in the raw answers); the same star (dropped): within ${SAME_PLACE.arcsec} arcsec and G within ${SAME_PLACE.maxDeltaG} mag (G < ${SAME_PLACE.brightG} when the star's G is unknown)`, listed: place } },
@@ -568,7 +578,7 @@ function build() {
   };
   const check = Buffer.alloc(total * 9); Buffer.from(ids.buffer).copy(check, 0); Buffer.from(passes.buffer).copy(check, total * 8);
   const doubtfulIds = Buffer.from(BigInt64Array.from([...doubtful].map(BigInt).sort((a, b) => (a < b ? -1 : 1))).buffer);
-  if (formatArg() === 'levels') { writeLevels({ meta, bin, check, links, log, ids, doubtfulIds }); return; } // COS-V2-06; format /2 in tmp/cos-v2-03 is left as it is
+  if (formatArg() === 'levels') { writeLevels({ meta, bin, check, links, log, ids, doubtfulIds }); if (!process.argv.includes('--planes')) return; } // COS-V2-06; format /2 in tmp/cos-v2-03 is left as it is, or (--planes) written too
   const marker = markerCheck(meta, ids, bin);
   const checks = { marker: { ...marker, decoded: undefined }, ...tileChecks({ ids, passes, nonGaia: marker.decoded, links, app: readApp(), removed: doubtful }) };
   meta.checks = checks;

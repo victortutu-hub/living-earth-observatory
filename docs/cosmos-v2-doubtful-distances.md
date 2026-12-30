@@ -57,7 +57,7 @@ Of 5,573,905 stars with a good distance and a BP−RP: |C*| over 5 sigma (correc
 
 The proposal of the survey was accepted: the marked stars are out of the depth, the diagram and every count; their light is back in the background, at their place in the sky.
 
-- **183,540 are out. 54 stay for now:** they are marked, but the Gaia Catalogue of Nearby Stars lists them. They wait for the owner's decision (`tools/cosmos-v2/doubtful-held.json`). 52 are drawn; the other two are beyond 300 pc by their statistical distance. GCNS used the parallaxes of DR3; those of DR4 put 46 of the 54 farther than 120 pc. None of the marked stars has a name, planets, or a place in a constellation. Two were in the data of v1 (4733794623013414272 and 4655400921430762880, without a name).
+- **All 183,594 are out.** 183,540 went in COS-V2-18. The other 54 are marked too, but the Gaia Catalogue of Nearby Stars lists them; the owner decided and COS-V2-19 took them out by the same rule (52 were drawn, two are beyond 300 pc by their statistical distance). GCNS used the parallaxes of DR3; those of DR4 put 46 of the 54 farther than 120 pc. None of the marked stars has a name, planets, or a place in a constellation. Two were in the data of v1 (4733794623013414272 and 4655400921430762880, without a name).
 - **They are still found by their Gaia number.** The panel says "Doubtful distance: more likely false than true", gives the measured parallax with its error, no distance and no "Fly to", and says that about a third of the marked stars may be good.
 - "About this depth" says how many were taken out, how many false ones are probably left, and how many cannot be judged.
 - **Uncertain colour:** the panel says so and gives no temperature as sure. The stars stay on the diagram, whose panel says how many they are.
@@ -77,10 +77,10 @@ GCNS again, for our stars with a parallax of 10 mas or more:
 
 | | Before | Now |
 | --- | --- | --- |
-| our stars | 312,416 | 306,332 |
-| in GCNS | 299,606 | 299,606 |
+| our stars | 312,416 | 306,328 |
+| in GCNS | 299,606 | 299,602 |
 | looked at by GCNS and left out | 1,190 | 708 |
 | of these, improbable (p < 0.38) | 687 | 205 |
 | not known to GCNS | 11,620 | 6,018 |
 
-No star of GCNS was lost (the 54 are held), and half of the stars GCNS does not have are gone.
+Four stars of GCNS with such a parallax went with the 54 (COS-V2-19), and half of the stars GCNS does not have are gone.

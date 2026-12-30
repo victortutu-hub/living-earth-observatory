@@ -49,7 +49,7 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, bVAt = (
     return { spectrum: await readOne('spectra', meta, n), meta, why: null };
   }
   // ---- COS-V2-14: the search. By name: v1's (cosmos-names.js), over its names and synonyms; by Gaia DR4 number: any star of the data.
-  let gaiaTop = null; let named = null;
+  let gaiaTop = null; let named = null; let byK = null;
   const topOf = () => { gaiaTop ??= (async () => { const meta = await get('gaia-index-json', new URL('gaia-index.json', urls.gaiaIndex), 'json'); if (meta.format !== GAIA_INDEX_FORMAT) throw new Error(`the list of the Gaia numbers: format ${meta.format}`); if (meta.levelsBuiltAt !== levelsBuiltAt) throw new Error('the list of the Gaia numbers was made for other data'); return { meta, top: new BigUint64Array(await get('gaia-index-top', new URL(meta.top, urls.gaiaIndex), 'arrayBuffer')) }; })(); gaiaTop.catch(() => { gaiaTop = null; }); return gaiaTop; };
   /** The star of a Gaia DR4 number (its k), or null: one small list read once, then one range of the large one. */
   async function kOfGaia(number) {
@@ -67,6 +67,10 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, bVAt = (
   }
   return {
     ready, doubtful,
+    /** COS-V2-19: the name of star k in the lists read, or null. */
+    async nameOf(k) { const { entries, kOf } = await ready(); byK ??= new Map([...kOf].map(([i, n]) => [n, entries.get(i)])); return byK.get(k)?.name ?? nameOfStar(k)?.name ?? null; },
+    /** COS-V2-19: the G magnitude of star k from the Earth as published (the level set keeps M_G in steps of 0.1 and none brighter than -5), or null. */
+    async magnitudeOf(k) { const { rawMeta } = await ready(); return readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)).g; },
     /** The star of the depth with this Gaia number (its k), or null. */
     async kOfGaia(number) { const k = await kOfGaia(number); return k !== null && await removedPlace(k) < 0 ? k : null; },
     /** The star taken out of the depth with this Gaia number: { removed: its place, number }, or null. */

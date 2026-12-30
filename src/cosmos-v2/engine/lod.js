@@ -126,6 +126,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const uSkyShare = uniform(1);
   // COS-V2-17: what the flight to the diagram takes out of the sky (diagram-stars.js; 1: nothing): uField everything that stays behind, uHanded the stars that leave (those within 100 pc, the Sun, the figure).
   const uField = uniform(1); const uHanded = uniform(1);
+  // COS-V2-19: the star the camera stands in (its number; NO_HOST: none) and the light it keeps: beside a star its light is all there would be to see.
+  const NO_HOST = 0xffffffff; const uHost = uniform(NO_HOST, 'uint'); const uHostKeep = uniform(1); const uHostAt = uniform(new THREE.Vector3()); const uHostNear = uniform(0); const hostKeep = (k, pos) => select(k.equal(uHost).or(length(pos.sub(uHostAt)).lessThan(uHostNear)), uHostKeep, float(1)); // uHostNear (pc): what stands closer to it goes with it, how far it is not being known
   const uFirst = uniform(0, 'uint').onObjectUpdate(({ object }) => object.userData.first ?? 0);
   const dustTex = dust ? dustTexture(dust.grid.n, dust.halfBits) : null;
   const maxSteps = dust?.steps;
@@ -144,7 +146,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   const makeStarMaterial = () => {
     const k = groups ? groups.k : instanceIndex.add(uFirst);
     const position = dustGpu ? dustGpu.positionNode(k) : groups ? groups.position : attribute('i_position', 'vec3');
-    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? groups.weight.mul(tierKeep(position)) : groups.weight).mul(uSkyShare), exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour, uDustShare) } : null });
+    if (groups) return fluxStarMaterial({ position, range: groups.range, colour: groups.colour, absG: groups.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? groups.weight.mul(tierKeep(position)) : groups.weight).mul(uSkyShare).mul(hostKeep(k, position)), exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour, uDustShare) } : null });
     const weight = shells ? select(whole, float(1), uFade).mul(tierKeep(position)) : select(whole, float(1), uFade);
     if (physical) return fluxStarMaterial({ position, range: attribute('i_range', 'vec2'), colour: attribute('i_colour', 'vec4'), absG: attribute('i_absG', 'float'), viewport: uViewport, dpr: uDpr, weight, exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(k, uDustOn, aColour) } : null });
     return streakMaterial({
@@ -312,7 +314,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   }
   /** COS-V2-16b: the weights of a few points: [[p, before, after]]. skyWhole: all of them are on their way to the GPU already (until the next image). */
   let skyWhole = false;
-  function setSkyWeights(list) { if (!skyStars || !list.length) return; const a = skyStars.weights; for (const [p, before, after] of list) { a.array[2 * p] = before; a.array[2 * p + 1] = after; if (!skyWhole) a.addUpdateRange(2 * p, 2); } a.needsUpdate = true; }
+  function setSkyWeights(list) { if (!skyStars || !list.length) return; const a = skyStars.weights; if (list.length > 512 && !skyWhole) { a.clearUpdateRanges(); skyWhole = true; } // COS-V2-19: thousands of them: written whole, once
+    for (const [p, before, after] of list) { a.array[2 * p] = before; a.array[2 * p + 1] = after; if (!skyWhole) a.addUpdateRange(2 * p, 2); } a.needsUpdate = true; }
 
   /**
    * COS-V2-16: the stars of an open constellation that were points of the background, drawn at their distance. list: [{ dir, at, stored (the M_G of the point in setSkyStars), absG (M_G at that distance, as
@@ -323,17 +326,27 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
    * WebGL2); prepareFigure() makes it before the first use, without holding the page. ks: the stars of the figure that are stars of the tiers. With setFigureKeep
    * (below 1) the stars of the figure are drawn a second time, alone, by the same materials, into the focus of hdr.js.
    */
-  const FIGURE_MOST = 64; let figure = null; let figureGpu = null; const uFigure = uniform(0); const focusScene = physical ? new THREE.Scene() : null;
+  const FIGURE_MOST = 64; const TIERS_MOST = 2048; let figure = null; let figureGpu = null; const uFigure = uniform(0); const focusScene = physical ? new THREE.Scene() : null;
+  const geometryOf = (n, sizes) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1; for (const [name, size] of Object.entries(sizes)) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size)); return g; };
+  const addMesh = (geometry, m, to) => { const mesh = new THREE.Mesh(geometry, m); mesh.frustumCulled = false; to.add(mesh); return mesh; };
+  /** The points that go from infinity to their place, `most` of them: their numbers and their material; share: a uniform, 0 at infinity, 1 at their place. */
+  function movedPoints(most, share) {
+    const g = geometryOf(2 * most, { f_at: 4, f_absG: 1, f_range: 2, f_colour: 4 }); g.getAttribute('f_absG').array.fill(99); const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
+    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(share), share).mul(uHanded), exposure: post.uExposure, store: post.uStore });
+    const put = (name, size, n, of) => { const a = g.getAttribute(name); for (let i = 0; i < 2 * n; i += 1) a.array.set(of(i % n, i < n), i * size); a.needsUpdate = true; };
+    return { geometry: g, material, set(list) {
+      const n = list.length; if (n > most) throw new Error(`more than ${most} stars that change place`); g.instanceCount = 2 * n;
+      put('f_at', 4, n, (i, far) => (far ? [...list[i].dir, 1] : [...list[i].at, 0])); put('f_absG', 1, n, (i, far) => [far ? list[i].stored : list[i].absG]); put('f_range', 2, n, (i, far) => (far ? [1, 1] : list[i].range)); put('f_colour', 4, n, (i, far) => [...list[i].colour, far ? 0 : 1]);
+    } };
+  }
   function makeFigure() {
-    if (figureGpu) return figureGpu; const geometryOf = (n, sizes) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1; for (const [name, size] of Object.entries(sizes)) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(n * size), size)); return g; };
-    const g = geometryOf(2 * FIGURE_MOST, { f_at: 4, f_absG: 1, f_range: 2, f_colour: 4 }); g.getAttribute('f_absG').array.fill(99); const at = attribute('f_at', 'vec4'); const inf = at.w.greaterThan(0.5);
-    const material = fluxStarMaterial({ position: select(inf, at.xyz.mul(SKY_STAR_PC).add(cameraPosition), at.xyz), range: attribute('f_range', 'vec2'), colour: attribute('f_colour', 'vec4'), absG: attribute('f_absG', 'float'), viewport: uViewport, dpr: uDpr, weight: select(inf, float(1).sub(uFigure), uFigure).mul(uHanded), exposure: post.uExposure, store: post.uStore });
-    const meshOf = (geometry, m, to) => { const mesh = new THREE.Mesh(geometry, m); mesh.frustumCulled = false; to.add(mesh); return mesh; }; const mesh = meshOf(g, material, scene); const own = meshOf(g, material, focusScene); let tiers = null;
+    if (figureGpu) return figureGpu; const { geometry: g, material, set } = movedPoints(FIGURE_MOST, uFigure);
+    const meshOf = addMesh; const mesh = meshOf(g, material, scene); const own = meshOf(g, material, focusScene); let tiers = null;
     if (groups) { // the stars of the tiers, found by their number, with the weight they have in the picture (tierWeights)
-      const t = geometryOf(FIGURE_MOST, { t_star: 2 }); const s = attribute('t_star', 'vec2'); const x = groups.at(uint(s.x)); const position = dustGpu ? dustGpu.positionNode(x.k) : x.position;
+      const t = geometryOf(TIERS_MOST, { t_star: 2 }); const s = attribute('t_star', 'vec2'); const x = groups.at(uint(s.x)); const position = dustGpu ? dustGpu.positionNode(x.k) : x.position;
       tiers = { list: [], geometry: t, mesh: meshOf(t, fluxStarMaterial({ position, range: x.range, colour: x.colour, absG: x.absG, viewport: uViewport, dpr: uDpr, weight: (shells ? s.y.mul(tierKeep(position)) : s.y).mul(uSkyShare), exposure: post.uExposure, store: post.uStore, dust: dustGpu ? { nodes: (aColour) => dustGpu.starNodes(x.k, uDustOn, aColour, uDustShare) } : null }), focusScene) };
     }
-    figureGpu = { geometry: g, mesh, own, tiers }; return figureGpu;
+    figureGpu = { geometry: g, set, mesh, own, tiers }; return figureGpu;
   }
   let figureReady = null;
   /** Everything a constellation is drawn with, made and compiled before the first is opened. */
@@ -346,14 +359,27 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   /** The weight each star of the figure has in the picture now: 1, the fade of its cube, or 0 (its light is in the summed light). */
   function tierWeights() {
     const { list, geometry } = figureGpu.tiers; const a = geometry.getAttribute('t_star'); let changed = false;
-    list.forEach(({ k, block }, i) => { const n = k - block.first; const w = !block.mesh.visible || n >= block.geometry.instanceCount ? 0 : n < block.mesh.userData.kFull ? 1 : block.mesh.userData.fade; if (a.array[2 * i + 1] !== Math.fround(w)) { a.array[2 * i + 1] = w; changed = true; } }); if (changed) a.needsUpdate = true;
+    list.forEach(({ k, block }, i) => { const n = k - block.first; const w = figure?.whole ? (n < block.loaded ? 1 : 0) : !block.mesh.visible || n >= block.geometry.instanceCount ? 0 : n < block.mesh.userData.kFull ? 1 : block.mesh.userData.fade; if (a.array[2 * i + 1] !== Math.fround(w)) { a.array[2 * i + 1] = w; changed = true; } }); if (changed) a.needsUpdate = true;
   }
-  function setFigureStars(list, ks = []) {
+  /** whole (COS-V2-19): the stars ks count whole even where part of them is in the summed light of their cube: what the dimming leaves of that sum and the star drawn alone add up to its light. */
+  function setFigureStars(list, ks = [], { whole = false } = {}) {
     if (!list?.length && !ks.length) { figure = null; if (figureGpu) { figureGpu.mesh.visible = false; figureGpu.own.visible = false; if (figureGpu.tiers) { figureGpu.tiers.list = []; figureGpu.tiers.mesh.visible = false; } } return; }
-    const n = list.length; if (n > FIGURE_MOST || ks.length > FIGURE_MOST) throw new Error(`a figure of more than ${FIGURE_MOST} stars`); const { geometry: g, mesh, own, tiers } = makeFigure(); g.instanceCount = 2 * n; mesh.visible = n > 0; own.visible = n > 0; figure = { mesh, n };
+    const n = list.length; if (n > FIGURE_MOST || ks.length > TIERS_MOST) throw new Error(`a figure of more than ${n > FIGURE_MOST ? FIGURE_MOST : TIERS_MOST} stars`); const { set, mesh, own, tiers } = makeFigure(); set(list); mesh.visible = n > 0; own.visible = n > 0; figure = { mesh, n, whole };
     if (tiers) { tiers.list = ks.map((k) => ({ k, block: blocks.find((b) => k >= b.first && k < b.first + b.count) })); tiers.geometry.instanceCount = ks.length; tiers.mesh.visible = ks.length > 0; const a = tiers.geometry.getAttribute('t_star'); ks.forEach((k, i) => { a.array[2 * i] = k; a.array[2 * i + 1] = 0; }); a.needsUpdate = true; }
-    const put = (name, size, of) => { const a = g.getAttribute(name); for (let i = 0; i < 2 * n; i += 1) a.array.set(of(list[i % n], i < n), i * size); a.needsUpdate = true; };
-    put('f_at', 4, (s, far) => (far ? [...s.dir, 1] : [...s.at, 0])); put('f_absG', 1, (s, far) => [far ? s.stored : s.absG]); put('f_range', 2, (s, far) => (far ? [1, 1] : s.range)); put('f_colour', 4, (s, far) => [...s.colour, far ? 0 : 1]);
+  }
+
+  /**
+   * COS-V2-19: the bright points of the background at their distance, for the sky seen from another star: as the stars of a figure, but thousands and without
+   * the second image. list: as in setFigureStars, or null. most: how many there may be, ever (the buffers are made once). prepareMoved(): compiled before the first use.
+   */
+  let moved = null; const uMoved = uniform(0);
+  function makeMoved(most) { if (!moved) { const p = movedPoints(most, uMoved); moved = { ...p, mesh: addMesh(p.geometry, p.material, scene), n: 0 }; moved.mesh.visible = false; } return moved; }
+  async function prepareMoved(most) { const m = makeMoved(most); if (m.ready) return; renderer.setRenderTarget(post.target); let done; m.mesh.visible = true; try { done = renderer.compileAsync(m.mesh, camera, scene); } finally { renderer.setRenderTarget(null); m.mesh.visible = m.n > 0; } await done; m.ready = true; }
+  function setMovedStars(list) { if (!moved) { if (!list?.length) return; throw new Error('prepareMoved first'); } moved.n = list?.length ?? 0; moved.mesh.visible = moved.n > 0; if (moved.n) moved.set(list); }
+  /** The extinction A_G to add to star k (as observed from the Sun) when it is seen from `at`, by the same integrals as the image; 0 where the camera's line is not drawn. */
+  function dustFrom(k, at) {
+    if (!dust || !dustOn || dustPending) return 0; const o = k * DUST_ATTR; const [x0, code, ag, e] = [0, 1, 2, 3].map((i) => starsRef.dustAttr[o + i]); if (!(code > 0)) return 0; const p = [0, 1, 2].map((i) => starsRef.position[3 * k + i]);
+    return correctedDust(ag, e, x0, integrateA0Path(dust.grid, at, p, maxSteps), integrateA0Path(dust.grid, SUN, p, maxSteps), code === 2 || code === 4, methodWeight(at)).ag - ag;
   }
 
   let blocks = []; let leaves = []; let near = null; let blobGeometry = null; let blobMesh = null; let blobArrays = null; let full = null;
@@ -660,7 +686,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
 
   // COS-V2-14: the Sun as a star: the light of its G magnitude at the camera, by the material of the stars, dimmed by the dust between the two (on
   // WebGPU; the grid's line, as the summed light). Not drawn within SUN_NEAR_PC of it: the camera of the Sun's own place is the eye, not a picture of it.
-  const SUN_NEAR_PC = 1e-3; let sunStar = null; const uSunWeight = uniform(0); const uSunAg = uniform(0); const uSunColour = uniform(new THREE.Vector3(1, 1, 1));
+  const SUN_NEAR_PC = 1e-3; let sunStar = null; let sunKeep = 1; /* COS-V2-19: on the way out from the Sun its light comes in */ const uSunWeight = uniform(0); const uSunAg = uniform(0); const uSunColour = uniform(new THREE.Vector3(1, 1, 1));
   function setSunStar({ absG, bpRp, colour }) {
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quadPos); g.setIndex(quadIndex); g.instanceCount = 1;
     const mesh = new THREE.Mesh(g, fluxStarMaterial({ position: vec3(0, 0, 0), range: vec2(1, 1), colour: vec4(uSunColour, 0), absG: float(absG).add(uSunAg), viewport: uViewport, dpr: uDpr, weight: uSunWeight.mul(uHanded), exposure: post.uExposure, store: post.uStore }));
@@ -668,7 +694,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   }
   /** The G magnitude of the Sun from the camera (with the dust between them), or null too near it. */
   function placeSun() {
-    if (!sunStar || !view) return; const d = Math.hypot(...view.position); uSunWeight.value = d < SUN_NEAR_PC ? 0 : 1; if (d < SUN_NEAR_PC) { sunStar.g = null; return; }
+    if (!sunStar || !view) return; const d = Math.hypot(...view.position); uSunWeight.value = d < SUN_NEAR_PC ? 0 : sunKeep; if (d < SUN_NEAR_PC) { sunStar.g = null; return; }
     const a0 = dust && dustOn && dustShare > 0 ? dustShare * integrateA0Path(dust.grid, view.position, SUN, maxSteps) : 0; const ag = agAt(sunStar.bpRp, a0, false); uSunAg.value = ag; let c = sunStar.colour;
     if (a0 > 0) { const from = colourAt(dust.lut, sunStar.bpRp); const to = colourAt(dust.lut, sunStar.bpRp + reddeningAt(sunStar.bpRp, a0, false)); c = c.map((v, i) => (from[i] > 0 ? (v * to[i]) / from[i] : v)); }
     uSunColour.value.set(...c); sunStar.g = sunStar.absG + 5 * Math.log10(d) - 5 + ag;
@@ -690,7 +716,7 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
   let starsOn = true; let presentOn = true;
   /** The stars of the tiers and their summed light drawn or not (for the checks: the background alone, the time without them). */
   function setStarsOn(on) { starsOn = on; }
-  function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...(groups ? [groupMesh] : blocks.map((b) => b.mesh)), blobMesh, sunStar?.mesh, figure?.mesh]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
+  function hideStars() { const kept = []; if (starsOn) return kept; for (const m of [...(groups ? [groupMesh] : blocks.map((b) => b.mesh)), blobMesh, sunStar?.mesh, figure?.mesh, moved?.n ? moved.mesh : null]) if (m?.visible) { kept.push(m); m.visible = false; } return kept; }
   /** The luminance of the image summed over its pixels / dpr^2: the flux drawn (light.js units); how many pixels are not finite. */
   async function hdrLight() {
     flushDust(true); drawHdr();
@@ -765,6 +791,8 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     plan,
     setSunStar,
     get sunMagnitude() { return sunStar?.g ?? null; },
+    /** COS-V2-19: the magnitude of the Sun seen from a place, by the same dust as the image; null beside it. */
+    sunFrom(at) { const d = Math.hypot(...at); if (!sunStar || d < SUN_NEAR_PC) return null; const a0 = dust && dustOn && dustShare > 0 ? dustShare * integrateA0Path(dust.grid, at, SUN, maxSteps) : 0; return sunStar.absG + 5 * Math.log10(d) - 5 + agAt(sunStar.bpRp, a0, false); },
     /** COS-V2-14: the parts of the cubes drawn now ({ first, count, kFull, fade }), for the count of the stars that appear at once. */
     get drawnParts() { return partsNow(); },
     /** COS-V2-14: the next choice computes its dust from the exact place of the camera, not from the last place within a quarter of a voxel. */
@@ -819,6 +847,10 @@ export async function createLodRenderer({ canvas, backend, dpr, width, height, d
     setFigureStars, setFigureShare(v) { uFigure.value = v; }, get figureStars() { return figure ? { n: figure.n, share: uFigure.value } : null; },
     /** COS-V2-15: 0 the first picture (setSkyMap which 0, the weights `before`, no star of the tiers), 1 the finished one. */
     setSkyShare(v) { uSkyShare.value = v; }, get skyShare() { return uSkyShare.value; },
+    // ---- COS-V2-19, the sky from another star
+    prepareMoved, setMovedStars, setMovedShare(v) { uMoved.value = v; }, get movedStars() { return moved?.n ? { n: moved.n, share: uMoved.value } : null; }, dustFrom,
+    /** The star the camera stands in (null: none) and the share of its light that is drawn; and of the Sun's. */
+    setHost(k, keep = 0, near = null) { uHost.value = k ?? NO_HOST; uHostNear.value = near?.pc ?? 0; if (near) uHostAt.value.set(...near.at); uHostKeep.value = k === null ? 1 : keep; }, get host() { return uHost.value === NO_HOST ? null : { k: uHost.value, keep: uHostKeep.value }; }, setSunKeep(v) { sunKeep = v; if (view) placeSun(); }, get sunKeep() { return sunKeep; },
     setLoaded, dustArrived, setDustShare, get dustPending() { return dustPending; }, get dustShare() { return dustShare; },
     setSkyOn(on) { uSkyOn.value = on ? 1 : 0; for (const m of [sky?.mesh, skyStars?.mesh]) if (m) m.visible = on; },
     /** COS-V2-17: what the flight to the diagram is drawn with (diagram-stars.js), and what of the sky stays behind. */

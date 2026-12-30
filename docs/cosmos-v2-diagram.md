@@ -16,11 +16,11 @@ Local only, not deployed. "Sort the stars by colour and brightness": the stars l
 
 | Depth | All | Measured | Computed | No colour | Too bright | No magnitude | Beyond the largest frame | Outside the first frame |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0–100 pc | 310,820 | 301,701 | 381 | 8,734 | 1 | 3 | 0 | 779 |
-| 100–200 pc | 1,838,391 | 1,781,145 | 77 | 57,160 | 0 | 0 | 9 | 3,032 |
-| 200–300 pc | 4,062,504 | 3,920,893 | 22 | 141,550 | 0 | 0 | 39 | 4,215 |
+| 0–100 pc | 310,818 | 301,700 | 381 | 8,733 | 1 | 3 | 0 | 778 |
+| 100–200 pc | 1,838,355 | 1,781,114 | 77 | 57,155 | 0 | 0 | 9 | 3,032 |
+| 200–300 pc | 4,062,490 | 3,920,879 | 22 | 141,550 | 0 | 0 | 39 | 4,215 |
 
-Counted again in COS-V2-18, with the [statistical distances](cosmos-v2-distances.md) and without the stars of [doubtful distance](cosmos-v2-doubtful-distances.md). An uncertain colour: 36,243, 242,194 and 617,244 of the stars shown; they stay, and the panel says how many they are.
+Counted again in COS-V2-19, with the [statistical distances](cosmos-v2-distances.md) and without the stars of [doubtful distance](cosmos-v2-doubtful-distances.md). An uncertain colour: 36,242, 242,165 and 617,233 of the stars shown; they stay, and the panel says how many they are.
 
 Within 100 pc every star is drawn by itself. Beyond, the stars are a density: how many of them, counted from all, fall in each small box (1,320 × 880), with the light that many stars would have. They fade out of the sky and appear at the end; only those within 100 pc fly.
 

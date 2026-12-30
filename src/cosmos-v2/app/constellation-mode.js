@@ -78,7 +78,7 @@ export function createConstellationMode(app) {
   /** Frame by frame; returns whether something still moves. */
   function frame(now, seconds) {
     let busy = false; const step = app.reduced() ? 1 : Math.min(0.05, seconds) / COME_S;
-    if (shift.fig !== shift.next) { if (shift.fig && shift.share > 0) setShare(Math.max(0, shift.share - step)); if (dark > 0) setDark(Math.max(0, dark - step)); if (!shift.fig || (shift.share === 0 && dark === 0)) swap(shift.next); busy = true; }
+    if (shift.fig !== shift.next) { if (shift.fig && shift.share > 0) setShare(Math.max(0, shift.share - step)); if (dark > 0) setDark(Math.max(0, dark - step)); if ((!shift.fig || (shift.share === 0 && dark === 0)) && (!shift.next || shift.fig || (app.free?.() ?? true))) swap(shift.next); busy = true; }
     else { if (shift.fig && shift.share < 1) { setShare(Math.min(1, shift.share + step)); busy = true; } const to = shift.fig && dimOn ? 1 : 0; if (dark !== to) { setDark(to ? Math.min(1, dark + step) : Math.max(0, dark - step)); busy = true; } }
     if (catching && cur) { const t = Math.min(1, (now - catching.t0) / CATCH_MS); app.toView(orbitOf(poseBetween(catching.from, cur.path.at(cur.u), ease(t)))); if (t >= 1) { catching = null; cur.onPath = true; } busy = true; } return busy;
   }
