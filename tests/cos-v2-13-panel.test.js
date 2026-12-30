@@ -67,7 +67,7 @@ describe('COS-V2-13 the bands', () => {
 
 describe('COS-V2-13 the records', () => {
   it('come back as written, a value not published as null', () => {
-    const v = new DataView(new ArrayBuffer(RAW_BYTES * 2)); const r = { ra: 217.38888872823364, dec: -62.67575450923386, parallax: 768.0238494578335, parallaxError: 0.5, g: 9.5, bpRp: null, rv: null, rvError: null, v1: 0, origin: 3 }; writeRaw(v, RAW_BYTES, r); expect(readRaw(v, RAW_BYTES)).toEqual(r); writeRaw(v, 0, { ...r, v1: null, origin: 0 }); expect(readRaw(v, 0)).toEqual({ ...r, v1: null, origin: 0 });
+    const v = new DataView(new ArrayBuffer(RAW_BYTES * 2)); const r = { ra: 217.38888872823364, dec: -62.67575450923386, parallax: 768.0238494578335, parallaxError: 0.5, g: 9.5, bpRp: null, rv: null, rvError: null, v1: 0, origin: 3, prior: null, colourUnsure: false, doubtful: false }; writeRaw(v, RAW_BYTES, r); expect(readRaw(v, RAW_BYTES)).toEqual(r); writeRaw(v, 0, { ...r, v1: null, origin: 0 }); expect(readRaw(v, 0)).toEqual({ ...r, v1: null, origin: 0 });
     const w = new DataView(new ArrayBuffer(V1_BYTES)); const q = { velocity: [1, -2, 3.5], speedError: null, teff: null, kind: 4, teffSource: 2, teffConflict: true }; writeV1(w, 0, q); expect(readV1(w)).toEqual(q);
   });
 });
@@ -94,7 +94,7 @@ describe.skipIf(!has)('COS-V2-13 on the local data', () => {
   it('Proxima: its values are those of the assets of v1, its spectrum is there, its encounter and its planets too', async () => {
     const k = await source.find('Proxima Centauri'); expect(k).toBe(await source.find('Gaia DR4 5853498713190525696')); const m = await source.model(k, { position: [1, 0, 0], distPc: 1, magnitudeKnown: true, dust: { ag: 0, flags: NO_FLAGS } }, '5853498713190525696');
     const names = json('assets/cosmos/cosmos-names.json'); const e = [...names.entries, ...names.supplement.entries].find((x) => (x.name === 'Proxima Centauri') || (x.aliases ?? []).includes('Proxima Centauri') || x.gaiaDr4 === '5853498713190525696'); expect(m.planets).toEqual(e.planets);
-    expect(m.bands.map((b) => b.certainty)).toEqual(['measured', 'measured', 'computed', 'computed', 'predicted', 'reported']); expect(m.spectrum.flux).toHaveLength(685); expect(m.distance.dist50).toBeCloseTo(1000 / m.raw.find((r) => r.key === 'parallax').value, 12);
+    expect(m.bands.map((b) => b.certainty)).toEqual(['measured', 'measured', 'computed', 'computed', 'predicted', 'reported']); expect(m.spectrum.flux).toHaveLength(685); const [p, bias] = ['parallax', 'parallax_bias'].map((key) => m.raw.find((r) => r.key === key).value); expect(m.distance.statistical).toBe(true); expect(m.distance.dist50).toBeCloseTo(1000 / (p - (bias ?? 0)), 5); // COS-V2-18: so sharp a parallax leaves only its bias to correct
   });
   it('a star that is not there is not found; the spectra asked and not published are counted', async () => { expect(await source.find('Nobody')).toBeNull(); const s = json('tmp/cos-v2-13/spectra-app/spectra.json'); expect(s.asked.length).toBeLessThanOrEqual(2500); expect(Object.keys(s.stars).length).toBe(s.count); expect(fs.statSync(at('tmp/cos-v2-13/spectra-app/spectra.bin')).size).toBe(s.count * s.recordBytes); });
 });

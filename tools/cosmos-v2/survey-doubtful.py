@@ -2,14 +2,15 @@
 The mirror test: no real star has a clearly negative parallax, so the sources with parallaxes just as large but negative, taken by the same filters, count the false ones among the positive.
 The limits of a criterion are set on the mirror and on the errors of the astrometry, never by the look of the diagram: half of the sky sets them, the other half checks them.
 Changes nothing of the page. Writes tmp/cos-v2-17b/survey/result.json and doubtful.u8 (of every star of the level set: 0 good, 1 doubtful distance, 255 not judged)."""
-import json, os, numpy as np
+import json, os, sys, numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import doubtful_model  # COS-V2-18: the criterion in one place
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); D = os.path.join(ROOT, 'tmp', 'cos-v2-17b', 'survey')
 info = json.load(open(os.path.join(D, 'survey.json')))
 def table(kind):
     c = info[kind]['columns']; a = np.fromfile(os.path.join(D, kind + '.f64')).reshape(-1, len(c)); return {k: a[:, i] for i, k in enumerate(c)}
 B = table('both'); X = table('dropped'); where = np.fromfile(os.path.join(D, 'stars.i32'), dtype=np.int32); gcns = np.fromfile(os.path.join(D, 'gcns.f64')).reshape(-1, 4)
 TIERS = [('0-100 pc', 10, 1e9), ('100-200 pc', 5, 10), ('200-300 pc', 1000 / 300, 5)]; GS = [0, 14, 16, 17, 18, 19, 19.5, 20, 20.5, 23]
-sigma_c = lambda g: 0.0059898 + 8.817481e-12 * g ** 7.618399  # Riello et al. 2021, eq. 18
+sigma_c = doubtful_model.sigma_c
 R = {}
 def out(*a): print(*a, flush=True)
 
@@ -45,11 +46,10 @@ for c in ['s5', 'gof', 'aen', 'ruwe', 'vp', 'mp', 'ha', 'hg', 'poe', 'cstar', 'b
 # ---- 4. A criterion. Its odds are fitted (logistic, squares and products) on half of the sky: negative against positive, from the quality of the astrometry alone (no colour, no M_G, no
 # distance, no place). Of the positive stars with the same quality, the share that is false is negative / positive = the odds. Doubtful: more likely false than true (odds over 0.5).
 half = (np.floor(B['source_id'] / 2 ** 47).astype(np.int64) % 2) == 0  # areas of 0.2 square degrees, one in two
-with np.errstate(divide='ignore', invalid='ignore'):
-    F = [np.log(np.clip(B['s5'], 0.01, 50)), np.log(np.clip(B['ruwe'], 0.5, 50)), np.log1p(np.clip(B['aen'], 0, 100)), np.sign(B['gof']) * np.log1p(np.abs(B['gof'])), np.log(np.clip(np.abs(B['poe']), 5, 1e3)), np.log(np.clip(B['vp'], 5, 200)), np.log1p(B['mp']), np.log(np.clip(B['ha'], 0.001, 10)), np.log1p(B['hg']), np.clip(g, 12, 21.5), np.abs(B['ecl_lat']) / 90]
-F = [np.where(np.isfinite(f), f, np.nanmedian(f)) for f in F]; use = mirror & (g >= 17) & np.isfinite(g)
+F = doubtful_model.raw_features(B); medians = [np.nanmedian(np.where(np.isfinite(f), f, np.nan)) for f in F]
+F = [np.where(np.isfinite(f), f, m) for f, m in zip(F, medians)]; use = mirror & (g >= 17) & np.isfinite(g)
 mean = [f[use].mean() for f in F]; dev = [f[use].std() for f in F]; Z = np.stack([((f - a) / d) for f, a, d in zip(F, mean, dev)], 1).astype(np.float32)
-def design(z): n = z.shape[1]; return np.concatenate([np.ones((len(z), 1), np.float32), z] + [z[:, [i]] * z[:, i:] for i in range(n)], 1).astype(np.float64)
+design = doubtful_model.design
 def fit(rows):
     y = neg[rows].astype(float); w = np.zeros(1 + Z.shape[1] + Z.shape[1] * (Z.shape[1] + 1) // 2)
     for step in range(25):
@@ -63,7 +63,7 @@ def odds(w, rows):
     o = np.zeros(len(rows));
     for a in range(0, len(rows), 200000): o[a:a + 200000] = np.exp(np.clip(design(Z[rows[a:a + 200000]]) @ w, -30, 30))
     return o
-rows = np.flatnonzero(use); a, b = rows[half[rows]], rows[~half[rows]]; wa, wb = fit(a), fit(b); O = np.zeros(len(g)); O[b] = odds(wa, b); O[a] = odds(wb, a)  # every star is judged by the fit of the other half
+rows = np.flatnonzero(use); a, b = rows[half[rows]], rows[~half[rows]]; wa, wb = fit(a), fit(b); doubtful_model.save(os.path.join(D, 'model.npz'), medians, mean, dev, wa, wb); O = np.zeros(len(g)); O[b] = odds(wa, b); O[a] = odds(wb, a)  # every star is judged by the fit of the other half
 O[~use] = np.nan; brighter = mirror & (g < 17); O[brighter] = 0
 out('calibration (odds: negative / positive as counted):', [(lo, hi, round(float((use & neg & (O >= lo) & (O < hi)).sum() / max(1, (use & ~neg & (O >= lo) & (O < hi)).sum())), 3)) for lo, hi in [(0, .01), (.01, .05), (.05, .1), (.1, .25), (.25, .5), (.5, .75), (.75, 1), (1, 2), (2, 1e9)]])
 gam = np.maximum(1, 10 ** (0.2 * (g - 18))); doubt = O > 0.5

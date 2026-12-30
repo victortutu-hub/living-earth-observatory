@@ -83,7 +83,7 @@ function main() {
     if (point === null) problems.push({ hr: s.hr, hip: s.hip, name: s.bscName, k: s.k, dr4: s.dr4, row: Boolean(row) });
     const m = hipRows.get(s.hip); const place = from ?? { ra: num(m.RAICRS), dec: num(m.DEICRS), g: null, bpRp: null, how: 'none' }; const x = xhip.get(s.hip); const names = designations(s.bscName); const iauName = iau.get(s.hip) ?? null;
     const relative = (p) => (p ? [p.parallax, p.error] : null); const other = s.used.source.startsWith('Gaia') ? relative(s.hipparcos) : relative(s.gaia);
-    return { hr: s.hr, hip: s.hip === null ? null : Number(s.hip), name: iauName ?? names[0] ?? `HR ${s.hr}`, iau: Boolean(iauName) || IAU_UNMARKED.includes(names[0]) ? 1 : 0, also: [...(iauName ? names : names.slice(1)), `HR ${s.hr}`], k: s.k, p: point, ra: place.ra, dec: place.dec, plx: s.used.parallax, e: Number(s.used.error.toPrecision(7)), src: src(s.used.source), g: place.g, how: place.how, bpRp: place.bpRp, bV: s.bV ?? null, v: s.v ?? s.vBsc,
+    return { hr: s.hr, hip: s.hip === null ? null : Number(s.hip), name: iauName ?? names[0] ?? `HR ${s.hr}`, iau: Boolean(iauName) || IAU_UNMARKED.includes(names[0]) ? 1 : 0, also: [...(iauName ? names : names.slice(1)), `HR ${s.hr}`], k: s.k, p: point, ra: place.ra, dec: place.dec, plx: s.used.parallax, e: Number(s.used.error.toPrecision(7)), ...(s.used.pr ? { pr: s.used.pr } : {}), src: src(s.used.source), g: place.g, how: place.how, bpRp: place.bpRp, bV: s.bV ?? null, v: s.v ?? s.vBsc,
       rv: x && num(x.RV) !== null ? [num(x.RV), num(x.e_RV)] : null, gaia: s.dr4 ?? null, other: other && s.sigma > 3 ? [...other, Number(s.sigma.toFixed(1))] : null, pair: s.pair ? 1 : 0 };
   });
   const at_ = new Map(stars.map((s, i) => [s.hr, i])); const abbrs = [...new Set(match.lines.map((l) => l.abbr))]; for (const a of abbrs) if (!NAMES[a]) throw new Error(`no name for ${a}`); if (abbrs.length !== 88 || Object.keys(NAMES).length !== 88) throw new Error('not 88 constellations');
@@ -94,7 +94,7 @@ function main() {
     const s = stars[i]; const full = byHr.get(s.hr); const x = xhip.get(String(s.hip)); const gaia = sources[s.src].startsWith('Gaia') && full.pm.gaia; const pm = gaia ? full.pm.gaia : full.pm.hipparcos;
     if (!pm || !x || num(x.RV) === null || !(num(x.e_RV) > 0)) return { hr: s.hr, name: s.name, i, together: null, why: !pm ? 'no proper motion in the sources used' : 'no radial velocity with an error in XHIP' };
     const v = { ra: s.ra, dec: s.dec, plx: s.plx, pmra: pm[0], pmdec: pm[2], rv: num(x.RV) }; const C = velocityCovariance(v, { plx: s.e, pmra: pm[1], pmdec: pm[3], rv: num(x.e_RV) }, M); const u = velocityOf(v, M); const g = againstGroup(u, C);
-    return { hr: s.hr, name: s.name, i, distPc: 1000 / s.plx, uvw: u, error: C.map((r, k) => Math.sqrt(r[k])), ...g, pmFrom: gaia ? 'Gaia DR4' : 'Hipparcos', rv: [num(x.RV), num(x.e_RV)], rvGaia: full.pm.rvGaia };
+    return { hr: s.hr, name: s.name, i, distPc: intervalOf(s).dist50, uvw: u, error: C.map((r, k) => Math.sqrt(r[k])), ...g, pmFrom: gaia ? 'Gaia DR4' : 'Hipparcos', rv: [num(x.RV), num(x.e_RV)], rvGaia: full.pm.rvGaia };
   });
   uma.moves = { source: UMA_GROUP.source, url: UMA_GROUP.url, together: moves.filter((m) => m.together).map((m) => m.i), apart: moves.filter((m) => m.together === false).map((m) => m.i), unknown: moves.filter((m) => m.together === null).map((m) => m.i) };
 

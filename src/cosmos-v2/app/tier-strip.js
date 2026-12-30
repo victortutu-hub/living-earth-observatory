@@ -5,7 +5,7 @@ import { TIERS_PC } from '../engine/tiers.js';
 /** On at the start: only the 100 pc tier. */
 export const DEFAULT_ON = Object.freeze(TIERS_PC.map((_, i) => i === 0));
 /** The tiers a narrow screen does not offer, and why (said by the button). */
-export const DESKTOP_ONLY = Object.freeze({ 2: 'With the 300 pc tier the set holds 6.35 million stars: too many for a phone, so it is offered on a desktop only.' });
+export const DESKTOP_ONLY = Object.freeze({ 2: 'The 300 pc tier adds millions of stars: too many for a phone, so it is offered on a desktop only.' });
 
 /** The buttons: { pc, label, on, available, note, reason }. */
 export function tierButtons(on, { narrow = false } = {}) {

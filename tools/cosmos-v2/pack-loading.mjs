@@ -47,7 +47,7 @@ wholeFile('flux-light.json', 'tmp/cos-v2-12/flux-light/flux-light.json'); wholeF
 wholeFile('star-raw.json', 'tmp/cos-v2-13/star-raw/star-raw.json'); wholeFile('spectra.json', 'tmp/cos-v2-13/spectra-app/spectra.json'); wholeFile('calspec.json', 'tmp/cos-v2-14/calspec-app/calspec.json');
 const gaiaIndex = JSON.parse(fs.readFileSync('tmp/cos-v2-14/gaia-index/gaia-index.json', 'utf8')); wholeFile('gaia-index.json', 'tmp/cos-v2-14/gaia-index/gaia-index.json'); wholeFile(gaiaIndex.top, `tmp/cos-v2-14/gaia-index/${gaiaIndex.top}`);
 const rawMeta = JSON.parse(fs.readFileSync('tmp/cos-v2-13/star-raw/star-raw.json', 'utf8'));
-await Promise.all([...index.packs.map((p) => ranged(p.file, `tmp/cos-v2-06/${p.file}`)), ranged('tiles-check.bin', 'tmp/cos-v2-06/tiles-check.bin'), ranged(rawMeta.file, `tmp/cos-v2-13/star-raw/${rawMeta.file}`), ranged(rawMeta.v1.file, `tmp/cos-v2-13/star-raw/${rawMeta.v1.file}`),
+await Promise.all([...index.packs.map((p) => ranged(p.file, `tmp/cos-v2-06/${p.file}`)), ranged('tiles-check.bin', 'tmp/cos-v2-06/tiles-check.bin'), ranged(rawMeta.file, `tmp/cos-v2-13/star-raw/${rawMeta.file}`), ranged(rawMeta.removed.file, `tmp/cos-v2-13/star-raw/${rawMeta.removed.file}`), ranged(rawMeta.v1.file, `tmp/cos-v2-13/star-raw/${rawMeta.v1.file}`),
   ranged('spectra.bin', 'tmp/cos-v2-13/spectra-app/spectra.bin'), ranged('calspec.bin', 'tmp/cos-v2-14/calspec-app/calspec.bin'), ranged(gaiaIndex.file, `tmp/cos-v2-14/gaia-index/${gaiaIndex.file}`)]);
 
 // ---- The dust grid: 8 bits, square root (docs/cosmos-dust-validation.md: the error in A_G of every encoding).

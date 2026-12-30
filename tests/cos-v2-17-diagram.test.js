@@ -1,4 +1,5 @@
 // COS-V2-17, parts 2 and 3: every star is on the diagram or counted among those missing; the Sun at its place; the ends of the flight exact; there and back the same way.
+import { distanceOf } from '../src/cosmos-v2/engine/star-raw.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,7 @@ describe('COS-V2-17 where a star stands', () => {
   });
   it('a colour is computed only where the published relation holds (-0.3 < V-I < 4)', () => { for (const v of [null, undefined, -0.3, 4, 4.7]) expect(computedBpRp(v)).toBe(null); expect(computedBpRp(-0.14)).toBeCloseTo(-0.197, 3); expect(computedBpRp(0)).toBeCloseTo(-0.0274, 4); expect(computedBpRp(1)).toBeGreaterThan(computedBpRp(0.5)); });
   it('the distance interval becomes a vertical one; with an error as large as the parallax it has no upper end', () => {
-    const h = heightInterval(5, 10, 1); expect(h.faint).toBeCloseTo(absGOf(5, 11), 12); expect(h.bright).toBeCloseTo(absGOf(5, 9), 12); expect(h.bright).toBeLessThan(0); expect(heightInterval(5, 10, 10).bright).toBe(null); expect(heightInterval(5, 10, null)).toBe(null);
+    const d = (parallax, parallaxError) => distanceOf({ parallax, parallaxError, prior: null }); const h = heightInterval(5, d(10, 1)); expect(h.faint).toBeCloseTo(absGOf(5, 1000 / 11), 12); expect(h.bright).toBeCloseTo(absGOf(5, 1000 / 9), 12); expect(h.bright).toBeLessThan(0); expect(heightInterval(5, d(10, 10)).bright).toBe(null); expect(heightInterval(5, d(10, null))).toBe(null);
   });
   it('the frame: a drag moves it by what it drags, the wheel keeps the place under the pointer, neither leaves the largest frame', () => {
     const r = { left: 0, top: 0, width: 700, height: 460 }; const f = movedFrame(firstFrame(), 100, 0, r); expect(f.x).toEqual([-2, 5]); const z = closerFrame(firstFrame(), 0.5, 200, 100, r); const [a, b] = [toData(200, 100, firstFrame(), r), toData(200, 100, z, r)]; expect(a.bpRp).toBeCloseTo(b.bpRp, 12); expect(a.absG).toBeCloseTo(b.absG, 12);
@@ -50,7 +51,7 @@ describe('COS-V2-17 the way there and back', () => {
 
 describe('COS-V2-17 the counts', () => {
   it('the words: shown and missing with every reason, one star in the singular', () => {
-    const c = sumCounts([{ total: 20, kinds: [10, 2, 5, 1, 2, 0], outside: 3 }]); expect(c.shown + c.missing).toBe(c.total); const w = countWords(c); expect(w.shown).toBe('12 of 20 stars are on it, 2 with a computed colour.'); expect(w.missing).toBe('8 are missing: 5 have no BP−RP colour we can use; 1 is too bright for Gaia’s colour and has no other we can convert; 2 have no brightness in the data.'); expect(w.outside).toContain('3 of them'); expect([depthsSaid([true, false, false]), depthsSaid([true, true, true]), depthsSaid([false, true, false])]).toEqual(['Within 100 pc', 'Within 300 pc', '100 to 200 pc']);
+    const c = sumCounts([{ total: 20, kinds: [10, 2, 5, 1, 2, 0], outside: 3, unsure: 0 }]); expect(c.shown + c.missing).toBe(c.total); const w = countWords(c); expect(w.shown).toBe('12 of 20 stars are on it, 2 with a computed colour.'); expect(w.missing).toBe('8 are missing: 5 have no BP−RP colour we can use; 1 is too bright for Gaia’s colour and has no other we can convert; 2 have no brightness in the data.'); expect(w.outside).toContain('3 of them'); expect([depthsSaid([true, false, false]), depthsSaid([true, true, true]), depthsSaid([false, true, false])]).toEqual(['Within 100 pc', 'Within 300 pc', '100 to 200 pc']);
   });
   it('a figure is said to be of rare stars only when most of its stars are', () => { const sorted = Float32Array.from({ length: 1000 }, (_, i) => i / 100); expect(rarityOf([-3, -2, -1], sorted)).toMatchObject({ stars: 3, rare: 3, median: -2 }); expect(rarityOf([4, 5, -1, 6], sorted)).toMatchObject({ rare: 1, median: 4.5 }); });
   it.runIf(has)('of the data: in every depth shown + missing = all its stars; the stars and the map hold exactly those shown', () => {

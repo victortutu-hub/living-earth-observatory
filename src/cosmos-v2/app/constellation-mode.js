@@ -2,8 +2,9 @@
 // for their place while a figure is open. The geometry is constellations.js. Loaded, with its data, when first used and never at the start. NOT DEPLOYED.
 import { createDataFiles } from './data-files.js';
 import { ease } from './opening.js';
+import { distanceOf } from '../engine/star-raw.js';
 import { createStarSearch, plain } from '../../cosmos/cosmos-names.js';
-import { CONSTELLATIONS_FORMAT, DIM_FACTOR, PROPOSED, absGAt, depthPath, disagreeing, distanceWords, exitOf, factorWords, figureOf, middleOnScreen, onScreen, levelled, figureWords, freeArea, labelOrder, movedPoints, nameEntry, placeNames, poseBetween, segmentOnScreen, tiltedOrbit } from './constellations.js';
+import { CONSTELLATIONS_FORMAT, DIM_FACTOR, PROPOSED, absGAt, depthPath, disagreeing, distanceWords, exitOf, factorWords, figureOf, middleOnScreen, onScreen, levelled, figureWords, freeArea, labelOrder, movedPoints, nameEntry, placeNames, poseBetween, rawOf, segmentOnScreen, tiltedOrbit } from './constellations.js';
 
 export const DEPTH_MS = 7000; export const EARTH_MS = 3500; const COME_S = 0.9; const CATCH_MS = 700; const AMBER = '255, 210, 122'; const INK = '238, 241, 255';
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
@@ -70,7 +71,7 @@ export function createConstellationMode(app) {
   /** weight: of every point of the background with the tiers on. Which points the figure takes, and their stars at their place. */
   function retake(weight) {
     if (!shift.fig) { if (taken) { taken = null; app.r.setFigureStars(null); } return; } const { dir, absG, colour } = app.points; const l = movedPoints(shift.fig, weight); taken = new Set(l.map((x) => x.p));
-    const ks = shift.fig.stars.filter((s) => s.star.k !== null).map((s) => s.star.k); app.r.setFigureStars(l.map(({ s, p }) => { const d = [dir[3 * p], dir[3 * p + 1], dir[3 * p + 2]]; const e = s.star.e / s.star.plx; if (Math.hypot(...d.map((v, i) => v - s.dir[i])) > 6e-5) throw new Error(`${s.name}: the background has another star there`); return { dir: d, at: d.map((v) => v * s.distPc), stored: absG[p], absG: absGAt(absG[p], s.distPc), range: [1 / (1 + e), e < 1 ? 1 / (1 - e) : 1], colour: [0, 1, 2].map((i) => colour[4 * p + i] / 255) }; }), ks);
+    const ks = shift.fig.stars.filter((s) => s.star.k !== null).map((s) => s.star.k); app.r.setFigureStars(l.map(({ s, p }) => { const d = [dir[3 * p], dir[3 * p + 1], dir[3 * p + 2]]; const { dist16, dist50, dist84, open } = s.interval; const range = s.star.pr ? [dist16 / dist50, dist84 / dist50] : [1 / (1 + s.star.e / s.star.plx), open ? 1 : 1 / (1 - s.star.e / s.star.plx)]; if (Math.hypot(...d.map((v, i) => v - s.dir[i])) > 6e-5) throw new Error(`${s.name}: the background has another star there`); return { dir: d, at: d.map((v) => v * s.distPc), stored: absG[p], absG: absGAt(absG[p], s.distPc), range, colour: [0, 1, 2].map((i) => colour[4 * p + i] / 255) }; }), ks);
   }
   const setShare = (v) => { shift.share = v; app.r.setFigureShare(ease(v)); };
   const swap = (fig) => { shift.fig = fig; setShare(0); app.putPoints(); if (!fig) leave(); };
@@ -124,7 +125,7 @@ export function createConstellationMode(app) {
     /** COS-V2-16b: the dimming on or off, as the button does it. */
     dim(on) { if (on !== dimOn) dimButton.click(); return on; },
     /** COS-V2-17: on the diagram nothing is dimmed: v 0 (the dimming as it is) to 1 (none). */
-    lift(v) { if (v === lifted) return; lifted = v; setDark(dark); }, starAt: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].at, valuesOf: (i) => { const s = data.stars[i]; return { g: s.g, bpRp: s.bpRp, parallax: s.plx, error: s.e, ag: null }; },
+    lift(v) { if (v === lifted) return; lifted = v; setDark(dark); }, starAt: (i) => figureOf(data, { lines: [[i]] }, app.matrix).stars[0].at, valuesOf: (i) => { const s = data.stars[i]; return { g: s.g, bpRp: s.bpRp, distance: distanceOf(rawOf(s)), ag: null }; },
     /** The colour a star of the figure has as a point of the sky (linear, 0..1), or null for one of the depths. */
     drawnColour: (s) => { const p = s.star.p?.[0]; return p === undefined || !app.points ? null : [0, 1, 2].map((i) => app.points.colour[4 * p + i] / 255); },
     /** COS-V2-17b: the M_G star s of the figure is drawn with at its place, when it is one of the points of the background; else null (the depths draw it). */

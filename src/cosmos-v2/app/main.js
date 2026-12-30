@@ -322,11 +322,11 @@ async function start() {
   // ---- COS-V2-13: the panel of a chosen star and the sheet of a depth.
   const hipBV = new Map((index.colourBV ?? []).map(([b, i, bV]) => [lv.stars.blocks[b].first + i, bV])); // COS-V2-17
   const source = createStarSource({ get, urls: DATA, levelsBuiltAt: index.builtAt, nonGaiaAt: picking.nonGaiaAt, bVAt: (k) => hipBV.get(k) ?? null, incompleteOf: picking.incompleteOf, matrix: index.matrixIcrsToGalactic, nameOfStar: (k) => { const i = figures?.byK(k) ?? -1; return i < 0 ? null : figures.entry(i); }, comparedOf: async (k) => { const [m, { comparedOf }] = await Promise.all([constellations(), import('./away-star.js')]); return comparedOf(m.data(), m.byK(k)); } });
-  const panel = createStarPanel({ onClose: () => { dirty = true; }, fly: { offered: () => (state.panel?.i === undefined ? flyOffer(state.panel?.k) : figureOffer(state.panel.i)), go: () => { hr?.leave(); const { k, i, name } = state.panel; panel.close(); if (i === undefined) flyToStar(k, name); else openFigure(figures.figureOf(i).abbr); } }, more: { label: 'See it in the diagram', offered: () => Boolean(state.chosenStar) && !hr?.on, go: () => { panel.close(); openDiagram(); } } }); let choice = 0;
+  const panel = createStarPanel({ onClose: () => { dirty = true; }, fly: { offered: () => (state.panel?.removed !== undefined ? null : state.panel?.i === undefined ? flyOffer(state.panel?.k) : figureOffer(state.panel.i)), go: () => { hr?.leave(); const { k, i, name } = state.panel; panel.close(); if (i === undefined) flyToStar(k, name); else openFigure(figures.figureOf(i).abbr); } }, more: { label: 'See it in the diagram', offered: () => Boolean(state.chosenStar) && !hr?.on, go: () => { panel.close(); openDiagram(); } } }); let choice = 0;
   async function chosen(c) {
     choice += 1; const mine = choice; state.chosenStar = null; if (!c) { panel.close(); hr?.changed(); dirty = true; return; } panel.open(); state.panel = null;
     try {
-      const model = await source.model(c.k, c.facts, c.sourceId); if (mine !== choice) return; state.panel = { k: c.k, name: model.name.text }; const v = (key) => model.raw.find((x) => x.key === key); state.chosenStar = { k: c.k, name: model.name.text, position: c.facts.position, values: { g: v('g')?.value ?? null, bpRp: v('bp_rp')?.value ?? null, parallax: v('parallax')?.value ?? null, error: v('parallax')?.error ?? null, ag: c.facts.dust?.ag ?? null } }; hr?.changed();
+      const model = await source.model(c.k, c.facts, c.sourceId); if (mine !== choice) return; state.panel = { k: c.k, name: model.name.text }; const v = (key) => model.raw.find((x) => x.key === key); state.chosenStar = { k: c.k, name: model.name.text, position: c.facts.position, values: { g: v('g')?.value ?? null, bpRp: v('bp_rp')?.value ?? null, distance: model.distance, ag: c.facts.dust?.ag ?? null } }; hr?.changed();
       dirty = true; if (panel.box.open) panel.show(model);
     } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${why(e)}.${e instanceof RangeRefused ? '' : ' Choose the star again to try once more.'}`); } }
   }
@@ -367,10 +367,15 @@ async function start() {
     await picking.choose(null); choice += 1; const mine = choice; panel.open(); state.panel = null;
     try { const { awayInput } = await import('./away-star.js'); const model = await source.away((common) => awayInput(figures.data(), i, common)); if (mine !== choice) return null; const dir = figures.directionOf(i); state.panel = { i, name: model.name.text }; state.chosenStar = { i, name: model.name.text, dir }; hr?.changed(); dirty = true; if (panel.box.open) panel.show(model); return state.panel; } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${why(e)}.`); } return null; }
   }
+  /** COS-V2-18: a star taken out of the depth (doubtful distance): what was measured. It has no place, so it is not marked in the sky, and there is no flight to it. */
+  async function chooseRemoved({ removed, number }) {
+    await picking.choose(null); choice += 1; const mine = choice; panel.open(); state.panel = null; state.chosenStar = null; hr?.changed();
+    try { const model = await source.doubtful(removed, number); if (mine !== choice) return null; state.panel = { removed, name: model.name.text }; dirty = true; if (panel.box.open) panel.show(model); return state.panel; } catch (e) { if (mine === choice) { state.panel = { error: e.message }; panel.fail(`Its values could not be read: ${why(e)}.`); } return null; }
+  }
   /** The search over the names of the page and those of the constellations, one list. */
   async function findStars(text) {
     const [here, m] = await Promise.all([source.search(text), constellations().catch((e) => { say(`WARNING: the constellations: ${e.message}`); return null; })]); if (!m) return here;
-    const known = new Set(here.map((x) => x.k)); const more = m.find(text).filter((x) => x.k === null || !known.has(x.k)); return [...here, ...more].sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, 8);
+    const known = new Set(here.map((x) => x.k).filter((k) => k !== null)); const more = m.find(text).filter((x) => x.k === null || !known.has(x.k)); return [...here, ...more].sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).slice(0, 8);
   }
   read(new URL('../data/tier-facts.json', import.meta.url), 'json').then((facts) => {
     sheet = createTierSheet({ facts, tiers: () => tierButtons(tierOn, { narrow }), toggle: switchTier, onToggle: (on) => { $('cv2About').setAttribute('aria-expanded', String(on)); boxesAt = -1e9; dirty = true; } }); $('cv2About').hidden = false;
@@ -476,7 +481,7 @@ async function start() {
   $('cv2GoTiers').addEventListener('click', async () => { journeys(false); try { await fly(await flightNamed('tiers')); } catch (e) { tell(`The flight could not start: ${why(e)}.`); } });
 
   // ---- COS-V2-14: the search. A pick opens the panel; the camera moves only by its button.
-  const search = createSearchBox({ root: $('cv2Search'), find: findStars, onToggle: () => { boxesAt = -1e9; }, pick: async (x) => { player.stop(); if (x.star !== undefined) { try { await chooseFigureStar(x.star); } catch (e) { tell(`${x.title} could not be loaded: ${why(e)}.`); } return; } status('Loading the star…'); try { await lv.loadStar(x.k); status(null); await picking.choose(x.k); } catch (e) { status(null); tell(`${x.title} could not be loaded: ${why(e)}.`); } } });
+  const search = createSearchBox({ root: $('cv2Search'), find: findStars, onToggle: () => { boxesAt = -1e9; }, pick: async (x) => { player.stop(); if (x.removed !== undefined) { await chooseRemoved(x); return; } if (x.star !== undefined) { try { await chooseFigureStar(x.star); } catch (e) { tell(`${x.title} could not be loaded: ${why(e)}.`); } return; } status('Loading the star…'); try { await lv.loadStar(x.k); status(null); await picking.choose(x.k); } catch (e) { status(null); tell(`${x.title} could not be loaded: ${why(e)}.`); } } });
 
   /**
    * COS-V2-14: the picture of the moment u of a flight, always the same: the levels at once, the dust from the exact place of the camera, every
@@ -589,7 +594,7 @@ async function start() {
   async function goToFigureStar(i) { const s = figures.star(i); if (s.k !== null) return goToStar(s.k); const d = figures.directionOf(i); place = 'free'; userMoved = true; flight = null; figures.close({ camera: false }); setOrbit({ az: Math.atan2(-d[1], -d[0]), el: Math.asin(-d[2]), dist: DIST_MIN, at: [0, 0, 0] }); moved(); showWhole(); await load(); return chooseFigureStar(i); }
   if (link.bad !== null) state.notes.push(`the view asked by the link is not one: ${link.bad}`);
   // COS-V2-15: the sky is drawn: a star that cannot be read is said in a short message, and the page goes on
-  if (link.kind === 'star') { try { const k = await source.find(link.star); const i = k === null ? (await constellations().catch(() => null))?.named(link.star) ?? null : null; if (i !== null) { await goToFigureStar(i); } else if (k === null) tell(`No star called “${link.star}” is in the data of this page.`); else await goToStar(k); } catch (e) { state.linkError = e.message; status(null); tell(`${link.star} could not be opened: its measured values could not be read (${why(e)}).`); } }
+  if (link.kind === 'star') { try { const k = await source.find(link.star); const i = k === null ? (await constellations().catch(() => null))?.named(link.star) ?? null : null; if (i !== null) { await goToFigureStar(i); } else if (k === null) { const gone = await source.removedOf(link.star); if (gone) await chooseRemoved(gone); else tell(`No star called “${link.star}” is in the data of this page.`); } else await goToStar(k); } catch (e) { state.linkError = e.message; status(null); tell(`${link.star} could not be opened: its measured values could not be read (${why(e)}).`); } }
   state.link = link.kind;
   if (askedFlight) { try { const f = await flightNamed(askedFlight, q.get('target') ?? undefined); const t = q.get('t'); if (t === null) fly(f); else state.filmed = await film(f, Math.min(1, Math.max(0, Number(t) || 0))); } catch (e) { tell(`The flight could not be shown: ${why(e)}.`); } }
 
@@ -709,7 +714,7 @@ async function start() {
     async pixels() { const was = paused; paused = true; try { r.render(); return await r.post.screen(); } finally { paused = was; dirty = true; } },
     // ---- COS-V2-13
     /** Goes to a star by its name, HIP or Gaia number and opens its panel; answers when the panel is filled. */
-    async star(text) { const k = await source.find(text); if (k === null) throw new Error(`no star ${text}`); await goToStar(k); for (let i = 0; i < 400 && !state.panel; i += 1) await new Promise((res) => { setTimeout(res, 50); }); return { k, ...state.panel }; },
+    async star(text) { const k = await source.find(text); const gone = k === null ? await source.removedOf(text) : null; if (k === null && !gone) throw new Error(`no star ${text}`); if (gone) await chooseRemoved(gone); else await goToStar(k); for (let i = 0; i < 400 && !state.panel; i += 1) await new Promise((res) => { setTimeout(res, 50); }); return { k, ...state.panel }; },
     panel: () => (panel.model ? { name: panel.model.name, bands: panel.model.bands.map(({ spectrum, ...b }) => ({ ...b, measured: Boolean(spectrum) })), raw: panel.model.raw, sources: panel.model.sources } : null), closePanel: () => panel.close(), showRaw: (on) => panel.showRaw(on),
     sheet: (i) => { if (i === null) sheet.close(); else sheet.open(i); return sheet.openAt; }, opening: () => ({ steps: state.opening, orbit: { ...orbit }, place, link: state.link, fovDeg: lens().fovDeg }),
     /** COS-V2-15: one flight as a visitor starts it, its time multiplied by `speed`; after stopAfter ms it is stopped ('stop') or taken over ('drag'). Answers how it closed, or 'stuck' when it did not in time. */

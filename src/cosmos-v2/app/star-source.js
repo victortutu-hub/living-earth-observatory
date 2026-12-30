@@ -1,7 +1,7 @@
 // COS-V2-13: brings what the panel of a star needs, when a star is chosen and not before: the published values of the star (one record,
 // by a range of bytes), its velocity and Gaia temperature (one record, within 100 pc), its measured spectrum (one record, for the stars that
 // have one) and, once, the names and planets of v1. Through the shared request runtime. NOT DEPLOYED.
-import { RAW_BYTES, STAR_RAW_FORMAT, STAR_V1_FORMAT, V1_BYTES, readRaw, readV1 } from '../engine/star-raw.js';
+import { RAW_BYTES, STAR_RAW_FORMAT, STAR_V1_FORMAT, V1_BYTES, distanceOf, readRaw, readV1 } from '../engine/star-raw.js';
 import { SPECTRA_FORMAT, readSpectrum } from '../engine/spectrum.js';
 import { createStarSearch, plain } from '../../cosmos/cosmos-names.js';
 import { encounterOf, starModel } from './star-bands.js';
@@ -57,13 +57,25 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, bVAt = (
     const first = (a - 1) * meta.every; const n = Math.min(meta.every, meta.count - first); const v = new DataView(await record('gaia-index', new URL(meta.file, urls.gaiaIndex), first * meta.recordBytes, n * meta.recordBytes));
     let lo = 0; let hi = n - 1; while (lo <= hi) { const m = (lo + hi) >> 1; const x = v.getBigUint64(m * meta.recordBytes, true); if (x === id) return v.getUint32(m * meta.recordBytes + 8, true); if (x < id) lo = m + 1; else hi = m - 1; } return null;
   }
+  /** COS-V2-18: a number of the list from removedFrom on is a star taken out of the depth (its place in removed.bin); -1: it is in the depth. */
+  const removedPlace = async (n) => { const { meta } = await topOf(); return n >= meta.removedFrom ? n - meta.removedFrom : -1; };
+  /** The input of the panel for star n of removed.bin: what was measured, and why it has no distance. */
+  async function doubtful(n, number) {
+    const { rawMeta, relations } = await ready(); const raw = readRaw(await record('star-removed', new URL(rawMeta.removed.file, urls.starRaw), n * RAW_BYTES, RAW_BYTES)); const why = 'Not worked out: it depends on the distance.';
+    return starModel({ doubtful: true, facts: { position: [0, 0, 0], distPc: 0, magnitudeKnown: raw.g !== null, dust: null }, raw, rawMeta, sourceId: number, entry: null, nonGaia: null, v1: null, spectrum: null, spectraMeta: null, missingSpectrum: 'this page holds the spectra of stars with a name or planets only', relations, encounters: [], escape: null, incomplete: null, today: today(), matrix, companion: null, sun: null,
+      away: { lightNotes: [], otherDistances: [], radial: null, dustWhy: why, planetsWhy: 'This page has planets only for its own stars within 100 pc, and this star is not one of them.', raw: { a_g: { source: `not computed; ${why}` } }, sources: [] } });
+  }
   return {
-    ready, kOfGaia,
+    ready, doubtful,
+    /** The star of the depth with this Gaia number (its k), or null. */
+    async kOfGaia(number) { const k = await kOfGaia(number); return k !== null && await removedPlace(k) < 0 ? k : null; },
+    /** The star taken out of the depth with this Gaia number: { removed: its place, number }, or null. */
+    async removedOf(text) { const number = urls.gaiaIndex ? gaiaNumberOf(text) : null; const k = number ? await kOfGaia(number) : null; const n = k === null ? -1 : await removedPlace(k); return n < 0 ? null : { removed: n, number }; },
     /** The stars for what was typed, nearest to the words first: [{ k, title, matched, rank, key }]. */
     async search(text, most = 8) {
       const { entries, kOf } = await ready(); named ??= createStarSearch([...entries.values()].filter((e) => kOf.has(e.i)));
       const found = named(text, most).map((x) => ({ k: kOf.get(x.i), title: x.title, matched: x.matched, rank: x.rank, key: x.key })); const number = gaiaNumberOf(text);
-      if (!found.length && number) { const k = await kOfGaia(number); if (k !== null) found.push({ k, title: `Gaia DR4 ${number}`, matched: number, rank: 0, key: number }); }
+      if (!found.length && number) { const k = await kOfGaia(number); const n = k === null ? -1 : await removedPlace(k); if (n >= 0) found.push({ k: null, removed: n, number, title: `Gaia DR4 ${number}`, matched: 'doubtful distance', rank: 0, key: number }); else if (k !== null) found.push({ k, title: `Gaia DR4 ${number}`, matched: number, rank: 0, key: number }); }
       return found;
     },
     /** The model of the panel (star-bands.js) of star k; facts: engine/select.js starFacts; sourceId: a promise or a string or null. */
@@ -80,9 +92,9 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, bVAt = (
     async find(text) {
       const { entries, kOf } = await ready(); const q = plain(text).replace(/^gaia dr4 /, ''); if (!q) return null;
       for (const e of entries.values()) if ([e.name, ...(e.aliases ?? []), ...(e.hip ? [`HIP ${e.hip}`] : []), ...(e.gaiaDr4 ? [e.gaiaDr4] : [])].some((n) => plain(n) === q)) return kOf.get(e.i) ?? null;
-      const number = urls.gaiaIndex ? gaiaNumberOf(text) : null; return number ? kOfGaia(number) : null;
+      const number = urls.gaiaIndex ? gaiaNumberOf(text) : null; return number ? this.kOfGaia(number) : null;
     },
     /** The place of star k (pc, galactic axes) from its published values. */
-    async placeOf(k, matrix) { const { rawMeta } = await ready(); const r = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const a = (r.ra * Math.PI) / 180; const d = (r.dec * Math.PI) / 180; const u = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; return matrix.map((row) => (1000 / r.parallax) * (row[0] * u[0] + row[1] * u[1] + row[2] * u[2])); },
+    async placeOf(k, matrix) { const { rawMeta } = await ready(); const r = readRaw(await record('star-raw', new URL(rawMeta.file, urls.starRaw), k * RAW_BYTES, RAW_BYTES)); const a = (r.ra * Math.PI) / 180; const d = (r.dec * Math.PI) / 180; const u = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; const pc = distanceOf(r).dist50; return matrix.map((row) => pc * (row[0] * u[0] + row[1] * u[1] + row[2] * u[2])); },
   };
 }

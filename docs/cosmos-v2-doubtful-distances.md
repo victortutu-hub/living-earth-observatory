@@ -1,6 +1,6 @@
 # Living Cosmos v2 — how sure are the distances of the faint stars (COS-V2-17b)
 
-Local only. A survey: **nothing of the page or of its data was changed by it.** Tools: `tools/cosmos-v2/fetch-quality.mjs` (Gaia DR4 and GCNS), `survey-doubtful.mjs`, `survey-doubtful.py`, `survey-pictures.py`; all results stay in `tmp/cos-v2-17b/`.
+Local only. A survey: nothing of the page or of its data was changed by it; what was done with it later, in COS-V2-18, is at the end. Tools: `tools/cosmos-v2/fetch-quality.mjs` (Gaia DR4 and GCNS), `survey-doubtful.mjs`, `survey-doubtful.py`, `survey-pictures.py`; all results stay in `tmp/cos-v2-17b/`.
 
 ## The question
 
@@ -53,6 +53,34 @@ Two checks that were not used to make it:
 
 Of 5,573,905 stars with a good distance and a BP−RP: |C*| over 5 sigma (corrected excess factor, Riello et al. 2021, [arXiv:2012.01916](https://arxiv.org/abs/2012.01916)) for 459,260; signal to noise of BP under 5 for 563,248; one or the other for 972,746 (17.5 %; by depth 13.1, 15.5, 18.7 %). In the strip 4,448 of the 5,257 that stay.
 
-## Proposal, not done
+## Done in COS-V2-18
 
-Take the 183,594 out of the depth and give their light back to the background, with "doubtful distance" in the panel. Together they have 0.001 % of the light of our stars seen from the Sun (the brightest is G 17.0, half are fainter than 20.4), so the sky stays the same; the diagram and the counts become truer. The other choices: only marked, or left as they are.
+The proposal of the survey was accepted: the marked stars are out of the depth, the diagram and every count; their light is back in the background, at their place in the sky.
+
+- **183,540 are out. 54 stay for now:** they are marked, but the Gaia Catalogue of Nearby Stars lists them. They wait for the owner's decision (`tools/cosmos-v2/doubtful-held.json`). 52 are drawn; the other two are beyond 300 pc by their statistical distance. GCNS used the parallaxes of DR3; those of DR4 put 46 of the 54 farther than 120 pc. None of the marked stars has a name, planets, or a place in a constellation. Two were in the data of v1 (4733794623013414272 and 4655400921430762880, without a name).
+- **They are still found by their Gaia number.** The panel says "Doubtful distance: more likely false than true", gives the measured parallax with its error, no distance and no "Fly to", and says that about a third of the marked stars may be good.
+- "About this depth" says how many were taken out, how many false ones are probably left, and how many cannot be judged.
+- **Uncertain colour:** the panel says so and gives no temperature as sure. The stars stay on the diagram, whose panel says how many they are.
+
+The mirror test again, with the [statistical distances](cosmos-v2-distances.md) and the stars that came in from beyond 300 pc:
+
+| Depth | Positive | Negative | Taken out | False left | Share left |
+| --- | --- | --- | --- | --- | --- |
+| 0–100 pc | 286,167 | 4,199 | 4,282 | 270 | 0.10 % |
+| 100–200 pc | 1,755,487 | 41,253 | 43,377 | 10,954 | 0.64 % |
+| 200–300 pc | 3,928,773 | 102,166 | 96,951 | 45,728 | 1.19 % |
+| all | 5,970,427 | 147,618 | 144,610 | 56,952 | 0.98 % |
+
+Here "taken out" counts the marked stars by their new distance; the other marked ones would be beyond 300 pc anyway. Before, 3.3 % of the stars were false ones.
+
+GCNS again, for our stars with a parallax of 10 mas or more:
+
+| | Before | Now |
+| --- | --- | --- |
+| our stars | 312,416 | 306,332 |
+| in GCNS | 299,606 | 299,606 |
+| looked at by GCNS and left out | 1,190 | 708 |
+| of these, improbable (p < 0.38) | 687 | 205 |
+| not known to GCNS | 11,620 | 6,018 |
+
+No star of GCNS was lost (the 54 are held), and half of the stars GCNS does not have are gone.

@@ -14,7 +14,7 @@ const P = 1000 / TILES.radiusPc; const list = DOUBTFUL.map((o) => `'${o}'`).join
 export const QUALITY = "source_id, ROUND(parallax, 4) AS plx, ROUND(parallax_over_error, 2) AS poe, ROUND(phot_g_mean_mag, 3) AS g, ROUND(phot_bp_mean_mag, 3) AS bp, ROUND(bp_rp, 3) AS bp_rp, astrometry_origin AS origin, unreliable_astrometry AS unreliable, "
   + 'ROUND(astrometric_sigma5d_max, 3) AS s5, ROUND(astrometric_gof_al, 2) AS gof, ROUND(astrometric_excess_noise, 3) AS aen, ROUND(ruwe, 3) AS ruwe, visibility_periods_used AS vp, ipd_frac_multi_peak AS mp, ROUND(ipd_gof_harmonic_amplitude, 3) AS ha, ipd_frac_high_gof AS hg, '
   + "ROUND(phot_bp_mean_flux_over_error, 2) AS bpoe, ROUND(gaia_phot_bp_rp_excess_factor_corr(phot_g_mean_flux, phot_bp_mean_flux, phot_rp_mean_flux, bp_rp, 'Gaia DR4'), 4) AS cstar, ROUND(phot_bp_mean_flux, 2) AS fb, ROUND(pmra, 2) AS pmra, ROUND(pmdec, 2) AS pmdec, ROUND(ecl_lat, 2) AS ecl_lat";
-const ours = `(unreliable_astrometry = 'false' OR unreliable_astrometry IS NULL) AND (astrometry_origin IS NULL OR astrometry_origin NOT IN (${list}))`;
+export const ours = `(unreliable_astrometry = 'false' OR unreliable_astrometry IS NULL) AND (astrometry_origin IS NULL OR astrometry_origin NOT IN (${list}))`;
 const negative = `(parallax <= -${P} AND parallax_over_error <= -${TILES.minPoe})`; const positive = `(parallax >= ${P} AND parallax_over_error >= ${TILES.minPoe})`;
 export const WHERE = { both: `(${positive} OR ${negative}) AND ${ours}`, dropped: `${negative} AND (unreliable_astrometry = 'true' OR astrometry_origin IN (${list}))` };
 
@@ -25,14 +25,15 @@ async function job(query) {
   if (phase !== 'COMPLETED') { const text = (await (await fetch(`${at}/error`)).text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '); throw Object.assign(new Error(`${phase} ${text.slice(0, 300)}`), { parse: /Cannot parse|parameters/.test(text), cut: phase === 'ABORTED' }); }
   const r = await fetch(`${at}/results/result`); if (!r.ok) throw new Error(`result: HTTP ${r.status}`); return r.text();
 }
-async function slice(kind, a, b, depth = 0) {
-  const file = path.join(RAW, `${kind}-${a}-${b}.csv`); if (fs.existsSync(file)) return;
-  const half = path.join(RAW, `${kind}-${a}-${(a + b) / 2n}.csv`); const halves = async () => { const m = (a + b) / 2n; await slice(kind, a, m, depth + 1); await slice(kind, m, b, depth + 1); };
+/** One slice of source_id of a kind, kept in `dir`; ask(a, b): its question. */
+export async function slice(kind, a, b, depth = 0, dir = RAW, ask = (x, y) => `SELECT ${QUALITY} FROM gaiadr4.gaia_source WHERE source_id >= ${x} AND source_id < ${y} AND ${WHERE[kind]}`) {
+  const file = path.join(dir, `${kind}-${a}-${b}.csv`); if (fs.existsSync(file)) return;
+  const half = path.join(dir, `${kind}-${a}-${(a + b) / 2n}.csv`); const halves = async () => { const m = (a + b) / 2n; await slice(kind, a, m, depth + 1, dir, ask); await slice(kind, m, b, depth + 1, dir, ask); };
   if (fs.existsSync(half)) { await halves(); return; }
   for (let attempt = 1; ; attempt += 1) {
     const t0 = Date.now();
     try {
-      const text = await job(`SELECT ${QUALITY} FROM gaiadr4.gaia_source WHERE source_id >= ${a} AND source_id < ${b} AND ${WHERE[kind]}`); const rows = text.trim().split('\n').length - 1;
+      const text = await job(ask(a, b)); const rows = text.trim().split('\n').length - 1;
       if (rows >= ROW_LIMIT) throw Object.assign(new Error('cut'), { cut: true }); fs.writeFileSync(`${file}.part`, text); fs.renameSync(`${file}.part`, file); console.log(`${kind} ${a}: ${rows} rows, ${((Date.now() - t0) / 1000).toFixed(0)} s`); return;
     } catch (err) {
       if (err.parse) throw err; if (err.cut && depth < 8) { console.log(`${kind} ${a}: ${err.message.slice(0, 80)}; halved`); await halves(); return; }

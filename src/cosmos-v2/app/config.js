@@ -30,7 +30,7 @@ export const DATA = Object.freeze({
   /** cosmos-meta.json: the colour relations of the stars (versioned, shared with Living Cosmos v1). */
   assets: new URL('../../../assets/cosmos/', import.meta.url),
   /** Said in the Sources box and with ?debug=1: what the data are and where they come from. */
-  provenance: 'local build (tmp/, not published): Gaia DR4 within 300 pc, parallax_over_error >= 5, and the bright or near stars Gaia lacks (Hipparcos, GCNS, Kervella et al. 2016)',
+  provenance: 'local build (tmp/, not published): Gaia DR4 within 300 pc, parallax_over_error >= 5, at the statistical distance (Malhan & Bailer-Jones 2026), without the stars of doubtful distance, and the bright or near stars Gaia lacks (Hipparcos, GCNS, Kervella et al. 2016)',
 });
 /** The stars drawn one by one at most (as the probe: the rest of each cube as its summed light). */
 export const BUDGET = 1_500_000;

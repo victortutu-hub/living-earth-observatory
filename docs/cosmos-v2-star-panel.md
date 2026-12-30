@@ -30,6 +30,7 @@ not from the rounded level set.
 - **Colours.** CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013). Outside 380 to 780 nm no colour is invented: neutral, labelled. The whole measured curve has a neutral fill
   under the colour, so 700 to 780 nm no longer looks like a gap; its note: "measured, barely visible to the eye".
 - **Temperature.** From the colour, corrected for dust when BP-RP is measured (B-V of Hipparcos is not, and the panel says so). Gaia's own estimate is labelled, and unreliable below 4,000 K (COS-V2-08a). For stars brighter than G 4 the colour is B-V, and where no colour tells the temperature the panel says "temperature uncertain" (COS-V2-17, [the rule](cosmos-v2-colour.md)).
+- **Distance.** Since COS-V2-18 the [statistical distance](cosmos-v2-distances.md) for the stars from Gaia, with its inputs in "How was this computed?". A star of [doubtful distance](cosmos-v2-doubtful-distances.md) is found by its Gaia number only and gets no distance; an uncertain colour is said, and gives no sure temperature.
 - **Planets.** NASA Exoplanet Archive, as read by v1. Its composite table may hold a radius or a mass it calculated: said under the raw data.
 - **Since COS-V2-16:** "How was this computed?" at each derived value, and the interval of the nearest approach is called what it is, 90 % (it said 68 %): `docs/cosmos-v2-constellations.md`.
 

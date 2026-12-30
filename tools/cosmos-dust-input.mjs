@@ -1,10 +1,11 @@
 // COS-V2-08a: the stars whose extinction is computed, as plain arrays for tools/cosmos_dust (no rendering, nothing versioned is read
 // for writing). Two sets, each written to tmp/cos-v2-08/input/<set>.bin + <set>.json (NOT versioned):
-//  - tiles: the 6 352 076 stars of tmp/cos-v2-06 in the order of its tiles-check.bin (block order; the source_id per star, 0 = not from
+//  - tiles: the stars of tmp/cos-v2-03 (COS-V2-18: the planes, built first) in the order of its tiles-check.bin (block order; the source_id per star, 0 = not from
 //    Gaia). A Gaia star takes ra, dec, parallax, G and BP-RP from the rows the tiles were built from (tools/cosmos-tiles-build.mjs:
 //    tmp/cos01/source for 0-100 pc, tmp/cos-v2-03/raw for 100-300 pc, the first row of a source_id in the build's own order); a star not
 //    from Gaia takes the place and distance of index.json (nonGaia: J2000 list position, its catalogue's parallax), no BP-RP.
 //  - app: the 304 173 stars of the app (assets/cosmos, read only, through cosmos-data.js): its own place, distance (dist50), BP-RP, M_G.
+// COS-V2-18: the distance of a Gaia star is the statistical one (tools/cosmos-v2/star-distances.mjs), as the tiles have it.
 // Layout of <set>.bin: n x float64 l (deg), n x float64 b (deg), n x float64 distance (pc), n x float64 BP-RP (NaN: none),
 // n x float64 M_G (NaN: none), n x BigInt64 source_id (0: not from Gaia). Galactic axes: the matrix of build-cosmos (icrsToGalactic).
 // Usage: node --max-old-space-size=8192 tools/cosmos-dust-input.mjs
@@ -13,11 +14,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { icrsToGalactic, parseCsv } from './build-cosmos.mjs';
 import { createCosmosData } from '../src/cosmos/cosmos-data.js';
+import { readDistances } from './cosmos-v2/star-distances.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 const SOURCE = path.join(ROOT, 'tmp', 'cos01', 'source');
 const RAW = path.join(ROOT, 'tmp', 'cos-v2-03', 'raw');
-const LEVELS = path.join(ROOT, 'tmp', 'cos-v2-06');
+const LEVELS = path.join(ROOT, 'tmp', 'cos-v2-03'); const EDGE_DIR = path.join(ROOT, 'tmp', 'cos-v2-18', 'raw');
 const APP = path.join(ROOT, 'assets', 'cosmos');
 export const OUT = path.join(ROOT, 'tmp', 'cos-v2-08', 'input');
 // The order in which the build meets the rows (selectInner: its groups in this order; selectFar: the raw answers sorted by name).
@@ -47,21 +49,21 @@ function columns(n) {
 }
 
 function tiles() {
-  const index = JSON.parse(fs.readFileSync(path.join(LEVELS, 'index.json'), 'utf8'));
+  const index = JSON.parse(fs.readFileSync(path.join(LEVELS, 'tiles.json'), 'utf8'));
   const n = index.counts.stars;
   const raw = fs.readFileSync(path.join(LEVELS, 'tiles-check.bin'));
   if (raw.length !== n * 9) throw new Error(`tiles-check.bin: ${raw.length} bytes, expected ${n * 9}`);
   const ids = new BigInt64Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + n * 8));
   const at = new Map(); // source_id (string) -> position in the tiles
   ids.forEach((id, k) => { if (id !== 0n) { const s = String(id); if (at.has(s)) throw new Error(`tiles: ${s} twice`); at.set(s, k); } });
-  const cols = columns(n); cols.id.set(ids);
+  const cols = columns(n); cols.id.set(ids); const D = readDistances();
   const filled = new Uint8Array(n); const counts = {};
   const take = (file, label) => {
     let used = 0;
     for (const r of parseCsv(fs.readFileSync(file, 'utf8'))) {
       const k = at.get(r.source_id); if (k === undefined || filled[k]) continue;
       const parallax = num(r.parallax); if (!(parallax > 0)) continue;
-      const dist = 1000 / parallax; const [ux, uy, uz] = icrsToGalactic(num(r.ra), num(r.dec)); const [l, b] = lonLat(ux, uy, uz);
+      const row = D.find(ids[k]); if (row < 0) throw new Error(`${r.source_id}: no distance`); if (Math.abs(D.plx[row] - parallax) > 1e-9) continue; const dist = D.med[row]; const [ux, uy, uz] = icrsToGalactic(num(r.ra), num(r.dec)); const [l, b] = lonLat(ux, uy, uz);
       const g = num(r.phot_g_mean_mag);
       cols.l[k] = l; cols.b[k] = b; cols.dist[k] = dist; cols.bpRp[k] = num(r.bp_rp); cols.absG[k] = g - 5 * Math.log10(dist) + 5;
       filled[k] = 1; used += 1;
@@ -70,6 +72,7 @@ function tiles() {
   };
   for (const f of INNER_FILES) take(path.join(SOURCE, f), f);
   for (const f of fs.readdirSync(RAW).filter((x) => x.endsWith('.csv')).sort()) take(path.join(RAW, f), `raw/${f.split('-')[0]}`);
+  for (const f of fs.readdirSync(EDGE_DIR).filter((x) => /^(edge|nssAcceleration|nssOrbit)-.*\.csv$/.test(x)).sort()) take(path.join(EDGE_DIR, f), `edge/${f.split('-')[0]}`);
   // the stars not from Gaia: block / index -> position (the blocks in order, each with its count)
   const startOf = []; let s = 0; for (const blk of index.blocks) { startOf.push(s); s += blk.count; }
   if (s !== n) throw new Error(`blocks hold ${s} stars, index says ${n}`);
@@ -88,7 +91,7 @@ function tiles() {
   for (let k = 0; k < near.count; k += 1) if (cols.dist[k] >= index.tiles.nearPc) nearOver += 1;
   if (maxDist > index.tiles.radiusPc + 1e-9) throw new Error(`tiles: a star at ${maxDist} pc`);
   if (nearOver) throw new Error(`tiles: ${nearOver} stars of the near block at >= ${index.tiles.nearPc} pc (wrong order?)`);
-  writeSet('tiles', cols, { from: 'tmp/cos-v2-06 (tiles-check.bin order)', rows: counts, maxDistPc: maxDist, noBpRp: cols.bpRp.reduce((a, v) => a + (Number.isNaN(v) ? 1 : 0), 0) });
+  writeSet('tiles', cols, { from: 'tmp/cos-v2-03 (tiles-check.bin order)', rows: counts, maxDistPc: maxDist, noBpRp: cols.bpRp.reduce((a, v) => a + (Number.isNaN(v) ? 1 : 0), 0) });
 }
 
 function app() {

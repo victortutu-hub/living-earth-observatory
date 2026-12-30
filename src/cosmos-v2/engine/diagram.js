@@ -2,12 +2,12 @@
 // missing, the density of the far depths, the equal light and the way there and back. Read only when the diagram is first opened. NOT DEPLOYED.
 // The axes, the first frame, the zoom and the delays of the flight are those of v1 (src/cosmos/cosmos-hr.js), used as they are.
 //   x: BP-RP as measured by Gaia; for a star whose BP-RP is not to be trusted or that Gaia lacks, worked out from the V-I of Hipparcos ("computed colour").
-//   y: M_G, from the magnitude and the parallax. "As measured": with the dust in it, as in the 3D sky seen from the Sun; "dust removed": M_G - A_G and (BP-RP)0.
+//   y: M_G, from the magnitude and the distance (COS-V2-18: the statistical one for the stars of Gaia). "As measured": with the dust in it, as in the 3D sky seen from the Sun; "dust removed": M_G - A_G and (BP-RP)0.
 import { FLIGHT, HOME, MAX_ZOOM, flightDelay, flightProgress, smooth, toData } from '../../cosmos/cosmos-hr.js';
 import { colourChoice } from './tiles.js';
 import { PSF_PEAK } from './light.js';
 
-export const DIAGRAM_FORMAT = 'luminomorphism.cosmos-v2-diagram/1';
+export const DIAGRAM_FORMAT = 'luminomorphism.cosmos-v2-diagram/2';
 export const WAY_MS = 7000;
 /** The largest frame: that of v1 is made for the stars within 100 pc and ends at M_G -5; those of 300 pc and of the constellations go up to -7.2 (Alnilam). */
 export const LARGEST = Object.freeze({ x: Object.freeze([-2.5, 14]), y: Object.freeze([-9, 23]) });
@@ -30,15 +30,15 @@ export function computedBpRp(vI) {
   if (vI === null || vI === undefined || !(vI > -0.3 && vI < 4)) return null; const p = (c) => c.reduce((s, a) => s * vI + a, 0);
   return p([0.01787, -0.15404, 1.37879, -0.01677]) - vI - p([-0.00919, 0.05964, -0.13032, -0.82905, 0.01061]);
 }
-export const absGOf = (g, parallaxMas) => g + 5 + 5 * Math.log10(parallaxMas / 1000);
+export const absGOf = (g, distPc) => g + 5 - 5 * Math.log10(distPc);
 /** Where a star stands: { kind, x, y } (x, y null when it is not on the diagram). s: { g, bpRp, bV, vI, absG }. A BP-RP outside the table of temperatures is still a measured colour. */
 export function standsAt({ g, bpRp, bV = null, vI = null, absG }) {
   if (absG === null || absG === undefined || !Number.isFinite(absG)) return { kind: KIND.noMagnitude, x: null, y: null };
   const bright = colourChoice({ g, bpRp, bV }).why === 'bright'; if (bpRp !== null && !bright) return { kind: KIND.measured, x: bpRp, y: absG };
   const x = computedBpRp(vI); return x === null ? { kind: bright ? KIND.tooBright : KIND.noColour, x: null, y: null } : { kind: KIND.computed, x, y: absG };
 }
-/** The vertical interval of a star: M_G at the ends of its parallax (68 %): { bright, faint }; bright null when the parallax minus its error is not above 0. */
-export function heightInterval(g, parallax, error) { if (!(error > 0) || g === null) return null; return { faint: absGOf(g, parallax + error), bright: error < parallax ? absGOf(g, parallax - error) : null }; }
+/** The vertical interval of a star: M_G at the ends of its distance (68 %; d: star-raw.js distanceOf): { bright, faint }; bright null when the distance has no far end; null without an error. */
+export function heightInterval(g, d) { if (!d || g === null) return null; if (d.atLeast) return { faint: absGOf(g, d.atLeast), bright: null }; return d.dist16 === null ? null : { faint: absGOf(g, d.dist16), bright: absGOf(g, d.dist84) }; }
 
 // ---- The density map of the depths beyond 100 pc: the number of stars in every small box, over all of LARGEST.
 export const MAP = Object.freeze({ w: 1320, h: 880 });
@@ -81,10 +81,10 @@ export function createWay({ ms = WAY_MS } = {}) {
     frame(now) { if (t === target) return false; const step = last === null ? 0 : Math.min(FLIGHT.maxStepMs, Math.max(0, now - last)) / ms; last = now; t = target > t ? Math.min(target, t + step) : Math.max(target, t - step); return true; } };
 }
 
-// ---- The words, from the counts of the data ({ total, kinds: [..], outside } a depth).
-export function sumCounts(depths) { const out = { total: 0, kinds: KINDS.map(() => 0), outside: 0 }; for (const d of depths) { out.total += d.total; out.outside += d.outside; d.kinds.forEach((v, i) => { out.kinds[i] += v; }); } out.shown = out.kinds[0] + out.kinds[1]; out.missing = out.total - out.shown; return out; }
+// ---- The words, from the counts of the data ({ total, kinds: [..], outside, unsure } a depth; unsure: on it, with an uncertain colour).
+export function sumCounts(depths) { const out = { total: 0, kinds: KINDS.map(() => 0), outside: 0, unsure: 0 }; for (const d of depths) { out.total += d.total; out.unsure += d.unsure; out.outside += d.outside; d.kinds.forEach((v, i) => { out.kinds[i] += v; }); } out.shown = out.kinds[0] + out.kinds[1]; out.missing = out.total - out.shown; return out; }
 const n = (v) => v.toLocaleString('en-US');
 export function countWords(c) {
   const why = [[KIND.noColour, 'have no BP−RP colour we can use', 'has no BP−RP colour we can use'], [KIND.tooBright, 'are too bright for Gaia’s colour and have no other we can convert', 'is too bright for Gaia’s colour and has no other we can convert'], [KIND.noMagnitude, 'have no brightness in the data', 'has no brightness in the data'], [KIND.offFrame, 'have a measured colour beyond the largest frame (it is mostly noise)', 'has a measured colour beyond the largest frame (it is mostly noise)']].filter(([k]) => c.kinds[k]).map(([k, w, one]) => `${n(c.kinds[k])} ${c.kinds[k] === 1 ? one : w}`);
-  return { shown: `${n(c.shown)} of ${n(c.total)} stars are on it${c.kinds[1] ? `, ${n(c.kinds[1])} with a computed colour` : ''}.`, missing: c.missing ? `${n(c.missing)} are missing: ${why.join('; ')}.` : 'None is missing.', outside: c.outside ? `${n(c.outside)} of them lie beyond the edges of the first frame: zoom out to see them.` : '' };
+  return { shown: `${n(c.shown)} of ${n(c.total)} stars are on it${c.kinds[1] ? `, ${n(c.kinds[1])} with a computed colour` : ''}.`, unsure: c.unsure ? `${n(c.unsure)} of the stars shown have an uncertain colour: they are faint, or have the light of other stars on them. Their height is good; their place from left to right may be wrong.` : '', missing: c.missing ? `${n(c.missing)} are missing: ${why.join('; ')}.` : 'None is missing.', outside: c.outside ? `${n(c.outside)} of them lie beyond the edges of the first frame: zoom out to see them.` : '' };
 }

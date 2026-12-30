@@ -10,8 +10,9 @@
 // keeps the stars of the picture in the middle and at the size they go to.
 import { formatDistance } from '../../cosmos/cosmos-star.js';
 import { writtenDesignation } from '../../cosmos/cosmos-names.js';
+import { distanceOf } from '../engine/star-raw.js';
 
-export const CONSTELLATIONS_FORMAT = 'luminomorphism.cosmos-v2-constellations/1';
+export const CONSTELLATIONS_FORMAT = 'luminomorphism.cosmos-v2-constellations/2';
 export const PROPOSED = Object.freeze(['Ori', 'UMa', 'Cas', 'Cyg', 'Sco', 'Cru']);
 export const CONVENTION = 'The lines are a human convention. The distances are measured.';
 export const FAR = Object.freeze({ median: 3, nearest: 25 }); export const POOR = 0.2; export const MOST_LABELS = 8;
@@ -23,7 +24,9 @@ export const factorWords = (keep) => { const f = 1 / keep; return Math.abs(f - M
 /** The stars of a figure whose parallaxes in Gaia DR4 and in Hipparcos differ by more than 3 times their errors (match-constellations.mjs). */
 export const disagreeing = (f) => f.stars.filter((s) => s.star.other);
 /** The distance of a parallax and its 68 % interval. open: the parallax minus its error is not above 0: there is no far end, and 1000 / parallax says nothing. */
-export function intervalOf({ plx, e }) { const open = !(e < plx); return { dist50: 1000 / plx, dist16: 1000 / (plx + e), dist84: open ? null : 1000 / (plx - e), open }; }
+/** COS-V2-18: pr: [bias, alpha, beta, L], what the statistical distance of a star from Gaia needs (star-raw.js); such a distance always has a far end. */
+export const rawOf = ({ plx, e, pr }) => ({ parallax: plx, parallaxError: e, prior: pr ? { bias: pr[0], alpha: pr[1], beta: pr[2], L: pr[3] } : null });
+export function intervalOf(star) { const { plx, e } = star; if (star.pr) { const { dist16, dist50, dist84 } = distanceOf(rawOf(star)); return { dist50, dist16, dist84, open: false }; } const open = !(e < plx); return { dist50: 1000 / plx, dist16: 1000 / (plx + e), dist84: open ? null : 1000 / (plx - e), open }; }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v) => { const n = Math.hypot(...v); return v.map((c) => c / n); }; const add = (a, b, k = 1) => a.map((v, i) => v + b[i] * k); const mix = (a, b, t) => a + (b - a) * t; const RAD = Math.PI / 180;

@@ -5,7 +5,7 @@ Local only, not deployed. "Sort the stars by colour and brightness": the stars l
 
 ## Axes
 
-- Across: BP−RP as measured. Up: M_G from the magnitude and the parallax, luminous stars at the top. The temperatures on top are those of ordinary stars, approximate.
+- Across: BP−RP as measured. Up: M_G from the magnitude and the distance, luminous stars at the top. The temperatures on top are those of ordinary stars, approximate.
 - **As measured / Dust removed.** With our A_G (Edenhofer et al. 2024) and the colour it takes away. The 3D sky seen from the Sun uses the measured values, so the diagram starts with them. The colour in which a star is drawn stays.
 - **Computed colour** (a diamond): for stars too bright for Gaia's colour ([the rule](cosmos-v2-colour.md)) or missing from it, BP−RP from the V−I of Hipparcos with the relations of the DR4 documentation, table 5.3, only for −0.3 < V−I < 4.
 - The regions (giants, main sequence, red dwarfs, white dwarfs) are conventions, dashed. They classify no star.
@@ -16,13 +16,15 @@ Local only, not deployed. "Sort the stars by colour and brightness": the stars l
 
 | Depth | All | Measured | Computed | No colour | Too bright | No magnitude | Beyond the largest frame | Outside the first frame |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0–100 pc | 312,503 | 302,590 | 381 | 9,528 | 1 | 3 | 0 | 791 |
-| 100–200 pc | 1,871,961 | 1,796,785 | 77 | 75,075 | 0 | 0 | 24 | 3,455 |
-| 200–300 pc | 4,167,612 | 3,964,928 | 22 | 202,592 | 0 | 0 | 70 | 5,157 |
+| 0–100 pc | 310,820 | 301,701 | 381 | 8,734 | 1 | 3 | 0 | 779 |
+| 100–200 pc | 1,838,391 | 1,781,145 | 77 | 57,160 | 0 | 0 | 9 | 3,032 |
+| 200–300 pc | 4,062,504 | 3,920,893 | 22 | 141,550 | 0 | 0 | 39 | 4,215 |
+
+Counted again in COS-V2-18, with the [statistical distances](cosmos-v2-distances.md) and without the stars of [doubtful distance](cosmos-v2-doubtful-distances.md). An uncertain colour: 36,243, 242,194 and 617,244 of the stars shown; they stay, and the panel says how many they are.
 
 Within 100 pc every star is drawn by itself. Beyond, the stars are a density: how many of them, counted from all, fall in each small box (1,320 × 880), with the light that many stars would have. They fade out of the sky and appear at the end; only those within 100 pc fly.
 
-The stars are those with a parallax of at least 5 times its error, so faint stars are missing far away. The share fainter than the Sun is given for 25 pc only: 5,047 of 5,330 (95 %). Some of the faintest are missing even there; the share at 300 pc (94.4 %) is not shown, because it is that of the selection.
+The stars are those with a parallax of at least 5 times its error, so faint stars are missing far away. The share fainter than the Sun is given for 25 pc only: 5,063 of 5,346 (95 %). Some of the faintest are missing even there; the share at 300 pc (94.1 %) is not shown, because it is that of the selection.
 
 ## Light
 

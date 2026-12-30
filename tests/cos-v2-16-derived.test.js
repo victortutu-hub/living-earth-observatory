@@ -19,7 +19,7 @@ function check(m) {
   const all = explained(m);
   for (const { line: shown, h } of all) {
     const again = DERIVED[h.id].compute(Object.fromEntries(h.inputs.map((x) => [x.key, readInput(inputWords(x.value))]))); const a = [again].flat(); [h.value].flat().forEach((v, i) => { if (v === null) expect(a[i]).toBeNull(); else expect(Math.abs(a[i] - v)).toBeLessThanOrEqual(Math.max(1e-6, 1e-7 * Math.abs(v))); });
-    const words = h.id === 'distance' ? again.toFixed((h.text.split('.')[1] ?? '').replace(/\D/g, '').length).concat(' pc') : DERIVED[h.id].format(again); expect(words).toBe(h.text); // what the explanation says ...
+    const words = ['distance', 'distanceStat'].includes(h.id) ? again.toFixed((h.text.split('.')[1] ?? '').replace(/\D/g, '').length).concat(' pc') : DERIVED[h.id].format(again); expect(words).toBe(h.text); // what the explanation says ...
     const core = h.id === 'interval' ? h.text.replace(/ pc$/, '') : h.id === 'encounter' ? h.text.split(' pc')[0] : h.text; expect(shown).toContain(core); // ... is what the line shows
     for (const x of h.inputs) { expect(Number.isFinite(x.value)).toBe(true); expect(x.source.length).toBeGreaterThan(3); expect(x.label.length).toBeGreaterThan(3); } expect(h.formula.length).toBeGreaterThan(5); expect(h.assumptions.length).toBeGreaterThan(0); expect(JSON.stringify(h)).not.toMatch(/undefined|NaN/);
   }

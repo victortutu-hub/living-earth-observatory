@@ -5,7 +5,7 @@
 // COS-V2-16: a line may carry `how` (DERIVED below: how its values were computed, with the inputs) and `measured` (its value is not computed, and its source).
 import { brightnessLine } from '../engine/select.js';
 import { DUST_SOURCE, agOf, dustLines, intrinsicOf } from '../engine/dust.js';
-import { short32 } from '../engine/star-raw.js';
+import { distanceOf, short32, statisticalDistance } from '../engine/star-raw.js';
 import { COLOUR_RULE, colourChoice, temperatureDoubt } from '../engine/tiles.js';
 import { relationTeff } from '../../cosmos/cosmos-data.js';
 import { otherNames, starTitle } from '../../cosmos/cosmos-names.js';
@@ -33,7 +33,12 @@ export const DERIVED = Object.freeze({
     assumptions: ['The published parallax is used as it is: no zero-point correction.'] },
   interval: { title: '68 % interval', formula: 'from 1000 / (parallax + error) to 1000 / (parallax − error)', compute: (v) => [1000 / (v.parallax + v.error), v.error < v.parallax ? 1000 / (v.parallax - v.error) : null], format: ([a, b]) => (b === null ? `from ${a.toFixed(1)} pc, no far end` : formatDistance({ dist16: a, dist50: (a + b) / 2, dist84: b }).interval),
     assumptions: ['The error is the published one; the true parallax is within it in 68 % of cases.', 'If the parallax minus its error is not above 0, there is no far end.'] },
-  age: { title: 'Age of the light', formula: 'year = today − distance (pc) × 3.26156', compute: (v) => Math.floor(v.today - (1000 / v.parallax) * LY_PER_PC), format: (y) => yearWords(y), assumptions: ['Light crosses one light-year in one year.', 'The interval is that of the distance.'] },
+  // COS-V2-18: the distance of a star from Gaia, from its parallax and from how the stars in its direction are spread in distance
+  distanceStat: { title: 'Distance', formula: 'the middle (50 %) of P(r) ∝ exp(−(parallax − bias − 1000/r)² / (2 error²)) × r^β × exp(−(r/L)^α), r in pc; 1 pc = 3.26156 light-years', compute: (v) => statisticalDistance(v).dist50, format: (d) => `${d.toFixed(2)} pc`,
+    assumptions: ['The parallax alone, as 1000 / parallax, would put the star too far or too near on average. So we correct its known bias and weigh every distance by how many stars Gaia should see there.', 'α, β and L describe the stars in this direction of the sky: Malhan & Bailer-Jones 2026 (arXiv:2612.23146). The method: Bailer-Jones et al. 2021. Our own calculation.'] },
+  intervalStat: { title: '68 % interval', formula: 'the distances with 16 % and 84 % of P(r) below them', compute: (v) => { const d = statisticalDistance(v); return [d.dist16, d.dist84]; }, format: ([a, b]) => formatDistance({ dist16: a, dist50: (a + b) / 2, dist84: b }).interval,
+    assumptions: ['The error is the published one; the real error of a faint star can be larger.'] },
+  age: { title: 'Age of the light', formula: 'year = today − distance (pc) × 3.26156', compute: (v) => Math.floor(v.today - v.distance * LY_PER_PC), format: (y) => yearWords(y), assumptions: ['Light crosses one light-year in one year.', 'The interval is that of the distance.'] },
   temperature: { title: 'Temperature', formula: 'colour without dust, then a straight line between the two nearest rows of a table of colours and temperatures',
     compute: (v) => relationTeff([[v.colourA, v.kelvinA], [v.colourB, v.kelvinB]], v.ag > 0 ? intrinsicOf(v.colour, v.ag, v.absG).x0 : v.colour), format: kelvin,
     assumptions: ['The table is for ordinary (dwarf) stars; for giants and supergiants it is less exact.'] },
@@ -46,7 +51,7 @@ export const DERIVED = Object.freeze({
   skySpeed: { title: 'Speed across the sky', formula: 'speed = √(vx² + vy² + vz²)', compute: (v) => Math.hypot(v.vx, v.vy, v.vz), format: kmsWords, assumptions: ['Relative to the Sun. The part along the line of sight is not measured, so it is not in it.'] },
   encounter: { title: 'Closest to the Sun', formula: 't = −(r · v) / v²; distance = |r + v t|', compute(v) { const r = [v.x, v.y, v.z]; const w = [v.vx, v.vy, v.vz].map((c) => c * PC_PER_YEAR); const t = -r.reduce((s, c, i) => s + c * w[i], 0) / w.reduce((s, c) => s + c * c, 0); return [Math.hypot(...r.map((c, i) => c + w[i] * t)), t]; },
     format: ([pc, years]) => `${pc.toFixed(pc < 0.1 ? 3 : 2)} pc in about ${inYears(years)}`, assumptions: ['A straight line at constant speed: the pull of the Galaxy is ignored.'] },
-  sun: { title: 'The Sun seen from there', formula: 'G = M_G of the Sun + 5 log₁₀(distance / 10 pc)', compute: (v) => v.sunAbsG + 5 * Math.log10((1000 / v.parallax) / 10), format: (g) => `G ${g.toFixed(1)}`, assumptions: ['The dust on the way is not counted: with it the Sun would look fainter.'] },
+  sun: { title: 'The Sun seen from there', formula: 'G = M_G of the Sun + 5 log₁₀(distance / 10 pc)', compute: (v) => v.sunAbsG + 5 * Math.log10(v.distance / 10), format: (g) => `G ${g.toFixed(1)}`, assumptions: ['The dust on the way is not counted: with it the Sun would look fainter.'] },
 });
 /** One value with its explanation. inputs: rows as above; more: assumptions of this star. */
 export function derive(id, inputs, { more = [], text = null, title = null } = {}) {
@@ -57,6 +62,9 @@ export function derive(id, inputs, { more = [], text = null, title = null } = {}
 const row = (key, label, value, unit, source) => ({ key, label, value, unit, source });
 export const parallaxRow = (raw, source) => row('parallax', 'Parallax', raw.parallax, 'mas', source);
 export const errorRow = (raw, source) => row('error', 'Error of the parallax', f4(raw.parallaxError), 'mas', source);
+/** COS-V2-18: the inputs of the statistical distance. */
+export const statRows = (raw, source) => { const law = 'Malhan & Bailer-Jones 2026, for this direction'; const p = raw.prior; return [parallaxRow(raw, source), errorRow(raw, source), row('bias', 'Bias of the parallax', p.bias === null ? 0 : f4(p.bias), 'mas', p.bias === null ? 'Gaia DR4 gives none for this star' : 'Gaia DR4 tentative_parallax_bias'), row('alpha', 'α (how fast stars thin out far away)', f4(p.alpha), '', law), row('beta', 'β (how fast they grow in number nearby)', f4(p.beta), '', law), row('L', 'L (the scale)', f4(p.L), 'pc', law)]; };
+export const distanceRow = (pc, label = 'Distance') => row('distance', label, pc, 'pc', 'computed: see Distance');
 export const todayRow = (year) => row('today', 'Today', year, 'year', 'the clock of this device');
 /** The colour, the dust and the two rows of the table on both sides of the colour. used: the colour that goes into the table. */
 export function temperatureRows({ colour, name, source, ag, absG, points, used, citation }) {
@@ -66,13 +74,11 @@ export function temperatureRows({ colour, name, source, ag, absG, points, used, 
 }
 export const dustRows = ({ colour, ag, absG, source }) => [row('colour', 'Colour BP−RP', colour, 'mag', source), row('a0', 'Dust on the way A₀', intrinsicOf(colour, ag, absG).a0, 'mag', DUST_SOURCE), row('absG', 'Absolute magnitude M_G', absG, 'mag', 'computed from G and the distance; it chooses the branch of the dust law')];
 export const dustKeptRows = (ag) => [row('ag', 'Dust A_G', ag, 'mag', `computed; ${DUST_SOURCE}`)];
-/** The near end of a parallax interval without a far end, as a parallax. */
-export const nearEndRow = (raw, source) => row('parallax', 'Parallax plus its error', raw.parallax + raw.parallaxError, 'mas', source);
 export const velocityRows = (velocity, source) => ['vx', 'vy', 'vz'].map((k, i) => row(k, `Velocity ${k[1]} (galactic)`, f4(velocity[i]), 'km/s', source));
 export const directionRows = (direction) => ['dx', 'dy', 'dz'].map((k, i) => row(k, `Direction ${k[1]} (galactic)`, direction[i], '', 'computed from the position'));
 export const placeRows = (place, source) => ['x', 'y', 'z'].map((k, i) => row(k, `Place ${k} (galactic)`, place[i], 'pc', source));
 export const sunRow = (sun) => row('sunAbsG', 'M_G of the Sun', sun.absG, 'mag', 'Casagrande et al. 2021 (Gaia EDR3 system)');
-/** The place (pc, galactic axes) of published values. matrix: ICRS -> galactic. */
+/** The place (pc, galactic axes) of published values, at 1000 / parallax: as the velocities of v1, which were worked out with it. matrix: ICRS -> galactic. */
 export function placeFrom(raw, matrix) { const a = (raw.ra * Math.PI) / 180; const d = (raw.dec * Math.PI) / 180; const u = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)]; return matrix.map((m) => (1000 / raw.parallax) * (m[0] * u[0] + m[1] * u[1] + m[2] * u[2])); }
 /** A number as the panel writes an input: every digit that matters. */
 export const inputWords = (v) => (Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(10)))).replace(/^-/, '−');
@@ -92,11 +98,7 @@ export const V1_PC = 100;
 const withError = (v, e) => { if (e === null) return `${v}`; const d = Math.min(12, Math.max(0, 2 - Math.floor(Math.log10(e)))); return `${Number(v.toFixed(d))} ± ${Number(e.toFixed(d))}`; };
 const kms = (v) => (v < 10 ? v.toFixed(1) : v < 100 ? v.toFixed(1) : v.toFixed(0));
 
-/** The distance (pc) and its 68 % interval, from the published parallax: { dist16, dist50, dist84 } (the ends null without an error). COS-V2-16: atLeast: the near end when there is no far one (the error is not below the parallax). */
-export function distanceOf(raw) {
-  const { parallax: p, parallaxError: e } = raw; if (!(p > 0)) return null; const ok = e !== null && e > 0 && e < p;
-  return { dist50: 1000 / p, dist16: ok ? 1000 / (p + e) : null, dist84: ok ? 1000 / (p - e) : null, ...(e !== null && e >= p ? { atLeast: 1000 / (p + e) } : {}) };
-}
+export { distanceOf };
 
 const minus = (text) => text.replace('-', '−');
 /**
@@ -111,7 +113,7 @@ export function temperatureOf({ raw, dust, absG, entry, bV, relations, incomplet
   if (t === null && pick.from === 'bpRp' && hip !== null && relationTeff(relations.bV.points, hip) !== null) { pick = { from: 'bV', colour: hip, why: 'range' }; corrected = null; t = relationTeff(relations.bV.points, hip); } // blue enough to leave the table once the dust is taken away
   const { from, colour } = pick; const used = corrected ?? colour; const common = { from, colour, corrected, unused: from === 'bV' ? raw.bpRp : null, whyUnused: pick.why, warning: null };
   if (t === null) { const [a, b] = from === 'bpRp' ? relations.bpRp.rangeBpRp : [relations.bV.points[0][0], relations.bV.points.at(-1)[0]]; const beyond = beyondTable(relations[from].points, used); return { ...common, kelvin: null, ordinary: null, doubt: null, beyond, why: `its colour (${from === 'bpRp' ? 'BP−RP' : 'B−V'} ${minus(used.toFixed(2))}${corrected === null ? '' : ' without the dust'}) is beyond the table of colours and temperatures, which ends at ${minus(String(beyond === 'redder' ? b : a))}, so no temperature is given. It is drawn with the colour of that end` }; }
-  const doubt = temperatureDoubt({ from, colour: used, absG: m }); const rows = { colour, name: from === 'bpRp' ? 'BP−RP' : 'B−V', ag: corrected === null ? null : dust.ag, absG, points: relations[from].points, used };
+  const doubt = temperatureDoubt({ from, colour: used, absG: m }) ?? (from === 'bpRp' && raw.colourUnsure ? 'colour' : null); const rows = { colour, name: from === 'bpRp' ? 'BP−RP' : 'B−V', ag: corrected === null ? null : dust.ag, absG, points: relations[from].points, used };
   const warning = from === 'bV' && incomplete && /^V-I /.test(incomplete.reason ?? '') && Number.isFinite(entry?.vI) ? `Its other colour (V−I ${entry.vI}) is that of a far redder, cooler star: this temperature is not reliable.` : null;
   return { ...common, kelvin: doubt ? null : t, ordinary: t, doubt, warning, rows };
 }
@@ -121,6 +123,7 @@ export const DOUBT_WORDS = Object.freeze({
   hot: 'This star is hot and more luminous than those of the table; for such stars the number is off by 10 % or more in half of the cases, by more than 25 % in one of six',
   red: 'For a star this red B−V hardly changes with the temperature; the number is off by 13 % or more in half of the cases',
   distance: 'Without a distance it is not known what kind of star it is',
+  colour: 'Colour uncertain: the star is faint, or the light of others falls on it, so Gaia’s BP and RP do not agree with its G or are too weak. The true temperature may be quite different',
 });
 
 function lightBand({ temperature: t, spectrum, spectraMeta, v1, v1Meta, entry, missingSpectrum, incomplete, facts, source, relations, away }) {
@@ -138,7 +141,7 @@ function lightBand({ temperature: t, spectrum, spectraMeta, v1, v1Meta, entry, m
   for (const text of away?.lightNotes ?? []) lines.push({ text, tone: 'note' });
   if (entry?.combinedLight) lines.push({ text: 'Its light was measured together with that of its companion.' });
   if (!facts.magnitudeKnown) lines.push({ text: `${brightnessLine(incomplete) ?? 'Brightness: no Gaia G magnitude in the data'}.`, tone: 'warn' });
-  return { id: 'light', title: 'Light', certainty: spectrum ? 'measured' : t.kelvin !== null ? 'computed' : 'missing', heading: spectrum ? (t.kelvin !== null ? 'measured spectrum, computed curve' : 'measured spectrum') : t.kelvin !== null ? 'computed from its colour' : t.doubt ? 'temperature uncertain' : 'no data', lines, spectrum: spectrum ?? null, kelvin: t.kelvin };
+  return { id: 'light', title: 'Light', certainty: spectrum ? 'measured' : t.kelvin !== null ? 'computed' : 'missing', heading: spectrum ? (t.kelvin !== null ? 'measured spectrum, computed curve' : 'measured spectrum') : t.kelvin !== null ? 'computed from its colour' : t.doubt === 'colour' ? 'colour uncertain' : t.doubt ? 'temperature uncertain' : 'no data', lines, spectrum: spectrum ?? null, kelvin: t.kelvin };
 }
 /** Above this share of the parallax its error leaves the distance poorly known. */
 export const POOR = 0.2;
@@ -148,18 +151,24 @@ export const POOR = 0.2;
  */
 export const DISAGREE = 'The two catalogues disagree; the real uncertainty is larger than the interval drawn.';
 const twoCatalogues = (raw, source, c) => [{ strong: 'Two measured parallaxes', text: `: ${withError(raw.parallax, raw.parallaxError)} mas (${source}) and ${withError(c.parallax, c.error)} mas (${c.source}), ${c.sigma} times their errors apart.`, tone: 'warn' }, { text: DISAGREE, tone: 'warn' }];
+/** COS-V2-18: a star taken out of the depth: more likely a false parallax than a true one (docs/cosmos-v2-doubtful-distances.md). */
+export const DOUBTFUL_WORDS = 'Doubtful distance: more likely false than true';
+function doubtfulBand({ raw, source }) {
+  return { id: 'distance', title: 'Distance', certainty: 'missing', heading: 'doubtful distance', lines: [{ strong: DOUBTFUL_WORDS, text: '. So this star is not drawn in the depth, and we give no distance.', tone: 'warn' }, { text: `Parallax ${withError(raw.parallax, raw.parallaxError)} mas, ${source}.`, measured: MEASURED },
+    { text: 'Why: Gaia also finds negative parallaxes, which cannot be real. Stars measured like this one appear there almost as often as among the positive ones. This is not certain: of the stars marked so, about a third may be good.', tone: 'note' }] };
+}
 function distanceBand({ raw, distance, entry, source, sun, away, compared = null }) {
   if (!distance) return { id: 'distance', title: 'Distance', certainty: 'missing', heading: 'no data', lines: [{ text: 'No parallax of this star is in the data.' }] };
-  const f = formatDistance(distance); const ly = distance.dist50 * LY_PER_PC; const open = distance.atLeast ?? null; const two = compared && !compared.failed ? compared : null; const more = two ? [`${two.source} gives ${withError(two.parallax, two.error)} mas, ${two.sigma} times the two errors away. ${DISAGREE}`] : []; const rows = [parallaxRow(raw, source), ...(raw.parallaxError === null ? [] : [errorRow(raw, source)])];
+  const f = formatDistance(distance); const ly = distance.dist50 * LY_PER_PC; const open = distance.atLeast ?? null; const two = compared && !compared.failed ? compared : null; const more = two ? [`${two.source} gives ${withError(two.parallax, two.error)} mas, ${two.sigma} times the two errors away. ${DISAGREE}`] : []; const stat = distance.statistical === true; const rows = stat ? statRows(raw, source) : [parallaxRow(raw, source), ...(raw.parallaxError === null ? [] : [errorRow(raw, source)])];
   const lines = [open !== null ? { strong: `At least ${open.toFixed(1)} pc`, text: ` (68 % interval: from ${open.toFixed(1)} pc, no far end) · at least ${(open * LY_PER_PC).toFixed(1)} light-years`, how: [derive('interval', rows, { more })] }
-    : { strong: f.value, text: `${f.interval ? ` (68 % interval: ${f.interval})` : ' (its uncertainty is not given by the catalogue)'} · ${ly.toFixed(ly < 100 ? 2 : 1)} light-years`, how: [derive('distance', rows.slice(0, 1), { text: f.value }), ...(f.interval ? [derive('interval', rows, { more })] : [])] },
+    : { strong: f.value, text: `${f.interval ? ` (68 % interval: ${f.interval})` : ' (its uncertainty is not given by the catalogue)'} · ${ly.toFixed(ly < 100 ? 2 : 1)} light-years`, how: stat ? [derive('distanceStat', rows, { text: f.value }), derive('intervalStat', rows, { more, text: f.interval })] : [derive('distance', rows.slice(0, 1), { text: f.value }), ...(f.interval ? [derive('interval', rows, { more })] : [])] },
   { text: `Parallax ${withError(raw.parallax, raw.parallaxError)} mas, ${source}.`, measured: MEASURED }];
   if (raw.parallaxError !== null && raw.parallaxError > POOR * raw.parallax) lines.push({ text: `Distance poorly known: ${open !== null ? 'the error of its parallax is larger than the parallax' : `the error of its parallax is ${Math.round((100 * raw.parallaxError) / raw.parallax)} % of it`}.`, tone: 'warn' });
   if (two) lines.push(...twoCatalogues(raw, source, two)); else if (compared?.failed) lines.push({ text: `Whether Gaia and Hipparcos agree on this star could not be read (${compared.failed}).`, tone: 'note' });
   lines.push(...(away?.otherDistances ?? []));
-  if (sun && open === null) { const g = derive('sun', [sunRow(sun), rows[0]]); lines.push({ text: `From there the Sun would be a star of magnitude ${g.text}.`, how: [g] }); }
+  if (sun && open === null) { const g = derive('sun', [sunRow(sun), distanceRow(distance.dist50)]); lines.push({ text: `From there the Sun would be a star of magnitude ${g.text}.`, how: [g] }); }
   const d = disputedDistance(entry); if (d) lines.push({ text: d, tone: 'warn', mark: 'Distance disputed' });
-  return { id: 'distance', title: 'Distance', certainty: 'measured', heading: 'measured parallax', lines, interval: distance.dist16 === null ? null : distance };
+  return { id: 'distance', title: 'Distance', certainty: 'measured', heading: stat ? 'from the measured parallax' : 'measured parallax', lines, interval: distance.dist16 === null ? null : distance };
 }
 /** The year (calendar, as astronomers count) the light left, and the interval when it is wider than a year. */
 export function lightAge(distance, today) {
@@ -169,10 +178,10 @@ export function lightAge(distance, today) {
 }
 /** "1529", "the year 50". */
 const inYear = (y) => (y >= 1 && y < 1000 ? `the year ${y}` : yearWords(y));
-function ageBand({ raw, source, distance, today }) {
+function ageBand({ distance, today }) {
   if (!distance) return { id: 'age', title: 'Age of the light', certainty: 'missing', heading: 'no data', lines: [{ text: 'Without a distance it is not known when the light left.' }] };
-  if (distance.atLeast) { const h = derive('age', [todayRow(decimalYear(today)), nearEndRow(raw, source)]); return { id: 'age', title: 'Age of the light', certainty: 'computed', heading: 'computed', lines: [{ strong: `The light reaching you now left in ${h.text} or before`, text: ': its distance has no far end.', how: [h] }] }; }
-  const a = lightAge(distance, today); const how = [derive('age', [todayRow(decimalYear(today)), parallaxRow(raw, source)])];
+  if (distance.atLeast) { const h = derive('age', [todayRow(decimalYear(today)), distanceRow(distance.atLeast, 'Near end of the distance')]); return { id: 'age', title: 'Age of the light', certainty: 'computed', heading: 'computed', lines: [{ strong: `The light reaching you now left in ${h.text} or before`, text: ': its distance has no far end.', how: [h] }] }; }
+  const a = lightAge(distance, today); const how = [derive('age', [todayRow(decimalYear(today)), distanceRow(distance.dist50)])];
   return { id: 'age', title: 'Age of the light', certainty: 'computed', heading: 'computed', year: a, lines: [{ strong: `The light reaching you now left in ${inYear(a.year)}`, text: a.from === null ? '.' : ` (68 % interval: ${yearWords(a.from)} to ${yearWords(a.to)}).`, how }] };
 }
 function dustBand({ raw, dust, absG, source, away }) {
@@ -187,8 +196,8 @@ export function encounterOf(entry, encounters) {
 }
 function motionBand({ raw, v1, v1Meta, facts, entry, encounters, today, escape, matrix, companion, away }) {
   if (away) {
-    const w = away.radial; const lines = [w ? { strong: `${w.value < 0 ? 'Coming nearer' : 'Moving away'} at ${kms(Math.abs(w.value))} km/s`, text: `${w.error === null ? '' : ` (± ${w.error})`}, ${w.source}.`, measured: MEASURED } : { text: 'No radial velocity is in the data: we do not know whether it is coming nearer or moving away.' }, { text: 'Its motion across the sky is not in the data of this page.', tone: 'note' }];
-    return { id: 'motion', title: 'Motion', certainty: w ? 'reported' : 'missing', heading: w ? 'measured by others' : 'no data', lines };
+    const w = away.radial; const lines = [...(away.motionNote ? [{ text: away.motionNote, tone: 'note' }] : []), w ? { strong: `${w.value < 0 ? 'Coming nearer' : 'Moving away'} at ${kms(Math.abs(w.value))} km/s`, text: `${w.error === null ? '' : ` (± ${w.error})`}, ${w.source}.`, measured: MEASURED } : { text: 'No radial velocity is in the data: we do not know whether it is coming nearer or moving away.' }, { text: 'Its motion across the sky is not in the data of this page.', tone: 'note' }];
+    return { id: 'motion', title: 'Motion', certainty: w ? w.certainty ?? 'reported' : 'missing', heading: w ? w.heading ?? 'measured by others' : 'no data', lines };
   }
   const kind = v1 ? v1Meta.kinds[v1.kind] : null; const moved = v1 && v1Meta.moved.includes(v1.kind); const lines = []; let certainty = 'missing'; let heading = 'no data';
   const speed = v1 ? Math.hypot(...v1.velocity) : null; const direction = facts.position.map((x) => x / facts.distPc);
@@ -197,7 +206,7 @@ function motionBand({ raw, v1, v1Meta, facts, entry, encounters, today, escape, 
   const met = encounterOf(entry, encounters);
   if (met) {
     const e = met.encounter; const [a, , b] = e.sampled.pc; const from = met.own ? { raw, v1 } : companion ?? null; // the 5 % and 95 % ends of the draws (tools/build-cosmos.mjs encounterOf): 90 % of them, not 68
-    const how = matrix && from?.v1 ? derive('encounter', [...placeRows(placeFrom(from.raw, matrix), `computed from the position and parallax${met.own ? '' : ` of ${e.label} A`}`), ...velocityRows(from.v1.velocity, `computed; ${v1Meta.kinds[from.v1.kind]}`)], { more: [`The interval: ${thousands(e.sampled.draws)} draws of the measured values within their errors; 90 % of them fall in it.`] }) : null;
+    const how = matrix && from?.v1 ? derive('encounter', [...placeRows(placeFrom(from.raw, matrix), `computed from the position and 1000 / parallax${met.own ? '' : ` of ${e.label} A`}`), ...velocityRows(from.v1.velocity, `computed; ${v1Meta.kinds[from.v1.kind]}`)], { more: [`The interval: ${thousands(e.sampled.draws)} draws of the measured values within their errors; 90 % of them fall in it.`] }) : null;
     const [pc, years] = how ? how.value : [e.pc, e.years]; const digits = pc < 0.1 ? 3 : 2; certainty = 'predicted'; heading = 'predicted';
     lines.push({ strong: `Within ${pc.toFixed(digits)} pc of the Sun in about ${inYears(years)}`, text: `${met.own ? '' : `, with ${e.label}`} (90 % interval: ${a.toFixed(3)}–${b.toFixed(3)} pc), around the year ${thousands(Math.round((decimalYear(today) + years) / 100) * 100)}.`, ...(how ? { how: [how] } : {}) });
     lines.push({ text: `${GALAXY_WARNING}${e.published ? ` ${publishedText(e.published)}` : ''}`, tone: 'note' });
@@ -238,6 +247,7 @@ export function rawRows({ raw, rawMeta, sourceId, nonGaia, entry, v1, v1Meta, du
     { key: 'ra', label: `Right ascension (ICRS, ${epoch})`, value: raw.ra, error: null, unit: 'deg', source },
     { key: 'dec', label: `Declination (ICRS, ${epoch})`, value: raw.dec, error: null, unit: 'deg', source },
     { key: 'parallax', label: 'Parallax', value: raw.parallax, error: f(raw.parallaxError), unit: 'mas', source },
+    ...(raw.prior ? [{ key: 'parallax_bias', label: 'Bias of the parallax', value: f(raw.prior.bias), error: null, unit: 'mas', source: 'Gaia DR4 tentative_parallax_bias' }] : []),
     { key: 'g', label: gaia ? 'G magnitude' : 'G magnitude (from V and V−I)', value: f(raw.g), error: null, unit: 'mag', source: gaia ? 'Gaia DR4 gaia_source' : `converted from ${hip}` },
     { key: 'bp_rp', label: 'BP−RP colour', value: f(raw.bpRp), error: null, unit: 'mag', source: 'Gaia DR4 gaia_source' },
     { key: 'v', label: 'V magnitude', value: entry?.vMag ?? null, error: null, unit: 'mag', source: hip },
@@ -268,13 +278,14 @@ export function rawJson(model, { today }) {
  */
 export function starModel(input) {
   const { facts, raw, rawMeta, entry, nonGaia, v1, spectrum, spectraMeta, relations, today } = input; const v1Meta = rawMeta.v1;
-  const source = nonGaia ? nonGaia.sourceName : rawMeta.origins[raw.origin]; const distance = distanceOf(raw); const dust = facts.dust ?? null;
+  const source = nonGaia ? nonGaia.sourceName : rawMeta.origins[raw.origin]; const distance = input.doubtful ? null : distanceOf(raw); const dust = facts.dust ?? null;
   const absG = raw.g !== null && distance ? raw.g - 5 * Math.log10(distance.dist50) + 5 : null;
   const temperature = temperatureOf({ raw, dust, absG, entry, bV: nonGaia?.bV ?? input.bV ?? null, relations, incomplete: input.incomplete });
   const all = { ...input, v1Meta, source, distance, dust, temperature, absG };
-  const bands = [lightBand(all), distanceBand(all), ageBand(all), dustBand(all), motionBand(all), planetsBand(all)];
+  const bands = [lightBand(all), input.doubtful ? doubtfulBand(all) : distanceBand(all), ageBand(all), dustBand(all), motionBand(all), planetsBand(all)];
   const gaia = raw.origin < 3; const sources = [
     gaia ? 'ESA Gaia DR4 (Gaia Collaboration et al. 2026): position, parallax, brightness, colour, radial velocity' : `${source}: position and parallax; ESA 1997, Hipparcos: brightness and colour`,
+    ...(distance?.statistical ? ['Malhan & Bailer-Jones 2026 (arXiv:2612.23146) and Bailer-Jones et al. 2021: the distance from the parallax'] : []),
     ...(spectrum ? [`${spectraMeta.citation}; ${spectraMeta.calibration}`] : []),
     ...(temperature.ordinary !== null ? [relations.citation] : []), ...(temperature.from === 'bV' && gaia ? ['ESA 1997, Hipparcos: the colour B−V'] : []),
     ...(dust?.ag != null ? ['Edenhofer et al. 2024, 3D dust map; the Gaia EDR3 extinction law'] : []),
@@ -284,5 +295,5 @@ export function starModel(input) {
     ...(entry ? [`Name: ${entry.nameSource}`] : []),
     'CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013): the colours of the spectrum',
   ];
-  return { name: nameOf(input), bands, raw: rawRows(all), planets: entry?.planets ?? [], sources, spectrum: spectrum ? { ...spectrum, meta: spectraMeta } : null, temperature, distance };
+  return { name: nameOf(input), doubtful: Boolean(input.doubtful), bands, raw: rawRows(all), planets: entry?.planets ?? [], sources, spectrum: spectrum ? { ...spectrum, meta: spectraMeta } : null, temperature, distance };
 }

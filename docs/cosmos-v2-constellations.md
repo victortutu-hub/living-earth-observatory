@@ -68,6 +68,8 @@ The two Alulas of Ursa Major look like neighbours and are 116 pc apart along the
 
 ## Ursa Major: who moves together
 
+COS-V2-18: the distances of the stars from Gaia are now [statistical](cosmos-v2-distances.md); the velocities below still use the published parallax, whose error is far smaller than theirs here.
+
 Velocities through space from the parallax, the proper motion and the radial velocity (XHIP, Anderson & Francis 2012), with their errors, against the nucleus of the Ursa Major group:
 (U, V, W) = (15.0, 2.8, -8.1) ± (0.4, 0.7, 1.0) km/s, spread 1.1 km/s (Mamajek et al. 2010, AJ 139, 919, [arXiv:0911.5028](https://arxiv.org/abs/0911.5028); members King et al. 2003, AJ 125, 1980).
 Together: chi-square below 14.16 (three axes, 99.73 %).

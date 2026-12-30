@@ -9,6 +9,7 @@
 //   HIP -> Gaia     as the rest of the project (tools/build-cosmos.mjs FIGURE_MATCH): gaiadr3.hipparcos2_best_neighbour, else Kervella et al. 2022
 //                   table A1 (HIP -> EDR3 = DR3); then DR3 -> DR4 by gaiadr4.dr3_neighbourhood.
 //   the distance    a star of the page keeps the parallax the page has. Another: Gaia DR4 or Hipparcos (van Leeuwen 2007), the one with the smaller relative error.
+//                   COS-V2-18: a parallax of Gaia gives the statistical distance (star-raw.js); one of Hipparcos stays 1000 / parallax.
 // Reads tmp/cos-v2-16/lines/158ea7c/ConstellationLines.dat, tmp/cos-v2-16/cat/*.tsv (VizieR, mirror of the CfA), tmp/cos01/source; asks the ESA Gaia
 // Archive for the DR4 rows once and keeps the answers in tmp/cos-v2-16/cat/. Writes tmp/cos-v2-16/match.json (every star, every doubt).
 import crypto from 'node:crypto';
@@ -17,7 +18,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { counterparts, readVizier } from '../build-cosmos.mjs';
 import { num, parseCsv, runJob } from '../cosmos-flux-map.mjs';
-import { ORIGIN, RAW_BYTES, readRaw } from '../../src/cosmos-v2/engine/star-raw.js';
+import { readPriors } from './star-distances.mjs';
+import { ORIGIN, RAW_BYTES, distanceOf, readRaw } from '../../src/cosmos-v2/engine/star-raw.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const at = (...p) => path.join(ROOT, ...p); const CAT = at('tmp', 'cos-v2-16', 'cat'); const SRC = at('tmp', 'cos01', 'source');
 export const LINES_SHA256 = '8115433215be8cff8f5edec763d808ce21bad9704bcd5202be19b205d09cb4f1';
@@ -65,6 +67,7 @@ async function main() {
   const ids = [...new Set([...stars.values()].map((s) => s.dr4).filter(Boolean))]; const list = ids.join(', ');
   const cols = 'source_id, ra, dec, parallax, parallax_error, pmra, pmra_error, pmdec, pmdec_error, radial_velocity, radial_velocity_error, ruwe, phot_g_mean_mag, astrometry_origin';
   const [gaia, acc, orb] = await Promise.all([kept('dr4-rows.csv', `SELECT ${cols} FROM gaiadr4.gaia_source WHERE source_id IN (${list})`), ...['nss_acceleration_astro', 'nss_two_body_orbit'].map((t) => kept(`dr4-${t}.csv`, `SELECT source_id, parallax, parallax_error FROM gaiadr4.${t} WHERE source_id IN (${list}) AND parallax IS NOT NULL`))]);
+  const biasOf = new Map((await kept('dr4-bias.csv', `SELECT source_id, tentative_parallax_bias AS bias FROM gaiadr4.gaia_source WHERE source_id IN (${list})`)).map((r) => [r.source_id, num(r.bias)])); const priors = readPriors(); const four = (p) => [p.bias, p.alpha, p.beta, p.L].map((v) => (v === null || v === undefined ? null : Number(v.toPrecision(7))));
   const lost = ids.filter((i) => !gaia.some((r) => r.source_id === i)); if (lost.length) throw new Error(`the kept DR4 rows lack ${lost.join(', ')}: remove tmp/cos-v2-16/cat/dr4-rows.csv and dr4-nss_*.csv`);
   const gaiaOf = new Map(gaia.map((r) => [r.source_id, r])); const nss = new Map([...orb.map((r) => [r.source_id, { ...r, origin: ORIGIN[2] }]), ...acc.map((r) => [r.source_id, { ...r, origin: ORIGIN[1] }])]);
   // ---- the stars of the page: their number k and the parallax the page has
@@ -79,15 +82,15 @@ async function main() {
     s.hipparcos = h ? { parallax: num(h.Plx), error: num(h.e_Plx), sn: num(h.Sn) } : null; s.gGaia = num(g?.phot_g_mean_mag);
     s.pm = { gaia: g && num(g.pmra) !== null ? [num(g.pmra), num(g.pmra_error), num(g.pmdec), num(g.pmdec_error)] : null, hipparcos: h ? [num(h.pmRA), num(h.e_pmRA), num(h.pmDE), num(h.e_pmDE)] : null, rvGaia: num(g?.radial_velocity) === null ? null : [num(g.radial_velocity), num(g.radial_velocity_error)] };
     const named = v1Names.get(s.hip); let k = nonGaia.get(s.hip) ?? kOf.get(s.dr4); if (k === undefined && named !== undefined) { k = kNamed.get(named.i); if (k !== undefined) { s.dr4 ??= named.gaiaDr4; s.gaiaVia ??= named.nameSource; s.kVia = 'the names of the page (HIP and Gaia number of one star in ' + named.nameSource + ')'; } } s.k = k ?? null;
-    if (s.k !== null) { const r = rec(s.k); s.used = { parallax: r.parallax, error: r.parallaxError, source: r.origin === 3 ? index.nonGaia.find((e) => String(e.hip) === s.hip).sourceName : ORIGIN[r.origin], why: 'the star is on the page: its value there' }; }
+    if (s.k !== null) { const r = rec(s.k); s.used = { parallax: r.parallax, error: r.parallaxError, source: r.origin === 3 ? index.nonGaia.find((e) => String(e.hip) === s.hip).sourceName : ORIGIN[r.origin], pr: r.prior ? four(r.prior) : null, why: 'the star is on the page: its value there' }; }
     else {
       const usable = [s.gaia && { ...s.gaia }, s.hipparcos && { ...s.hipparcos, source: 'Hipparcos (van Leeuwen 2007)' }].filter((p) => p && p.parallax > 0 && p.error > 0); usable.sort((p, q) => p.error / p.parallax - q.error / q.parallax);
-      s.used = usable.length ? { parallax: usable[0].parallax, error: usable[0].error, source: usable[0].source, why: usable.length > 1 ? 'the smaller relative error' : 'the only positive parallax' } : null;
+      s.used = usable.length ? { parallax: usable[0].parallax, error: usable[0].error, source: usable[0].source, why: usable.length > 1 ? 'the smaller relative error' : 'the only positive parallax', pr: ORIGIN.slice(0, 3).includes(usable[0].source) ? four({ bias: biasOf.get(s.dr4) ?? null, ...priors.of(s.dr4) }) : null } : null;
     }
     if (s.gaia && s.hipparcos) s.sigma = Math.abs(s.gaia.parallax - s.hipparcos.parallax) / Math.hypot(s.gaia.error, s.hipparcos.error);
   }
   const L = [...stars.values()]; const count = (f) => L.filter(f).length;
-  const summary = { constellations: new Set(lines.map((l) => l.abbr)).size, lines: lines.length, stars: L.length, hip: count((s) => s.hip), hipByBothRoads: count((s) => s.viaBoth), viaKostjuk: count((s) => s.via === 'Kostjuk 2002'), viaHd: count((s) => s.via === 'HD number'), viaCcdm: count((s) => s.via === 'CCDM'), viaTycho: count((s) => s.via === 'Tycho-2'), gaia: count((s) => s.dr4), gaiaRowKept: gaia.length, onThePage: count((s) => s.k !== null), distance: count((s) => s.used), noDistance: L.filter((s) => !s.used).map((s) => s.hr), double: count((s) => s.ncomp > 1 || s.multFlag), over3Sigma: count((s) => s.sigma > 3), error20: count((s) => s.used && s.used.error / s.used.parallax > 0.2), open: count((s) => s.used && s.used.parallax <= s.used.error), beyond300: count((s) => s.used && 1000 / s.used.parallax > 300), bySource: L.reduce((o, s) => { const c = s.used?.source ?? 'none'; o[c] = (o[c] ?? 0) + 1; return o; }, {}) };
+  const summary = { constellations: new Set(lines.map((l) => l.abbr)).size, lines: lines.length, stars: L.length, hip: count((s) => s.hip), hipByBothRoads: count((s) => s.viaBoth), viaKostjuk: count((s) => s.via === 'Kostjuk 2002'), viaHd: count((s) => s.via === 'HD number'), viaCcdm: count((s) => s.via === 'CCDM'), viaTycho: count((s) => s.via === 'Tycho-2'), gaia: count((s) => s.dr4), gaiaRowKept: gaia.length, onThePage: count((s) => s.k !== null), distance: count((s) => s.used), noDistance: L.filter((s) => !s.used).map((s) => s.hr), double: count((s) => s.ncomp > 1 || s.multFlag), over3Sigma: count((s) => s.sigma > 3), error20: count((s) => s.used && s.used.error / s.used.parallax > 0.2), open: count((s) => s.used && s.used.parallax <= s.used.error), beyond300: count((s) => s.used && distanceOf({ parallax: s.used.parallax, parallaxError: s.used.error, prior: s.used.pr ? { bias: s.used.pr[0], alpha: s.used.pr[1], beta: s.used.pr[2], L: s.used.pr[3] } : null }).dist50 > 300), statistical: count((s) => s.used?.pr), bySource: L.reduce((o, s) => { const c = s.used?.source ?? 'none'; o[c] = (o[c] ?? 0) + 1; return o; }, {}) };
   fs.writeFileSync(at('tmp', 'cos-v2-16', 'match.json'), JSON.stringify({ at: new Date().toISOString(), summary, doubts, lines, stars: L }, null, 1)); console.log(JSON.stringify(summary, null, 1)); console.log(JSON.stringify(doubts, null, 1));
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((e) => { console.error(e); process.exit(1); });

@@ -3,6 +3,9 @@
     tmp/cos-v2-08/venv/Scripts/python.exe -I tools/cosmos_dust/extinction.py --map tmp/cos-v2-08/map/samples_healpix.fits
         [--sets tiles,app] [--input tmp/cos-v2-08/input] [--out tmp/cos-v2-08b/extinction] [--chunk 500000] [--continuity]
         [--sources tmp/cos01/source]
+COS-V2-18, the same numbers sooner (the page reads only the 'inner' variant): --inner-only leaves 'noinner' out (its columns are NaN); --reach <pc> reads
+the map only as far as the stars go; --part <i>/<n> does the samples i, i + n, ... and keeps them in <out>/part-<i>.npz (one process each), and
+--merge <n> puts the parts together. The mean and the std are made at the end from the samples of all parts, in their order, as in one run.
 
 What dustmaps 1.0.14 does for Edenhofer2023Query(load_samples=True, integrated=True).query(..., mode='samples'), done one posterior
 sample at a time (the 12 samples together, 19.5 GB plus the in-place sum, do not fit in this machine's memory):
@@ -83,7 +86,7 @@ class SampleMap:
     def __init__(self, path):
         from astropy.io import fits
         self.path = path
-        self.hdul = fits.open(path, memmap=True)
+        self.hdul = fits.open(path, memmap=True, mode='denywrite')  # COS-V2-18: read only, so the 19.5 GB of the file are not counted as memory of every process
         self.density_hdu = None
         self.inner_hdu = None
         for hdu in self.hdul:
@@ -103,10 +106,16 @@ class SampleMap:
         self.n_samples = shape[0] if len(shape) == 3 else 1
         self.has_samples = len(shape) == 3
 
+    def cut(self, reach):
+        """COS-V2-18: only the radial cells the stars nearer than `reach` pc need (what is beyond does not enter their sum)."""
+        n = min(self.radii.size, int(np.searchsorted(self.radii, reach, side='right')) + 2)
+        self.radii, self.coo_bounds = self.radii[:n], self.coo_bounds[:n + 1]
+
     def density(self, s):
-        """The stored density of sample s (radius, pixel), as its own writable copy with the stored dtype."""
-        d = self.density_hdu.section[s] if self.has_samples else self.density_hdu.section[:, :]
-        return np.array(d, copy=True)
+        """The stored density of sample s (radius, pixel), as its own writable copy, float32 in the order of this machine (COS-V2-18: the same values, sooner)."""
+        n = self.radii.size
+        d = self.density_hdu.section[s, :n, :] if self.has_samples else self.density_hdu.section[:n, :]
+        return np.array(d, dtype=d.dtype.newbyteorder('='), copy=True)
 
     def inner(self, s):
         if self.inner_hdu is None:
@@ -190,7 +199,12 @@ def main():
     ap.add_argument('--chunk', type=int, default=500000)
     ap.add_argument('--samples', type=int, default=None, help='only the first n samples (tests)')
     ap.add_argument('--continuity', action='store_true')
+    ap.add_argument('--inner-only', action='store_true')
+    ap.add_argument('--reach', type=float, default=None)
+    ap.add_argument('--part', default=None)
+    ap.add_argument('--merge', type=int, default=None)
     a = ap.parse_args()
+    variants = ('inner',) if a.inner_only else ('inner', 'noinner')
     hi.install_healpy_shim(hi.astropy_healpix_weights)
     import dustmaps
     import astropy_healpix
@@ -208,6 +222,8 @@ def main():
     bprp = np.concatenate([sets[n]['bprp'] for n in names])
     absg = np.concatenate([sets[n]['absg'] for n in names])
     m = SampleMap(a.map)
+    if a.reach is not None:
+        m.cut(a.reach)
     radii = m.radii
     # dustmaps' interpolation gives NaN at d <= r0 (searchsorted: r0 itself has no cell below it): near_rule
     under = near_rule(dist, radii[0])[0]
@@ -222,17 +238,31 @@ def main():
 
     # the per-sample values are kept (float64, stars x samples: in dustmaps the samples of a star are contiguous in memory, and numpy's
     # sum order depends on it), so that the mean and std are numpy's over the last axis, as dustmaps' mode='mean' / 'std'
-    per = {v: {'e': np.empty((l.size, ns)), 'ag': np.empty((l.size, ns))} for v in ('inner', 'noinner')}
+    per = {v: {'e': np.empty((l.size, ns)), 'ag': np.empty((l.size, ns))} for v in variants}
     x0_sum = np.zeros(l.size)
     edge_sum = np.zeros(l.size); d_ext_sum = np.zeros(l.size); d_col_sum = np.zeros(l.size)
     red_any = np.zeros(l.size, dtype=bool)
     flags_all = None
     t0 = time.time()
-    for s in range(ns):
+    todo = list(range(ns)) if a.part is None else list(range(int(a.part.split('/')[0]), ns, int(a.part.split('/')[1])))
+    if a.merge is not None:
+        todo = []
+        for i in range(a.merge):
+            z = np.load(os.path.join(a.out, f'part-{i}.npz'))
+            if not np.array_equal(z['ids'], np.concatenate([sets[n]['id'] for n in names])) or not np.array_equal(z['dist'], dist):
+                raise ValueError(f'part-{i}.npz: other stars')
+            for v in variants:
+                per[v]['e'][:, z['samples']] = z[f'e_{v}']; per[v]['ag'][:, z['samples']] = z[f'ag_{v}']
+            todo += list(z['samples']); x0_sum += z['x0']; edge_sum += z['edge']; d_ext_sum += z['d_ext']; d_col_sum += z['d_col']; red_any |= z['red']
+            flags_all = z['flags'] if flags_all is None else (flags_all | z['flags'])
+        if sorted(todo) != list(range(ns)):
+            raise ValueError(f'the parts hold the samples {sorted(todo)}')
+        todo = []
+    for s in todo:
         raw = m.density(s)
         inner = m.inner(s)
-        for variant in ('inner', 'noinner'):
-            dens = raw.copy() if variant == 'inner' else raw
+        for variant in variants:
+            dens = raw.copy() if variant == 'inner' and len(variants) > 1 else raw
             data_log = integrated_log(dens, m.coo_bounds, inner if variant == 'inner' else None)
             e = map_e(data_log, radii, m.nside, m.nest, l, b, dist, a.chunk)
             del data_log, dens
@@ -258,10 +288,20 @@ def main():
                 flags_all = flags if flags_all is None else (flags_all | flags)
         print(f'  sample {s + 1}/{ns} done, {time.time() - t0:.0f} s', flush=True)
     m.close()
+    if a.part is not None:
+        os.makedirs(a.out, exist_ok=True)
+        np.savez(os.path.join(a.out, f"part-{int(a.part.split('/')[0])}.npz"), ids=np.concatenate([sets[n]['id'] for n in names]), dist=dist, samples=np.array(todo), x0=x0_sum, edge=edge_sum, d_ext=d_ext_sum,
+                 d_col=d_col_sum, red=red_any, flags=flags_all, **{f'{c}_{v}': per[v][c][:, todo] for v in variants for c in ('e', 'ag')})
+        print(f'part {a.part}: samples {todo}', flush=True)
+        return 0
 
     res = {}
     for variant in ('inner', 'noinner'):
         sfx = '' if variant == 'inner' else '_noinner'
+        if variant not in variants:
+            for c in ('e', 'a0', 'ag'):
+                res[f'{c}_mean{sfx}'] = res[f'{c}_std{sfx}'] = np.full(l.size, np.nan)
+            continue
         e_s = per[variant]['e']
         a0_s = gaia_law.a0_from_e(e_s)
         res['e_mean' + sfx], res['e_std' + sfx] = e_s.mean(axis=-1), e_s.std(axis=-1)
