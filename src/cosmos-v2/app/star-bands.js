@@ -4,6 +4,7 @@
 // pale solid), convention (an outline), missing (a dashed outline).
 // COS-V2-16: a line may carry `how` (DERIVED below: how its values were computed, with the inputs) and `measured` (its value is not computed, and its source).
 import { brightnessLine } from '../engine/select.js';
+import { CERTAINTY as DRAWN } from '../engine/math.js';
 import { DUST_SOURCE, agOf, dustLines, intrinsicOf } from '../engine/dust.js';
 import { distanceOf, short32, statisticalDistance } from '../engine/star-raw.js';
 import { COLOUR_RULE, colourChoice, temperatureDoubt } from '../engine/tiles.js';
@@ -151,19 +152,28 @@ export const POOR = 0.2;
  */
 export const DISAGREE = 'The two catalogues disagree; the real uncertainty is larger than the interval drawn.';
 const twoCatalogues = (raw, source, c) => [{ strong: 'Two measured parallaxes', text: `: ${withError(raw.parallax, raw.parallaxError)} mas (${source}) and ${withError(c.parallax, c.error)} mas (${c.source}), ${c.sigma} times their errors apart.`, tone: 'warn' }, { text: DISAGREE, tone: 'warn' }];
+/**
+ * COS-V2-21: a star drawn soft (its error above DRAWN.sharpBelow, 5 %) is said to be uncertain in words, under its name and at its distance; null for the others. facts.relErr: the error
+ * it is drawn with; the percent is half the 68 % interval over the distance.
+ */
+export function uncertainWords(distance, facts) {
+  if (!distance) return null; if (distance.atLeast) return 'Its distance is uncertain: only its near end is known.'; if (distance.dist16 === null) return 'Its distance is uncertain: no error is given for it.';
+  const e = (distance.dist84 - distance.dist16) / 2 / distance.dist50; return Math.max(e, facts?.relErr ?? 0) <= DRAWN.sharpBelow ? null : `Its distance is uncertain: it may be off by about ${Math.round(100 * e)} % either way. A star like this is drawn soft.`;
+}
 /** COS-V2-18: a star taken out of the depth: more likely a false parallax than a true one (docs/cosmos-v2-doubtful-distances.md). */
 export const DOUBTFUL_WORDS = 'Doubtful distance: more likely false than true';
 function doubtfulBand({ raw, source }) {
   return { id: 'distance', title: 'Distance', certainty: 'missing', heading: 'doubtful distance', lines: [{ strong: DOUBTFUL_WORDS, text: '. So this star is not drawn in the depth, and we give no distance.', tone: 'warn' }, { text: `Parallax ${withError(raw.parallax, raw.parallaxError)} mas, ${source}.`, measured: MEASURED },
     { text: 'Why: Gaia also finds negative parallaxes, which cannot be real. Stars measured like this one appear there almost as often as among the positive ones. This is not certain: of the stars marked so, about a third may be good.', tone: 'note' }] };
 }
-function distanceBand({ raw, distance, entry, source, sun, away, compared = null }) {
+function distanceBand({ raw, distance, facts, entry, source, sun, away, compared = null }) {
   if (!distance) return { id: 'distance', title: 'Distance', certainty: 'missing', heading: 'no data', lines: [{ text: 'No parallax of this star is in the data.' }] };
   const f = formatDistance(distance); const ly = distance.dist50 * LY_PER_PC; const open = distance.atLeast ?? null; const two = compared && !compared.failed ? compared : null; const more = two ? [`${two.source} gives ${withError(two.parallax, two.error)} mas, ${two.sigma} times the two errors away. ${DISAGREE}`] : []; const stat = distance.statistical === true; const rows = stat ? statRows(raw, source) : [parallaxRow(raw, source), ...(raw.parallaxError === null ? [] : [errorRow(raw, source)])];
   const lines = [open !== null ? { strong: `At least ${open.toFixed(1)} pc`, text: ` (68 % interval: from ${open.toFixed(1)} pc, no far end) · at least ${(open * LY_PER_PC).toFixed(1)} light-years`, how: [derive('interval', rows, { more })] }
     : { strong: f.value, text: `${f.interval ? ` (68 % interval: ${f.interval})` : ' (its uncertainty is not given by the catalogue)'} · ${ly.toFixed(ly < 100 ? 2 : 1)} light-years`, how: stat ? [derive('distanceStat', rows, { text: f.value }), derive('intervalStat', rows, { more, text: f.interval })] : [derive('distance', rows.slice(0, 1), { text: f.value }), ...(f.interval ? [derive('interval', rows, { more })] : [])] },
   { text: `Parallax ${withError(raw.parallax, raw.parallaxError)} mas, ${source}.`, measured: MEASURED }];
   if (raw.parallaxError !== null && raw.parallaxError > POOR * raw.parallax) lines.push({ text: `Distance poorly known: ${open !== null ? 'the error of its parallax is larger than the parallax' : `the error of its parallax is ${Math.round((100 * raw.parallaxError) / raw.parallax)} % of it`}.`, tone: 'warn' });
+  const unsure = uncertainWords(distance, facts); if (unsure) lines.push({ text: unsure, tone: 'warn' });
   if (two) lines.push(...twoCatalogues(raw, source, two)); else if (compared?.failed) lines.push({ text: `Whether Gaia and Hipparcos agree on this star could not be read (${compared.failed}).`, tone: 'note' });
   lines.push(...(away?.otherDistances ?? []));
   if (sun && open === null) { const g = derive('sun', [sunRow(sun), distanceRow(distance.dist50)]); lines.push({ text: `From there the Sun would be a star of magnitude ${g.text}.`, how: [g] }); }
@@ -295,5 +305,5 @@ export function starModel(input) {
     ...(entry ? [`Name: ${entry.nameSource}`] : []),
     'CIE 1931 colour matching functions (fit of Wyman, Sloan & Shirley 2013): the colours of the spectrum',
   ];
-  return { name: nameOf(input), doubtful: Boolean(input.doubtful), bands, raw: rawRows(all), planets: entry?.planets ?? [], sources, spectrum: spectrum ? { ...spectrum, meta: spectraMeta } : null, temperature, distance };
+  return { name: nameOf(input), doubtful: Boolean(input.doubtful), uncertain: input.doubtful ? DOUBTFUL_WORDS : distance ? uncertainWords(distance, facts) : 'Its distance is not known.', bands, raw: rawRows(all), planets: entry?.planets ?? [], sources, spectrum: spectrum ? { ...spectrum, meta: spectraMeta } : null, temperature, distance };
 }

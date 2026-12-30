@@ -50,6 +50,15 @@ is not drawn as a star stays in the summed light. A star counts as sudden when i
 
 Since COS-V2-15 it is not in the Journeys menu; the code and `?flight=cloud` are kept.
 
+## The menus and the flights (COS-V2-21)
+
+The page starts with five commands: "Find a star", "View", "Journeys", "Explore" and the depth (`app/menus.js`; the picture that was approved is in `docs/design/cosmos-v2/`).
+
+- **One menu at a time.** It closes with Esc, with a press outside (which then chooses no star), when the focus goes on to another control, and when something is chosen. The focus goes back to the button that opened it. The look and the exposure leave View open: they are set, not chosen.
+- **"Journeys"** starts the four scenes: "Light as time", Orion (its opening, then its flight to the side, one after the other), the diagram, and the flight to the last depth (300 pc; 200 pc on a phone). Its pictures are captures of the page itself, without interface or labels (`run-interface.mjs --part images`), read when the menu is first opened. A card says how many MB its scene still brings, from the lists of the data and the ranges of the packs its way needs; nothing once they are here.
+- **In a flight or a scene the bottom bar goes**, and only the commands of the scene stay. "Stars with planets" is not a scene: the bar stays.
+- **"Pick a year" moves the camera** (`app/light-time.js`, `yearDistance`, `followed`): the sphere of the year takes 65 % of the smaller side of what the card and the controls leave free, the Sun in the middle of the screen. The camera follows its goal in the logarithm of the distance, critically damped: it keeps its speed when the slider moves the goal, so it does not jump. It arrives in 1.3 to 1.7 s. A camera moved by hand stays where it is until another year is chosen. "Close" goes back to the view of before. The scene itself keeps its own view and its times.
+
 `tools/cosmos-v2/find-cloud-path.mjs` searches the dust grid for the way with the most dust towards Ophiuchus and writes `src/cosmos-v2/data/dark-cloud.json`: 149.3 pc from the Sun, l 353.1, b 16.4,
 a way of 130 pc, A0 3.66, A_G 2.8 mag. Share of the light of the stars that gets through, in the six filmed frames: 73, 68, 48, 37, 66, 82 %; red over blue 1.25, 1.15, 1.25, 1.88, 1.62, 1.45.
 
@@ -87,6 +96,8 @@ After: 12 frames over 33 ms and 2 over 50 (55 and 52 ms), both waiting for the G
 out whole intervals and 95 % rise to 21 ms with 300 pc on; so it is not built in. On WebGL2 such a limit is there since COS-V2-16b: 6–20 ms. Not measured: screens of 120 Hz and more.
 
 ## Tools
+
+`run-interface.mjs --part <images | menus | years | flight | scenes | behave | links | commands | touch> --size <width>x<height> --vsync` (COS-V2-21): the captures and the checks of the interface, in `tmp/cos-v2-21/`.
 
 `run-motion.mjs --part <times | profile | writes | samelight | flights | film | look | ui | opening | phone>`: captures in `tmp/cos-v2-14/`, numbers in `tmp/cos-v2-14/run/`. `build-gaia-index.py` builds the index of
 the Gaia numbers, `build-calspec.py` the two spectra of CALSPEC.

@@ -2,6 +2,7 @@
 // draw what it says. NOT DEPLOYED. A sphere grows from the Sun; a star is lit when the sphere reaches its distance; on the edge stands the year in which the light now arriving at the Sun
 // left a place that far away. The pace is that of the approved mockup: 9.6 s in all, of which this is what follows second 2 (the Sun alone) and second 3 (the sphere starts).
 import { LY_PER_PC, decimalYear, lightLeftYear, yearWords } from './rings.js';
+import { wholeDistance } from './whole-sphere.js';
 
 /** Seconds, from the start of this part. The mockup: the Sun 2.0 to 2.5, the sphere 3.05 to 7.55, its words gone 7.4 to 7.9, the Milky Way 7.85 to 9.1, the end 9.6. wordsOut, behind, rest: from the end of the sphere's way. */
 export const PACE = Object.freeze({ sun: Object.freeze([0, 0.5]), grow: 1.05, growS: 4.5, wordsOut: Object.freeze([-0.15, 0.35]), behind: Object.freeze([0.3, 1.55]), rest: 2.05, power: 1.45 });
@@ -74,4 +75,25 @@ export function starsOfYear(rows, year, { now, maxPc }) {
   const at = decimalYear(now); const all = rows.filter((r) => r.named && r.k !== null && r.d && r.d[1] < maxPc).map((row) => ({ row, year: lightLeftYear(row.d[1], now), left: at - row.d[1] * LY_PER_PC, error: yearError(row.d) }));
   const stars = all.filter((x) => x.year === year).sort((a, b) => (a.row.g ?? 99) - (b.row.g ?? 99)); const off = (x) => Math.abs(x.left - year - 0.5);
   return { year, stars, nearest: stars.length || !all.length ? null : all.reduce((a, b) => (off(b) < off(a) ? b : a)), beyond: year < lightLeftYear(maxPc, now) };
+}
+
+/** COS-V2-21: the sphere of a year fills this share of the free part of the screen, and stays this far (px) from the panel and the controls. */
+export const YEAR_VIEW = Object.freeze({ share: 0.65, margin: 10, least: 40, nearestPc: 0.25, perS: 6 });
+/** The radius on the screen (px) of the sphere of a year. free: { left, right, top, bottom }, what the panel and the controls leave; the Sun stays in the middle of the screen. */
+export function yearRadius({ width, height, free }) {
+  const { share, margin, least } = YEAR_VIEW; const [x, y] = [width / 2, height / 2]; const room = Math.min(x - free.left, free.right - x, y - free.top, free.bottom - y) - margin;
+  return Math.max(least, Math.min((share * Math.min(free.right - free.left, free.bottom - free.top)) / 2, room));
+}
+/** How far from the Sun the camera stands for it (pc). */
+export const yearDistance = (pc, screen) => wholeDistance(Math.max(YEAR_VIEW.nearestPc, pc), { fovDeg: screen.fovDeg, aspect: screen.width / screen.height }, (2 * yearRadius(screen)) / Math.min(screen.width, screen.height));
+/** One step of the camera after its goal, in the logarithm of the distance: it keeps its speed when the goal moves, so it never jumps. m: { dist, speed }. */
+export function followed(m, goal, seconds) {
+  const w = YEAR_VIEW.perS; const x = Math.log(m.dist / goal); const b = m.speed + w * x; const e = Math.exp(-w * seconds); const next = (x + b * seconds) * e; const speed = (b - w * (x + b * seconds)) * e;
+  return Math.abs(next) < 1e-3 && Math.abs(speed) < 1e-2 ? { dist: goal, speed: 0, there: true } : { dist: goal * Math.exp(next), speed, there: false };
+}
+/** The four corners around the stars that are named: smaller where stars are close, one frame around those too close to be told apart. points: [{ x, y, alpha }] -> [{ x, y, half, alpha }]. */
+export function markFrames(points, { half = 9, least = 5 } = {}) {
+  let groups = points.map((p) => ({ x0: p.x, x1: p.x, y0: p.y, y1: p.y, alpha: p.alpha ?? 1 })); const gap = (a, b) => Math.max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1);
+  for (let again = true; again;) { again = false; for (let i = 0; i < groups.length && !again; i += 1) for (let j = i + 1; j < groups.length && !again; j += 1) { const [a, b] = [groups[i], groups[j]]; if (gap(a, b) >= 2 * least + 2) continue; groups = groups.filter((g) => g !== a && g !== b); const c = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), y0: Math.min(a.y0, b.y0), y1: Math.max(a.y1, b.y1), alpha: Math.max(a.alpha, b.alpha) }; const s = Math.max(c.x1 - c.x0, c.y1 - c.y0) / 2; const [x, y] = [(c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2]; groups.push({ x0: x - s, x1: x + s, y0: y - s, y1: y + s, alpha: c.alpha }); again = true; } }
+  return groups.map((g) => { const near = Math.min(Infinity, ...groups.filter((o) => o !== g).map((o) => gap(g, o))); return { x: (g.x0 + g.x1) / 2, y: (g.y0 + g.y1) / 2, half: (g.x1 - g.x0) / 2 + Math.max(least, Math.min(half, near / 2 - 1)), alpha: g.alpha }; });
 }

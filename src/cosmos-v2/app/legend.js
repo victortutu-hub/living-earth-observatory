@@ -3,13 +3,13 @@
 import { LEGEND, dustLegend } from '../engine/session.js';
 import { EXPOSURE, PSF } from '../engine/light.js';
 
-/** COS-V2-13: the three words always shown; the sentences open with "More". */
-export const SHORT = Object.freeze({ sharp: 'Sharp', soft: 'Soft', ring: 'Ring', corners: 'Corners' });
+/** COS-V2-21: the two things a first visit is told, once; the rest is in View, "How to read the stars". */
+export const FIRST = Object.freeze({ sharp: 'Sharp: well measured.', soft: 'Soft: less sure.' });
 export const PUBLIC = Object.freeze({
   sharp: 'Sharp point: its distance is known to better than 5 %',
   soft: 'Soft glow: its distance is less certain',
   ring: 'Ring: a measurement is missing (click it to see which)',
-  corners: 'Four corners: the Sun, or the star you chose (a mark, not light)', // COS-V2-15: the ring only ever means a missing measurement
+  corners: 'Four corners: the Sun, or the star you chose, or one the page is telling you about (a mark, not light)', // COS-V2-15: the ring only ever means a missing measurement
   click: 'Click a star to see how far away it may be: a short line pointing towards Earth.',
   background: 'The faint glow of the Milky Way is the light of all the other stars Gaia measured, those not drawn one by one. Near the Sun it is the sky seen from Earth; seen from far away it is an approximation: that light is treated as coming from infinitely far.',
   smoothed: 'Where only a few stars make this glow it is smoothed for the display, over a wider patch the fewer they are; its total light is kept.',

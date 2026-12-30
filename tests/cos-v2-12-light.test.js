@@ -97,7 +97,7 @@ describe('COS-V2-12: the conversion for the screen (5)', () => {
 
 describe('COS-V2-12: the look touches no data; the probe keeps its light (6, 7)', () => {
   it('the look is off at the start, has a button, and the star data do not know it', () => {
-    const html = read('living-cosmos-v2.html'); expect(html).toMatch(/id="cv2Cinematic"[^>]*aria-pressed="false"/); expect(html).toMatch(/id="cv2Look" role="status" hidden/); expect(html).toMatch(/id="cv2Exposure" type="range"/);
+    const html = read('living-cosmos-v2.html'); expect(html).toMatch(/id="cv2Cinematic"[^>]*role="switch" aria-checked="false"/); expect(html).toMatch(/id="cv2Look" role="status" hidden/); expect(html).toMatch(/id="cv2Exposure" type="range"/);
     expect(read('src/cosmos-v2/app/main.js')).toContain("setCinematic([q.get('light'), q.get('look')].includes('cinematic'))");
     for (const f of ['select.js', 'levels.js', 'tiles.js']) expect(read(`src/cosmos-v2/engine/${f}`)).not.toMatch(/light\.js|hdr\.js|CINEMATIC/);
   });

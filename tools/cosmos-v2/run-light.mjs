@@ -27,7 +27,7 @@ const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 2
 // the cameras of Living Cosmos v1 at its start and turned towards the galactic centre (both 158 pc from the Sun), as captured in COS-V2-12
 const SUN100 = {position: [-143.65712432193686, -52.286917193464305, 39.53660765855645], forward: [0.9097611934945973, 0.33112599472252835, -0.25038000405444144], fovDeg: 45}; const CENTRE = {position: [-157.87483013931922, 0.0000010316690718065132, 3.157915716473658], forward: [0.9998000069139027, -6.53342109198015e-9, -0.01999865432873428], fovDeg: 45};
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-const HIDE_V2 = '#cv2Head,#cv2Top,#cv2Light,#cv2Look,#cv2Sources,#cv2Legend,#cv2Depth,#cv2Rings,#cv2RingLabels,#cv2Annotations,#cv2Status{visibility:hidden!important}';
+const HIDE_V2 = '#cv2Head,#cv2Top,#cv2Light,#cv2Look,#cv2Sources,#cv2Legend,#cv2Bar,#cv2Rings,#cv2RingLabels,#cv2Annotations,#cv2Status{visibility:hidden!important}';
 
 async function openApp(b, params) {
   b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ ...params, ...EXTRA })}`);

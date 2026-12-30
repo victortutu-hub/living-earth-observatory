@@ -32,6 +32,8 @@ Vega and Aldebaran are not among them because the rule leaves them out, not by h
 
 The slider and the field go to a year: exactly the stars whose light left in it or later are lit. The card names the stars with a name whose light left in that year by the best estimate of their distance, brightest first, with ± half the 68 % interval of the distance in light-years. Without such a star it says so and gives the nearest in time. A year before the edge says that, and goes to the edge.
 
+Since COS-V2-21 the camera goes nearer or farther so that the sphere of the year takes 65 % of the free part of the screen (`docs/cosmos-v2-motion.md`). The exposure stays the held one, so from nearer the stars look brighter, as they would. The stars named have four corners, not a ring. On a phone the list of the stars starts folded, with their number.
+
 With the date of 30 December 2026: 1969 has nine (Chi Eridani ± 0.2 years, Xi Ophiuchi ± 0.05 …), 1985 one (Copernicus ± 0.01), 2000 three (Tabit ± 0.02, Ross 318 ± 0.01, Mu Herculis C ± 0.01), 1959 none (nearest: Sigma² Ursae Majoris, 1960). "With a name" means a name of the IAU, a letter or number in a constellation, or a common catalogue name; 2,858 stars.
 
 ## Measured

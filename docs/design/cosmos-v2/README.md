@@ -13,6 +13,7 @@ following their layout, hierarchy and text, with real data in place of the sampl
 | `Prism.dc.html` | Selected star | "The star as a prism": the star's spectrum (Proxima, 2,900 K, Planck curve, linear intensity, gamma 1/2.2), measurement bands, sources. |
 | `Tier.dc.html` | Tier sheet | The 200 pc tier (Pleiades example): what it contains, quality, risks, cost, sources. Values marked [from data] must come from the real tier data. |
 | `Mobile.dc.html` | Phone, 390 × 844 | The light version for the phone. |
+| `interface-simplified-2026-12-30.jpg` | The simplified interface, desktop and phone | Approved by Mihai Victor on 30 December 2026, built in COS-V2-21. It gives the structure, the order and the words; the colours, the font and the pills stay those of v2. The labels drawn in its background are not asked for. |
 
 ## Decisions taken after the mockups (they override the mockups)
 
@@ -38,3 +39,19 @@ following their layout, hierarchy and text, with real data in place of the sampl
    *COS-V2-17b (28 December 2026):* a survey of the distances that may be false
    (`docs/cosmos-v2-doubtful-distances.md`); nothing is taken out yet.
 5. No accent colour rule from the mockups stays in force.
+6. **The simplified interface** (COS-V2-21, 30 December 2026) replaces the legend and the depth strip of `Main.dc.html` and the start of `Mobile.dc.html`:
+   five commands at the start ("Find a star", "View", "Journeys", "Explore", the depth), everything else one press away. Where each command went:
+
+   | Before | Now |
+   | --- | --- |
+   | Find a star | the same place, top right |
+   | Cinematic, Exposure | View |
+   | the legend, "More" | View, "How to read the stars"; one row on a first visit |
+   | Sources | View |
+   | Light as time, Sort the stars, From the Sun to 300 pc | Journeys ("Stars become a diagram" is Sort the stars) |
+   | the flight of a constellation | in its own bar, as before; for Orion also Journeys, "Orion in depth" |
+   | Constellations, The sky from Earth, Stars with planets, See the whole sphere | Explore |
+   | 100 / 200 / 300 pc, their words and MB, About this depth | the button of the depth |
+   | Back to the Sun, Look back at the Sun | above the bottom bar, only away from the Sun |
+
+7. **A ring is never used for anything but a missing measurement** (COS-V2-21): what the page points at has four corners.

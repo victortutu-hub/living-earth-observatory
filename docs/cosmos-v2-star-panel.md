@@ -11,7 +11,7 @@ phone held upright (56.7 at 390 x 844), so that the bulge (10 degrees each way i
 - `?star=<name, HIP n or Gaia DR4 number>` goes first, then `?view=<longitude looked at>,<degrees above the plane>,<pc from the Sun>`, then the opening. A
   link that cannot be read opens as usual and is noted.
 - Since COS-V2-14 the first opening of a session is a flight of 6 s that ends in this view (`docs/cosmos-v2-motion.md`); `?opening=0` leaves it out.
-- "See the whole sphere" is there from the start; "Back to the Sun" ends at exactly the numbers of the opening.
+- "The whole sphere" is in the menu "Explore" (COS-V2-21); "Back to the Sun" is there only away from the opening, and ends at exactly its numbers.
 - The first picture is the light of the whole sky with no star taken out, at the exposure of the finished one; then the stars, all at once.
   Measured on this desktop, files from the same computer: the page alone (dark, its title and "Loading") until about 4.0 s, the sky at 3.7 to 4.2 s, complete
   at 5.2 to 5.7 s. After the first picture the mean light of the screen stays within 3 %. A just started Edge adds up to 9 s of its own.
@@ -31,8 +31,17 @@ not from the rounded level set.
   under the colour, so 700 to 780 nm no longer looks like a gap; its note: "measured, barely visible to the eye".
 - **Temperature.** From the colour, corrected for dust when BP-RP is measured (B-V of Hipparcos is not, and the panel says so). Gaia's own estimate is labelled, and unreliable below 4,000 K (COS-V2-08a). For stars brighter than G 4 the colour is B-V, and where no colour tells the temperature the panel says "temperature uncertain" (COS-V2-17, [the rule](cosmos-v2-colour.md)).
 - **Distance.** Since COS-V2-18 the [statistical distance](cosmos-v2-distances.md) for the stars from Gaia, with its inputs in "How was this computed?". A star of [doubtful distance](cosmos-v2-doubtful-distances.md) is found by its Gaia number only and gets no distance; an uncertain colour is said, and gives no sure temperature.
+- **An uncertain distance is said in words** (COS-V2-21), under the name and in the band of the distance: "Its distance is uncertain: it may be off by about N % either way. A star like this is drawn soft." The limit is the one of the drawing, 5 %. A star without an error, or with only its near end known, says that.
 - **Planets.** NASA Exoplanet Archive, as read by v1. Its composite table may hold a radius or a mass it calculated: said under the raw data.
 - **Since COS-V2-16:** "How was this computed?" at each derived value, and the interval of the nearest approach is called what it is, 90 % (it said 68 %): `docs/cosmos-v2-constellations.md`.
+
+## The signs (COS-V2-21)
+
+The legend no longer stands on the screen: all of it is in "View", "How to read the stars". On a first visit one row says "Sharp: well measured. Soft: less sure.", with the two signs. It comes once the stars are there and stays until it is closed or a first command is used; moving the camera does not close it. Only that it was seen is kept (`localStorage`); where nothing can be kept it comes again. It never comes over a link to be filmed.
+
+**A ring means one thing: a measurement is missing.** Until COS-V2-21 the stops and the years of "Light as time" and the stars of a figure on the diagram had one too; they have four corners now, as the chosen star has. Where stars are close the corners are smaller, or one frame holds them.
+
+A panel and a menu are never open together. On a phone the bottom bar is hidden while a panel or a sheet is open.
 
 ## The sheets
 

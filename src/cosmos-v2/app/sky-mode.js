@@ -37,6 +37,9 @@ export function createSkyMode(app) {
   const lines = button('Show our constellations from here', () => showFigures(!figuresOn), { 'aria-pressed': 'false' }); const eyeButton = button('As the eye sees it', () => setEye(!eyeOn), { 'aria-pressed': 'true' }); const toSun = button('Look toward the Sun', () => turnTo(app.view().position.map((v) => -v)));
   const bar = el('nav', { id: 'cv2SkyBar', 'aria-label': 'The sky from another star', hidden: '' }, label, el('div', {}, eyeButton, lines, toSun, button('Back', () => back(), { 'aria-label': 'Back to the view before' }))); document.body.append(card, bar);
 
+  // COS-V2-21: on a narrow screen shorter words, so the buttons stand in one row (from Earth) or in two of two; the whole words stay for a screen reader
+  function sayLines() { const { narrow } = app.size(); const words = figuresOn ? 'Hide the constellations' : 'Show our constellations from here'; lines.textContent = narrow ? 'Constellations' : words; lines.setAttribute('aria-label', words); toSun.textContent = narrow ? 'Toward the Sun' : 'Look toward the Sun'; }
+
   // ---- COS-V2-20: as the eye sees it: on when a sky opens, off by its button; it comes and goes softly with the points.
   let eyeOn = true; let eye = 0; let seen = null;
   function putEye(v) { eye = v; r.setEye(ease(v)); app.dirty(); }
@@ -104,7 +107,7 @@ export function createSkyMode(app) {
   async function open(host, { still = false } = {}) {
     turn += 1; const mine = turn; await ready(); await app.arrived; const h = await hostOf(host); if (mine !== turn) return null; const before = cur ? null : app.here(); const old = cur; const from = app.view();
     const l = createSkyLook({ ...lookOf(matrix, h.k === null ? from.forward : h.at.map((v) => -v)), fovDeg: SKY_VIEW.fovDeg }); const target = poseOf(matrix, l, h.at); let first = null; if (!still && h.k !== null && !app.at(h.k)) { first = await app.starFlight(h.k, h.name, from); if (mine !== turn) return null; }
-    const me = { ...h, u: null }; const start = () => { if (before) saved = before; look = l; turning = null; fingers.clear(); cur = me; want = true; figuresAt = null; list = []; label.hidden = h.k === null; end.textContent = h.name; setU(1); toSun.hidden = h.k === null; say(); card.hidden = false; bar.hidden = false; listBox.open = !app.size().narrow; document.body.classList.add('cv2-sky-on'); eyeOn = true; seen = null; sayEye(); app.boxes(); app.dirty(); };
+    const me = { ...h, u: null }; const start = () => { if (before) saved = before; look = l; turning = null; fingers.clear(); cur = me; want = true; figuresAt = null; list = []; label.hidden = h.k === null; end.textContent = h.name; setU(1); toSun.hidden = h.k === null; bar.classList.toggle('cv2-two', h.k !== null); sayLines(); say(); card.hidden = false; bar.hidden = false; listBox.open = !app.size().narrow; document.body.classList.add('cv2-sky-on'); eyeOn = true; seen = null; sayEye(); app.boxes(); app.dirty(); };
     if (still) { start(); app.putPoints(); setShare(1); putEye(1); say(); if (cur) hide(1); return me; }
     const a = first ? first.ms / (first.ms + ENTRY_MS) : 0; const last = first ? first.pose(1) : from; const ms = first ? first.ms + ENTRY_MS : h.k === null ? EARTH_MS : ENTRY_MS; let begun = false; const hostSunKeep = h.k === null ? 0 : 1;
     const f = { name: 'sky', place: 'sky', own: true, title: h.k === null ? 'The sky from Earth' : `To the sky of ${h.name}`, ms, tiers: null, cut: false, finishes: false, rings: null, target: h.at, end: orbitOf(target), pose: (t) => (t >= 1 ? target : t <= a ? (first ? first.pose(a > 0 ? t / a : 0) : from) : poseBetween(last, target, ease((t - a) / (1 - a)))),
@@ -130,7 +133,7 @@ export function createSkyMode(app) {
 
   // ---- Our constellations from here: the lines between where the stars are in this sky, whatever their distance.
   async function showFigures(on) {
-    figuresOn = on; lines.setAttribute('aria-pressed', String(on)); lines.textContent = on ? 'Hide the constellations' : 'Show our constellations from here'; if (!on) { figuresBox.replaceChildren(); app.dirty(); return; }
+    figuresOn = on; lines.setAttribute('aria-pressed', String(on)); sayLines(); if (!on) { figuresBox.replaceChildren(); app.dirty(); return; }
     try { const m = await app.figures(); await m.ready(); const all = m.data().constellations.map((c) => figureOf(m.data(), c, matrix)); await lv.loadStars(all.flatMap((f) => f.stars.map((s) => s.star.k)).filter((k) => k !== null)); /* a star not loaded has no place yet */ figs = all; figsAt = null; if (!cur || !figuresOn) return; figuresAt = null; whereFigures(true); say(); app.dirty(); } catch (e) { figuresOn = false; lines.setAttribute('aria-pressed', 'false'); app.say(`The constellations could not be shown: ${e.message}.`); }
   }
   /** The figures from where the camera is now. A star of the depths stands where the depths draw it, one of the background where retake put it, else at infinity. */
@@ -200,7 +203,7 @@ export function createSkyMode(app) {
   }
 
   return {
-    ready, open, close, back, frame, draw, retake, pointer, levelled, tilted: tiltedOrbit, orbitOf, get taken() { return taken; }, get on() { return Boolean(cur); }, get busy() { return Boolean(turning) || eye !== (cur && want && eyeOn ? 1 : 0) || (want ? !taken || share < 1 : Boolean(taken)); }, resized() { if (cur) { listBox.open = !app.size().narrow; put(); } },
+    ready, open, close, back, frame, draw, retake, pointer, levelled, tilted: tiltedOrbit, orbitOf, get taken() { return taken; }, get on() { return Boolean(cur); }, get busy() { return Boolean(turning) || eye !== (cur && want && eyeOn ? 1 : 0) || (want ? !taken || share < 1 : Boolean(taken)); }, resized() { if (cur) { sayLines(); listBox.open = !app.size().narrow; put(); } },
     /** The way of the slider as a flight, for a filmed frame. */
     slide() { const me = cur; return { name: 'sky', place: 'sky', own: true, title: me.k === null ? 'The sky from Earth' : `Earth — ${me.name}`, ms: SLIDE_MS, tiers: null, cut: false, finishes: false, rings: null, target: me.at, end: orbitOf(poseAt(1)), pose: (u) => poseAt(u), moved(u) { setU(u); hide(u); figuresAt = null; say(); } }; },
     set(u) { slider.value = String(1000 * u); slider.dispatchEvent(new Event('input')); }, figures: showFigures, eye: setEye, ranked: () => { whereFigures(true); return ranked && Object.fromEntries(Object.entries(ranked).map(([k, v]) => [k, Array.isArray(v) ? v.map((f) => ({ abbr: f.abbr, name: f.name, change: f.change })) : v])); }, changes: () => whereFigures(true).map((f) => ({ abbr: f.abbr, change: f.change })), list: () => list, fill, turnTo, look: () => ({ az: look.az, el: look.el, fovDeg: look.fovDeg }), setLook(l) { look.set(l); put(); }, zoom(f) { look.zoom(f); put(); },

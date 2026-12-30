@@ -11,7 +11,7 @@ import { createLodRenderer } from './lod.js';
 import { paddedStars } from './star-groups.js';
 import { levelsOf } from './lod-math.js';
 import { FLUX_LIGHT_FORMAT, FLUX_PER_LEVEL, decodeFluxLight } from './light.js';
-import { createLevelLoader, decodeLight, levelStarSink, summaryOf, wantOf } from './levels.js';
+import { createLevelLoader, decodeLight, levelStarSink, planRanges, summaryOf, wantOf } from './levels.js';
 import { createTierStars } from './tier-stars.js';
 import { createTurns } from './turns.js';
 import { CAMERA_PATH_APPROXIMATE, CAMERA_PATH_ERROR_WORDS, GRID_FORMAT, GRID_HALF, GRID_SIZE, STEPS, colourTable, decodeGrid, makeGrid, typicalColourOf } from './dust-grid.js';
@@ -135,6 +135,11 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
     if (!tierStars || onlyFirst(on)) return; await loadLight();
     const wants = new Map([...wantsFor(r.plan(view, stars, { on }), !on[0])].filter(([b]) => tierStars.held.has(b))); for (const [b, w] of unsummed) if (tierStars.held.has(b) && !wants.has(b)) wants.set(b, w); await loader.ensure(wants);
   }
+  /** COS-V2-21: how many bytes the stars of these places would still bring with those tiers on (the ranges of the packs, from the index; nothing is asked for). */
+  function costOf(views, on, stars = budget) {
+    const wants = new Map(); for (const v of views) for (const [b, w] of wantsFor(r.plan(v, stars, { on }), !on[0])) { const old = wants.get(b); if (!old || w.stars > old.stars) wants.set(b, w); }
+    return planRanges(index.blocks, loader.have, wants).reduce((s, x) => s + x.end - x.start, 0);
+  }
   function setTiers(on) {
     r.setShells(on); if (!tierStars || onlyFirst(on)) return;
     for (const b of tierStars.held) r.setLoaded(b, loader.have[b].stars); tierStars.forget();
@@ -159,7 +164,7 @@ export async function openLevels({ urls, keyPrefix = 'cosmos-probe-lod', canvas,
   }
   /** COS-V2-19: how many of the first stars of cube b are there (all, for a cube that holds its stars of the only tier on). */
   const loadedOf = (b) => (tierStars?.held.has(b) ? index.blocks[b].count : loader.have[b].stars);
-  return { index, stars, r, loader, tierStars, ensure, loadedOf, show, ahead, aheadAll, loadStar, loadStars, loadCubeOf, sourceIdOf, loadLight, readyFor, setTiers, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
+  return { index, stars, r, loader, tierStars, ensure, loadedOf, show, ahead, aheadAll, costOf, loadStar, loadStars, loadCubeOf, sourceIdOf, loadLight, readyFor, setTiers, sun: { ...cosmosMeta.sun, colour: colourOf(cosmosMeta.sun.bpRp) } };
 }
 /** COS-V2-15: the dust of the camera line before its grid has come: an empty grid of the same size (lod.js dust.pending). */
 export const emptyDust = () => ({ grid: makeGrid(GRID_SIZE, new Float32Array(GRID_SIZE ** 3), GRID_HALF), halfBits: new Uint16Array(GRID_SIZE ** 3), lut: null, steps: STEPS, pending: true });

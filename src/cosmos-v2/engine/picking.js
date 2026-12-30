@@ -20,10 +20,12 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   const ratio = window.devicePixelRatio || 1; layer.width = Math.round(width * ratio); layer.height = Math.round(height * ratio);
   Object.assign(layer.style, { position: 'fixed', left: '0', top: '0', width: `${width}px`, height: `${height}px`, pointerEvents: 'none', zIndex: 8 });
   document.body.append(layer);
+  /** COS-V2-21: "Light as time" shows the stars up to a distance: what is not lit yet has no ring and answers no click. */
+  const lit = (k) => !r.reach || r.reach.R === Infinity || Math.hypot(stars.position[k * 3], stars.position[k * 3 + 1], stars.position[k * 3 + 2]) <= r.reach.R;
   function drawRings() {
     const ctx = layer.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.clearRect(0, 0, width, height);
     if (!certainty) { state.rings = []; return; }
-    const marks = ringMarks({ stars, ranges: r.drawnBlocks(), keeps: r.inTiersOn, vp: r.viewProjection(), width, height, nonGaia });
+    const marks = ringMarks({ stars, ranges: r.drawnBlocks(), keeps: r.inTiersOn, vp: r.viewProjection(), width, height, nonGaia }).filter((m) => lit(m.k));
     ctx.strokeStyle = RING_ANNOTATION.colour; ctx.lineWidth = RING_ANNOTATION.lineWidthPx;
     for (const m of marks) { ctx.beginPath(); ctx.arc(m.x, m.y, RING_ANNOTATION.radiusPx, 0, 2 * Math.PI); ctx.stroke(); }
     state.rings = marks;
@@ -54,7 +56,7 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
     state.selection = { k, block: b, nonGaia: entry?.key ?? null, sourceId, known: facts.known, distPc: facts.distPc, relErr: facts.relErr, streak: facts.streak, streakPx, screen: at ? { x: at.x, y: at.y } : null, lines };
     return state.selection;
   }
-  const pickAt = (x, y) => { const hit = pickStar({ ...frame(), x, y }); return choose(hit ? hit.k : null); };
+  const pickAt = (x, y) => { const hit = pickStar({ ...frame(), x, y }); return choose(hit && lit(hit.k) ? hit.k : null); };
   if (listen) canvas.addEventListener('click', (ev) => { pickAt(ev.clientX, ev.clientY); });
   async function select(arg) {
     if (arg === null) return choose(null);
