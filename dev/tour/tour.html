@@ -121,6 +121,14 @@
     /* Controls: outside the recording (hidden while playing). */
     #panel { position: fixed; top: 12px; right: 12px; z-index: 10; width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(8, 11, 18, 0.94); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 12px; }
     body.is-playing #panel { display: none; }
+    /* TOUR-FIX-01: between Record and the recording (never while it runs): the Start button, or why nothing was recorded. */
+    #gate { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: rgba(5, 6, 10, 0.92); }
+    #gate[hidden], body.is-playing #gate { display: none; }
+    #gate p { margin: 0; max-width: 60ch; font-size: 20px; line-height: 1.5; white-space: pre-line; }
+    #gate[data-kind="warn"] p { color: var(--warn); }
+    #gate button { font: inherit; font-size: 40px; padding: 24px 80px; color: #05060a; background: #e9eef6; border: 0; border-radius: 10px; cursor: pointer; }
+    #gate button[hidden] { display: none; }
+    #gate #gate-close { font-size: 18px; padding: 10px 28px; }
     #panel h1 { font-size: 13px; margin: 0 0 6px; }
     #panel p { color: var(--muted); margin: 0 0 8px; }
     #panel button, #panel select, #panel input { font: inherit; background: #0d1320; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; margin: 0 4px 6px 0; }
@@ -145,6 +153,11 @@
     </div>
     <pre id="out"></pre>
   </aside>
+  <div id="gate" hidden>
+    <p id="gate-text" role="status"></p>
+    <button id="start" type="button">Start</button>
+    <button id="gate-close" type="button">Close</button>
+  </div>
   <script type="module">
     import { validateScenario } from './scenario.js';
     import { createAudioClock } from './audio-clock.js';
@@ -152,8 +165,9 @@
     import { isolationFor } from './tour-origins.js';
     import { createSlotFactory } from './slots.js';
     import { captionContrast, createStageUi } from './stage-ui.js';
-    import { clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
+    import { CLIP_FORMATS, clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
     import { recordingRefusal, runPreflight } from './preflight.js';
+    import { createSizeLog, physicalSize, sizeRefusal, sizeWarning, viewportProblems, waitForSize } from './stage-size.js';
     import { markerBytes, simulatedTime } from './simulated-time.js';
 
     const stage = document.getElementById('stage');
@@ -211,6 +225,7 @@
     let clock = null;
     const state = { phase: 'idle', preflight: null, report: null, error: null, clip: null };
     let recorder = null;
+    let unwatchSize = () => {}; // TOUR-FIX-01
 
     async function preflight() {
       const scenario = await loadScenario();
@@ -223,7 +238,48 @@
       return report;
     }
 
-    /** LOT 63: Play, recorded (a click: the browser asks for the tab). */
+    // TOUR-FIX-01: the page over the stage between Record and the recording.
+    const gate = document.getElementById('gate');
+    const startButton = document.getElementById('start');
+    const closeButton = document.getElementById('gate-close');
+    const showGate = (text, { kind = 'info', start = false, close = false } = {}) => { document.getElementById('gate-text').textContent = text; gate.dataset.kind = kind; startButton.hidden = !start; closeButton.hidden = !close; gate.hidden = false; };
+    closeButton.addEventListener('click', () => { gate.hidden = true; });
+
+    /** Waits for the click on Start; the click itself puts the page in full screen (Edge's sharing bar goes). */
+    function startPressed() {
+      state.phase = 'waiting-start';
+      showGate('The tab is shared. Press Start: full screen, a check of the size, then the recording. Do not touch the computer until the clip is saved.', { start: true });
+      return new Promise((resolve, reject) => {
+        const ended = setInterval(() => { if (recorder?.ended) done(reject, new Error('recording refused: the sharing of the tab was stopped before Start')); }, 500);
+        const done = (fn, value) => { clearInterval(ended); startButton.removeEventListener('click', onStart); fn(value); };
+        const onStart = () => {
+          const full = document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+          full.catch((error) => print('full screen', String(error?.message || error))).then(() => done(resolve)); // not granted: the size decides
+        };
+        startButton.addEventListener('click', onStart);
+      });
+    }
+
+    /** The stage and the captured picture at exactly the clip's size, for 1 s; otherwise nothing is recorded. */
+    async function sizeReady() {
+      const expected = CLIP_FORMATS[formatSelect.value];
+      showGate('Checking the size of the picture…');
+      const size = await waitForSize({ expected, read: () => ({ stage: physicalSize(stage), capture: recorder.size }) });
+      print('size', { ...size, devicePixelRatio });
+      if (!size.ok) throw new Error(sizeRefusal({ found: size.found, expected }));
+      gate.hidden = true;
+    }
+
+    /** After the preroll: the page inside every module as large as its place; laid out again once, then refused by name. */
+    async function viewportsReady(slots) {
+      let rows = await slots.viewports();
+      if (viewportProblems(rows).length) { print('viewports corrected', viewportProblems(rows)); rows = await slots.viewports({ layoutAgain: true }); }
+      state.viewports = rows;
+      const problems = viewportProblems(rows);
+      if (problems.length) throw new Error(`Not recorded: ${problems.join('; ')}.\nReload the page, run Pre-flight and press Record again.`);
+    }
+
+    /** LOT 63: Play, recorded (a click: the browser asks for the tab). TOUR-FIX-01: in two steps, Record then Start. */
     async function record() {
       const refusal = recordingRefusal(state.preflight); // LOT 75: nothing is recorded unless the pre-flight found everything ready
       if (refusal) throw new Error(`recording refused: ${refusal}`);
@@ -231,8 +287,17 @@
       try {
         const settings = await recorder.capture();
         print('capture', settings);
+        await startPressed();
+        const expired = recordingRefusal(state.preflight); // Start may be pressed long after Record
+        if (expired) throw new Error(`recording refused: ${expired}`);
+        await sizeReady();
         return await play();
-      } finally { recorder?.dispose(); recorder = null; }
+      } catch (error) {
+        director?.stop(); // nothing keeps running behind the message
+        showGate(String(error?.message || error), { kind: 'warn', close: true });
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+        throw error;
+      } finally { unwatchSize(); recorder?.dispose(); recorder = null; }
     }
 
     async function convert() {
@@ -267,6 +332,14 @@
       state.phase = 'preroll';
       const first = await director.preroll();
       if (!first.ok) print('preroll', first);
+      if (recorder) await viewportsReady(slots); // TOUR-FIX-01
+      const sizeLog = recorder ? createSizeLog(CLIP_FORMATS[formatSelect.value]) : null;
+      const lookAtSize = () => sizeLog?.look(clock.now(), physicalSize(stage));
+      if (recorder) {
+        const watch = new ResizeObserver(lookAtSize);
+        watch.observe(stage); addEventListener('resize', lookAtSize);
+        unwatchSize = () => { watch.disconnect(); removeEventListener('resize', lookAtSize); }; // called when record() is over
+      }
       document.body.classList.add('is-playing');
       state.phase = 'playing';
       // The loop runs before the score starts: the first cut falls on the first frame at t >= 0 (the clock reads
@@ -289,18 +362,21 @@
         await clock.ended;
         await new Promise((resolve) => setTimeout(resolve, 2500)); // LOT 74: the closing card held past the clip end (no cloned frames); LOT 75: 2.5 s, a still tab is captured about once a second
         if (recorder) {
+          const stopped = recorder.ended; // TOUR-FIX-01: by hand, before the end
           const clip = await recorder.stop();
+          state.size = { ...sizeLog.report({ captured: clip.settings.width ? clip.settings : null, stopped }), devicePixelRatio };
           state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };
           state.clip.bytes = state.clip.blob.size;
           downloadBlob(state.clip.blob, state.clip.name);
           document.getElementById('convert').disabled = false;
         }
       } finally { director.dispose(); } // LOT 73: the modules of this page go after the recording
-      state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec };
+      state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec, ...(recorder ? { size: state.size, viewports: state.viewports } : {}) };
       state.phase = 'ended';
       await clock.stop();
       document.body.classList.remove('is-playing');
       print('run report', { ...state.report, events: state.report.events.length });
+      if (recorder && !state.size.kept) showGate(sizeWarning(state.size), { kind: 'warn', close: true });
       return state.report;
     }
 

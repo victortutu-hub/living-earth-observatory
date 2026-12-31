@@ -128,19 +128,16 @@ Windows, Microsoft Edge, a 1920x1080 screen. About 2 minutes; the pages request 
    `http://127.0.0.1:<port>/dev/tour/tour.html?mode=crossfade`. One tab, DevTools closed.
 3. Check the GPU in `edge://gpu` (GL_RENDERER: the discrete card, not "SwiftShader" or "Microsoft Basic Render"). If needed:
    Windows Settings > Display > Graphics > Microsoft Edge > High performance, then restart Edge.
-4. F11 (full screen). One stage pixel = one screen pixel: with Windows scaling at 125 % set the page zoom to 80 % (150 %:
-   67 %, 100 %: 100 %). Check in the console, then close DevTools: `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]`
-   is 1920, 1080 (within a pixel).
-5. Press Pre-flight; wait for "pre-flight report". `ok: true` and `missing: []` (LOT 75: every preset shown and every image or feed
-   warmed), otherwise run it again. Record refuses without it.
-6. Press Record; in Edge's dialog choose **this tab** (not a window or the screen; a window or screen is refused).
-7. Edge shows a bar ("sharing this tab"). With F11 alone it takes 43 px of the height (measured, Edge 158): the stage becomes
-   1844x1036 and the MP4 is scaled up. In element full screen it takes nothing (measured: 1920x1080): before Record, in an
-   undocked console, run `document.documentElement.requestFullscreen()`, close DevTools and press Record on the page. If
-   the dialog leaves full screen (not tested by hand), the clip is valid but not native: "capture" in the panel gives the
-   recorded width and height.
+4. F11 (full screen). Page zoom: 80 % with Windows scaling at 125 % (150 %: 67 %, 100 %: 100 %).
+5. Press **Pre-flight**; wait for "pre-flight report" with `ok: true` and `missing: []` (LOT 75), otherwise run it again. It is valid for
+   30 minutes; Record refuses without it.
+6. Press **Record**; in Edge's dialog allow this tab (a window or a screen is refused). Edge's bar appears: leave it.
+7. Press the large **Start** (TOUR-FIX-01). The page goes to element full screen, the bar goes away, and the size is checked: the stage and
+   the captured picture must be exactly 1920x1080 for 1 s. If they are not within 10 s nothing is recorded, and the screen says the size
+   found and what to do. After the preroll the page inside every module is checked too; a wrong one is refused by its name.
 8. Hands off for the whole clip (LOT 75: 83 s in 16:9, then 2.5 s on the closing card; Space pauses). The `.webm` is downloaded when the end card is over; move it to `dev/tour/exports/`.
-9. In "run report": `missedBeats` empty, `maxAbsCutDeviationMs` under 34. Then:
+9. In "run report": `missedBeats` empty, `maxAbsCutDeviationMs` under 34, `size.kept` true (otherwise a warning is on the screen: record
+   again). Then:
 
 ```
 node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm
@@ -174,14 +171,12 @@ About 10 minutes. Real time: no `?at=` (the page then shows no SIMULATED TIME an
 3. Serve the repository root as usual and open in Edge, on that monitor, one tab:
    `http://127.0.0.1:<port>/dev/tour/tour.html?mode=crossfade&format=9x16` (no `at=`, no `isolate=`).
 4. F11. Page zoom for the scale of step 2: 100 % -> 100 %, 125 % -> 80 %, 150 % -> 67 % (Ctrl + minus / plus; Ctrl + 0 is 100 %).
-5. F12, undock DevTools into its own window (the ⋮ menu > Dock side > undock), Console:
-   `[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]` must give 1080, 1920 (within a pixel); otherwise fix the zoom.
-   Then `document.documentElement.requestFullscreen()` in the same console, and close DevTools.
+5. DevTools closed. (TOUR-FIX-01: Start puts the page in element full screen and checks 1080x1920; nothing to type in a console.)
 6. Press **Pre-flight**. Wait for "pre-flight report" in the panel (2-4 minutes): it must say `ok: true` and `missing: []`. If not,
    `missing` names what is not ready (a module that did not answer, the 10 m image, the EONET events...): press Pre-flight
    again. Record refuses a pre-flight that is not ok or more than 30 minutes old.
-7. Press **Record**. In Edge's dialog choose **this tab** (not a window, not the screen), Share. In the panel, "capture" must say
-   width 1080, height 1920; "encoder" says what the recorder took (the bit rate).
+7. Press **Record**, allow this tab, then press the large **Start** (as in steps 6 and 7 of "Recording by hand"; here the size must be
+   exactly 1080x1920). In the panel, "encoder" says what the recorder took (the bit rate).
 8. Hands off for about 100 s (the clip is 94 s, then 2.5 s on the closing card). The `.webm` is downloaded when it is over:
    move it to `dev/tour/exports/`. Copy "run report" from the panel (`missedBeats` empty, `maxAbsCutDeviationMs` under 34).
 9. `node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm`. A final file prints `"final": true, "clonedFrames": 0,
@@ -306,6 +301,24 @@ neither covers stays Blue Marble, dimmed and hatched. Without `?surface=viirs` n
 - **While it is shown:** the static clouds are off where the day is observed (day side), the night side keeps Black Marble, and
   the regional Blue Marble detail is off (the pre-flight expects it off).
 - **Pre-flight:** a row "GIBS VIIRS surface (yesterday)" waits for the day to be on the globe (or says it is unavailable).
+
+### The size of the picture and the 0.25 s pauses (TOUR-FIX-01)
+
+Measured on 31 December 2026: Edge 159.0.4402.78, GTX 1650, 1920x1080 at 125 %.
+
+- Two faults, one origin: the sharing bar takes ~50 px of the height. The stage then becomes 1832x1030 or 1826x1026, and a module mounted
+  before the size changes can keep the old one (black beside it).
+- At 1832x1030 the capture lost ~250 ms at every start and end of an opacity transition (11 places, the same in every run). In a trace of
+  32.0 s the page drew on time and the compositor drew 14-16 frames in each pause; the capture refused all of them ("FpsRateLimited").
+  Same page and session, only the size of the stage changed: 1831.1x1030 (captured 1832x1030) pauses; 1760x990, 1831x1030 at the left
+  edge and 1919.55x1079.75 (captured 1920x1080) do not. Why Edge does it at that size is not known.
+- `will-change: opacity` on the slots changes nothing (same 11 pauses): not kept. The slots are composed as before.
+- The repair is the size: Record, then Start (stage-size.js). Three runs with `isolate=alternate` and three with `isolate=off`, through the
+  real dialog and with F11: 1920x1080, no pause over 50 ms while the picture moves, all exported final, none cloned, none scaled.
+  Frames over 25 ms: 7-8 with alternate, 10-17 with off. Recommended: alternate, the default.
+- What stays: at 24.64 s, 250-290 ms without a new frame. The picture is black and still (the middle of the dip: the view is faded out and
+  not ready again), so there is nothing to capture; the clip of 5 December has the same. After it the view appears at once, not over
+  0.6 s: the page was parked at the end of the fade (LOT 71), and a transition does not run from `display: none`. Left as approved.
 
 ## Processes (LOT 65)
 

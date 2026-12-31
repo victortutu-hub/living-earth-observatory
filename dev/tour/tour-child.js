@@ -52,7 +52,8 @@ export function mountTourChild({ id, api, win = window, loadAdapter = ADAPTERS[i
   let adapter = null;
   adapterReady.then((a) => { adapter = a; }, (error) => console.warn(`[Luminomorphism] Tour adapter for ${id} failed to load.`, error));
 
-  const frame = () => buildFrameState({ observatory: id, preset, paused, scene: adapter ? adapter.scene() : {}, sourceStatus: adapter?.sourceStatus?.() ?? null });
+  // TOUR-FIX-01: with the size of this page, which its parent cannot read from another origin.
+  const frame = () => ({ viewport: { width: win.innerWidth, height: win.innerHeight }, ...buildFrameState({ observatory: id, preset, paused, scene: adapter ? adapter.scene() : {}, sourceStatus: adapter?.sourceStatus?.() ?? null }) });
   const post = (kind, fields) => { if (!stopped) parentWin.postMessage(tourMessage(TOUR_DIRECTION.REPLY, kind, { observatory: id, ...fields }), origin); };
 
   async function goTo(message) {

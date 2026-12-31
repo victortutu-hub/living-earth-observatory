@@ -51,6 +51,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
   // LOT 67: the Moon is not in the platform registry: mounted directly, by the same module as the isolated slots.
   const moon = createIsolatedTourModule({ id: 'moon', url: isolated.includes('moon') ? peerUrl('moon') : new URL(routes.moon, win.location.href).href, doc });
   let mounted = 0;
+  const live = new Set(); // TOUR-FIX-01
   let maxMounted = 0;
 
   function create(module, beat = null) {
@@ -73,7 +74,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
     mounted += 1;
     maxMounted = Math.max(maxMounted, mounted);
     const park = (on) => { if (!away) el.style.display = on ? 'none' : ''; };
-    return Object.freeze({
+    const slot = Object.freeze({
       module,
       el,
       park, // LOT 71: a page of this process started long before its cut draws nothing until shortly before it
@@ -116,6 +117,7 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
       async destroy({ gradual = false } = {}) {
         if (gone) return;
         gone = true;
+        live.delete(slot);
         if (gradual && module === 'moon') {
           await client?.cue(RELEASE_CUE_SEC).catch(() => {}); // not answering: removed at once all the same
           await new Promise((r) => win.setTimeout(r, GRADUAL_RELEASE_MS));
@@ -123,8 +125,25 @@ export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', 
         client?.dispose();
         try { if (module === 'moon') stopMoon?.(); else await host.destroy(module, 'tour-cut'); } finally { el.remove(); mounted -= 1; }
       },
+      /** TOUR-FIX-01: the size of the slot and of the page inside it (CSS px). A parked page has no box: given one for the question. */
+      async viewport({ layoutAgain = false } = {}) {
+        const parked = el.style.display === 'none'; const frame = el.querySelector('iframe');
+        const settle = (ms) => new Promise((r) => { win.setTimeout(r, ms); });
+        if (parked) el.style.display = '';
+        try {
+          if (layoutAgain) { frame.style.width = 'calc(100% - 2px)'; await settle(200); frame.style.width = ''; }
+          await settle(layoutAgain ? 800 : 200);
+          const box = el.getBoundingClientRect(); const { frame: answer } = await client.frameState();
+          return { module, slot: { width: Math.round(box.width), height: Math.round(box.height) }, page: answer?.viewport ?? null };
+        } finally { if (parked) el.style.display = 'none'; }
+      },
     });
+    live.add(slot);
+    return slot;
   }
 
-  return Object.freeze({ create, host, get mounted() { return mounted; }, get maxMounted() { return maxMounted; } });
+  /** TOUR-FIX-01: one row for every mounted slot. */
+  const viewports = (options) => Promise.all([...live].map((slot) => slot.viewport(options)));
+
+  return Object.freeze({ create, host, viewports, get mounted() { return mounted; }, get maxMounted() { return maxMounted; } });
 }

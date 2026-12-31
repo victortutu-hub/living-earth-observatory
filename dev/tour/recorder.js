@@ -74,6 +74,9 @@ export function createClipRecorder({ stage, format = '16x9', win = window }) {
     dispose() { if (recorder && recorder.state !== 'inactive') recorder.stop(); release(); },
     /** LOT 74: the frame rate the capture was asked for (60 with H.264, 30 in the fallback); null before capture(). */
     get fps() { return clip?.fps ?? null; },
+    /** TOUR-FIX-01: the size of the captured picture now, and whether the sharing was stopped. */
+    get size() { const s = display?.getVideoTracks()[0]?.getSettings(); return s?.width ? { width: s.width, height: s.height } : null; },
+    get ended() { return display?.getVideoTracks()[0]?.readyState === 'ended'; },
     /** LOT 75: the recorder's own settings once it runs (null before start()). */
     get encoder() { return encoder; },
   });
