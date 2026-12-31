@@ -20,6 +20,9 @@ import { loadAstronomyEngine } from '../../../src/earth/astronomy-runtime.js';
 import { approachStart, chooseEonetEvent, gibsStatus, himalayaSunlit, sunlitLon, terminatorAtEquator, terrainStatus, viirsStatus } from './earth-tour-helpers.js';
 import { tourSceneTimes } from '../tour-times.js';
 import { simulatedTime } from '../simulated-time.js';
+import { EONET_ANSWER, eventsReady, keptAnswerStatus } from './eonet-answer.js';
+import { atlasStatus } from '../../../src/core/status-store.js';
+import { runtimeControl } from '../../../src/core/runtime/runtime-control.js';
 import { READY_TIMEOUT_MS, settle, waitUntil } from './adapter-util.js';
 
 export const DISC_VIEW = Object.freeze({ lat: 12, distance: 6.6 }); // the whole disc, centred
@@ -40,6 +43,25 @@ export function createTourAdapter(api, { win = window } = {}) {
   const utils = createEventUtils({ THREE, categoryColors, fallbackColor, futureDateToleranceMs });
   const geo = createGeoUtils(THREE);
   const pinnedId = new URLSearchParams(win.location.search).get('tourEonet');
+  // TOUR-FIX-02: the events, asked for from the start (eonet-answer.js: the answer of the pre-flight when NASA is slow); a preset of a
+  // run waits for them. In the pre-flight nothing waits here: it looks for them itself.
+  const receivedAt = new URLSearchParams(win.location.search).get('tourEonetAt');
+  const eonetRecord = () => atlasStatus.getSourceStatus('eonet');
+  const eventsOwner = new AbortController(); // aborted by dispose()
+  let answer = null;
+  const debug = win.__livingEarthDebug;
+  const arriving = !debug?.appServices ? Promise.resolve(null) : eventsReady({
+    signal: eventsOwner.signal, receivedAt, limits: pinnedId ? EONET_ANSWER : { ...EONET_ANSWER, limitMs: EONET_ANSWER.warmLimitMs },
+    page: { count: () => debug.state.events?.length ?? 0, status: eonetRecord, load: () => debug.appServices.eonetApp.loadEvents({ silent: true }), control: runtimeControl },
+  }).then((x) => { answer = x; return x; });
+  arriving.catch(() => {}); // disposed meanwhile
+  const events = async () => (pinnedId && (await arriving)) || { ok: true };
+  // The page's "Loading ..." line covers its whole view and, once a second load replaces the first, is never hidden: not in the tour's frame.
+  let noLoadingLine = null;
+  function hideLoadingLine(on) {
+    if (on && !noLoadingLine) { noLoadingLine = win.document.createElement('style'); noLoadingLine.textContent = '#loading { display: none !important; }'; win.document.head.append(noLoadingLine); }
+    if (!on) { noLoadingLine?.remove(); noLoadingLine = null; }
+  }
   // LOT 67: the scene time of the terminator (the Moon's instant): live (null), or the simulated one (development, said on every
   // frame by the director). The other presets keep the real time: at a later scene time the page has no EONET event to show.
   const runTime = simulatedTime(win.location.search, 'tourAt')?.toISOString() ?? null;
@@ -132,6 +154,8 @@ export function createTourAdapter(api, { win = window } = {}) {
 
   const tourPresets = {
     async terminator(signal) {
+      const there = await events();
+      if (!there.ok) return there;
       if (runTime && !keptEonet) { await waitUntil(() => Boolean(eonet().chosen), 15000, signal); if (eonet().chosen) keptEonet = eonet(); }
       await warmMarks(signal);
       const base = await prepare({ time: runTime }, signal); // live time, fields off, still camera
@@ -142,6 +166,8 @@ export function createTourAdapter(api, { win = window } = {}) {
       return { ok: true };
     },
     async 'living-earth'(signal) {
+      const there = await events();
+      if (!there.ok) return there;
       const base = await prepare({}, signal);
       if (!base.ok) return base;
       const view = discView(sunlitLon(terminator().subsolarLon, eonet().chosen?.lon));
@@ -183,10 +209,12 @@ export function createTourAdapter(api, { win = window } = {}) {
   return Object.freeze({
     applyPreset: (preset, { signal } = {}) => { clearAfterFlight(); api.setMarkers({ eventId: null }); return preset.scenario ? scenarios[preset.scenario](signal) : tourPresets[preset.id](signal); },
     setFrameProbe: (probe) => api.setFrameProbe(probe),
-    setChrome: ({ mode, labels }) => api.setChrome(mode, { labels }),
+    setChrome: ({ mode, labels }) => { hideLoadingLine(mode === 'none'); return api.setChrome(mode, { labels }); },
     sourceStatus: () => {
       const signals = win.__livingEarthDebug?.appServices?.runtimeSignals?.();
+      const kept = keptAnswerStatus(answer, eonetRecord());
       return {
+        ...(kept ? { eonet: kept } : {}),
         gibs: gibsStatus(signals?.surface, signals?.regional, signals?.observedSurface), terrariumTiles: terrainStatus(signals?.terrain),
         gibsViirs: viirsStatus(signals?.observedSurface), // LOT 78
         // A past scene time is computed, not live.
@@ -203,6 +231,7 @@ export function createTourAdapter(api, { win = window } = {}) {
         terrain: win.__livingEarthDebug?.appServices?.runtimeSignals?.().terrain ?? null,
         observedSurface: win.__livingEarthDebug?.appServices?.runtimeSignals?.().observedSurface ?? null, // LOT 78
         eonet: eonet(),
+        eonetAnswer: answer?.ok ? { from: answer.from, receivedAt: answer.receivedAt } : null, // TOUR-FIX-02
       };
     },
     /** Earth's autonomous motion is the auto-rotation and the data-rhythm camera: both stop, and come back on resume. */
@@ -218,6 +247,6 @@ export function createTourAdapter(api, { win = window } = {}) {
       await api.restore({ ...saved, view: now.view, time: now.time, fields: now.fields });
       return { ok: true, effect: ['auto-rotate', 'data-rhythm'] };
     },
-    dispose: () => { clearAfterFlight(); for (const m of warmMaterials.splice(0)) m.dispose(); },
+    dispose: () => { clearAfterFlight(); eventsOwner.abort(new DOMException('tour stopped', 'AbortError')); hideLoadingLine(false); for (const m of warmMaterials.splice(0)) m.dispose(); },
   });
 }

@@ -25,6 +25,7 @@ recorded as a 16:9 clip (main); the 9:16 clip is a second run. **Development onl
 | `stage-ui.js` | The caption (lower third) and card layers above the iframes. |
 | `captions.js` | Caption text from the scenario and each cited source's frame state; the closing credits. |
 | `preflight.js` | The pass before Play: every preset, every cited source, the EONET event, the warmed images. |
+| `readiness.js` | TOUR-FIX-02: when a run may start, whether its clip may be used, and the report inside the `.webm`. |
 | `tour-times.js` | Scene times from the run (not the perf dates). |
 | `tour-messages.js` | The `lumi:tour/*` message contract and its validator. |
 | `tour-presets.js` | The presets a tour may ask for: the existing `?perf=1` scenarios and the tour's own. |
@@ -135,9 +136,13 @@ Windows, Microsoft Edge, a 1920x1080 screen. About 2 minutes; the pages request 
 7. Press the large **Start** (TOUR-FIX-01). The page goes to element full screen, the bar goes away, and the size is checked: the stage and
    the captured picture must be exactly 1920x1080 for 1 s. If they are not within 10 s nothing is recorded, and the screen says the size
    found and what to do. After the preroll the page inside every module is checked too; a wrong one is refused by its name.
+   Then (TOUR-FIX-02) the screen lists the four modules, ready or waiting and for how many seconds. **The music and the recording start by
+   themselves when all of them are ready** (10-30 s; at most 2 minutes). If one is not, nothing is recorded or saved and the screen
+   says which and why. Press **Try again**: the tab stays shared and the pre-flight valid. After two refusals with the same reason
+   look at the network, press Close, run Pre-flight again.
 8. Hands off for the whole clip (LOT 75: 83 s in 16:9, then 2.5 s on the closing card; Space pauses). The `.webm` is downloaded when the end card is over; move it to `dev/tour/exports/`.
-9. In "run report": `missedBeats` empty, `maxAbsCutDeviationMs` under 34, `size.kept` true (otherwise a warning is on the screen: record
-   again). Then:
+   **"Do not use this clip"** on the screen (TOUR-FIX-02) names what was missing: record again. That file is named `...-do-not-use.webm`.
+9. In "run report": `clip.usable` true, `missedBeats` empty, `maxAbsCutDeviationMs` under 34, `size.kept` true. Then:
 
 ```
 node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm
@@ -145,7 +150,7 @@ ffmpeg -nostdin -hide_banner -nostats -i dev/tour/exports/<clip>-30cfr.mp4 -vf f
 ```
 
 freezedetect also reports 0-8 s (the almost still terminator), the black of the dips and the cards: these are the content.
-A freeze during motion is a stall. Repeated frames are left as they are: no motion interpolation, no invented frames.
+The export refuses a clip whose own report says no (TOUR-FIX-02). A freeze during motion is a stall. Repeated frames are left as they are: no motion interpolation, no invented frames.
 
 ### 9:16 for Reels / Stories (LOT 72)
 
@@ -177,6 +182,7 @@ About 10 minutes. Real time: no `?at=` (the page then shows no SIMULATED TIME an
    again. Record refuses a pre-flight that is not ok or more than 30 minutes old.
 7. Press **Record**, allow this tab, then press the large **Start** (as in steps 6 and 7 of "Recording by hand"; here the size must be
    exactly 1080x1920). In the panel, "encoder" says what the recorder took (the bit rate).
+   The four modules are then prepared; a refusal, **Try again** and "Do not use this clip" are as in steps 7 and 8 there.
 8. Hands off for about 100 s (the clip is 94 s, then 2.5 s on the closing card). The `.webm` is downloaded when it is over:
    move it to `dev/tour/exports/`. Copy "run report" from the panel (`missedBeats` empty, `maxAbsCutDeviationMs` under 34).
 9. `node dev/tour/export-clip.mjs dev/tour/exports/<clip>.webm`. A final file prints `"final": true, "clonedFrames": 0,
@@ -319,6 +325,46 @@ Measured on 31 December 2026: Edge 159.0.4402.78, GTX 1650, 1920x1080 at 125 %.
 - What stays: at 24.64 s, 250-290 ms without a new frame. The picture is black and still (the middle of the dip: the view is faded out and
   not ready again), so there is nothing to capture; the clip of 5 December has the same. After it the view appears at once, not over
   0.6 s: the page was parked at the end of the fade (LOT 71), and a transition does not run from `display: none`. Left as approved.
+
+### No recording unless every scene is ready (TOUR-FIX-02)
+
+The recording of 31 December, 1013Z: Living Earth not ready at 8.9 s, no EONET event, no Everest, the protein at 42 s, the page's
+"Loading NASA EONET live events..." over the Himalaya; the export passed. `preroll()` answered for the first module only, and the page
+started the music whatever it answered.
+
+- **Before** (`readiness.js`): the preroll answers for all four modules, and a module's "ready" is confirmed on its page: Living Earth has
+  the EONET events, the event of the pre-flight and its surface; Everest the 10 m image; the main layer of the caption is on screen.
+  Otherwise neither the music nor the recorder starts, in Play too; **Try again** repeats the preroll only.
+- **After**: a scene missing, over 2 s late, with an error, without its main layer or with another event, a run cut short or a size not
+  kept: "Do not use this clip". The verdict is an EBML Void element at the end of the `.webm` (players and FFmpeg skip it), not a second
+  file: nothing to lose or mismatch, and the browser does not ask about several downloads. `export-clip.mjs` refuses a clip that says
+  no, a damaged report, and a final clip without one; `--without-report` accepts only the last (recordings made before this).
+- **Why EONET was late.** The page keeps the answer (IndexedDB) but uses it as it is for 1 minute only; the run comes later, so NASA is asked
+  again, three attempts of 15 s, and only then (47 s) is the kept answer used. Reproduced with NASA silent: the music started after
+  10.9 s with 0 events. NASA itself was irregular that day: 1.4-13.6 s for an answer, and in four of the pre-flights the events
+  came 40-82 s after the page had started. After its three attempts the page does not ask again.
+- **Now** (`adapters/eonet-answer.js`): the live request has 8 s; then the page is told, for the length of one load, that it has no network
+  (its own `runtimeControl`), and gives the answer it kept in the pre-flight, at most 30 minutes old, with the time it was received
+  (`eonet.from`, `eonet.receivedAt` in the report). Too old or not kept: NASA is asked until 60 s, then a refusal. The pre-flight waits
+  up to 100 s and asks again after a failure. The loading line is hidden with the page's interface.
+- **What the run asks for again** after the pre-flight (measured, preroll):
+
+| Source | In the run |
+| --- | --- |
+| EONET | asked again (75 kB); the pre-flight's answer when slow |
+| Sentinel-2, 20 m | asked again, 9-15 MB: the browser does not keep these partial (Range) answers |
+| Sentinel-2, 10 m | from the pre-flight (Cache Storage) |
+| AlphaFold, UniProt, PDBe | from IndexedDB, no request |
+| GIBS Blue Marble | from the browser's cache (3 days) |
+| GIBS Black Marble | asked again, 1.2 MB (sent with `no-store`) |
+| Terrarium | from the browser's cache, all or about half (1.9 MB asked again) |
+| Files of the local server | read again (`no-store`), 72 MB: about 1 s more (11.0 and 9.7 s to the music; kept by the browser 10.3 and 8.8 s) |
+
+  So without a network after the pre-flight Everest cannot be prepared, and the run is refused. Keeping the 20 m bands needs a change in
+  `src/himalaya/` (sentinel-client.js), not made here.
+- **Three real recordings** of 31 December 2026 (1204Z, 1208Z, 1502Z; Edge 159, GTX 1650, 1920x1080): from Start to the music 16.7, 14.4 and
+  10.7 s; every scene shown, cuts within 12 ms, all exported final, none cloned, none scaled. Longest pause while the picture moves: 51 ms
+  (one, at 28.3 s of 1204Z), under 45 ms in 1208Z, 50 ms in 1502Z; the black hold at 24.64 s stays (250-252 ms).
 
 ## Processes (LOT 65)
 

@@ -22,7 +22,7 @@
 //   - captions: composed from the scenario and the frame state of each cited source (dev/tour/captions.js), refreshed
 //     every second while the beat is on screen.
 import { clipEndSec, DEFAULT_CHROME, OBSERVATORY_MODULES } from './scenario.js';
-import { composeCaption, creditLines, rollBlocks, typingPlan } from './captions.js';
+import { composeCaption, creditLines, primaryProblem, rollBlocks, typingPlan } from './captions.js';
 import { CONSTELLATION_PORTRAIT, constellationLayout } from './constellation.js';
 
 export const TOUR_TIMING = Object.freeze({ leadSec: 4, crossfadeSec: 1.6, dipSec: 0.6, cardFadeSec: 0.5, refreshSec: 1, destroyGraceSec: 0.2, matchSec: 0.6, matchHoldSec: 1.5 });
@@ -39,11 +39,14 @@ const EPS = 1e-6;
 //   - LOT 74 (card:roll last): one typed line per shot (captions.js typingPlan: whole 3 s before the next cut); the roll is built
 //     from 3 s before its cut, one block per frame (hidden), shown at the cut; the clip ends at clipEndSec (the roll, then its closing card).
 export const ROLL_PREPARE_SEC = 3;
+//   - TOUR-FIX-02: preroll() answers for every module prepared in it, not for the first one; `confirm` (dev/tour/readiness.js) may refuse a
+//     module whose page answered "ready" without what its shot shows. The page starts the music only when all of them are ready.
+export const PREROLL_LIMIT_MS = 120000;
 
-export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, simulatedAt = null, shotOn = 'not reported', captureFps = 60, onEvent = () => {} }) {
+export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade', portrait = false, timing = {}, recordedAt = new Date(), observatories = undefined, simulatedAt = null, shotOn = 'not reported', captureFps = 60, onEvent = () => {}, confirm = null, prerollLimitMs = PREROLL_LIMIT_MS }) {
   const T = { ...TOUR_TIMING, ...timing };
   const beats = scenario.beats;
-  const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null }));
+  const states = beats.map(() => ({ slot: null, prepareAt: null, preparing: false, ready: null, readyAt: null, cutAt: null, shownAt: null, missed: false, lateMs: null, frame: null, error: null, dipAt: null, waitingReveal: false, nextRefresh: null, askedAt: null, settledAt: null, mainLayer: null }));
   const live = new Set();
   const destroyed = new WeakSet();
   const hold = mode === 'crossfade' && scenario.release ? scenario.release : null; // LOT 73
@@ -78,6 +81,10 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
   function setCaptionFor(i, frame) {
     const beat = beats[i];
     states[i].frame = frame || states[i].frame;
+    if (beat.caption.primary && states[i].frame) { // TOUR-FIX-02: was the main layer on screen, over the whole shot?
+      const problem = primaryProblem(beat.caption.primary, states[i].frame); const m = states[i].mainLayer ??= { frames: 0, bad: 0, problem: null };
+      m.frames += 1; if (problem) { m.bad += 1; m.problem ??= problem; }
+    }
     const c = composeCaption({ beat, frame: states[i].frame, recordedAt, observatories, simulatedAt });
     if (!documentary) { ui.setCaption(c); return; }
     const plan = typingPlan(beat, c.text);
@@ -109,6 +116,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
       return false;
     }
     st.preparing = true;
+    st.askedAt = performance.now();
     const slot = slots.create(beats[i].module, beats[i]);
     st.slot = slot;
     live.add(slot);
@@ -117,6 +125,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     Promise.resolve()
       .then(() => slot.start())
       .then(() => slot.goTo(beats[i].preset, chromeOf(beats[i])))
+      .then((result) => (confirm ? confirm({ slot, beat: beats[i], result }) : result))
       .then((result) => onReady(i, result), (error) => onReady(i, { ok: false, error: String(error?.message || error), frame: null }));
     return true;
   }
@@ -125,6 +134,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     const st = states[i];
     if (phase === 'ended' || phase === 'stopped') return;
     st.ready = result;
+    st.settledAt = performance.now();
     st.readyAt = clock.now();
     st.frame = result.frame || null;
     if (!result.ok) st.error = result.error;
@@ -315,14 +325,14 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
       if (st.dipAt !== null && now + EPS >= st.dipAt && !st.dipStarted) {
         st.dipStarted = true;
         Promise.resolve(st.slot.goTo(b.preset, chromeOf(b))).then((result) => {
-          st.ready = result; st.readyAt = clock.now(); st.frame = result.frame || null;
+          st.ready = result; st.readyAt = clock.now(); st.frame = result.frame || null; if (!result.ok) st.error = result.error;
           log(result.ok ? 'ready' : 'not-ready', { beat: i, error: result.error || null });
           if (current !== i || phase !== 'playing') return;
           if (!result.ok) { ui.showCard({ kind: 'unavailable', lines: [titleOf(b), `not shown: ${result.error}`] }, T.cardFadeSec); return; }
           if (ui.cardShown()) ui.hideCard(T.dipSec); // LOT 67: the card of a preset that could not be shown
           if (!st.noFade) st.slot.setVisible(1, T.dipSec);
           st.shownAt = clock.now(); setCaptionFor(i, result.frame); st.nextRefresh = st.shownAt + T.refreshSec;
-        }, (error) => log('not-ready', { beat: i, error: String(error?.message || error) }));
+        }, (error) => { st.error = String(error?.message || error); log('not-ready', { beat: i, error: st.error }); });
       }
     });
     if (documentary && mode === 'crossfade' && now + EPS >= beats[rollIndex].t0 - ROLL_PREPARE_SEC) prepareRoll();
@@ -347,18 +357,29 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
     for (const slot of [...live]) { live.delete(slot); destroyed.add(slot); Promise.resolve(slot.destroy()).catch(() => {}); }
   }
 
+  /** TOUR-FIX-02: the modules of the preroll, one row each: ready, loading (seconds so far) or failed (the reason). */
+  const prerollRows = () => states.flatMap((s, i) => (s.prepareAt !== -Infinity ? [] : [{
+    module: beats[i].module, preset: beats[i].preset, title: titleOf(beats[i]), state: !s.ready ? 'loading' : s.ready.ok ? 'ready' : 'failed',
+    error: s.ready && !s.ready.ok ? s.ready.error : null, seconds: s.askedAt === null ? 0 : ((s.settledAt ?? performance.now()) - s.askedAt) / 1000,
+  }]));
+
   return Object.freeze({
-    /** Before the music: the first beat's module is started and shown, so t = 0 has a frame; the modules due at the start too. */
+    prerollRows,
+    /** Before the music: the first beat's module is started and shown, so t = 0 has a frame; the modules due at the start too.
+     *  -> { ok, error, rows }: ok only when every one of them is ready (TOUR-FIX-02). */
     async preroll() {
       phase = 'preroll';
-      if (!isObservatory(beats[0])) return { ok: true };
+      if (!isObservatory(beats[0])) return { ok: true, error: null, rows: [] };
       const due = states.map((s, i) => i).filter((i) => states[i].prepareAt === -Infinity);
       for (const i of due) prepare(i);
       const st = states[0];
-      for (let k = 0; k < 2400 && due.some((i) => states[i].preparing && !states[i].ready); k++) await new Promise((r) => setTimeout(r, 50));
+      for (let k = 0; phase === 'preroll' && k < prerollLimitMs / 50 && due.some((i) => states[i].preparing && !states[i].ready); k++) await new Promise((r) => setTimeout(r, 50));
+      if (phase !== 'preroll') return { ok: false, error: 'stopped', rows: prerollRows() };
       if (st.ready?.ok) st.slot.setVisible(1, 0);
       if (documentary && ui.warmRoll) log('roll-warmed', await ui.warmRoll({ drawing: rollFor(rollIndex).drawing, format })); // LOT 74
-      return st.ready || { ok: false, error: 'first module not ready within 120 s' };
+      const rows = prerollRows().map((r) => (r.state === 'loading' ? { ...r, error: `not ready within ${Math.round(prerollLimitMs / 1000)} s` } : r));
+      const bad = rows.filter((r) => r.state !== 'ready');
+      return { ok: bad.length === 0, error: bad.length ? bad.map((r) => `${r.title}: ${r.error}`).join('; ') : null, rows };
     },
     start() { phase = 'playing'; log('start'); },
     tick,
@@ -376,7 +397,7 @@ export function createDirector({ scenario, clock, slots, ui, mode = 'crossfade',
         return { beat: i, module: b.module, preset: b.preset, transition: b.transition, t0: b.t0, t1: b.t1,
           prepareAt: s.prepareAt === -Infinity ? 'preroll' : s.prepareAt, readyAt: s.readyAt, cutAt: s.cutAt,
           deviationMs: s.cutAt === null ? null : Math.round((s.cutAt - b.t0) * 1000), shownAt: s.shownAt,
-          missed: s.missed, lateMs: s.lateMs, error: s.error };
+          missed: s.missed, lateMs: s.lateMs, error: s.error, mainLayer: s.mainLayer, ...(b.preset === 'eonet-event' ? { eonet: s.frame?.scene?.eonet?.chosen?.id ?? null, eonetAnswer: s.frame?.scene?.eonetAnswer ?? null } : {}) };
       });
       const devs = rows.filter((r) => r.deviationMs !== null).map((r) => Math.abs(r.deviationMs));
       return { mode, timing: T, release: hold, format, clipEndSec: clipEndSec(scenario, format), roll: (ui.roll?.()?.measure && { ...ui.roll().measure, lightTimes: ui.roll().lightTimes() }) || rollInfo, rows, maxAbsCutDeviationMs: devs.length ? Math.max(...devs) : null, maxLiveSlots: maxLive, budgetDeferrals, missedBeats: rows.filter((r) => r.missed).map((r) => r.beat), events: [...events] };

@@ -10,7 +10,10 @@
 // LOT 76: then the exported MP4's credits are checked (clip-check.mjs): the lowest raw contrast of the scrolling text (at least 4.5)
 // and the encoder's dashes on the 16 px block grid (none). Reported ("check") and warned on stderr ("WARNING ... re-record"); the
 // file is kept and the exit code stays 0 - the decision to record again is the operator's.
-// Usage: node dev/tour/export-clip.mjs <clip.webm> [--out dev/tour/exports]
+// TOUR-FIX-02: a recording carries the report of its own run (dev/tour/readiness.js): one that says "Do not use this clip" (a scene missing,
+// late or without its main layer, another size) is refused, final or not; a final one without a report is refused too, unless it was
+// recorded before TOUR-FIX-02 and accepted by name with --without-report (said in the output as "report": null).
+// Usage: node dev/tour/export-clip.mjs <clip.webm> [--out dev/tour/exports] [--without-report]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -18,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { exportPolicy, SIMULATED_SUFFIX } from './simulated-time.js';
 import { clipEndSec } from './scenario.js';
 import { checkClip } from './clip-check.mjs';
+import { readClipReport, REPORT_TAIL, reportRefusal } from './readiness.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -159,7 +163,7 @@ export function scoreOffset(file, score, maxSec = 8) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [input, ...rest] = process.argv.slice(2);
   if (!input) { console.error('usage: node dev/tour/export-clip.mjs <clip.webm> [--out <dir>]'); process.exit(2); }
-  const outDir = rest[0] === '--out' ? rest[1] : path.join(DIR, 'exports');
+  const outDir = rest.includes('--out') ? rest[rest.indexOf('--out') + 1] : path.join(DIR, 'exports');
   const name = exportName(input, tailOf(input)); // before anything is written
   const final = !name.endsWith(`${SIMULATED_SUFFIX}.mp4`);
   const scenario = JSON.parse(fs.readFileSync(path.join(DIR, 'scenario.json'), 'utf8'));
@@ -167,9 +171,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   const size = probe.width >= probe.height ? { width: 1920, height: 1080 } : { width: 1080, height: 1920 };
   const format = size.width > size.height ? '16x9' : '9x16';
   const durationSec = Math.round(clipEndSec(scenario, format) * 30) / 30;
-  const fail = (problems) => { console.error(`export refused (final file, ${path.basename(input)}):\n- ${problems.join('\n- ')}`); process.exit(3); };
+  const fail = (problems) => { console.error(`export refused (${final ? 'final' : 'simulated'} file, ${path.basename(input)}):\n- ${problems.join('\n- ')}`); process.exit(3); };
   const sizeCheck = exportEdits({ captured: probe, output: size, lastFrameSec: Infinity, offsetSec: 0, durationSec, final });
   if (sizeCheck.problems.length) fail(sizeCheck.problems); // before the score is searched, nothing written
+  let report = null; // TOUR-FIX-02
+  try { report = readClipReport(tailOf(input, REPORT_TAIL), fs.statSync(input).size); } catch (error) { fail([error.message]); }
+  const refused = reportRefusal(report, { final, allowMissing: rest.includes('--without-report') });
+  if (refused.length) fail(refused);
   const found = scoreOffset(input, path.join(DIR, scenario.audio.file));
   if (found.correlation < 0.5) throw new Error(`the score was not found in the recording (correlation ${found.correlation.toFixed(3)})`);
   const pts = String(run('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time', '-of', 'csv=p=0', input])).trim().split(/\r?\n/).map(Number).filter(Number.isFinite);
@@ -188,7 +196,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (r.error) { console.error(`ffmpeg could not be started: ${r.error.code || ''} ${r.error.message}`); process.exit(1); } // LOT 77: was silent
   if (r.status !== 0) process.exit(r.status ?? 1);
   const check = await checkClip(output, { scenario, format, ...size });
-  console.log(JSON.stringify({ output, bytes: fs.statSync(output).size, ...found, startSec: grid.offsetSec, grid: gridInfo, durationSec, final, clonedFrames: edits.clonedFrames, scale: edits.scale, source: probe, check, command: `ffmpeg ${args.map((a) => (/[\s;[\]]/.test(a) ? `"${a}"` : a)).join(' ')}` }, null, 1));
+  console.log(JSON.stringify({ output, bytes: fs.statSync(output).size, ...found, startSec: grid.offsetSec, grid: gridInfo, durationSec, final, report: report && { usable: report.usable, recordedAt: report.recordedAt, eonet: report.eonet }, clonedFrames: edits.clonedFrames, scale: edits.scale, source: probe, check, command: `ffmpeg ${args.map((a) => (/[\s;[\]]/.test(a) ? `"${a}"` : a)).join(' ')}` }, null, 1));
   for (const w of check.warnings || []) console.error(`WARNING (${path.basename(output)}): ${w}`);
   if (check.ok) console.error(`credits checked: contrast at least ${check.contrast.min} (raw), no encoder dashes`);
 }

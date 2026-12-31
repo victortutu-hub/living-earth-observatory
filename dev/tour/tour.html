@@ -128,7 +128,7 @@
     #gate[data-kind="warn"] p { color: var(--warn); }
     #gate button { font: inherit; font-size: 40px; padding: 24px 80px; color: #05060a; background: #e9eef6; border: 0; border-radius: 10px; cursor: pointer; }
     #gate button[hidden] { display: none; }
-    #gate #gate-close { font-size: 18px; padding: 10px 28px; }
+    #gate #gate-close, #gate #gate-retry { font-size: 18px; padding: 10px 28px; }
     #panel h1 { font-size: 13px; margin: 0 0 6px; }
     #panel p { color: var(--muted); margin: 0 0 8px; }
     #panel button, #panel select, #panel input { font: inherit; background: #0d1320; color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; margin: 0 4px 6px 0; }
@@ -156,6 +156,7 @@
   <div id="gate" hidden>
     <p id="gate-text" role="status"></p>
     <button id="start" type="button">Start</button>
+    <button id="gate-retry" type="button">Try again</button>
     <button id="gate-close" type="button">Close</button>
   </div>
   <script type="module">
@@ -167,7 +168,8 @@
     import { captionContrast, createStageUi } from './stage-ui.js';
     import { CLIP_FORMATS, clipName, convertWithProxy, createClipRecorder, downloadBlob } from './recorder.js';
     import { recordingRefusal, runPreflight } from './preflight.js';
-    import { createSizeLog, physicalSize, sizeRefusal, sizeWarning, viewportProblems, waitForSize } from './stage-size.js';
+    import { createSizeLog, physicalSize, sizeRefusal, viewportProblems, waitForSize } from './stage-size.js';
+    import { clipProblems, clipWarning, confirmReady, prerollRefusal, prerollText, reportBytes } from './readiness.js';
     import { markerBytes, simulatedTime } from './simulated-time.js';
 
     const stage = document.getElementById('stage');
@@ -242,7 +244,8 @@
     const gate = document.getElementById('gate');
     const startButton = document.getElementById('start');
     const closeButton = document.getElementById('gate-close');
-    const showGate = (text, { kind = 'info', start = false, close = false } = {}) => { document.getElementById('gate-text').textContent = text; gate.dataset.kind = kind; startButton.hidden = !start; closeButton.hidden = !close; gate.hidden = false; };
+    const retryButton = document.getElementById('gate-retry');
+    const showGate = (text, { kind = 'info', start = false, close = false, retry = false } = {}) => { document.getElementById('gate-text').textContent = text; gate.dataset.kind = kind; startButton.hidden = !start; closeButton.hidden = !close; retryButton.hidden = !retry; gate.hidden = false; };
     closeButton.addEventListener('click', () => { gate.hidden = true; });
 
     /** Waits for the click on Start; the click itself puts the page in full screen (Edge's sharing bar goes). */
@@ -257,6 +260,22 @@
           full.catch((error) => print('full screen', String(error?.message || error))).then(() => done(resolve)); // not granted: the size decides
         };
         startButton.addEventListener('click', onStart);
+      });
+    }
+
+    /** TOUR-FIX-02: a scene was not ready. "Try again" resolves (the tab stays shared, the pre-flight stays valid), "Close" ends the attempt. */
+    function tryAgain(rows) {
+      state.phase = 'not-ready';
+      showGate(prerollRefusal(rows, { recording: Boolean(recorder) }), { kind: 'warn', retry: true, close: true });
+      return new Promise((resolve, reject) => {
+        const ended = setInterval(() => { if (recorder?.ended) done(reject, new Error('recording refused: the sharing of the tab was stopped')); }, 500);
+        const done = (fn, value) => { clearInterval(ended); retryButton.removeEventListener('click', onRetry); closeButton.removeEventListener('click', onClose); fn(value); };
+        const onRetry = () => {
+          const full = recorder ? document.documentElement.requestFullscreen({ navigationUI: 'hide' }) : Promise.resolve();
+          full.catch((error) => print('full screen', String(error?.message || error))).then(() => done(resolve));
+        };
+        const onClose = () => done(reject, Object.assign(new Error(`not ${recorder ? 'recorded' : 'started'}: ${rows.filter((r) => r.state !== 'ready').map((r) => `${r.title}: ${r.error}`).join('; ')}`), { read: true }));
+        retryButton.addEventListener('click', onRetry); closeButton.addEventListener('click', onClose);
       });
     }
 
@@ -294,7 +313,7 @@
         return await play();
       } catch (error) {
         director?.stop(); // nothing keeps running behind the message
-        showGate(String(error?.message || error), { kind: 'warn', close: true });
+        if (!error?.read) showGate(String(error?.message || error), { kind: 'warn', close: true });
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
         throw error;
       } finally { unwatchSize(); recorder?.dispose(); recorder = null; }
@@ -315,23 +334,43 @@
       // LOT 60: the run shows the EONET event of the pre-flight (pinned), unless one was pinned by hand.
       const pinnedEonet = document.getElementById('pin').value.trim() || state.preflight?.eonet?.chosen?.id || null;
       state.pinnedEonet = pinnedEonet;
-      const slots = createSlotFactory({ stage, isolate, simulatedAt, surface, pinnedEonet });
       const mode = chosenMode();
       const timedShots = (params.get('shots') || '').split(',').map(Number).filter((t) => Number.isFinite(t) && t >= 0).sort((a, b) => a - b);
-      const recordedAt = new Date();
-      director = createDirector({
-        scenario, clock, slots, ui, mode, recordedAt, simulatedAt, portrait: formatSelect.value === '9x16',
-        shotOn: state.shotOn = await shotOnText(), captureFps: recorder?.fps ?? '—', // LOT 74 (the capture's frame rate; no recording: no figure)
-        // For automated captures: once the picture of a beat has settled (after a crossfade; after the dip's fade-in).
-        onEvent: (e) => {
-          const dip = scenario.beats[e.beat]?.transition === 'dip';
-          const settle = (e.type === 'cut' && !dip) ? TOUR_TIMING.crossfadeSec + 0.3 : (e.type === 'ready' && dip && e.t !== null) ? TOUR_TIMING.dipSec + 0.3 : (e.type === 'late-ready' || e.type === 'missed') ? 0.3 : null;
-          if (settle !== null) setTimeout(() => window.tourShot?.(JSON.stringify({ ...e, module: scenario.beats[e.beat]?.module, preset: scenario.beats[e.beat]?.preset, clockAtShot: clock.now() })), settle * 1000);
-        },
-      });
-      state.phase = 'preroll';
-      const first = await director.preroll();
-      if (!first.ok) print('preroll', first);
+      // TOUR-FIX-02: the music (and the recording) starts only when every module of the preroll is ready; otherwise its name and the reason,
+      // and "Try again" prepares them once more.
+      const eonetReceivedAt = pinnedEonet && pinnedEonet === state.preflight?.eonet?.chosen?.id ? state.preflight.eonet.receivedAt : null;
+      let slots; let recordedAt;
+      for (;;) {
+        slots = createSlotFactory({ stage, isolate, simulatedAt, surface, pinnedEonet, eonetReceivedAt });
+        recordedAt = new Date();
+        director = createDirector({
+          scenario, clock, slots, ui, mode, recordedAt, simulatedAt, portrait: formatSelect.value === '9x16',
+          shotOn: state.shotOn = await shotOnText(), captureFps: recorder?.fps ?? '—', // LOT 74 (the capture's frame rate; no recording: no figure)
+          confirm: (x) => confirmReady({ ...x, pinnedEonet }),
+          // For automated captures: once the picture of a beat has settled (after a crossfade; after the dip's fade-in).
+          onEvent: (e) => {
+            const dip = scenario.beats[e.beat]?.transition === 'dip';
+            const settle = (e.type === 'cut' && !dip) ? TOUR_TIMING.crossfadeSec + 0.3 : (e.type === 'ready' && dip && e.t !== null) ? TOUR_TIMING.dipSec + 0.3 : (e.type === 'late-ready' || e.type === 'missed') ? 0.3 : null;
+            if (settle !== null) setTimeout(() => window.tourShot?.(JSON.stringify({ ...e, module: scenario.beats[e.beat]?.module, preset: scenario.beats[e.beat]?.preset, clockAtShot: clock.now() })), settle * 1000);
+          },
+        });
+        state.phase = 'preroll';
+        const showRows = () => showGate(prerollText(director.prerollRows()));
+        const screen = setInterval(showRows, 500);
+        const ready = await director.preroll().finally(() => clearInterval(screen));
+        state.preroll = ready;
+        print('preroll', ready);
+        if (ready.ok) break;
+        director.stop();
+        await tryAgain(ready.rows);
+        if (recorder) {
+          const expired = recordingRefusal(state.preflight);
+          if (expired) throw new Error(`recording refused: ${expired}`);
+          await sizeReady();
+        }
+      }
+      gate.hidden = true;
+      if (recorder?.ended) throw new Error('recording refused: the sharing of the tab was stopped');
       if (recorder) await viewportsReady(slots); // TOUR-FIX-01
       const sizeLog = recorder ? createSizeLog(CLIP_FORMATS[formatSelect.value]) : null;
       const lookAtSize = () => sizeLog?.look(clock.now(), physicalSize(stage));
@@ -365,18 +404,28 @@
           const stopped = recorder.ended; // TOUR-FIX-01: by hand, before the end
           const clip = await recorder.stop();
           state.size = { ...sizeLog.report({ captured: clip.settings.width ? clip.settings : null, stopped }), devicePixelRatio };
-          state.clip = { ...clip, name: clipName(formatSelect.value, recordedAt, 'webm', simulatedAt), blob: simulatedAt ? new Blob([clip.blob, markerBytes(simulatedAt)], { type: clip.blob.type }) : clip.blob };
+          // TOUR-FIX-02: whether the clip may be used, on the screen, in its name and inside the file (export-clip.mjs reads it)
+          const run = director.report();
+          const problems = clipProblems(run, { size: state.size, pinnedEonet });
+          state.verdict = { usable: problems.length === 0, problems };
+          const inside = reportBytes({
+            ...state.verdict, recordedBytes: clip.blob.size, recordedAt: recordedAt.toISOString(), format: formatSelect.value, simulatedAt: simulatedAt?.toISOString() ?? null, size: state.size,
+            missedBeats: run.missedBeats, scenes: run.rows.filter((r) => !r.module.startsWith('card:')).map((r) => ({ preset: r.preset, t0: r.t0, shownAt: r.shownAt, error: r.error, mainLayer: r.mainLayer })),
+            eonet: { id: pinnedEonet, ...run.rows.find((r) => r.eonetAnswer)?.eonetAnswer }, preflightAt: state.preflight?.finishedAt ?? null, shotOn: state.shotOn,
+          });
+          const name = clipName(formatSelect.value, recordedAt, 'webm', simulatedAt);
+          state.clip = { ...clip, name: problems.length ? name.replace(/\.webm$/, '-do-not-use.webm') : name, blob: new Blob([clip.blob, inside, ...(simulatedAt ? [markerBytes(simulatedAt)] : [])], { type: clip.blob.type }) };
           state.clip.bytes = state.clip.blob.size;
           downloadBlob(state.clip.blob, state.clip.name);
           document.getElementById('convert').disabled = false;
         }
       } finally { director.dispose(); } // LOT 73: the modules of this page go after the recording
-      state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec, ...(recorder ? { size: state.size, viewports: state.viewports } : {}) };
+      state.report = { ...director.report(), audio, slotsMaxMounted: slots.maxMounted, recordedAt: recordedAt.toISOString(), outputLatencySec: clock.outputLatencySec, ...(recorder ? { size: state.size, viewports: state.viewports, clip: state.verdict } : {}) };
       state.phase = 'ended';
       await clock.stop();
       document.body.classList.remove('is-playing');
       print('run report', { ...state.report, events: state.report.events.length });
-      if (recorder && !state.size.kept) showGate(sizeWarning(state.size), { kind: 'warn', close: true });
+      if (recorder && !state.verdict.usable) showGate(clipWarning(state.verdict.problems), { kind: 'warn', close: true });
       return state.report;
     }
 

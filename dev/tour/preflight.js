@@ -8,15 +8,19 @@
 // warmed (or not, and why) is reported; the pinned EONET event is the one the run will show.
 import { OBSERVATORY_MODULES } from './scenario.js';
 import { chromeOf } from './director.js';
-import { composeCaption, eonetEventText, pendingSourcesOf, primaryOnScreen, viirsOnScreen } from './captions.js';
+import { composeCaption, eonetEventText, primaryProblem, viirsOnScreen } from './captions.js';
+
+export { primaryProblem }; // TOUR-FIX-02: in captions.js, the director uses it too
 
 export const EARTH_LIVE_NOTE = 'Living Earth publishes LIVE ("core-signals-ok") while a core signal is still pending inside its grace '
   + '(EONET 30 s, GIBS surface 60 s; src/earth/earth-runtime-state.js): pending does not lower the state, only a failure or the end of '
   + 'the grace does (FALLBACK core-timeout). The tour does not read the module runtime for a source: each cited source is shown with '
   + 'its own status, and a pending core signal is shown as "loading (not yet received)", never as LIVE.';
 
+// TOUR-FIX-02: eonetMs - the page asks NASA three times, 15 s each (47 s), and the tour asks for three more: the pre-flight waits for them,
+// no longer for the first attempt alone (31 December: two attempts without an answer, the third took 13.6 s).
 // LOT 76: sampleMs - a frame of each shot this often; shotScale - the part of each shot's length sampled (1: all of it; 0 in tests).
-export const WARM_LIMITS = Object.freeze({ eonetMs: 15000, surfaceMs: 60000, satelliteMs: 45000, sampleMs: 500, shotScale: 1 });
+export const WARM_LIMITS = Object.freeze({ eonetMs: 100000, surfaceMs: 60000, satelliteMs: 45000, sampleMs: 500, shotScale: 1 });
 // LOT 75: every step that could wait for ever has a deadline, so the pre-flight always ends with a report (LOT 73 f6 / f6b hung in
 // it). A start covers the module host and the tour listener (30 s); a preset its ready (90 s, tour-client.js) and the warm polls.
 export const STEP_LIMITS = Object.freeze({ startMs: 120000, presetMs: 150000, destroyMs: 20000 });
@@ -59,18 +63,6 @@ export function eonetDaylightRow(eonet) {
   return { module: 'living-earth', what: 'EONET event in daylight', ok: c.lit === true || pinned, ms: null, detail: `${c.title}: ${sun}${pool}${pinned ? ' (pinned)' : ''}` };
 }
 
-/** LOT 76: why the main layer of a caption is not on screen in this frame (each listed layer with its state). */
-export function primaryProblem(primary, frame) {
-  if (primaryOnScreen(primary, frame)) return null;
-  const pending = pendingSourcesOf(frame);
-  return [].concat(primary).map((id) => {
-    const s = frame?.sources?.find((x) => x.id === id);
-    if (!s) return `${id} not reported`;
-    if (pending.includes(id)) return `${id} loading`;
-    return `${id} ${s.status ? `${s.status.state}${s.status.value ? ` "${s.status.value}"` : ''}${s.status.reason ? ` (${s.status.reason})` : ''}` : 'no status'}`;
-  }).join(', ');
-}
-
 /** LOT 76: the frames of a shot as the recording shows it, every `everyMs`: a move or a dip is sent at its cut, so it is on screen
  *  while its preset runs (r1 0831Z: the start of the descent); any other shot was prepared before (preroll, lead) and is on screen
  *  from its ready. Then for the shot's length (`shotMs`), so the frames of the whole shot are seen, not only those of its end. */
@@ -111,6 +103,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
   const warm = [];
   let eonet = null;
   let earthRuntime = null;
+  let eonetReceivedAt = null; // TOUR-FIX-02
   for (const module of modules) {
     const slot = slots.create(module);
     try {
@@ -120,6 +113,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
       if (module === 'living-earth') {
         const r = await pollFrame(slot, (f) => Boolean(f?.scene?.eonet?.chosen), limits.eonetMs);
         eonet = r.frame?.scene?.eonet || null;
+        eonetReceivedAt = r.frame?.sources?.find((s) => s.id === 'eonet')?.status?.updated ?? null; // when NASA's answer was received: the run may reuse it (30 min)
         warm.push({ module, what: 'EONET events', ok: r.ok, ms: r.ms, detail: eonet ? `${eonet.candidates} events, ${eonet.status}` : 'none' });
         if (eonet?.chosen) warm.push(eonetDaylightRow(eonet)); // LOT 76: r1 0831Z showed a cyclone on the night side
       }
@@ -196,7 +190,7 @@ export async function runPreflight({ scenario, slots, recordedAt = new Date(), s
     recordedAt: recordedAt.toISOString(),
     rows,
     warm,
-    eonet: eonet ? { ...eonet, caption: eonetEventText(eonet) } : null,
+    eonet: eonet ? { ...eonet, receivedAt: eonetReceivedAt, caption: eonetEventText(eonet) } : null,
     earthLive: { ...earthRuntime, note: EARTH_LIVE_NOTE },
     // LOT 75: ready only if every preset was shown and everything was warmed; else the list of what is missing (no recording)
     ok: missing.length === 0,

@@ -164,6 +164,18 @@ export function primaryOnScreen(primary, frame) {
   return [].concat(primary).some((id) => { const s = frame?.sources?.find((x) => x.id === id); return Boolean(s) && !offByDesign(s) && !isDegraded(s, pending); });
 }
 
+/** LOT 76: why the main layer of a caption is not on screen in this frame (each listed layer with its state). */
+export function primaryProblem(primary, frame) {
+  if (primaryOnScreen(primary, frame)) return null;
+  const pending = pendingSourcesOf(frame);
+  return [].concat(primary).map((id) => {
+    const s = frame?.sources?.find((x) => x.id === id);
+    if (!s) return `${id} not reported`;
+    if (pending.includes(id)) return `${id} loading`;
+    return `${id} ${s.status ? `${s.status.state}${s.status.value ? ` "${s.status.value}"` : ''}${s.status.reason ? ` (${s.status.reason})` : ''}` : 'no status'}`;
+  }).join(', ');
+}
+
 // LOT 67: the sources of dev/ carry their credit line (the production ones name their authority in the title).
 const creditTitle = (id) => DEV_SOURCES[id]?.creditLine || (DEV_SOURCES[id] ? `${DEV_SOURCES[id].title}: ${DEV_SOURCES[id].credit}` : tourSource(id)?.title || id);
 

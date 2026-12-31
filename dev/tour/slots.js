@@ -13,9 +13,10 @@ import { createTourClient } from './tour-client.js';
 /** Routes relative to dev/tour/. Earth adds ?debug (its existing debug hook exposes the EONET events to the adapter). */
 /** `warm` (LOT 71): the pre-flight - Living Himalaya downloads the 10 m bands of everest-observed. `simulatedAt` (LOT 67, development): the scene time of the Moon and of Living Earth.
  *  `surface` (LOT 78, the one approved exception to the freeze): 'viirs' - Living Earth shows yesterday's VIIRS day (?surface=viirs). */
-export function tourRoutes({ pinnedEonet = null, simulatedAt = null, warm = false, surface = null } = {}) {
+export function tourRoutes({ pinnedEonet = null, eonetReceivedAt = null, simulatedAt = null, warm = false, surface = null } = {}) {
   const earth = new URLSearchParams({ tour: '1', debug: '1' });
   if (pinnedEonet) earth.set('tourEonet', pinnedEonet);
+  if (pinnedEonet && eonetReceivedAt) earth.set('tourEonetAt', eonetReceivedAt); // TOUR-FIX-02: the pre-flight's answer, reused when NASA is slow
   if (surface === 'viirs') earth.set('surface', 'viirs');
   const at = simulatedAt ? `${simulatedAt.toISOString().slice(0, 19)}Z` : null;
   if (at) earth.set('tourAt', at);
@@ -33,8 +34,8 @@ export const GRADUAL_RELEASE_MS = 4000;
 export const RELEASE_CUE_SEC = 1000; // a cue far past the end of the flight: nothing of this view is shown any more
 const LISTEN_TIMEOUT_MS = 30000;
 
-export function createSlotFactory({ stage, pinnedEonet = null, isolate = 'off', simulatedAt = null, warm = false, surface = null, doc = document, win = window }) {
-  const routes = tourRoutes({ pinnedEonet, simulatedAt, warm, surface });
+export function createSlotFactory({ stage, pinnedEonet = null, eonetReceivedAt = null, isolate = 'off', simulatedAt = null, warm = false, surface = null, doc = document, win = window }) {
+  const routes = tourRoutes({ pinnedEonet, eonetReceivedAt, simulatedAt, warm, surface });
   const isolated = ISOLATION[isolationFor(isolate, win.location.origin)];
   const peer = devPeerOrigin(win.location.origin);
   const originOf = (module) => (isolated.includes(module) ? peer : win.location.origin);
