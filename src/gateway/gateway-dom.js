@@ -18,12 +18,8 @@ export function syncGatewayDom(slots) {
 
   const defaultSlot = getDefaultGatewaySlot(slots);
   const stage = document.getElementById('stage');
-  const enterHint = document.getElementById('gatewayEnterHint');
   if (stage && defaultSlot?.observatory) {
     const item = defaultSlot.observatory;
     stage.setAttribute('aria-label', `Enter the ${item.title} ${item.subtitle} through its featured portal`);
-  }
-  if (enterHint && defaultSlot?.observatory) {
-    enterHint.textContent = `Click or tap the ${defaultSlot.observatory.title} portal to enter`;
   }
 }

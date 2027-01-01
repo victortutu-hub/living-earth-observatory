@@ -53,9 +53,6 @@
     .portal-label p::before{background:linear-gradient(90deg,transparent,rgba(var(--portal-primary-rgb,34,211,238),.82),transparent);}
     .portal-label.is-hovered{opacity:1;transform:translate(-50%,0) scale(1.03);}
     .portal-label.is-dimmed{opacity:.62;}
-    .enter{position:absolute;left:50%;bottom:clamp(25px,5.6vh,58px);transform:translateX(-50%);display:flex;align-items:center;gap:16px;font-size:clamp(9px,.9vw,12px);letter-spacing:.16em;text-transform:uppercase;color:rgba(230,235,255,.50);white-space:nowrap;}
-    .enter::before,.enter::after{content:"";width:clamp(48px,8vw,118px);height:1px;background:linear-gradient(90deg,transparent,rgba(var(--cyan-rgb),.38));}
-    .enter::after{background:linear-gradient(90deg,rgba(var(--magenta-rgb),.38),transparent);}
 
     .corner{position:absolute;font-size:8px;letter-spacing:.12em;text-transform:uppercase;color:rgba(205,225,255,.36);display:flex;gap:8px;align-items:center;}
     .corner::before{content:"✣";opacity:.45;color:var(--thin)}
@@ -226,8 +223,6 @@
       .real-light{display:none;}
       .portal-label{width:min(84vw,360px);}
       .portal-label p{display:none;}
-      .enter{bottom:18px;font-size:8px;gap:8px;}
-      .enter::before,.enter::after{width:36px;}
       .side-dots,.edge-left,.edge-right{display:none;}
     }
 
@@ -650,7 +645,6 @@
       .atlas-layer-key{grid-template-columns:repeat(4,1fr);}
       .atlas-layer-key span{font-size:0;justify-content:center;}
       .atlas-layer-key i{width:7px;height:7px;}
-      .enter{display:none;}
       .story-title{font-size:clamp(32px,10vw,52px);}
       .atlas-provenance-strip{grid-template-columns:1fr;}
       .atlas-provenance-item{border-right:0;border-bottom:1px solid rgba(220,232,255,.08);}
@@ -821,7 +815,12 @@
     body:not(.is-exiting) #stage{filter:blur(var(--hero-stage-blur)) saturate(var(--hero-stage-saturation)) brightness(var(--hero-stage-brightness))}
     @media (max-width:1080px){.provenance-workbench.has-inspector{grid-template-columns:1fr}.source-inspector{position:relative;top:auto;order:-1}.provenance-flow{grid-template-columns:minmax(120px,.7fr) 22px minmax(150px,1fr) 22px minmax(135px,.82fr)}}
     @media (max-width:900px){.atlas-spine{display:none}.atlas-index{bottom:calc(10px + env(safe-area-inset-bottom));transition:opacity .25s ease,visibility .25s ease}.atlas-telemetry-toggle{right:14px;top:auto;bottom:calc(66px + env(safe-area-inset-bottom));width:42px;height:42px;padding:0;transform:none;border-radius:50%}.atlas-telemetry-toggle:hover,.atlas-telemetry-toggle:focus-visible{transform:translateY(-3px)}body.telemetry-open .atlas-telemetry-toggle{transform:translateY(10px)}.atlas-telemetry-toggle-label{display:none}.atlas-telemetry{left:10px;right:10px;top:auto!important;bottom:calc(72px + env(safe-area-inset-bottom));width:auto;max-height:min(66svh,560px);transform:translateY(22px) scale(.985);transform-origin:center bottom}.telemetry-open .atlas-telemetry{transform:none!important}.telemetry-open .atlas-index{opacity:0;visibility:hidden;pointer-events:none}}
-    @media (max-width:760px){.scroll-cue{bottom:8px;}}
+    /* COS-V2-26: on a narrow screen the index stands at the foot of the page, over the scroll mark and over the line in the corner: they are not shown there. The two round buttons keep clear of "Living Protein" on a low phone. */
+    @media (max-width:900px){.scroll-cue{display:none}}
+    @media (max-width:620px){.corner.bl{display:none}}
+    @media (max-width:620px) and (max-height:700px){.atlas-telemetry-toggle,.runtime-control-toggle{bottom:calc(50px + env(safe-area-inset-bottom))}}
+    /* Where the gates stand one under the other, or the screen is a phone turned on its side, there is room for the names only */
+    @media (max-aspect-ratio:112/100),(max-height:500px){.portal-label p{display:none}}
     @media (max-width:480px){.atlas-index a{width:32px}.atlas-telemetry-grid{grid-template-columns:1fr}.atlas-layer-key{grid-template-columns:repeat(4,1fr)}.source-inspector-grid{grid-template-columns:1fr}.provenance-flow{grid-template-columns:1fr}.provenance-flow>.flow-arrow{display:none}.flow-process{border-left:0;border-top:1px solid rgba(220,232,255,.06)}.flow-output{grid-column:auto}.atlas-telemetry{left:8px;right:8px}}
     @media (prefers-reduced-motion:reduce){.atlas-spine-progress,.atlas-spine::after,.atlas-telemetry,.atlas-telemetry-toggle,.atlas-telemetry-close,.provenance-flow{transition:none}.atlas-telemetry-live::before{animation:none}body:not(.is-exiting) #stage{transform:none;filter:none;opacity:1}body:not(.is-exiting) #hero .hud{transform:none;opacity:1}}
     @media (max-width:760px){.provenance-toolbar{margin-top:34px}.provenance-toolbar>span{width:100%}.provenance-filter{flex:1;min-width:64px;padding:0 8px}.provenance-flow{grid-template-columns:1fr 20px 1fr}.flow-output{grid-column:1/-1;border-top:1px solid rgba(220,232,255,.06)}.provenance-flow>.flow-arrow:nth-of-type(2){display:none}.flow-source,.flow-process,.flow-output{padding:13px}.flow-process{border-right:0}.source-inspector{max-height:none}.source-inspector-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}}

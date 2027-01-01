@@ -393,7 +393,7 @@ export const fragmentSource = `
     p = p * breatheZoom * introZoom + breatheDrift;
 
     float aspect = uResolution.x / uResolution.y;
-    float layout = smoothstep(1.15, 1.55, aspect);
+    float layout = step(1.12, aspect); // SIDE_BY_SIDE of portal-layout.js
     vec2 c0 = mix(vec2(0.0, 0.42), vec2(-0.54, 0.035), layout);
     vec2 c1 = mix(vec2(0.0, -0.32), vec2(0.54, 0.035), layout);
     float rad = mix(0.24, 0.345, layout);

@@ -1,6 +1,6 @@
 // COS-V2-26: is anything on the first page over anything else? Every word and every command of the first screen, at eight sizes, in Edge on this desktop (local only, explicitly invoked; stops only its own server and its own Edge).
 //   node tools/cosmos-v2/run-front.mjs [--tag after] [--only 1366x768] [--out tmp/cos-v2-26] [--root <folder of a site>] [--port 8795] [--devtools 9515]
-// Two things are over each other when their boxes share a pixel; for a gate (round, its drawn edge) when a word or a command comes inside it. Captures: <out>/captures/<tag>-<size>.png; numbers: <out>/front-<tag>.json. Exit 1 on any overlap.
+// Two things are over each other when their boxes share more than 2 px both ways (the lines of one name touch by a part of a pixel); a gate is round, up to the edge of its drawn ring. Captures: <out>/captures/<tag>-<size>.png; numbers: <out>/front-<tag>.json. Exit 1 on any overlap.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { createLaunchServer } from './launch-server.mjs';
 import { openEdge } from './run-app.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
-const OUT = path.resolve(ROOT, arg('out', 'tmp/cos-v2-26')); const TAG = arg('tag', 'after'); const PORT = Number(arg('port', 8795)); const SIZES = [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1200, 915], [1024, 768], [390, 844], [360, 640]]; const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const OUT = path.resolve(ROOT, arg('out', 'tmp/cos-v2-26')); const TAG = arg('tag', 'after'); const PORT = Number(arg('port', 8795)); const SIZES = arg('sizes') ? arg('sizes').split(',').map((s) => s.split('x').map(Number)) : [[1920, 1080], [1536, 864], [1366, 768], [1280, 720], [1200, 915], [1024, 768], [390, 844], [360, 640]]; const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /** In the page: what is there, each with its boxes (one for every line of words), and what is over what. */
 async function look() {
   const { getPortalSlotGeometry } = await import('/src/gateway/portal-layout.js'); const shown = (e) => { const s = getComputedStyle(e); return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0.02; };
@@ -17,18 +17,20 @@ async function look() {
   add('LUMINOMORPHISM', q('.brand h1'), lines); add('its line', q('.brand .subtitle'), lines); add('real light', q('.brand .real-light'), lines);
   for (const l of document.querySelectorAll('#hero .portal-label')) { const t = l.querySelector('.portal-title').textContent; add(t, l.querySelector('.portal-title'), lines); add(`${t}: second line`, l.querySelector('.small'), lines); add(`${t}: description`, l.querySelector('p'), lines); }
   add('Living Cosmos', q('#cosmosEnter'), whole); add('the hint', q('#gatewayEnterHint'), lines); add('scroll', q('#hero .scroll-cue'), whole); add('telemetry', q('.atlas-telemetry-toggle'), whole); add('runtime', q('.runtime-control-toggle'), whole); for (const a of document.querySelectorAll('.atlas-index a')) add(`index: ${a.textContent.trim()}`, a, (e) => [...lines(e), ...(innerWidth <= 900 ? whole(e) : [])]); for (const c of document.querySelectorAll('.hud > .corner')) add(`corner ${c.className.slice(-2)}`, c, lines);
-  const gates = getPortalSlotGeometry(innerWidth, innerHeight, 2).map((g, i) => ({ name: `gate ${i + 1}`, x: g.x, y: g.y, r: g.radius * innerHeight * 0.5, outer: g.outerR }));
-  const apart = (a, b) => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3])); const meet = (a, b) => Math.min(a[2], b[2]) > Math.max(a[0], b[0]) && Math.min(a[3], b[3]) > Math.max(a[1], b[1]); const over = []; const near = [];
-  for (let i = 0; i < list.length; i += 1) for (let j = i + 1; j < list.length; j += 1) { const [a, b] = [list[i], list[j]]; if (a.boxes.some((x) => b.boxes.some((y) => meet(x, y)))) over.push([a.name, b.name]); if (a.name === 'Living Cosmos' || b.name === 'Living Cosmos') near.push([a.name === 'Living Cosmos' ? b.name : a.name, Math.round(Math.min(...a.boxes.flatMap((x) => b.boxes.map((y) => apart(x, y)))))]); }
+  const gates = getPortalSlotGeometry(innerWidth, innerHeight, 2).map((g, i) => ({ name: `gate ${i + 1}`, x: g.x, y: g.y, outer: g.outerR * 0.87 }));
+  const apart = (a, b) => Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3])); const meet = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2; const over = []; const near = [];
+  for (let i = 0; i < list.length; i += 1) for (let j = i + 1; j < list.length; j += 1) { const [a, b] = [list[i], list[j]]; if (!(a.name.startsWith('index:') && b.name.startsWith('index:')) /* the dots of one bar */ && a.boxes.some((x) => b.boxes.some((y) => meet(x, y)))) over.push([a.name, b.name]); if (a.name === 'Living Cosmos' || b.name === 'Living Cosmos') near.push([a.name === 'Living Cosmos' ? b.name : a.name, Math.round(Math.min(...a.boxes.flatMap((x) => b.boxes.map((y) => apart(x, y)))))]); }
   for (const g of gates) for (const x of list) { const d = Math.min(...x.boxes.map((b) => Math.hypot(Math.max(0, b[0] - g.x, g.x - b[2]), Math.max(0, b[1] - g.y, g.y - b[3])))) - g.outer; if (d < 0) over.push([g.name, x.name, Math.round(d)]); if (x.name === 'Living Cosmos') near.push([g.name, Math.round(d)]); }
   const me = q('#cosmosEnter').getBoundingClientRect(); return { over, near: near.sort((a, b) => a[1] - b[1]).slice(0, 5), button: [me.left, me.top, me.right, me.bottom].map(Math.round), form: q('#cosmosEnter').className, cut: me.top < 0 || me.left < 0 || me.right > innerWidth || me.bottom > innerHeight, gates: gates.map((g) => [g.x, g.y, g.outer].map(Math.round)), what: list.map((x) => [x.name, x.boxes.map((b) => b.map(Math.round))]), scrollsSideways: document.documentElement.scrollWidth > innerWidth };
 }
 fs.mkdirSync(path.join(OUT, 'captures'), { recursive: true }); const server = await createLaunchServer({ root: path.resolve(ROOT, arg('root', '.')), port: PORT }); const b = await openEdge(path.join(OUT, `profile-${arg('devtools', '9515')}`), ['--disable-background-networking', '--disable-sync', '--disable-features=msEdgeIdentityFeatures,OptimizationHints,Translate,CalculateNativeWinOcclusion']); const out = {}; let bad = 0;
+/** A browser that stops answering ends the run instead of holding it. */
+const within = (ms, what, p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${ms / 1000} s: ${what}`)), ms); })]).finally(() => clearTimeout(t)); };
 try {
-  for (const [w, h] of SIZES.filter((s) => arg('only', s.join('x')) === s.join('x'))) {
+  for (const [w, h] of SIZES.filter((s) => arg('only', s.join('x')) === s.join('x'))) await within(45000, `${w}x${h}`, (async () => {
     await b.size(w, h, Math.min(w, h) < 500 ? { mobile: true, scale: 2 } : {}); await b.goto(`http://127.0.0.1:${PORT}/index.html`); const ready = "document.getElementById('cosmosEnter')?.classList.contains('is-placed') && document.getElementById('loadingScreen').classList.contains('hidden')"; let n = 0; while (!await b.evaluate(ready)) { n += 1; if (n > 300) throw new Error(`${w}x${h}: the first page did not come`); await sleep(100); } await sleep(2500);
     const r = await b.evaluate(`(${look})().then((v) => JSON.parse(JSON.stringify(v)))`); out[`${w}x${h}`] = r; if (r.over.length || r.cut || r.scrollsSideways) bad += 1; fs.writeFileSync(path.join(OUT, 'captures', `${TAG}-${w}x${h}.png`), Buffer.from((await b.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     console.log(`${w}x${h}: ${r.over.length ? `OVER: ${r.over.map((o) => o.join(' / ')).join('; ')}` : 'nothing over anything'}${r.cut ? '; THE BUTTON IS CUT' : ''} | button ${r.button} ${r.form} | nearest ${r.near.map((x) => x.join(' ')).join(', ')}`);
-  }
-} finally { fs.writeFileSync(path.join(OUT, `front-${TAG}.json`), JSON.stringify(out, null, 1)); b.close(); server.close(); }
+  })());
+} catch (e) { console.error(String(e.message)); bad += 1; } finally { fs.writeFileSync(path.join(OUT, `front-${TAG}${arg('sizes') ? `-${SIZES[0].join('x')}` : ''}.json`), JSON.stringify(out, null, 1)); b.close(); server.close(); }
 console.log(bad ? `FAIL: ${bad} sizes` : 'PASS'); process.exit(bad ? 1 : 0);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const INSERTIONS = Object.freeze([
-  { before: '</head>', line: '<link rel="stylesheet" href="./src/cosmos-v2/entry/entry.css">' },
+  { before: '</head>', line: '<link rel="stylesheet" href="./src/cosmos-v2/entry/entry.css?v=cosv26a">' },
   { before: '<a href="#manifesto" class="scroll-cue"', line: '<button id="cosmosEnter" class="cosmos-enter" type="button"><span class="cosmos-enter-name">Living Cosmos</span><span class="cosmos-enter-how">Step back</span></button>' },
   { before: '</body>', line: '<script type="module" src="./src/cosmos-v2/entry/portal-entry.js"></script>' },
 ]);

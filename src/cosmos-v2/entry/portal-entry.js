@@ -1,5 +1,5 @@
 // COS-V2-22: Living Cosmos on the first page: the place of its button and what a press does. Small on purpose: it comes with the page; step-back.js comes when the button is pointed at or
-// focused, and nothing of the Cosmos page or of its data before a press. NOT DEPLOYED (only on the page that tools/cosmos-v2/build-entry-page.mjs makes).
+// focused, and nothing of the Cosmos page or of its data before a press.
 import { placeButton } from './place-button.js';
 
 const button = document.getElementById('cosmosEnter'); const hero = document.getElementById('hero'); const HISTORY_KEY = '__lumiCosmosEntry'; const PAGE = new URL('../../../living-cosmos.html', import.meta.url);
@@ -12,8 +12,8 @@ async function place() {
   const labels = [...document.querySelectorAll('#hero .portal-label')].map(wordsOf).filter(Boolean); if (labels.length < 2) return; const width = hero.clientWidth; const height = Math.min(hero.clientHeight, innerHeight); /* the first page is taller than a phone that is turned */
   gates ??= (await import('../../gateway/portal-layout.js')).getPortalSlotGeometry; const circles = gates(innerWidth, innerHeight, 2).map((g) => ({ left: g.x - g.outerR, right: g.x + g.outerR, top: g.y - g.outerR, bottom: g.y + g.outerR }));
   const rounds = [...document.querySelectorAll('.atlas-telemetry-toggle, .runtime-control-toggle')].map(box).filter(Boolean); button.classList.add('is-beside'); const beside = { w: button.offsetWidth, h: button.offsetHeight }; button.classList.remove('is-beside');
-  const at = (tight) => { button.classList.toggle('is-tight', tight); const nav = box(document.querySelector('.atlas-index')); const foot = Math.min(height, ...[box(document.querySelector('#hero .scroll-cue')), nav && nav.w > nav.h ? nav : null].filter(Boolean).map((r) => r.top)); return placeButton({ width, height, size: { w: button.offsetWidth, h: button.offsetHeight }, labels, gates: circles, hint: box(document.getElementById('gatewayEnterHint')), foot, rounds, beside }); };
-  let p = at(false); if (p.tight) p = at(true); button.classList.toggle('is-beside', Boolean(p.beside)); button.classList.toggle('is-tight', p.tight && !p.beside); button.style.left = `${p.x}px`; button.style.top = `${p.y}px`; document.documentElement.classList.toggle('cosmos-enter-tight', p.tight && !p.beside); button.classList.add('is-placed');
+  const at = (tight) => { button.classList.toggle('is-tight', tight); const nav = box(document.querySelector('.atlas-index')); const foot = Math.min(height, ...[box(document.querySelector('#hero .scroll-cue')), nav && nav.w > nav.h ? nav : null].filter(Boolean).map((r) => r.top)); return placeButton({ width, height, size: { w: button.offsetWidth, h: button.offsetHeight }, labels, gates: circles, foot, rounds, beside }); };
+  let p = at(false); if (p.tight) p = { ...at(true), tight: true }; button.classList.toggle('is-beside', Boolean(p.beside)); button.classList.toggle('is-tight', p.tight && !p.beside); button.style.left = `${p.x}px`; button.style.top = `${p.y}px`; button.classList.add('is-placed');
 }
 let asked = 0; const soon = () => { cancelAnimationFrame(asked); asked = requestAnimationFrame(() => { place().catch((e) => { console.warn('[Living Cosmos] the place of the button', e); button.classList.add('is-placed'); }); }); };
 addEventListener('resize', soon); document.fonts?.ready.then(soon); const watch = new MutationObserver(soon); for (const l of document.querySelectorAll('#hero .portal-label')) watch.observe(l, { attributes: true, attributeFilter: ['style'], childList: true, subtree: true }); soon();

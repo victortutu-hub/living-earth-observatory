@@ -1,6 +1,6 @@
 # Living Cosmos v2: the entrance from the first page (COS-V2-22, corrected in COS-V2-23)
 
-Local only: not linked, not deployed. One enters Living Earth through a gate; one steps back into Living Cosmos: the gates get smaller, the Earth becomes a point, only the Sun is left, then the stars light up in the order of their distance.
+On the site since 1 January 2027 (`docs/cosmos-v2-launch.md`). One enters Living Earth through a gate; one steps back into Living Cosmos: the gates get smaller, the Earth becomes a point, only the Sun is left, then the stars light up in the order of their distance.
 The approved pictures: `docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg` (its last one shows the interface from before COS-V2-21). The retreat is staged; the stars, their places and their years are the data of the page.
 
 ## The phases (`src/cosmos-v2/entry/entry-path.js`, pure functions of time)
@@ -39,7 +39,7 @@ No phase was moved by more than 0.2 s from the approved ones.
 
 ## The probe page
 
-`node tools/cosmos-v2/build-entry-page.mjs` writes `cosmos-entry-probe.html`: `index.html` as it is now, with three insertions. It stands in the root, because the addresses and the `#` links of `index.html` are relative to it; git ignores it and the deploy archive takes only the pages it names.
+`node tools/cosmos-v2/build-entry-page.mjs` writes `cosmos-entry-probe.html`: `index.html` as it is now (since the launch the three insertions are already in it). It stands in the root, because the addresses and the `#` links of `index.html` are relative to it; git ignores it and the deploy archive takes only the pages it names.
 
 `?entry=1&t=<seconds>` draws one moment, 0 to 9.6; `?entryMode=full|short|light` chooses the entrance. On the Cosmos page alone `?entry=1&t=` works from the Sun on.
 
@@ -64,24 +64,23 @@ The 84 ms frame is of the first page: its large textures for the gates go to the
 
 **No dark discs (COS-V2-23).** Until then the lines and the light of the first page were still there while the gates got smaller, so each gate left its shape behind it, dark, and on a phone passed over its own name. Now all of that is dark at 0.3 s, when the gates are still at 99 % of their size. Nothing has to be painted over the places they leave, and the patches that did it are gone.
 
-**The button on a phone (COS-V2-23)** has a place of its own (`place-button.js`): where the gates stand one under the other it goes, in a narrow form, to the side of the first name, in the corner the two circles leave free, at least 16 px from every name, round button and bar. Measured: 35 px from the nearest at 390 × 844 ("Living Earth"; "Living Protein" 266), 20 px at 360 × 640. On a 1366 × 768 screen it stands between the two descriptions with 1 px on each side, as in COS-V2-22.
+**The button on a phone (COS-V2-23)** has a place of its own (`place-button.js`): where the gates stand one under the other it goes, in a narrow form, to the side of the first name, in the corner the two circles leave free, at least 16 px from every name, round button and bar. Measured: 35 px from the nearest at 390 × 844 ("Living Earth"; "Living Protein" 266), 20 px at 360 × 640.
 
-## The launch, step by step
+**The button on low screens (COS-V2-26).** The line "Click or tap the Living Earth portal to enter" is gone: it named one gate though both open, and it lay over the scroll mark at 1536 × 864 and 1366 × 768. The names stand nearer to the rings under 1000 px of height; the gates keep their size. The button stands in the middle of the free height, in its full form with at least 16 px above and below, else in its low form with at least 10.
+The gates stand side by side from width / height 1.12 on and one under the other below it (`SIDE_BY_SIDE` in `src/gateway/portal-layout.js`; the same number is in the shader). Before, they slid from one to the other, and at 1200 × 915 and 1024 × 768 the second gate lay over the name of the first.
+Nearest word or mark to the button, px, before → after (0: touching):
 
-Done on the branch `launch-cosmos` (COS-V2-24); what is uploaded and when: `docs/cosmos-v2-launch.md`. On `main` the page keeps its name and its data in `tmp/`; the public name, the public place of the data and the robots line are put in by the package (`tools/cosmos-v2/launch-files.mjs`).
+| 1920 × 1080 | 1536 × 864 | 1366 × 768 | 1280 × 720 | 1200 × 915 | 1024 × 768 | 390 × 844 | 360 × 640 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 37 → 49 | 11 → 29 | 0 → 18 | 5 → 20 | gate over a name → 35 | gate over a name → 25 | 35 → 35 | 20 → 20 |
 
-1. **`index.html`**: the three insertions of `INSERTIONS` in `tools/cosmos-v2/build-entry-page.mjs`:
-   - before `</head>`: `<link rel="stylesheet" href="./src/cosmos-v2/entry/entry.css">`
-   - before `<a href="#manifesto" class="scroll-cue"`: the button `#cosmosEnter`
-   - before `</body>`: `<script type="module" src="./src/cosmos-v2/entry/portal-entry.js"></script>`
-2. **`src/config/observatory-registry.js`**, `living-cosmos`: it is a `futureObservatory` with `status: 'research'`. It becomes an observatory with its status, `route`, sources and a description of what there is. The card of the Atlas then opens the page by a link; no change in `src/atlas/` or `src/gateway/` is needed for the entrance.
-3. **`tools/build-deploy.mjs`**: the page goes into `DEPLOY_ROOTS`; out of `DEPLOY_EXCLUDE` go `src/cosmos-v2/`, `living-cosmos.html` and `lib/three@0.185.1/build/three.webgpu.js`.
-4. **The data** leave `tmp/` for their public place: `PUBLISHED` in `src/cosmos-v2/app/config.js`, the only place that says it, with the headers of `docs/cosmos-v2-loading.md`.
-5. **If the page gets another name**: `PAGE` in `portal-entry.js`, and the tests that name it.
-6. **Tests that hold the opposite today**: `cos-v2-10-app` ("linked from nowhere"), `cos-v2-15-loading` ("it stays local"), `cos-v2-22-entry` (`index.html` without `cosmos-v2`), `cos01`, `cos02`.
-7. Afterwards `build-entry-page.mjs` and the probe page have no more use (the tool would refuse nothing, but would insert twice).
+Measured with `node tools/cosmos-v2/run-front.mjs`: nothing stands over anything else at any of them, nor at 1440 × 900, 820 × 1180, 844 × 390 and 1000 × 950.
 
-**Worth doing then, in `src/gateway/portal-renderer.js`**: `assets.scheduleDeferredLoads()` (line 291) should not upload textures while the renderer is suspended. That takes away the 84 ms frame.
+## What is where since the launch
+
+The launch is done; its steps and the later packages: `docs/cosmos-v2-launch.md`. The repository has the same bytes as the site (COS-V2-26): the three insertions of `INSERTIONS` in `tools/cosmos-v2/build-entry-page.mjs` are in `index.html`, and `PUBLISHED` in `src/cosmos-v2/app/config.js` names the public place of the data. A change of `entry.css` needs a new `?v=` in both places.
+
+**Still worth doing, in `src/gateway/portal-renderer.js`**: `assets.scheduleDeferredLoads()` (line 291) should not upload textures while the renderer is suspended. That takes away the 84 ms frame.
 
 ## Tools
 

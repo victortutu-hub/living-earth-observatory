@@ -68,8 +68,8 @@ describe('COS-V2-22 Skip, the return, what fails', () => {
 
 describe('COS-V2-22 the button on the first page', () => {
   const size = { w: 184, h: 47 }; const gates = [{ left: 262, right: 402, top: 120, bottom: 260 }, { left: 442, right: 582, top: 120, bottom: 260 }]; const labels = [{ left: 168, right: 465, top: 292, bottom: 360 }, { left: 413, right: 642, top: 292, bottom: 360 }];
-  it('under the labels where there is room', () => { const p = placeButton({ width: 1920, height: 1080, size, labels: [{ left: 458, right: 878, top: 783, bottom: 872 }], gates, hint: { top: 1000, bottom: 1015 }, foot: 1040 }); expect(p).toMatchObject({ x: 960, tight: false, side: false }); expect(p.y - size.h / 2).toBeGreaterThan(872); expect(p.y + size.h / 2).toBeLessThan(1000); });
-  it('beside the gates on a low screen, also when the hint is under its edge', () => { for (const hint of [null, { top: 470, bottom: 485 }]) { const p = placeButton({ width: 844, height: 390, size, labels, gates, hint, foot: 340 }); expect(p.side).toBe(true); expect(p.x - size.w / 2).toBeGreaterThan(582); expect(p.x + size.w / 2).toBeLessThanOrEqual(844); expect(p.y + size.h / 2).toBeLessThan(390); } });
+  it('under the labels where there is room', () => { const p = placeButton({ width: 1920, height: 1080, size, labels: [{ left: 458, right: 878, top: 783, bottom: 872 }], gates, foot: 1040 }); expect(p).toMatchObject({ x: 960, tight: false, side: false }); expect(p.y - size.h / 2).toBeGreaterThan(872); expect(p.y + size.h / 2).toBeLessThan(1040); });
+  it('beside the gates on a low screen', () => { const p = placeButton({ width: 844, height: 390, size, labels, gates, foot: 340 }); expect(p.side).toBe(true); expect(p.x - size.w / 2).toBeGreaterThan(582); expect(p.x + size.w / 2).toBeLessThanOrEqual(844); expect(p.y + size.h / 2).toBeLessThan(390); });
 });
 
 describe('COS-V2-22 the probe page', () => {
