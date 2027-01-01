@@ -14,9 +14,9 @@ import { DEPLOY_ROOTS, isExcluded } from '../tools/build-deploy.mjs';
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url))); const text = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'); const range = (a, b, d) => Array.from({ length: Math.round((b - a) / d) + 1 }, (_, i) => a + i * d);
 
 describe('COS-V2-22 the phases are functions of time', () => {
-  it('the gates only get smaller, the texts are gone at 1.1 s, Protein at 1.25 s, the Earth last', () => {
+  it('the gates only get smaller, the texts are gone at 0.3 s (COS-V2-23), Protein at 1.25 s, the Earth last', () => {
     const s = range(0, ENTRY.away, 0.01).map((t) => stepBack(t).scale); expect(s[0]).toBe(1); for (let i = 1; i < s.length; i += 1) expect(s[i]).toBeLessThanOrEqual(s[i - 1]); expect(s.at(-1)).toBeLessThan(0.015);
-    expect(stepBack(0)).toMatchObject({ protein: 1, earth: 1, page: 0 }); expect(stepBack(0).veil).toBeCloseTo(0, 9); expect(stepBack(1.1).veil).toBeCloseTo(1, 9); expect(stepBack(1.25).protein).toBe(0); expect(stepBack(1.9).earth).toBe(1); expect(stepBack(2.45)).toMatchObject({ earth: 0, page: 1 });
+    expect(stepBack(0)).toMatchObject({ protein: 1, earth: 1, page: 0 }); expect(stepBack(0).veil).toBeCloseTo(0, 9); expect(stepBack(0.3).veil).toBeCloseTo(1, 9); expect(stepBack(1.25).protein).toBe(0); expect(stepBack(1.9).earth).toBe(1); expect(stepBack(2.45)).toMatchObject({ earth: 0, page: 1 });
   });
   it('the Earth ends in the very middle; both gates start where they stand', () => { const p = { x: -300, y: -40 }; expect(gateAt(p, 0, true)).toEqual({ ...p, scale: 1 }); const e = gateAt(p, 2, true); expect(Math.hypot(e.x, e.y)).toBeLessThan(0.01); });
   it('the Sun from 2 s, the light from 3.05 to 7.55 s without stops, the sky after it, the commands last', () => {

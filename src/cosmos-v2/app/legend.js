@@ -3,7 +3,7 @@
 import { LEGEND, dustLegend } from '../engine/session.js';
 import { EXPOSURE, PSF } from '../engine/light.js';
 
-/** COS-V2-21: the two things a first visit is told, once; the rest is in View, "How to read the stars". */
+/** COS-V2-21, COS-V2-23: said once, beside the panel of the first star opened; the rest, and this too, is always in Help, "How to read the stars". */
 export const FIRST = Object.freeze({ sharp: 'Sharp: well measured.', soft: 'Soft: less sure.' });
 export const PUBLIC = Object.freeze({
   sharp: 'Sharp point: its distance is known to better than 5 %',

@@ -1,4 +1,4 @@
-# Living Cosmos v2: the entrance from the first page (COS-V2-22)
+# Living Cosmos v2: the entrance from the first page (COS-V2-22, corrected in COS-V2-23)
 
 Local only: not linked, not deployed. One enters Living Earth through a gate; one steps back into Living Cosmos: the gates get smaller, the Earth becomes a point, only the Sun is left, then the stars light up in the order of their distance.
 The approved pictures: `docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg` (its last one shows the interface from before COS-V2-21). The retreat is staged; the stars, their places and their years are the data of the page.
@@ -7,11 +7,11 @@ The approved pictures: `docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg
 
 | Seconds | What is seen | Who draws it |
 | --- | --- | --- |
-| 0–2.45 | the two gates shrink towards the middle; the texts are gone at 1.1, Protein at 1.25; the Earth stays last, a point | the first page (`step-back.js`) |
+| 0–2.45 | the names, the lines and the light behind the gates are gone at 0.3; the gates shrink towards the middle from 0.25 on; Protein is gone at 1.25; the Earth stays last, a point | the first page (`step-back.js`) |
 | 2.0–3.05 | the Sun alone, "You are here" | the Cosmos page, on a black cover, with the mark it always uses (`app/sun-mark.js`) |
 | 3.05–7.55 | "Light as time" without its stops, with the year and "Staged: light in time" | the Cosmos page (`app/light-mode.js`, `app/light-time.js`) |
 | 7.85–9.1 | the Milky Way, the opening view; the commands from 9.1 to 9.5 | the Cosmos page |
-| 9.6 | the end; then the "Sharp / Soft" line of a first visit | the Cosmos page as always |
+| 9.6 | the end; then the hint of a first visit | the Cosmos page as always |
 
 No phase was moved by more than 0.2 s from the approved ones.
 
@@ -58,9 +58,13 @@ No phase was moved by more than 0.2 s from the approved ones.
 | five times in and out, memory of the graphics card | 460 MB before; 300, 299, 284, 283, 283 MB after |
 | the page at its start | 10.03 MB, as before |
 
+Measured again in COS-V2-23 (1 January 2027), one run each: 95 % of the frames within 16.9 ms at all three; longest 517 / 733 / 500 ms, at the same moment as before (1.5 to 1.8 s, while the browser makes the Cosmos page); the page at its start 10.04 MB.
+
 The 84 ms frame is of the first page: its large textures for the gates go to the graphics card some 10 s after it was loaded, so it is there only when the button is pressed soon after that.
 
-At 0.6 s the places the gates have left are filled with the light around them, without the fine lines of the background: they can be seen as soft dark discs, most on a phone.
+**No dark discs (COS-V2-23).** Until then the lines and the light of the first page were still there while the gates got smaller, so each gate left its shape behind it, dark, and on a phone passed over its own name. Now all of that is dark at 0.3 s, when the gates are still at 99 % of their size. Nothing has to be painted over the places they leave, and the patches that did it are gone.
+
+**The button on a phone (COS-V2-23)** has a place of its own (`place-button.js`): where the gates stand one under the other it goes, in a narrow form, to the side of the first name, in the corner the two circles leave free, at least 16 px from every name, round button and bar. Measured: 35 px from the nearest at 390 × 844 ("Living Earth"; "Living Protein" 266), 20 px at 360 × 640. On a 1366 × 768 screen it stands between the two descriptions with 1 px on each side, as in COS-V2-22.
 
 ## The launch, step by step
 
@@ -79,4 +83,4 @@ At 0.6 s the places the gates have left are filled with the light around them, w
 
 ## Tools
 
-`tools/cosmos-v2/run-entry.mjs --part <button | frames | handover | live | play | profile | wait | skip | return | ends | broken | hidden> --size <width>x<height> [--mode full|short|light] [--mbps 10] [--backend webgl2] --vsync`; pictures and numbers in `tmp/cos-v2-22/`. Tests: `tests/cos-v2-22-entry.test.js`.
+`tools/cosmos-v2/run-entry.mjs --part <button | frames | handover | live | play | profile | wait | skip | return | ends | broken | hidden> --size <width>x<height> [--mode full|short|light] [--mbps 10] [--backend webgl2] --vsync`; pictures and numbers in `tmp/cos-v2-22/` (`--out <folder>`; `--only <size>` for the button). Tests: `tests/cos-v2-22-entry.test.js`, `tests/cos-v2-23-clearer.test.js`. On a real phone: `docs/cosmos-v2-phone-test.md`.

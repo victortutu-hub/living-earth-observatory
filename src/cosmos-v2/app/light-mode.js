@@ -3,7 +3,7 @@
 // light it always has. The exposure is that of the finished view, held (app.base). Loaded when it is first opened. NOT DEPLOYED.
 import { outlineOf } from './whole-sphere.js';
 import { chooseStops, createLightTime, edgeOf, edgeWords, errorWords, followed, markFrames, radiusOfYear, starsOfYear, stillAt, yearDistance } from './light-time.js';
-import { lightLeftYear, yearWords } from './rings.js';
+import { lightLeftYear, lyOf, yearWords } from './rings.js';
 
 export const WORDS = Object.freeze({ title: 'Light as time', said: 'The light reaching the Sun today left these stars in this year.', staged: 'Staged: light in time' });
 const EDGE = 'rgba(255, 226, 170, 0.55)'; const MOST_ROWS = 12; const CANDIDATES = 120; const SEGMENTS = 360;
@@ -41,7 +41,7 @@ export function createLightMode(app) {
   /** The card for a year: the stars with a name whose light left then, and how sure the year is. */
   function tellYear(y, beforeEdge = null) {
     year = y; slider.value = String(yearNow() - y); slider.setAttribute('aria-valuetext', yearWords(y)); found = starsOfYear(rows, y, { now, maxPc }); const { stars, nearest } = found; const line = (x, more = '') => { const b = button('', () => { app.choose(x.row.k).catch((e) => app.say(`${x.row.title} could not be opened: ${e.message}.`)); }, { class: 'cv2-figure-item' }); b.append(el('span', {}, x.row.title), el('small', {}, `${more}${errorWords(x.error)}`)); return el('li', {}, b); };
-    head.textContent = `Light that left in ${yearWords(y)}`; const past = beforeEdge === null ? '' : `The light of ${yearWords(beforeEdge)} left stars farther than the ${maxPc} pc shown here: this is the oldest year. `;
+    head.textContent = `Light that left in ${yearWords(y)}`; const past = beforeEdge === null ? '' : `The light of ${yearWords(beforeEdge)} left stars farther than the ${lyOf(maxPc)} light-years shown here: this is the oldest year. `;
     words.textContent = `${past}${stars.length ? '' : nearest ? 'No star with a name: the light of none here left in this year.' : 'No star with a name here.'}`; words.hidden = !words.textContent; count.textContent = stars.length ? `${stars.length} star${stars.length > 1 ? 's' : ''} with a name${stars.length > MOST_ROWS ? `, the brightest ${MOST_ROWS}` : ''}` : 'The nearest in time'; listBox.hidden = !stars.length && !nearest;
     list.replaceChildren(...(stars.length ? stars.slice(0, MOST_ROWS).map((x) => line(x)) : nearest ? [line(nearest, `${yearWords(nearest.year)} `)] : [])); note.textContent = 'The year is the best estimate; ± is half the 68 % interval of the distance, in light-years.'; app.boxes();
     const marked = stars.length ? stars.slice(0, MOST_ROWS) : nearest ? [nearest] : []; const mine = turn; app.load(marked.map((x) => x.row.k)).then(() => { if (mine === turn && on) app.dirty(); }, () => {});

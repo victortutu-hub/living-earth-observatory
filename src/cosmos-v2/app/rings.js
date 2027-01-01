@@ -26,9 +26,13 @@ export function ringsFor(on, tiers = TIERS_PC) {
   for (let i = 0; i <= deepest; i += 1) if (on[i] && !out.includes(tiers[i])) out.push(tiers[i]);
   return out.sort((a, b) => a - b);
 }
-/** The label of a ring: { pc: '100 pc', text: 'light that left in 1700' }. */
-export function ringLabel(pc, date = new Date()) {
-  return { pc: `${pc} pc`, text: `light that left in ${yearWords(lightLeftYear(pc, date))}` };
+/** COS-V2-23: a distance in light-years, computed from its parsecs: whole ones (100 pc: 326). */
+export const lyOf = (pc) => Math.round(pc * LY_PER_PC);
+/** "26.1 light-years", and whole ones from 100 on; short: "26 ly". */
+export const lyWords = (pc, { short = false } = {}) => { const ly = pc * LY_PER_PC; return `${short || ly >= 100 ? Math.round(ly).toLocaleString('en-US') : ly.toFixed(1)} ${short ? 'ly' : 'light-years'}`; };
+/** The label of a ring: { far: '326 light-years', pc: ' (100 pc)', text: 'light that left in 1700' }; short (a small screen): { far: '326 ly', pc: '', text }. */
+export function ringLabel(pc, date = new Date(), { short = false } = {}) {
+  return { far: `${lyOf(pc)} ${short ? 'ly' : 'light-years'}`, pc: short ? '' : ` (${pc} pc)`, text: `light that left in ${yearWords(lightLeftYear(pc, date))}` };
 }
 
 /** COS-V2-12: the half width of the Milky Way's band kept free of labels (degrees of galactic latitude). */

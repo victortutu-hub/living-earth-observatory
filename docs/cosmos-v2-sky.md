@@ -4,7 +4,7 @@ Local only, not linked, not deployed. Code: `src/cosmos-v2/app/sky.js` and `plan
 
 ## What it is
 
-"See the sky from here", in the panel of a star, flies to the star and stays there: the camera only turns and zooms (30 to 120 degrees). It starts looking at the Sun, which is marked and named with its magnitude from there. "The sky from Earth", among the journeys, is the same view with the Sun as the host. The magnitudes, the limits of the look and the ways of writing are those of v1 (`src/cosmos/cosmos-sky-view.js`), imported and not changed.
+"See the sky from here", in the panel of a star, flies to the star and stays there: the camera only turns and zooms (30 to 120 degrees). It starts looking at the Sun, which is marked and named with its magnitude from there. "The sky from Earth", in the menu "Explore", is the same view with the Sun as the host. The magnitudes, the limits of the look and the ways of writing are those of v1 (`src/cosmos/cosmos-sky-view.js`), imported and not changed.
 
 It is the sky seen from space, beside the star. No planet, landscape or atmosphere is drawn, because there are no data for them, and the panel says so.
 

@@ -11,7 +11,7 @@ phone held upright (56.7 at 390 x 844), so that the bulge (10 degrees each way i
 - `?star=<name, HIP n or Gaia DR4 number>` goes first, then `?view=<longitude looked at>,<degrees above the plane>,<pc from the Sun>`, then the opening. A
   link that cannot be read opens as usual and is noted.
 - Since COS-V2-14 the first opening of a session is a flight of 6 s that ends in this view (`docs/cosmos-v2-motion.md`); `?opening=0` leaves it out.
-- "The whole sphere" is in the menu "Explore" (COS-V2-21); "Back to the Sun" is there only away from the opening, and ends at exactly its numbers.
+- "See it from outside" is in the menu "Explore" (until COS-V2-23 "The whole sphere"); "Back to the Sun" is there only away from the opening, and ends at exactly its numbers.
 - The first picture is the light of the whole sky with no star taken out, at the exposure of the finished one; then the stars, all at once.
   Measured on this desktop, files from the same computer: the page alone (dark, its title and "Loading") until about 4.0 s, the sky at 3.7 to 4.2 s, complete
   at 5.2 to 5.7 s. After the first picture the mean light of the screen stays within 3 %. A just started Edge adds up to 9 s of its own.
@@ -37,7 +37,24 @@ not from the rounded level set.
 
 ## The signs (COS-V2-21)
 
-The legend no longer stands on the screen: all of it is in "View", "How to read the stars". On a first visit one row says "Sharp: well measured. Soft: less sure.", with the two signs. It comes once the stars are there and stays until it is closed or a first command is used; moving the camera does not close it. Only that it was seen is kept (`localStorage`); where nothing can be kept it comes again. It never comes over a link to be filmed.
+The legend no longer stands on the screen: all of it is in "Help", "How to read the stars".
+
+**Two things are said once (COS-V2-23).** At the start: "Drag to look around. Click a star to see what we know about it." ("Tap" for a finger). The first sentence goes when the view was turned, all of it when a first star is opened or at its cross. "Sharp: well measured. Soft: less sure.", with the two signs, comes beside the panel of the first star opened, and not beside the second. Only that they were seen is kept (`localStorage`, `living-cosmos:hint-done` and `living-cosmos:signs-seen`); where nothing can be kept they come again. Neither comes over a link to be filmed.
+
+## Choosing a star (COS-V2-23)
+
+The star under the mouse has four corners and its name before the press. Which star is meant (`engine/aim.js`): of those within 12 px of the mouse, or 22 px of a finger (a circle of 44), the near one wins, a bright one or one with a name a little sooner. Before, the brightest within 8 px won, wherever it stood.
+
+Measured with 30 presses near stars with names, up to 6 px beside the star for a mouse and 16 px for a finger (`run-clearer.mjs --part hits`; the same 30 stars and offsets each time, from 826 and 594 named stars on the screen):
+
+| | the star meant | another star | nothing |
+| --- | --- | --- | --- |
+| mouse, before | 24 | 6 | 0 |
+| mouse, now | 28 | 2 | 0 |
+| finger, before | 6 | 15 | 9 |
+| finger, now | 12 | 18 | 0 |
+
+A finger still opens another star more often than the one meant: on a small screen many stars stand closer to each other than a fingertip is wide. The search finds a star for sure. On a phone a tap in the upper part of the screen used to open the panel and close it at once; that is corrected.
 
 **A ring means one thing: a measurement is missing.** Until COS-V2-21 the stops and the years of "Light as time" and the stars of a figure on the diagram had one too; they have four corners now, as the chosen star has. Where stars are close the corners are smaller, or one frame holds them.
 
@@ -48,6 +65,8 @@ A panel and a menu are never open together. On a phone the bottom bar is hidden 
 `tools/cosmos-v2/build-tier-facts.mjs` computes every figure from the data of the tiers and writes `src/cosmos-v2/data/tier-facts.json`, with its date; the test computes them again.
 The limit in absolute magnitude is ours: the faintest magnitude where the outer fifth of the tier still has half the density of stars found within 25 pc. The times were measured on
 a desktop (GTX 1650, 1920 x 1080), not on a phone; at 300 pc the app had already gone down to 300,000 stars drawn one by one.
+
+The first line of each depth is in light-years since COS-V2-23; the figures of the sheets keep parsecs.
 
 ## Tools
 

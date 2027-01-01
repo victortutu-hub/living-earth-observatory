@@ -3,6 +3,7 @@
 import { SKY_VIEW, apparentMagnitude, formatMagnitude } from '../../cosmos/cosmos-sky-view.js';
 import { EYE } from '../engine/light.js';
 import { axesOf } from './constellations.js';
+import { lyWords } from './rings.js';
 
 export const SKY_DATA_FORMAT = 'luminomorphism.cosmos-v2-sky-from/1';
 /** A star of the background stands at its distance when half its 68 % interval is under this share of the distance; else it stays at infinity. */
@@ -102,7 +103,7 @@ export const hostError = (range) => (range[1] - range[0]) / 2;
 export const errorWords = (e) => `±${(100 * e).toFixed(e < 0.1 ? 1 : 0)} %`;
 /** host: { name, distPc, error } or null (the Sun). u: the place on the slider. -> [{ text, tone }] */
 export function skyWords({ host, u = 1, sunG = null, sunIn = null, placed, stay, depthPc, webgpu }) {
-  const out = []; const here = !host ? 'the Sun' : u >= 1 ? host.name : u <= 0 ? 'the Sun' : `a place ${pcOf(host.distPc * u)} from the Sun, on the way to ${host.name}`; const d = host ? host.distPc * u : 0;
+  const out = []; const here = !host ? 'the Sun' : u >= 1 ? host.name : u <= 0 ? 'the Sun' : `a place ${lyWords(host.distPc * u)} (${pcOf(host.distPc * u)}) from the Sun, on the way to ${host.name}`; const d = host ? host.distPc * u : 0;
   out.push({ text: `The sky as seen from space, ${host && u > 0 && u < 1 ? 'from' : 'beside'} ${here}. No planets, landscapes or atmosphere are shown: we have no data for them.`, tone: 'lead' });
   if (host && host.error > HOST_ERROR) out.push({ text: `The distance of ${host.name} is known only to ${errorWords(host.error)}: the sky from there is uncertain.`, tone: 'warn' });
   if (sunG !== null) out.push({ text: `The Sun is a star of magnitude G ${formatMagnitude(sunG)} from here${sunIn && sunG < NAKED_EYE ? `, in our constellation ${sunIn}` : ''}${sunG >= NAKED_EYE ? ': too faint to be seen with the naked eye. It is only marked' : ''}.` });

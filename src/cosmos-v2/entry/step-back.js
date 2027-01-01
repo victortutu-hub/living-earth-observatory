@@ -21,19 +21,11 @@ function gateOf(picture, at, box, g) {
   const wrap = el('div', '', 'cosmos-entry-gate'); Object.assign(wrap.style, { left: `${at.x - R}px`, top: `${at.y - R}px`, width: `${2 * R}px`, height: `${2 * R}px` }); wrap.append(from, cut); return { wrap, near: cut, far: from, R };
 }
 
-/** What stands in the place of a gate once it has gone: the light of the page around it, softly; no black hole. */
-function filled(picture, at, box, g) {
-  const k = picture.width / box.width; const small = el('canvas'); const n = 96; small.width = n; small.height = n; const ctx = small.getContext('2d', { willReadFrequently: true }); const R = g.outerR * 1.2; ctx.drawImage(picture, (at.x - box.left - R) * k, (at.y - box.top - R) * k, 2 * R * k, 2 * R * k, 0, 0, n, n); const px = ctx.getImageData(0, 0, n, n).data; const parts = Array.from({ length: 24 }, () => []); const all = [];
-  for (let y = 0; y < n; y += 1) for (let x = 0; x < n; x += 1) { const [u, v] = [x + 0.5 - n / 2, y + 0.5 - n / 2]; const d = Math.hypot(u, v) / (n / 2); if (d < 0.87 || d > 1) continue; const i = 4 * (y * n + x); if (px[i + 3] < 200) continue; const c = [px[i], px[i + 1], px[i + 2]]; all.push(c); parts[Math.floor((((Math.atan2(u, -v) / (2 * Math.PI)) + 1) % 1) * 24)].push(c); }
-  const mid = (l) => [0, 1, 2].map((j) => { const v = l.map((c) => c[j]).sort((a, b) => a - b); return v.length ? v[v.length >> 1] : 4; }); const mean = mid(all); const ring = parts.map((_, i) => mid([-1, 0, 1].flatMap((d) => parts[(i + d + 24) % 24]))); const rgb = (c) => `rgb(${c.join(' ')})`;
-  return `radial-gradient(closest-side, ${rgb(mean)} 20%, rgb(${mean.join(' ')} / 0) 96%), conic-gradient(${[...ring, ring[0]].map((c, i) => `${rgb(c)} ${(i * 100) / 24}%`).join(', ')})`;
-}
-
 /** button: gets the focus back; page: the address of the Cosmos page; back(): the visitor wants the first page again (then leave()). film: a second of it, still. */
-export function stepBack({ button, stage, hero, page, renderer, geometry, film = null, back }) {
+export function stepBack({ button, stage, page, renderer, geometry, film = null, back }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; const mode = film !== null ? 'full' : entryMode({ search: location.search, reduced }); const root = el('div', 'cosmosEntry'); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Living Cosmos'); const veil = el('div', 'cosmosEntryVeil'); root.append(veil);
   const played = (t) => (mode === 'short' ? shortPlayed(t) : t); const timeOf = (s) => (mode === 'short' ? shortTime(s) : s); const sunS = mode === 'light' ? DARK_S : played(ENTRY.sun); const darkS = mode === 'light' ? DARK_S : played(ENTRY.textsOut); const endS = mode === 'light' ? DARK_S : played(ENTRY.away);
-  let state = 'going'; let frame = null; let here = false; let sent = false; let noted = null; let lostOnce = false; const patches = []; let list = []; let raf = 0; const log = []; const t0 = performance.now(); const note = (what) => log.push({ what, ms: Math.round(performance.now() - t0) }); let left = null; let onLeft = null; let skipped = false;
+  let state = 'going'; let frame = null; let here = false; let sent = false; let noted = null; let lostOnce = false; let list = []; let raf = 0; const log = []; const t0 = performance.now(); const note = (what) => log.push({ what, ms: Math.round(performance.now() - t0) }); let left = null; let onLeft = null; let skipped = false;
   const keepStill = (e) => { if (e.cancelable) e.preventDefault(); }; for (const type of ['wheel', 'touchmove']) root.addEventListener(type, keepStill, { passive: false });
   const behind = [...document.body.children].filter((e) => !e.inert && e.tagName !== 'SCRIPT'); const quiet = (on) => { for (const e of behind) e.inert = on; };
 
@@ -67,7 +59,7 @@ export function stepBack({ button, stage, hero, page, renderer, geometry, film =
     left ??= (async () => {
       state = 'leaving'; note('leaving'); cancelAnimationFrame(raf); clearInterval(clock); skipper.remove(); for (const a of list) a.finish(); veil.style.opacity = '1'; root.querySelectorAll('.cosmos-entry-gate').forEach((g) => g.remove());
       if (frame) { const out = frame.animate([{ opacity: 0 }], { duration: reduced ? 60 : 280, fill: 'forwards' }); await Promise.race([out.finished.catch(() => {}), new Promise((r) => { setTimeout(r, 600); })]); const answer = new Promise((r) => { onLeft = r; }); tell('leave'); await Promise.race([answer, new Promise((r) => { setTimeout(r, LEFT_MS); })]); frame.src = 'about:blank'; await frames(1); frame.remove(); frame = null; }
-      for (const p of patches) p.remove(); document.documentElement.classList.remove('cosmos-entry-on'); removeEventListener('message', onMessage); removeEventListener('keydown', onKey, { capture: true }); document.removeEventListener('visibilitychange', onHidden); quiet(false); renderer?.setSuspended?.(false); renderer?.resetInteraction?.(); await Promise.race([frames(3), new Promise((r) => { setTimeout(r, 300); })]);
+      document.documentElement.classList.remove('cosmos-entry-on'); removeEventListener('message', onMessage); removeEventListener('keydown', onKey, { capture: true }); document.removeEventListener('visibilitychange', onHidden); quiet(false); renderer?.setSuspended?.(false); renderer?.resetInteraction?.(); await Promise.race([frames(3), new Promise((r) => { setTimeout(r, 300); })]);
       button.focus({ preventScroll: true }); for (const a of list) a.cancel(); const up = veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced ? 60 : 420, fill: 'both' }); await Promise.race([up.finished.catch(() => {}), new Promise((r) => { setTimeout(r, 900); })]); root.remove(); note('left');
     })(); return left;
   }
@@ -78,7 +70,7 @@ export function stepBack({ button, stage, hero, page, renderer, geometry, film =
     const box = stage.getBoundingClientRect(); const middle = { x: innerWidth / 2, y: innerHeight / 2 }; play(veil, (t) => ({ opacity: mode === 'light' ? Math.min(1, t / DARK_S) : pathAt(t).veil }));
     if (picture && geometry) {
       geometry(innerWidth, innerHeight, 2).forEach((g, i) => {
-        const at = { x: g.x + box.left, y: g.y + box.top }; const gate = gateOf(picture, at, box, g); const patch = el('div', '', 'cosmos-entry-patch'); const r = g.outerR; Object.assign(patch.style, { left: `${g.x - r}px`, top: `${g.y - r}px`, width: `${2 * r}px`, height: `${2 * r}px`, background: filled(picture, at, box, g), maskImage: 'radial-gradient(closest-side, #000 93%, transparent)' }); hero.append(patch); patches.push(patch); root.insertBefore(gate.wrap, frame ?? (skipper.isConnected ? skipper : null));
+        const at = { x: g.x + box.left, y: g.y + box.top }; const gate = gateOf(picture, at, box, g); root.insertBefore(gate.wrap, frame ?? (skipper.isConnected ? skipper : null));
         const from = { x: at.x - middle.x, y: at.y - middle.y }; const opacity = (t) => (i === 0 ? pathAt(t).earth : pathAt(t).protein); play(gate.wrap, (t) => { const p = gateAt(from, t, i === 0); return { transform: `translate(${(p.x - from.x).toFixed(3)}px, ${(p.y - from.y).toFixed(3)}px) scale(${p.scale.toFixed(5)})`, opacity: opacity(t) }; });
         play(gate.near, (t) => ({ opacity: Math.min(1, Math.max(0, (pathAt(t).scale - 0.18) / 0.14)) })); play(gate.far, (t) => ({ opacity: pathAt(t).scale < 0.6 ? 1 : 0 }));
       });

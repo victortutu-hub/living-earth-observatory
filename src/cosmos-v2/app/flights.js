@@ -10,7 +10,7 @@ import { OPENING as V1_OPENING, openingState } from '../../cosmos/cosmos-opening
 import { FOV_DEG as V1_FOV_DEG } from '../../cosmos/cosmos-camera.js';
 import { adapt } from '../engine/light.js';
 import { OPENING, cameraOf, ease } from './opening.js';
-import { LY_PER_PC } from './rings.js';
+import { LY_PER_PC, lyOf } from './rings.js';
 
 export const STAGED = 'Real stars, staged camera';
 export const OPENING_MS = 6000; export const LOOK_BACK_MS = 2200; export const TIERS_MS = Object.freeze({ wide: 20000, narrow: 14000 }); export const CLOUD_MS = 16000;
@@ -75,7 +75,7 @@ export function tiersFlight({ whole, depths, end, fovDeg, narrow = false }) {
   const n = depths.length; const t = [0, ...depths.map((_, i) => (n === 3 ? [0.42, 0.72, 1] : [0.55, 1])[i])]; const START = 3; const way = throughPoints(t, [START, ...whole].map(Math.log));
   const at = (u) => { const r = u >= 1 ? end.dist : Math.exp(way(u)); return { r, az: mix(end.az - 1.9, end.az, ease(u)), el: mix(0.12, end.el, ease(u)) }; };
   const shows = (pc) => { const i = depths.indexOf(pc); return i > 0 ? [whole[i - 1] * 1.04, whole[i - 1] * 1.35] : [pc * 1.3, pc * 2]; };
-  return finish({ name: 'tiers', title: `From the Sun to ${depths[n - 1]} pc`, ms: narrow ? TIERS_MS.narrow : TIERS_MS.wide, cut: true, tiers: depths.slice(), rings: (u) => { const r = at(clamp01(u)).r; return (pc) => { const [a, b] = shows(pc); return smooth(Math.log(a), Math.log(b), Math.log(r)); }; },
+  return finish({ name: 'tiers', title: `From the Sun to ${lyOf(depths[n - 1])} light-years`, ms: narrow ? TIERS_MS.narrow : TIERS_MS.wide, cut: true, tiers: depths.slice(), rings: (u) => { const r = at(clamp01(u)).r; return (pc) => { const [a, b] = shows(pc); return smooth(Math.log(a), Math.log(b), Math.log(r)); }; },
     pose: (u) => { const o = at(u); return { ...cameraOf({ az: o.az, el: o.el, dist: o.r, at: [0, 0, 0] }), fovDeg }; } }, { ...end, at: [0, 0, 0] }, fovDeg);
 }
 /** Through a dark cloud: straight along the way of src/cosmos-v2/data/dark-cloud.json (chosen from the dust grid), slower inside the cloud. */

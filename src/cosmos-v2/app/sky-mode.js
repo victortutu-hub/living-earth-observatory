@@ -5,7 +5,8 @@ import { SKY_VIEW, apparentMagnitude, createSkyLook, formatMagnitude } from '../
 import { absGAt, figureOf, levelled, placeNames, poseBetween, segmentOnScreen, tiltedOrbit } from './constellations.js';
 import { createDataFiles } from './data-files.js';
 import { ease } from './opening.js';
-import { NAKED_EYE, SKY_DATA_FORMAT, besidePc, besideWords, brightest, constellationAt, cubeBound, eyeWords, EYE_NOTES, figuresFrom, figuresWords, hostError, keepNear, lookOf, pcOf, placeOn, poseOf, rankFigures, skyWords, toIcrs, tooNear } from './sky.js';
+import { lyWords } from './rings.js';
+import { NAKED_EYE, SKY_DATA_FORMAT, besidePc, besideWords, brightest, constellationAt, cubeBound, eyeWords, EYE_NOTES, figuresFrom, figuresWords, hostError, keepNear, lookOf, placeOn, poseOf, rankFigures, skyWords, toIcrs, tooNear } from './sky.js';
 
 export const ENTRY_MS = SKY_VIEW.entryMs; export const EARTH_MS = 3500; export const LEAVE_MS = 3500; export const SLIDE_MS = 6000; const COME_S = 0.9; const TURN_MS = 700; const INK = '238, 241, 255'; const FAR = 100;
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
@@ -127,7 +128,7 @@ export function createSkyMode(app) {
   // ---- The words.
   function say() {
     if (!cur) return; const host = cur.k === null ? null : { name: cur.name, distPc: Math.hypot(...cur.at), error: cur.error }; const at = placeOn(cur.at, cur.u); const d = Math.hypot(...at); const sunG = cur.k === null || cur.u <= 0 ? null : r.sunFrom(at); sunIn = sunG !== null && sunG < NAKED_EYE ? data.names[constellationAt(toIcrs(matrix, at.map((v) => -v)), data.borders)] ?? null : null;
-    title.textContent = cur.k === null || cur.u <= 0 ? 'The sky from Earth' : cur.u >= 1 ? `The sky from ${cur.name}` : `${pcOf(d)} from the Sun`; const all = skyWords({ host, u: cur.u, sunG, sunIn, ...counts, depthPc: app.depthPc(), webgpu: r.backend === 'webgpu' && r.dustOn }); all.push(...EYE_NOTES.map((text) => ({ text, tone: 'note' }))); const p = (x) => el('p', x.tone ? { class: `cv2-figure-${x.tone}` } : {}, x.text); const first = (x) => x.tone === 'lead' || x.tone === 'warn' || x.text.startsWith('The Sun is');
+    title.textContent = cur.k === null || cur.u <= 0 ? 'The sky from Earth' : cur.u >= 1 ? `The sky from ${cur.name}` : `${lyWords(d)} from the Sun`; const all = skyWords({ host, u: cur.u, sunG, sunIn, ...counts, depthPc: app.depthPc(), webgpu: r.backend === 'webgpu' && r.dustOn }); all.push(...EYE_NOTES.map((text) => ({ text, tone: 'note' }))); const p = (x) => el('p', x.tone ? { class: `cv2-figure-${x.tone}` } : {}, x.text); const first = (x) => x.tone === 'lead' || x.tone === 'warn' || x.text.startsWith('The Sun is');
     words.replaceChildren(...all.filter(first).map(p)); more.lastChild.replaceChildren(...all.filter((x) => !first(x)).map(p)); figuresBox.replaceChildren(...(figuresOn && cur.u > 0 && cur.k !== null && ranked ? figuresWords(ranked).map(p) : [])); app.boxes();
   }
 

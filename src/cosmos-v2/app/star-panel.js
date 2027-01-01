@@ -117,7 +117,9 @@ export function createStarPanel({ host = document.body, onClose = () => {}, fly 
     const r = down.getBoundingClientRect(); const b = bands.getBoundingClientRect(); const seen = r.height > 0 && r.bottom + bands.scrollTop <= b.bottom; up.hidden = seen; down.hidden = !seen;
   }
   rawButton.addEventListener('click', () => { raw = !raw; fill(); }); x.addEventListener('click', () => box.close());
-  box.addEventListener('click', (e) => { if (e.target === box) { const r = box.getBoundingClientRect(); if (e.clientY < r.top || matchMedia('(min-width: 900px)').matches) box.close(); } });
+  // COS-V2-23: only a press that began outside the open panel closes it: the click a browser makes after the very touch that opened the panel comes when it is already open, and closed it at once.
+  let pressedOutside = false; box.addEventListener('pointerdown', (e) => { pressedOutside = e.target === box; });
+  box.addEventListener('click', (e) => { const began = pressedOutside; pressedOutside = false; if (e.target === box && began) { const r = box.getBoundingClientRect(); if (e.clientY < r.top || matchMedia('(min-width: 900px)').matches) box.close(); } });
   box.addEventListener('close', () => { if (box.open) return; /* opened again before this event came */ model = null; raw = false; onClose(); }); bands.addEventListener('scroll', () => requestAnimationFrame(drawFan), { passive: true }); addEventListener('resize', () => requestAnimationFrame(drawFan));
   drawer(box, handle, () => box.close());
   return {

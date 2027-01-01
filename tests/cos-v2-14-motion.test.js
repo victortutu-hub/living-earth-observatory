@@ -46,7 +46,7 @@ describe('COS-V2-14 the flights', () => {
   it('the depths: always away from the Sun, whole at each depth, the rings one after the other', () => {
     const f = flights.tiers; let r = 0; for (let i = 0; i <= 500; i += 1) { const now = Math.hypot(...f.pose(i / 500).position); expect(now).toBeGreaterThanOrEqual(r - 1e-9); r = now; } expect(Math.hypot(...f.pose(0.42).position)).toBeCloseTo(whole[0], 6); expect(Math.hypot(...f.pose(0.72).position)).toBeCloseTo(whole[1], 6);
     const seen = [10, 25, 50, 100, 200, 300].map((pc) => { for (let i = 0; i <= 1000; i += 1) if (f.rings(i / 1000)(pc) > 0.5) return i; return null; }); expect(seen.every((v) => v !== null)).toBe(true); for (let i = 1; i < seen.length; i += 1) expect(seen[i]).toBeGreaterThan(seen[i - 1]); expect(f.rings(0)(10)).toBe(0); expect([10, 100, 300].map((pc) => f.rings(1)(pc))).toEqual([1, 1, 1]);
-    const phone = tiersFlight({ whole: whole.slice(0, 2), depths: [100, 200], end: { ...end, dist: whole[1] }, fovDeg, narrow: true }); expect(phone.tiers).toEqual([100, 200]); expect(phone.ms).toBeLessThan(f.ms); expect(phone.title).toBe('From the Sun to 200 pc');
+    const phone = tiersFlight({ whole: whole.slice(0, 2), depths: [100, 200], end: { ...end, dist: whole[1] }, fovDeg, narrow: true }); expect(phone.tiers).toEqual([100, 200]); expect(phone.ms).toBeLessThan(f.ms); expect(phone.title).toBe('From the Sun to 652 light-years');
   });
   it('the cloud: a straight way through the cloud found in the dust grid, slower inside it', () => {
     const c = json('src/cosmos-v2/data/dark-cloud.json'); const f = flights.cloud; expect(f.ms).toBe(CLOUD_MS); const d = c.to.map((v, i) => v - c.from[i]); const l = Math.hypot(...d); expect(l).toBeCloseTo(c.lengthPc, 2);

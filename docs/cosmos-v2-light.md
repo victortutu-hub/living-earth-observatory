@@ -126,7 +126,7 @@ them (its light is now called `compressed` in the code). So nothing is saved in 
 ## The view when a tier is switched on (COS-V2-12b)
 
 - The camera goes back in 1.4 s until the whole sphere of the largest tier fits, its edge at 85 % of the half height (of the half width on a tall screen): 450, 901 and 1351 pc from the Sun on a 16:9 screen. The page starts in the same way (450 pc; until now 322 pc, which cut the sphere above and below).
-- If the visitor has moved the camera it stays, and the button "See the whole sphere" is offered. With `prefers-reduced-motion` the camera is there at once.
+- If the visitor has moved the camera it stays, and the button "See the whole sphere" (since COS-V2-23 "See it from outside", in the menu "Explore") is offered. With `prefers-reduced-motion` the camera is there at once.
 
 **Can the sphere be seen against the background?** Measured on the captures, inside the circle against a ring just outside it:
 

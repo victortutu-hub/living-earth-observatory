@@ -3,6 +3,7 @@
 import { DIM_FACTOR, factorWords } from './constellations.js';
 import { ease } from './opening.js';
 import { ORDERS, findHosts, hostLine, hostsOf, planetsWords } from './planets.js';
+import { lyOf } from './rings.js';
 
 const COME_S = 0.9; const MOST_ROWS = 200;
 const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
@@ -11,7 +12,7 @@ const button = (text, go, attrs = {}) => { const b = el('button', { class: 'cv2-
 /** app: { load() -> the data of sky-mode.js, r, lv, free(), reduced(), dirty(), say(text), boxes(), choose(k), near() (whether the stars within 100 pc are switched on), size() }. */
 export function createPlanetsMode(app) {
   const { r } = app; let hosts = null; let words = null; let on = false; let held = false; let dark = 0; let dimOn = true; let order = 'distance'; let opener = null;
-  const count = el('p', { class: 'cv2-figure-lead' }); const source = el('p'); const note = el('p', { class: 'cv2-figure-note' }); const off = el('p', { class: 'cv2-figure-warn', hidden: '' }, 'The stars within 100 pc are switched off: switch that depth on to see them.');
+  const count = el('p', { class: 'cv2-figure-lead' }); const source = el('p'); const note = el('p', { class: 'cv2-figure-note' }); const off = el('p', { class: 'cv2-figure-warn', hidden: '' }, `The stars within ${lyOf(100)} light-years are switched off: switch them on in “How far” to see them.`);
   const dimText = el('span'); const dimButton = button('', () => { dimOn = !dimOn; showDim(); app.dirty(); }); const dim = el('div', { class: 'cv2-figure-dim' }, dimText, dimButton);
   const card = el('section', { id: 'cv2Planets', 'aria-label': 'Stars with planets', hidden: '' }, el('h2', {}, 'Stars with planets'), dim, count, source, note, off, el('div', { class: 'cv2-planets-row' }, button('Find one', () => list()), button('Close', () => close(), { 'aria-label': 'Close the stars with planets' })));
   const text = el('input', { type: 'text', 'aria-label': 'Find a star with planets', placeholder: 'Find a star with planets', autocomplete: 'off', spellcheck: 'false' }); const orders = el('div', { class: 'cv2-figure-first', role: 'group', 'aria-label': 'Order' }, ...Object.entries(ORDERS).map(([k, t]) => button(t, () => { order = k; fill(); }, { 'data-order': k }))); const all = el('ul'); const none = el('p', { role: 'status' });

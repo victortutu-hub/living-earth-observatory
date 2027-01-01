@@ -51,7 +51,7 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, namesOf 
   }
   // ---- COS-V2-14: the search. By name: names.js, over the names and synonyms of the one list; by Gaia DR4 number: any star of the data.
   let gaiaTop = null; let list = null;
-  const names = () => { list ??= namesOf().then((rows) => ({ search: createNameSearch(rows), byK: new Map(rows.filter((r) => r.k !== null).map((r) => [r.k, r])), rows })); list.catch(() => { list = null; }); return list; };
+  let listNow = null; const names = () => { list ??= namesOf().then((rows) => { listNow = { search: createNameSearch(rows), byK: new Map(rows.filter((r) => r.k !== null).map((r) => [r.k, r])), rows }; return listNow; }); list.catch(() => { list = null; }); return list; };
   const topOf = () => { gaiaTop ??= (async () => { const meta = await get('gaia-index-json', new URL('gaia-index.json', urls.gaiaIndex), 'json'); if (meta.format !== GAIA_INDEX_FORMAT) throw new Error(`the list of the Gaia numbers: format ${meta.format}`); if (meta.levelsBuiltAt !== levelsBuiltAt) throw new Error('the list of the Gaia numbers was made for other data'); return { meta, top: new BigUint64Array(await get('gaia-index-top', new URL(meta.top, urls.gaiaIndex), 'arrayBuffer')) }; })(); gaiaTop.catch(() => { gaiaTop = null; }); return gaiaTop; };
   /** The star of a Gaia DR4 number (its k), or null: one small list read once, then one range of the large one. */
   async function kOfGaia(number) {
@@ -76,6 +76,7 @@ export function createStarSource({ get, urls, levelsBuiltAt, nonGaiaAt, namesOf 
       const row = await names().then((n) => n.byK.get(k) ?? null, () => null); if (!row || titleOf(entry)?.text === row.title) return entry;
       return { i: -1, planets: [], ...entry, name: row.names[0], aliases: [...new Set([...(entry ? [entry.name, ...(entry.aliases ?? [])] : []), ...row.names.slice(1)])].filter(Boolean), nameSource: row.iau ? 'IAU Catalog of Star Names' : 'Bright Star Catalogue (Hoffleit & Warren 1991)' };
     },
+    /** COS-V2-23: whether star k has a name of its own, as far as the names are read (false before that). */ hasName: (k) => listNow?.byK.has(k) ?? false,
     /** COS-V2-20: all the stars with a name (the rows of build-names.mjs). */
     names: async () => (await names()).rows,
     /** COS-V2-19: the G magnitude of star k from the Earth as published (the level set keeps M_G in steps of 0.1 and none brighter than -5), or null. */

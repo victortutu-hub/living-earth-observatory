@@ -1,6 +1,7 @@
-// COS-V2-21: the menus of the page (View, Journeys, Explore, Depth, and the two cards View opens): one open at a time, closed by Esc, by a press outside, by
-// going on to another control and by choosing something ([data-closes]); the focus goes back to the button that opened it. And the row a first visit sees. NOT DEPLOYED.
+// COS-V2-21, COS-V2-23: the menus of the page (Display and Help; Watch, Explore and How far; and the two cards Help opens): one open at a time, closed by Esc, by a press outside, by
+// going on to another control and by choosing something ([data-closes]); the focus goes back to the button that opened it. And the hint a first visit sees. NOT DEPLOYED.
 import { TIERS_PC } from '../engine/tiers.js';
+import { lyOf } from './rings.js';
 
 const REACH = 'button:not([disabled]), a[href], input, [tabindex="0"]';
 /**
@@ -30,18 +31,25 @@ export function createMenus({ items, doc = document, onChange = () => {} }) {
   return { get open() { return open?.name ?? null; }, show, close, dismissed: (e) => dismissed !== null && dismissed === e };
 }
 
-/** What the button of the depths says: how far the stars go, and where the depths on do not follow each other, which they are. */
-export function depthWords(on, tiers = TIERS_PC) {
+/** What the button "How far" says: how far the stars go, in light-years, and where the depths on do not follow each other, which they are. short (a phone): "326 ly". */
+export function farWords(on, { short = false, tiers = TIERS_PC } = {}) { const unit = short ? 'ly' : 'light-years';
   const parts = []; tiers.forEach((pc, i) => { if (!on[i]) return; const from = i ? tiers[i - 1] : 0; const last = parts.at(-1); if (last?.to === from) last.to = pc; else parts.push({ from, to: pc }); });
-  return !parts.length ? 'none' : parts.length === 1 && parts[0].from === 0 ? `${parts[0].to} pc` : `${parts.map((p) => `${p.from}–${p.to}`).join(', ')} pc`;
+  return !parts.length ? 'none' : parts.length === 1 && parts[0].from === 0 ? `${lyOf(parts[0].to)} ${unit}` : `${parts.map((p) => `${lyOf(p.from)}–${lyOf(p.to)}`).join(', ')} ${unit}`;
+}
+/** "See it from outside": every star the page places within the depths on is in the sphere, one by one or in the summed light; with a depth between them off, or none on, that sentence would not be true. */
+export function sphereWords(on) {
+  const last = on.lastIndexOf(true); if (last < 0) return 'No depth is on: there is no star to see'; return on.slice(0, last + 1).every(Boolean) ? 'Every star here, as one sphere' : 'Every star of the depths that are on, seen from outside';
 }
 /** Megabytes in words; null when there is nothing worth saying (under 50 kB). */
 export const megabytes = (bytes) => (bytes < 50_000 ? null : `${bytes < 9_950_000 ? (bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6)} MB`);
 
-export const SEEN_KEY = 'living-cosmos:signs-seen';
-/** The row of the first visit: only that it was seen is remembered. A browser that keeps nothing shows it again. */
-export function firstVisit(storage = () => globalThis.localStorage) {
-  return { due() { try { return storage().getItem(SEEN_KEY) !== '1'; } catch (_) { return true; } }, seen() { try { storage().setItem(SEEN_KEY, '1'); } catch (_) { /* it comes again next time */ } } };
+/** COS-V2-23: two things said once: how to begin (until a first star is opened, or its button), and what a sharp and a soft star mean (beside the first star opened). */
+export const HINT_KEY = 'living-cosmos:hint-done'; export const SEEN_KEY = 'living-cosmos:signs-seen';
+/** Only that it was seen is remembered. A browser that keeps nothing shows it again. */
+export function firstVisit(storage = () => globalThis.localStorage, key = SEEN_KEY) {
+  return { due() { try { return storage().getItem(key) !== '1'; } catch (_) { return true; } }, seen() { try { storage().setItem(key, '1'); } catch (_) { /* it comes again next time */ } } };
 }
+/** The hint of the first visit: what is still to be tried (turned: the view was turned already). */
+export const hintWords = ({ touch = false, turned = false } = {}) => [...(turned ? [] : ['Drag to look around.']), `${touch ? 'Tap' : 'Click'} a star to see what we know about it.`];
 /** A link made to be filmed: nothing that is not asked for comes over it. */
 export const isFilmLink = (q) => ['flight', 'view', 'constellation', 'sky', 'light', 't'].some((k) => q.has(k));

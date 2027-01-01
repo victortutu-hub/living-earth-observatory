@@ -3,16 +3,17 @@
 // (app/light-time.js, whose second 0 is second 2 here), then the opening view. Interpretive: the retreat is staged; the stars and their order are data.
 import { createLightTime, smooth } from '../app/light-time.js';
 
-/** Seconds. The phases of the approved mockup (docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg). */
-export const ENTRY = Object.freeze({ end: 9.6, away: 2.45, textsOut: 1.1, proteinOut: Object.freeze([0.35, 1.25]), sun: 2, shown: 0.3, grow: 3.05, grown: 7.55, controls: Object.freeze([9.1, 9.5]), here: Object.freeze([2.15, 2.6, 3.05, 3.45]) });
+/** Seconds. The phases of the approved mockup (docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg). COS-V2-23: everything of the first page but the gates is dark at `textsOut`, and the gates begin to get smaller at
+ * `goes`: before, they left their shape behind them, dark, in the lines and the light of a page that was still there, and passed over their own names. */
+export const ENTRY = Object.freeze({ end: 9.6, away: 2.45, textsOut: 0.3, goes: 0.25, proteinOut: Object.freeze([0.35, 1.25]), sun: 2, shown: 0.3, grow: 3.05, grown: 7.55, controls: Object.freeze([9.1, 9.5]), here: Object.freeze([2.15, 2.6, 3.05, 3.45]) });
 /** How much smaller the gates get: e^-depth, about a hundredth: the Earth becomes a point. */
 const AWAY_DEPTH = 4.6;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 /** What is left of the first page at second t. scale: of the gates, around the middle of the screen; middle: how far the Earth has gone to the very middle; the rest: opacities. */
 export function stepBack(t) {
-  const u = clamp01(t / ENTRY.away) ** 0.9; const s = u * u * (3 - 2 * u);
-  return { scale: Math.exp(-AWAY_DEPTH * s), middle: smooth(1.2, 2, t), veil: smooth(-0.2, ENTRY.textsOut, t) - smooth(-0.2, ENTRY.textsOut, 0) * (1 - clamp01(t / ENTRY.textsOut)), protein: 1 - smooth(...ENTRY.proteinOut, t), earth: 1 - smooth(ENTRY.sun, ENTRY.away, t), page: smooth(ENTRY.sun, ENTRY.sun + ENTRY.shown, t) };
+  const u = clamp01((t - ENTRY.goes) / (ENTRY.away - ENTRY.goes)) ** 0.9; const s = u * u * (3 - 2 * u);
+  return { scale: Math.exp(-AWAY_DEPTH * s), middle: smooth(1.2, 2, t), veil: smooth(0, ENTRY.textsOut, t), protein: 1 - smooth(...ENTRY.proteinOut, t), earth: 1 - smooth(ENTRY.sun, ENTRY.away, t), page: smooth(ENTRY.sun, ENTRY.sun + ENTRY.shown, t) };
 }
 /** Where a gate stands: its place { x, y } (px from the middle of the screen, at the start) -> { x, y, scale }. */
 export const gateAt = (place, t, earth) => { const { scale, middle } = stepBack(t); const k = scale * (earth ? 1 - middle : 1); return { x: place.x * k, y: place.y * k, scale }; };

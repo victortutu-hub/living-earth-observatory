@@ -37,7 +37,7 @@ is not drawn as a star stays in the summed light. A star counts as sudden when i
 | star | 3 to 5 s | the star and its neighbours in the frame |
 | lookback | 2.2 s | the Sun, at the magnitude computed from there |
 | back | 3 to 5 s | exactly the opening view |
-| tiers | 20 s (phone: 14 s, to 200 pc) | the whole sphere |
+| tiers | 20 s (phone: 14 s, to 652 light-years, 200 pc) | the whole sphere |
 | cloud | 16 s, WebGPU only | behind the cloud |
 
 - The data of 40 places of the way are asked for before leaving. After 1.5 s without them the flight leaves 1.6 times slower, and takes its normal speed back when they arrive.
@@ -48,14 +48,18 @@ is not drawn as a star stays in the summed light. A star counts as sudden when i
 
 ## Through the dark cloud
 
-Since COS-V2-15 it is not in the Journeys menu; the code and `?flight=cloud` are kept.
+Since COS-V2-15 it is not in a menu; the code and `?flight=cloud` are kept.
 
-## The menus and the flights (COS-V2-21)
+## The menus and the flights (COS-V2-21, renamed in COS-V2-23)
 
-The page starts with five commands: "Find a star", "View", "Journeys", "Explore" and the depth (`app/menus.js`; the picture that was approved is in `docs/design/cosmos-v2/`).
+The page starts with "Find a star", "Help" and "Display" above, and "Watch", "Explore" and "How far" below (`app/menus.js`; the pictures that were approved are in `docs/design/cosmos-v2/`). The names of COS-V2-21 were Journeys (Watch), Depth (How far), View (Display and Help), The whole sphere (See it from outside). The links to be filmed did not change.
 
-- **One menu at a time.** It closes with Esc, with a press outside (which then chooses no star), when the focus goes on to another control, and when something is chosen. The focus goes back to the button that opened it. The look and the exposure leave View open: they are set, not chosen.
-- **"Journeys"** starts the four scenes: "Light as time", Orion (its opening, then its flight to the side, one after the other), the diagram, and the flight to the last depth (300 pc; 200 pc on a phone). Its pictures are captures of the page itself, without interface or labels (`run-interface.mjs --part images`), read when the menu is first opened. A card says how many MB its scene still brings, from the lists of the data and the ranges of the packs its way needs; nothing once they are here.
+- **Distances are in light-years first**, computed from the parsecs (`app/rings.js`, `lyOf`, 3.26156): 326, 652, 978. The parsecs stand small beside them; "About this depth" and "How was this computed?" keep parsecs.
+- **"How far" gives the real download** of each depth, counted from the lists of the data when the menu opens; nothing once it is here.
+- **"Every star here, as one sphere"** is true while the depths on follow each other from the Sun. With one between them off the line says "Every star of the depths that are on, seen from outside" (`sphereWords`).
+
+- **One menu at a time.** It closes with Esc, with a press outside (which then chooses no star), when the focus goes on to another control, and when something is chosen. The focus goes back to the button that opened it. The look and the exposure leave Display open: they are set, not chosen.
+- **"Watch"** starts the four scenes: "Light as time", Orion (its opening, then its flight to the side, one after the other), the diagram, and the flight to the last depth (978 light-years; 652 on a phone). Its pictures are captures of the page itself, without interface or labels (`run-interface.mjs --part images`), read when the menu is first opened. A card says how many MB its scene still brings, from the lists of the data and the ranges of the packs its way needs; nothing once they are here.
 - **In a flight or a scene the bottom bar goes**, and only the commands of the scene stay. "Stars with planets" is not a scene: the bar stays.
 - **"Pick a year" moves the camera** (`app/light-time.js`, `yearDistance`, `followed`): the sphere of the year takes 65 % of the smaller side of what the card and the controls leave free, the Sun in the middle of the screen. The camera follows its goal in the logarithm of the distance, critically damped: it keeps its speed when the slider moves the goal, so it does not jump. It arrives in 1.3 to 1.7 s. A camera moved by hand stays where it is until another year is chosen. "Close" goes back to the view of before. The scene itself keeps its own view and its times.
 
@@ -70,8 +74,8 @@ WebGL2 draws the dust of the Sun's line only, so the flight is not offered there
 `docs/cosmos-v2-entry.md`. It is a pure function of time too: `entry/entry-path.js`. From second 2 on it is the scene "Light as time" without its stops, so nothing is drawn twice; its last frame is the opening view.
 
 - **The frame of the focus** shows only after a key was pressed (`.cv2-keys`), and goes with a press of the mouse or of a finger. Before, a browser drew it when the page itself moved the focus and nothing had been pressed yet.
-- **On a small screen** the marks name 10 and 100 pc only, stand still, cover neither a ring nor the name of the Sun, and go while a menu is open.
-- **The card "From the Sun to 300 pc"** shows the first 100 pc from outside, without the background of the sky (`depthCard` in `run-interface.mjs`).
+- **On a small screen** the marks name 33 and 326 light-years (10 and 100 pc) only, stand still, cover neither a ring nor the name of the Sun, and go while a menu is open.
+- **The card "From the Sun outwards"** shows the first 100 pc from outside, without the background of the sky (`depthCard` in `run-interface.mjs`).
 
 ## Filming
 

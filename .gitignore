@@ -49,6 +49,7 @@ docs/*
 !docs/cosmos-v2-sky.md
 !docs/cosmos-v2-light-time.md
 !docs/cosmos-v2-entry.md
+!docs/cosmos-v2-phone-test.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/

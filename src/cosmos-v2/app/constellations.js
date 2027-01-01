@@ -11,6 +11,7 @@
 import { formatDistance } from '../../cosmos/cosmos-star.js';
 import { properName, shownName } from './names.js';
 import { distanceOf } from '../engine/star-raw.js';
+import { lyWords } from './rings.js';
 
 export const CONSTELLATIONS_FORMAT = 'luminomorphism.cosmos-v2-constellations/2';
 export const PROPOSED = Object.freeze(['Ori', 'UMa', 'Cas', 'Cyg', 'Sco', 'Cru']);
@@ -34,8 +35,8 @@ const unit = (v) => { const n = Math.hypot(...v); return v.map((c) => c / n); };
 // ---- What a figure is.
 export const writtenName = (s) => (s.iau ? properName(s.name) : shownName(s.name));
 export const pcWords = (d) => `${d < 100 ? d.toFixed(1) : Math.round(d).toLocaleString('en-US')} pc`;
-/** "8.0 pc", or "at least 68 pc" for an interval without a far end. */
-export const distanceWords = (s) => (s.interval.open ? `at least ${pcWords(s.interval.dist16)}` : pcWords(s.interval.dist50));
+/** COS-V2-23: "26.2 light-years (8.0 pc)", or "at least 222 light-years (68 pc)" for an interval without a far end; short (a small screen): "26 ly". */
+export const distanceWords = (s, { short = false } = {}) => { const d = s.interval.open ? s.interval.dist16 : s.interval.dist50; return `${s.interval.open ? 'at least ' : ''}${lyWords(d, { short })}${short ? '' : ` (${pcWords(d)})`}`; };
 /**
  * The figure of constellation c of the data: { abbr, name, english, edges: [[a, b]] (places in stars), stars: [{ i, star, name, dir, at (where it is drawn:
  * its distance, or the near end of an interval that is open), interval }], nearest, farthest (of those with a closed interval), outside (farther than the picture) }.
@@ -56,9 +57,9 @@ const listed = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')}
 const known = (i) => { if (i.dist50 < 100) { const w = formatDistance(i); return { value: w.value, interval: w.interval }; } const n = (d) => Math.round(d).toLocaleString('en-US'); return { value: `${n(i.dist50)} pc`, interval: `${n(i.dist16)}–${n(i.dist84)} pc` }; };
 /** The sentences beside a figure: [{ text, tone }]. */
 export function figureWords(f, data) {
-  const one = (s) => { const w = known(s.interval); return `${s.name}, ${w.value}${w.interval ? ` (${w.interval})` : ''}`; }; const out = [{ text: CONVENTION, tone: 'lead' }, { text: `Nearest: ${one(f.nearest)}.` }, { text: `Farthest: ${one(f.farthest)}.` }];
+  const one = (s) => { const w = known(s.interval); return `${s.name}, ${lyWords(s.interval.dist50)} (${w.value}${w.interval ? `; ${w.interval}` : ''})`; }; const out = [{ text: CONVENTION, tone: 'lead' }, { text: `Nearest: ${one(f.nearest)}.` }, { text: `Farthest: ${one(f.farthest)}.` }];
   const two = disagreeing(f); if (two.length) out.push({ text: `At ${two.length} of the ${f.stars.length} stars Gaia and Hipparcos disagree, marked // from the side (${listed(two.map((s) => s.name))}): the real uncertainty is larger than the interval drawn.`, main: true });
-  for (const s of f.stars) if (s.interval.open) out.push({ text: `${s.name}: distance poorly known, at least ${pcWords(s.interval.dist16)}. Its parallax is smaller than its error.` }); else if (s.star.e / s.star.plx > POOR) out.push({ text: `${s.name}: distance poorly known (${known(s.interval).interval}).` });
+  for (const s of f.stars) if (s.interval.open) out.push({ text: `${s.name}: distance poorly known, ${distanceWords(s)}. Its parallax is smaller than its error.` }); else if (s.star.e / s.star.plx > POOR) out.push({ text: `${s.name}: distance poorly known, ${lyWords(s.interval.dist16).split(' ')[0]}–${lyWords(s.interval.dist84)} (${known(s.interval).interval}).` });
   if (f.outside.length) out.push({ text: `From the side, ${listed(f.outside.map((s) => s.name))} ${f.outside.length > 1 ? 'are' : 'is'} farther than the picture reaches.`, tone: 'note' });
   if (f.moves) {
     const named = (l) => l.map((i) => writtenName(data.stars[i])); out.push({ text: `${listed(named(f.moves.together))} move together through space: their velocities agree with the core of the Ursa Major group (${f.moves.source}). The others only look near them, ${listed(named(f.moves.apart).filter((n) => ['Dubhe', 'Alkaid'].includes(n)))} too.` });

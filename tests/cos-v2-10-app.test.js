@@ -90,7 +90,7 @@ describe('COS-V2-10 the tiers as shells, each on or off', () => {
 
   it('the strip: 100 pc on at the start; each tier switches; 300 pc only on a wide screen, and the button says why', () => {
     expect(DEFAULT_ON).toEqual([true, false, false]);
-    expect(tierButtons(DEFAULT_ON).map((b) => [b.label, b.on, b.available])).toEqual([['100 pc', true, true], ['200 pc', false, true], ['300 pc', false, true]]);
+    expect(tierButtons(DEFAULT_ON).map((b) => [b.label, b.on, b.available])).toEqual([['326 light-years', true, true], ['652 light-years', false, true], ['978 light-years', false, true]]);
     let on = DEFAULT_ON.slice();
     on = toggleTier(on, 1).on; expect(on).toEqual([true, true, false]);
     on = toggleTier(on, 2).on; expect(on).toEqual([true, true, true]);
@@ -106,11 +106,11 @@ describe('COS-V2-10 the tiers as shells, each on or off', () => {
 
   it('the line under the strip says where the stars stop and which tier is off', () => {
     // COS-V2-11: beyond the tiers on, the glow of the background (no longer "no stars")
-    expect(stripCaption([true, false, false])).toBe('Beyond 100 pc the stars are not drawn one by one: their light is the glow of the background.');
-    expect(stripCaption([true, true, false])).toMatch(/^Beyond 200 pc the stars are not drawn one by one/);
-    expect(stripCaption([true, false, true])).toMatch(/ Between 100 and 200 pc too: that tier is off\.$/);
-    expect(stripCaption([false, true, false])).toMatch(/ Within 100 pc too: that tier is off\.$/);
-    expect(stripCaption([false, false, false])).toMatch(/No tier is on/);
+    expect(stripCaption([true, false, false])).toBe('Beyond 326 light-years (100 pc) the stars are not drawn one by one: their light is the glow of the background.');
+    expect(stripCaption([true, true, false])).toMatch(/^Beyond 652 light-years \(200 pc\) the stars are not drawn one by one/);
+    expect(stripCaption([true, false, true])).toMatch(/ Between 326 and 652 light-years too: that depth is off\.$/);
+    expect(stripCaption([false, true, false])).toMatch(/ Within 326 light-years too: that depth is off\.$/);
+    expect(stripCaption([false, false, false])).toMatch(/No depth is on/);
   });
 
   it('on the real index (tmp/cos-v2-06, when built): 100 pc alone hides the far cubes and draws those across 100 pc whole', () => {
@@ -135,7 +135,7 @@ describe('COS-V2-10 the rings: the year the light left, from the date', () => {
     expect(lightLeftYear(10, new Date(Date.UTC(2026, 0, 1)))).toBe(1993); // the mockup's value: now = 2026.0
     expect(lightLeftYear(10, new Date(Date.UTC(2031, 6, 1)))).toBe(1998); // a later day, a later year
     expect(yearWords(1700)).toBe('1700'); expect(yearWords(0)).toBe('1 BCE'); expect(yearWords(-314)).toBe('315 BCE');
-    expect(ringLabel(100, d)).toEqual({ pc: '100 pc', text: 'light that left in 1700' });
+    expect(ringLabel(100, d)).toEqual({ far: '326 light-years', pc: ' (100 pc)', text: 'light that left in 1700' }); expect(ringLabel(100, d, { short: true })).toMatchObject({ far: '326 ly', pc: '' });
   });
 
   it('the rings follow the tiers on', () => {
