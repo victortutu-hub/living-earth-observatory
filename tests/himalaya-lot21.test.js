@@ -127,7 +127,7 @@ describe('LOT 21: registry, texts and order', () => {
     expect(himalaya.status).toBe('live');
     expect(OBSERVATORY_REGISTRY.slice(0, 3).map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
     expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'live').map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
-    expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'development').map((o) => o.id)).toEqual(['living-sun']); // LOT 52: the scoped ideas are research; LOT 85: Living Sun in development
+    expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'development').map((o) => o.id)).toEqual(['living-sun', 'living-cosmos']); // LOT 52: the scoped ideas are research; LOT 85: Living Sun in development; COS-V2-24: Living Cosmos
     expect(OBSERVATORY_REGISTRY.find((o) => o.id === 'living-earth').gateway.enabled).toBe(true);
     expect(OBSERVATORY_REGISTRY.find((o) => o.id === 'living-protein').gateway.enabled).toBe(true);
     expect(himalaya.gateway).toBeUndefined();

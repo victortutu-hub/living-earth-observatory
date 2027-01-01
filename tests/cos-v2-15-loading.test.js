@@ -123,7 +123,7 @@ describe('COS-V2-15 the marks, the messages, the start', () => {
     const seen = new Set(); const walk = (f) => { if (seen.has(f)) return; seen.add(f); for (const m of text(f).matchAll(/^\s*(?:import|export)\s[^;]*?from\s*['"](\.[^'"]+)['"]/gm)) walk(path.posix.join(path.posix.dirname(f), m[1])); }; walk('src/cosmos-v2/app/start-data.js'); walk('src/cosmos-v2/app/main.js');
     const links = [...page.matchAll(/rel="modulepreload" href="\.\/([^"]+)"/g)].map((m) => m[1]); expect(links.slice().sort()).toEqual([...seen].sort()); expect(links.indexOf('lib/three@0.185.1/build/three.core.js')).toBeGreaterThan(0);
   });
-  it('it stays local', () => { for (const f of ['app/data-files.js', 'app/start-data.js', 'engine/range-fetch.js', 'engine/sky-maps.js', 'engine/sky-worker.js', 'engine/tier-stars.js', 'engine/v1-light.js']) expect(isExcluded(`src/cosmos-v2/${f}`)).toBe(true); });
+  it('it ships since COS-V2-24', () => { for (const f of ['app/data-files.js', 'app/start-data.js', 'engine/range-fetch.js', 'engine/sky-maps.js', 'engine/sky-worker.js', 'engine/tier-stars.js', 'engine/v1-light.js']) expect(isExcluded(`src/cosmos-v2/${f}`)).toBe(false); });
 });
 
 describe('COS-V2-15 the number of stars while the camera moves', () => {

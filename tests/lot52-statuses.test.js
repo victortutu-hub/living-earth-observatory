@@ -33,7 +33,8 @@ describe('LOT 52: the scoped ideas are research, not development (LOT 85: Living
   it('statuses', () => {
     for (const id of ['quantum-materials', 'dynamical-systems', 'perceptual-phase']) expect(byId(id).status).toBe('research');
     expect(byId('living-sun').status).toBe('development'); // LOT 85 (SUN-01): page, module, Atlas adapter and geometry in src/sun/
-    for (const id of ['living-ocean', 'living-cell', 'living-brain', 'living-cosmos']) expect(byId(id).status).toBe('research');
+    for (const id of ['living-ocean', 'living-cell', 'living-brain']) expect(byId(id).status).toBe('research');
+    expect(byId('living-cosmos').status).toBe('development'); // COS-V2-24: its page is public
     expect(byId('network-pulse').status).toBe('planned');
     expect(OBSERVATORY_REGISTRY.filter((o) => o.status === 'live').map((o) => o.id)).toEqual(['living-earth', 'living-himalaya', 'living-protein']);
   });
@@ -60,7 +61,7 @@ describe('LOT 52: the scoped ideas are research, not development (LOT 85: Living
     expect(atlas).toContain("development ? `${development} in development` : null, `${research} in research`, `${planned} planned`");
     expect(atlas).toContain("counts.development ? `${counts.development} in development` : null");
     const counts = OBSERVATORY_REGISTRY.reduce((m, o) => ({ ...m, [o.status]: (m[o.status] || 0) + 1 }), {});
-    expect(counts).toEqual({ live: 3, development: 1, research: 7, planned: 1 }); // LOT 85: Living Sun in development
+    expect(counts).toEqual({ live: 3, development: 2, research: 6, planned: 1 }); // LOT 85: Living Sun in development; COS-V2-24: Living Cosmos
   });
 });
 

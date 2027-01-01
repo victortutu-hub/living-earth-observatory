@@ -19,8 +19,8 @@ const tempDir = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'leo-l
 const entry = (name, text) => { const data = Buffer.from(text); return { path: name, data, hash: sha256(data), size: data.length }; };
 
 describe('LOT 106: what is deployed', () => {
-  it('the five pages, living-sun.html included, plus sw.js, src, styles, lib and the hashed asset folders', () => {
-    expect(DEPLOY_PAGES).toEqual(['index.html', 'earth-eonet-relief.html', 'living-himalaya.html', 'living-protein.html', 'living-sun.html']);
+  it('the six pages, living-sun.html and (COS-V2-24) Living Cosmos included, plus sw.js, src, styles, lib and the hashed asset folders', () => {
+    expect(DEPLOY_PAGES).toEqual(['index.html', 'earth-eonet-relief.html', 'living-himalaya.html', 'living-protein.html', 'living-sun.html', 'living-cosmos-v2.html']);
     expect(DEPLOY_ROOTS).toContain('living-sun.html');
     expect(DEPLOY_ROOTS).toEqual(['src', 'styles', 'lib', 'sw.js', ...DEPLOY_PAGES, 'assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts']);
     expect(DEPLOY_ROOTS.some((root) => root === 'vendor' || root === 'assets' || root.startsWith('dev'))).toBe(false);
@@ -160,22 +160,22 @@ describe('LOT 106: never overwrites', () => {
   });
 });
 
-describe('DEPLOY-PREP-01: lab files and the unused WebGPU build stay out of the archive', () => {
-  it('lists the exclusions explicitly: src/lab/, lab/ and the WebGPU build of three@0.185.1', () => {
-    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/', 'lib/three@0.185.1/build/three.webgpu.js', 'src/cosmos-v2/', 'living-cosmos-v2.html']); // COS-V2-10: the v2 app
+describe('DEPLOY-PREP-01: lab files stay out of the archive (since COS-V2-24 the WebGPU build of three ships with Living Cosmos)', () => {
+  it('lists the exclusions explicitly: src/lab/ and lab/', () => {
+    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/']); // COS-V2-24: Living Cosmos v2 and its build of three are shipped
     expect(DEPLOY_EXCLUDE.every((e) => e.reason.length > 10)).toBe(true);
   });
 
   it('matches a prefix by its start and a file exactly, nothing else', () => {
     expect(isExcluded('src/lab/cosmos-probe/probe-app.js')).toBe(true);
     expect(isExcluded('lab/cosmos-webgpu-probe.html')).toBe(true);
-    expect(isExcluded('lib/three@0.185.1/build/three.webgpu.js')).toBe(true);
+    expect(isExcluded('lib/three@0.185.1/build/three.webgpu.js')).toBe(false); // COS-V2-24
     expect(isExcluded('lib/three@0.185.1/build/three.module.js')).toBe(false);
     expect(isExcluded('lib/three@0.185.1/build/three.webgpu.js.map')).toBe(false);
     expect(isExcluded('src/labels.js')).toBe(false);
     expect(isExcluded('src/cosmos/cosmos-app.js')).toBe(false);
-    const { kept, excluded } = splitExcluded([{ path: 'src/a.js' }, { path: 'src/lab/x.js' }, { path: 'lib/three@0.185.1/build/three.webgpu.js' }]);
-    expect(kept.map((e) => e.path)).toEqual(['src/a.js']); expect(excluded.map((e) => e.path)).toEqual(['src/lab/x.js', 'lib/three@0.185.1/build/three.webgpu.js']);
+    const { kept, excluded } = splitExcluded([{ path: 'src/a.js' }, { path: 'src/lab/x.js' }, { path: 'lab/y.html' }]);
+    expect(kept.map((e) => e.path)).toEqual(['src/a.js']); expect(excluded.map((e) => e.path)).toEqual(['src/lab/x.js', 'lab/y.html']);
   });
 
   it('stops the build when a shipped page depends on an excluded file (import, dynamic import, import map)', () => {
@@ -186,12 +186,12 @@ describe('DEPLOY-PREP-01: lab files and the unused WebGPU build stay out of the 
       ...extra,
     }).map(([k, v]) => [k, Buffer.from(v)]));
     expect(checkImportGraph(files(), ['index.html'])).toMatchObject({ ok: true, errors: [] });
-    expect(checkImportGraph(files({ 'src/a.js': "import '../lib/three@0.185.1/build/three.webgpu.js';" }), ['index.html']).errors).toEqual([
-      'src/a.js:1: ../lib/three@0.185.1/build/three.webgpu.js -> lib/three@0.185.1/build/three.webgpu.js is excluded from the archive (DEPLOY_EXCLUDE) but a shipped page depends on it (index.html)',
+    expect(checkImportGraph(files({ 'src/a.js': "import './lab/x.js';" }), ['index.html']).errors).toEqual([
+      'src/a.js:1: ./lab/x.js -> src/lab/x.js is excluded from the archive (DEPLOY_EXCLUDE) but a shipped page depends on it (index.html)',
     ]);
     expect(checkImportGraph(files({ 'src/a.js': "const m = () => import('./lab/probe.js');" }), ['index.html']).errors[0]).toMatch(/src\/lab\/probe\.js is excluded from the archive/);
-    const mapped = files({ 'index.html': '<script type="importmap">{"imports":{"three/webgpu":"./lib/three@0.185.1/build/three.webgpu.js"}}</script><script type="module" src="./src/main.js"></script>' });
-    expect(checkImportGraph(mapped, ['index.html']).errors).toEqual(['index.html: import map three/webgpu -> ./lib/three@0.185.1/build/three.webgpu.js is excluded from the archive (DEPLOY_EXCLUDE)']);
+    const mapped = files({ 'index.html': '<script type="importmap">{"imports":{"probe":"./src/lab/x.js"}}</script><script type="module" src="./src/main.js"></script>' });
+    expect(checkImportGraph(mapped, ['index.html']).errors).toEqual(['index.html: import map probe -> ./src/lab/x.js is excluded from the archive (DEPLOY_EXCLUDE)']);
   });
 
   it('the repository: no deployed page reaches an excluded file, and the deployed roots hold some (the rule is not empty)', () => {

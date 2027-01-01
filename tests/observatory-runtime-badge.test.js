@@ -64,7 +64,7 @@ describe('runtime store tracks routed observatories only', () => {
 
     it('has records for the routed observatories only', () => {
         // LOT 85: Living Sun is routed (in development): it has a record; its badge still shows IN DEVELOPMENT.
-        expect(Object.keys(observatoryRuntime.snapshot()).sort()).toEqual(['living-earth', 'living-himalaya', 'living-protein', 'living-sun']);
+        expect(Object.keys(observatoryRuntime.snapshot()).sort()).toEqual(['living-cosmos', 'living-earth', 'living-himalaya', 'living-protein', 'living-sun']); // COS-V2-24: Living Cosmos too
         expect(observatoryRuntime.get('network-pulse')).toBeNull();
     });
 

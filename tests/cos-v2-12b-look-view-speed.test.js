@@ -101,5 +101,5 @@ describe('COS-V2-12b: the number of stars from the frame time (5)', () => {
   it.skipIf(!has('run/times.json'))('measured: p95 under 16.7 ms with the camera still, every combination of tiers, WebGPU', () => {
     const rows = json('run/times.json').rows.filter((x) => x.stars === 'adaptive'); expect(rows).toHaveLength(6); for (const x of rows) { expect(x.backend).toBe('webgpu'); expect(x.still.wall.p95).toBeLessThan(16.7); }
   });
-  it('the new files stay out of the deploy archive', () => { for (const f of ['src/cosmos-v2/engine/star-budget.js', 'src/cosmos-v2/app/whole-sphere.js']) expect(isExcluded(f)).toBe(true); });
+  it('the new files ship since COS-V2-24', () => { for (const f of ['src/cosmos-v2/engine/star-budget.js', 'src/cosmos-v2/app/whole-sphere.js']) expect(isExcluded(f)).toBe(false); });
 });

@@ -130,8 +130,8 @@ describe('LOT 74: the roll', () => {
     expect(blocks.filter((b) => b.kind === 'chapter').map((b) => b.head)).toEqual(Object.values(ROLL_CHAPTERS));
     expect(ROLL_CHAPTERS).toEqual({ moon: 'Moon', 'living-earth': 'Earth', 'living-himalaya': 'Himalaya & Everest', 'living-protein': 'Protein' });
     const at = (x) => heads.indexOf(x);
-    expect(at('Protein')).toBeLessThan(at('3 observed · 1 in development · 7 in research · 1 planned'));
-    expect(at('3 observed · 1 in development · 7 in research · 1 planned')).toBeLessThan(at('How this was filmed'));
+    expect(at('Protein')).toBeLessThan(at('3 observed · 2 in development · 6 in research · 1 planned'));
+    expect(at('3 observed · 2 in development · 6 in research · 1 planned')).toBeLessThan(at('How this was filmed'));
     expect(at('How this was filmed')).toBeLessThan(at('Methods'));
     expect(at('Methods')).toBeLessThan(at('Algorithms'));
     expect(heads.at(-2)).toBe('Original score: Mihai Victor');

@@ -138,7 +138,7 @@ describe('LOT 30 PAS 7: deploy §0b promotes the new asset folders', () => {
     const command = deploy.slice(start, deploy.indexOf('```', start + 7));
     for (const dir of ['assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts']) expect(command).toContain(dir);
     expect(command).not.toMatch(/\btmp\b|\bdocs\b/);
-    expect(deploy).toContain('git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts');
+    expect(deploy).toContain('git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html living-cosmos-v2.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts');
     expect(deploy).toMatch(/După promovarea Lot 30 nu devine mort niciun fișier de pe producție/);
   });
 });

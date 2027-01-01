@@ -102,7 +102,7 @@ describe('COS-V2-12: the look touches no data; the probe keeps its light (6, 7)'
     for (const f of ['select.js', 'levels.js', 'tiles.js']) expect(read(`src/cosmos-v2/engine/${f}`)).not.toMatch(/light\.js|hdr\.js|CINEMATIC/);
   });
   it('the probe never asks for the physical light', () => { for (const f of fs.readdirSync(path.join(ROOT, 'src/lab/cosmos-probe'))) expect(read(`src/lab/cosmos-probe/${f}`)).not.toMatch(/light: 'physical'|star-flux|hdr\.js/); });
-  it('the new files stay out of the deploy archive', () => { for (const f of ['src/cosmos-v2/engine/light.js', 'src/cosmos-v2/engine/hdr.js', 'src/cosmos-v2/engine/star-flux.js', 'living-cosmos-v2.html']) expect(isExcluded(f)).toBe(true); });
+  it('the new files ship since COS-V2-24', () => { for (const f of ['src/cosmos-v2/engine/light.js', 'src/cosmos-v2/engine/hdr.js', 'src/cosmos-v2/engine/star-flux.js', 'living-cosmos-v2.html']) expect(isExcluded(f)).toBe(false); });
 });
 
 describe('COS-V2-12: measured on the HDR image (8)', () => {

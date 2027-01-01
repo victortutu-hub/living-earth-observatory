@@ -15,25 +15,13 @@ import { DATA } from '../src/cosmos-v2/app/config.js';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-describe('COS-V2-10 the app stays out of the deploy archive', () => {
-  it('excludes the app page and everything under src/cosmos-v2/ (engine and app), with reasons', () => {
-    for (const p of ['living-cosmos-v2.html', 'src/cosmos-v2/app/main.js', 'src/cosmos-v2/app/config.js', 'src/cosmos-v2/engine/lod.js', 'src/cosmos-v2/engine/session.js']) expect(isExcluded(p)).toBe(true);
-    for (const p of ['living-cosmos.html', 'src/cosmos/cosmos-app.js', 'src/cosmos-v2.js', 'living-cosmos-v2.html.bak']) expect(isExcluded(p)).toBe(false);
-    for (const m of ['src/cosmos-v2/', 'living-cosmos-v2.html']) expect(DEPLOY_EXCLUDE.find((e) => e.match === m)?.reason.length).toBeGreaterThan(10);
-    expect(DEPLOY_ROOTS).not.toContain('living-cosmos-v2.html');
+describe('COS-V2-10 the app in the deploy archive (COS-V2-24: shipped since the launch)', () => {
+  it('ships the app page and what is under src/cosmos-v2/; nothing of them is left out any more', () => {
+    for (const p of ['living-cosmos-v2.html', 'src/cosmos-v2/app/main.js', 'src/cosmos-v2/app/config.js', 'src/cosmos-v2/engine/lod.js', 'src/cosmos-v2/engine/session.js']) expect(isExcluded(p)).toBe(false);
+    expect(DEPLOY_EXCLUDE.some((e) => /cosmos|webgpu/.test(e.match))).toBe(false); expect(DEPLOY_ROOTS).toContain('living-cosmos-v2.html'); expect(DEPLOY_ROOTS).not.toContain('living-cosmos.html'); // v1 is never shipped
   });
 
-  it('stops the build when a shipped page reaches the app or its engine (import, dynamic import, import map)', () => {
-    const files = (extra = {}) => new Map(Object.entries({ 'index.html': '<script type="module" src="./src/main.js"></script>', 'src/main.js': "import './a.js';", 'src/a.js': '', ...extra }).map(([k, v]) => [k, Buffer.from(v)]));
-    expect(checkImportGraph(files(), ['index.html']).errors).toEqual([]);
-    expect(checkImportGraph(files({ 'src/a.js': "import { TIERS_PC } from './cosmos-v2/engine/tiers.js';" }), ['index.html']).errors[0])
-      .toMatch(/src\/cosmos-v2\/engine\/tiers\.js is excluded from the archive \(DEPLOY_EXCLUDE\) but a shipped page depends on it \(index\.html\)/);
-    expect(checkImportGraph(files({ 'src/a.js': "const go = () => import('./cosmos-v2/app/main.js');" }), ['index.html']).errors[0]).toMatch(/src\/cosmos-v2\/app\/main\.js is excluded/);
-    const mapped = files({ 'index.html': '<script type="importmap">{"imports":{"cosmos2":"./src/cosmos-v2/app/main.js"}}</script><script type="module" src="./src/main.js"></script>' });
-    expect(checkImportGraph(mapped, ['index.html']).errors[0]).toMatch(/import map cosmos2 -> \.\/src\/cosmos-v2\/app\/main\.js is excluded/);
-  });
-
-  it('the working tree: no deployed page reaches src/cosmos-v2/ or the app page', () => {
+  it('the working tree: every file the shipped pages reach is there, and the other pages reach four small modules of it, for the entrance, and never its drawing code', () => {
     const files = new Map(); const text = /\.(m?js|html|json|css)$/;
     const walk = (rel) => {
       const abs = path.join(ROOT, rel); if (!fs.existsSync(abs)) return;
@@ -41,14 +29,14 @@ describe('COS-V2-10 the app stays out of the deploy archive', () => {
       if (text.test(rel)) files.set(rel, fs.readFileSync(abs));
     };
     for (const r of DEPLOY_ROOTS) walk(r);
-    const { kept, excluded } = splitExcluded([...files].map(([p, data]) => ({ path: p, data })));
-    expect(excluded.some((e) => e.path.startsWith('src/cosmos-v2/'))).toBe(true);
-    expect(checkImportGraph(new Map(kept.map((e) => [e.path, e.data]))).errors).toEqual([]);
+    const shipped = new Map(splitExcluded([...files].map(([p, data]) => ({ path: p, data }))).kept.map((e) => [e.path, e.data])); expect(checkImportGraph(shipped).errors).toEqual([]);
+    const others = checkImportGraph(shipped, DEPLOY_ROOTS.filter((r) => r.endsWith('.html') && r !== 'living-cosmos-v2.html')); expect(others.reached.filter((p) => /^src\/cosmos-v2\/(app|engine)\//.test(p))).toEqual(['app/light-time', 'app/rings', 'app/whole-sphere', 'engine/tiers'].map((n) => `src/cosmos-v2/${n}.js`)); /* the path of the entrance, asked for at the button */ expect(others.reached.filter((p) => /three\.webgpu/.test(p))).toEqual([]);
   });
 
-  it('the page is linked from nowhere', () => {
-    const pages = fs.readdirSync(ROOT).filter((n) => n.endsWith('.html') && n !== 'living-cosmos-v2.html' && n !== 'cosmos-entry-probe.html'); // COS-V2-22: the probe page is made on this machine and ignored by git
+  it('the page is reached from the first page only, by the entrance and by the registry', () => {
+    const pages = fs.readdirSync(ROOT).filter((n) => n.endsWith('.html') && !['living-cosmos-v2.html', 'cosmos-entry-probe.html', 'index.html'].includes(n)); // COS-V2-22: the probe page is made on this machine and ignored by git
     for (const p of pages) expect(read(p)).not.toMatch(/living-cosmos-v2|cosmos-v2\//);
+    expect(read('index.html').match(/cosmos-v2\/[\w/.-]+/g)).toEqual(['cosmos-v2/entry/entry.css', 'cosmos-v2/entry/portal-entry.js']);
     expect(read('sw.js')).not.toMatch(/cosmos-v2/);
   });
 });

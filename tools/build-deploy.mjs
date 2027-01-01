@@ -31,6 +31,7 @@ import { collectSpecifiers, collectFromHtml, readAttribute, tokenize, DEV_ONLY_I
 export const DEPLOY_ROOTS = Object.freeze([
   'src', 'styles', 'lib', 'sw.js', 'index.html', 'earth-eonet-relief.html',
   'living-himalaya.html', 'living-protein.html', 'living-sun.html',
+  'living-cosmos-v2.html', // COS-V2-24: shipped as living-cosmos.html (tools/cosmos-v2/launch-files.mjs); its data travel apart (docs/cosmos-v2-launch.md)
   'assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts',
 ]);
 export const DEPLOY_PAGES = Object.freeze(DEPLOY_ROOTS.filter((root) => root.endsWith('.html')));
@@ -41,9 +42,6 @@ export const DEPLOY_PAGES = Object.freeze(DEPLOY_ROOTS.filter((root) => root.end
 export const DEPLOY_EXCLUDE = Object.freeze([
   Object.freeze({ match: 'src/lab/', reason: 'lab probes (COS-V2-02, COS-V2-03): local measurements, no public page' }),
   Object.freeze({ match: 'lab/', reason: 'lab pages (not a deployed root; listed so the rule holds if one is ever added)' }),
-  Object.freeze({ match: 'lib/three@0.185.1/build/three.webgpu.js', reason: 'WebGPU build of three, used only by the lab probes and the v2 app (not shipped)' }),
-  Object.freeze({ match: 'src/cosmos-v2/', reason: 'Living Cosmos v2 (COS-V2-10): engine and app, local only until launch; its data are in tmp/' }),
-  Object.freeze({ match: 'living-cosmos-v2.html', reason: 'the v2 app page (COS-V2-10; not a deployed root; listed so the rule holds if it is ever added)' }),
 ]);
 export const isExcluded = (name, exclude = DEPLOY_EXCLUDE) => exclude.some(({ match }) => (match.endsWith('/') ? name.startsWith(match) : name === match));
 /** @param {{path: string}[]} entries  @returns {{kept: object[], excluded: object[]}} */
@@ -406,7 +404,8 @@ export function parseArgs(argv) {
 
 // ---------------------------------------------------------------- main
 
-function main(argv) {
+async function main(argv) {
+  const { PUBLIC_PAGE, SOURCE_PAGE, publicFiles } = await import('./cosmos-v2/launch-files.mjs'); // at run time: that file imports this one
   const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
   const { name, outDir: outArg, previous: previousArg } = parseArgs(argv);
   const outDir = path.resolve(root, outArg);
@@ -428,11 +427,16 @@ function main(argv) {
   for (const file of drift.eolOnly) console.log(`EOL-only working-tree difference, shipping HEAD blob (LF): ${file}`);
   if (drift.mismatch.length) throw new Error(`working tree differs from HEAD in content: ${drift.mismatch.join(', ')}`);
 
+  // COS-V2-24: Living Cosmos gets its public name and the public place of its data; compared with the working tree above, before the change
+  const shipped = publicFiles(new Map(entries.map((entry) => [entry.path, entry.data])), { indexed: true });
+  entries.splice(0, entries.length, ...[...shipped].map(([file, data]) => ({ path: file, data })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
+  const pages = DEPLOY_PAGES.map((page) => (page === SOURCE_PAGE ? PUBLIC_PAGE : page));
+
   for (const entry of entries) { entry.hash = sha256(entry.data); entry.size = entry.data.length; }
   const files = new Map(entries.map((entry) => [entry.path, entry.data]));
 
   // Regula 2
-  const graph = checkImportGraph(files);
+  const graph = checkImportGraph(files, pages);
   console.log(`Regula 2 (import graph): ${DEPLOY_PAGES.length} pages, ${graph.modules} modules, ${graph.edges} resolved imports, ${graph.importMapTargets} import-map entries, computed dynamic imports skipped=${graph.computedDynamicImports}`);
   for (const exception of graph.exceptions) console.log(`  exception: ${exception}`);
   for (const error of graph.errors) console.error(`  ERROR: ${error}`);
@@ -491,5 +495,5 @@ function readZipNames(buffer) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { main(process.argv.slice(2)); } catch (error) { console.error(`build-deploy failed: ${error.message}`); process.exitCode = 1; }
+  main(process.argv.slice(2)).catch((error) => { console.error(`build-deploy failed: ${error.message}`); process.exitCode = 1; }); // not awaited here: launch-files.mjs imports this module back
 }

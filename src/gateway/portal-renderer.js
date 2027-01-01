@@ -302,6 +302,7 @@ export function initPortalRenderer({ onActivate } = {}) {
     resetInteraction: interaction.reset,
     setSuspended(value) {
       suspended = Boolean(value);
+      if (!disposed) assets.holdUploads(suspended);
       if (!suspended) qualityManager.markPaused(performance.now());
     },
   });

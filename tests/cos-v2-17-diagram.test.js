@@ -69,8 +69,8 @@ describe('COS-V2-17 the counts', () => {
 });
 
 describe('COS-V2-17 the page', () => {
-  it('reads the diagram only when it is asked for, is not deployed, and says its light is not physical', () => {
+  it('reads the diagram only when it is asked for, and says its light is not physical', () => {
     const main = text('src/cosmos-v2/app/main.js'); expect(main).toContain("import('./hr-mode.js')"); expect(main).not.toMatch(/^import .*(hr-mode|diagram)/m); const html = text('living-cosmos-v2.html'); expect(html).not.toMatch(/modulepreload[^>]*(hr-mode|diagram|cosmos-hr)/); expect(html).toContain('id="cv2Sort"'); expect(text('src/cosmos-v2/app/hr-mode.js')).toContain("'In the diagram every star has the same light'");
-    for (const f of ['src/cosmos-v2/app/hr-mode.js', 'src/cosmos-v2/engine/diagram.js', 'src/cosmos-v2/engine/diagram-stars.js']) expect(isExcluded(f)).toBeTruthy();
+    for (const f of ['src/cosmos-v2/app/hr-mode.js', 'src/cosmos-v2/engine/diagram.js', 'src/cosmos-v2/engine/diagram-stars.js']) expect(isExcluded(f)).toBe(false);
   });
 });

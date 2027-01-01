@@ -22,6 +22,7 @@ export const CHANGES = Object.freeze({
     [' Local only: not linked from any page, not in the deploy archive (tools/build-deploy.mjs).', ''],
   ],
   'src/cosmos-v2/app/config.js': [['const PUBLISHED = null;', `const PUBLISHED = '${DATA_HOME}';`]],
+  'src/config/observatory-registry.js': [[`'./${SOURCE_PAGE}'`, `'./${PUBLIC_PAGE}'`, { may: true }]], // the files of before the launch do not have it
   'src/cosmos-v2/entry/portal-entry.js': [[`'../../../${SOURCE_PAGE}'`, `'../../../${PUBLIC_PAGE}'`]],
 });
 /** files: Map path -> Buffer, as in the repository. Returns the same as they are on the site. indexed: search engines may list the page (from stage 2 on). */
@@ -29,7 +30,7 @@ export function publicFiles(files, { indexed = false } = {}) {
   const out = new Map();
   for (const [name, data] of files) {
     if (name === PUBLIC_PAGE) continue; // the page of v1
-    let text = null; for (const [from, to] of CHANGES[name] ?? []) { text ??= data.toString('utf8'); const n = text.split(from).length - 1; if (n !== 1) throw new Error(`${name}: "${from.slice(0, 60)}" is there ${n} times, not once`); text = text.replace(from, () => to); }
+    let text = null; for (const [from, to, { may = false } = {}] of CHANGES[name] ?? []) { text ??= data.toString('utf8'); const n = text.split(from).length - 1; if (may && n === 0) continue; if (n !== 1) throw new Error(`${name}: "${from.slice(0, 60)}" is there ${n} times, not once`); text = text.replace(from, () => to); }
     if (name === SOURCE_PAGE) { if (text.split(NOINDEX).length !== 2) throw new Error(`${name}: the robots line is not there once`); if (indexed) text = text.replace(NOINDEX, ''); }
     out.set(name === SOURCE_PAGE ? PUBLIC_PAGE : name, text === null ? data : Buffer.from(text, 'utf8'));
   }

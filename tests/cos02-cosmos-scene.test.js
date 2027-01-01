@@ -28,7 +28,7 @@ describe('COS-02: a local page', () => {
     const files = [...fs.readdirSync(ROOT).filter((f) => /\.html$|^sw\.js$|\.webmanifest$/.test(f) && f !== 'living-cosmos.html'),
       ...fs.readdirSync(path.join(ROOT, 'src'), { recursive: true }).map((f) => path.join('src', f)).filter((f) => /\.m?js$/.test(f)), 'tools/build-deploy.mjs'];
     expect(files).toContain('index.html'); expect(files).toContain('sw.js');
-    expect(files.filter((f) => /living-cosmos\.html/.test(read(f)))).toEqual([]);
+    expect(files.filter((f) => /living-cosmos\.html/.test(read(f).replace(/\/\/.*$/gm, '')))).toEqual([]); // COS-V2-24: two comments say that v2 takes this name in the package
     expect(DEPLOY_PAGES).not.toContain('living-cosmos.html');
     expect(DEPLOY_ROOTS.some((r) => r === 'assets' || r.startsWith('assets/cosmos'))).toBe(false);
   });

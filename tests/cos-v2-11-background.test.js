@@ -144,9 +144,9 @@ describe('COS-V2-11 the size of the window', () => {
   });
 });
 
-describe('COS-V2-11 stays local', () => {
-  it('the background engine and the legend are out of the deploy archive; the data are in tmp/', () => {
-    for (const p of ['src/cosmos-v2/engine/background.js', 'src/cosmos-v2/app/legend.js']) expect(isExcluded(p)).toBe(true);
+describe('COS-V2-11 shipped since COS-V2-24', () => {
+  it('the background engine and the legend are in the deploy archive; the data, here, are in tmp/', () => {
+    for (const p of ['src/cosmos-v2/engine/background.js', 'src/cosmos-v2/app/legend.js']) expect(isExcluded(p)).toBe(false);
     expect(read('src/cosmos-v2/app/config.js')).toMatch(/tmp\/cos-v2-13\/background\//);
   });
 });

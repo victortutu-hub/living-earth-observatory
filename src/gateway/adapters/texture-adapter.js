@@ -30,6 +30,13 @@ export function createTextureAdapter({
   });
 
   let loaded = false;
+  // COS-V2-24: while the renderer is suspended a picture that is ready waits; it goes to the graphics card when the drawing starts again.
+  let holding = false;
+  let held = null;
+  const uploadOrHold = (...picture) => {
+    if (holding) held = picture;
+    else uploadTexture(...picture);
+  };
   const statusKey = gateway.adapterOptions?.statusKey || null;
   const runtime = createAdapterRuntime({
     id: `${slot.id}:${gateway.adapter}`,
@@ -47,7 +54,7 @@ export function createTextureAdapter({
     return runtime.run(async ({ signal }) => {
       const result = await loadTexture({
         texture,
-        uploadTexture,
+        uploadTexture: uploadOrHold,
         reason,
         signal,
         forceRefresh,
@@ -87,11 +94,19 @@ export function createTextureAdapter({
     },
     ensureLoaded,
     cancelLoad(reason) { return runtime.cancel(reason); },
+    holdUploads(on) {
+      holding = Boolean(on);
+      if (holding || !held) return;
+      const picture = held;
+      held = null;
+      uploadTexture(...picture);
+    },
     bind(unit) {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);
     },
     dispose() {
+      held = null;
       runtime.dispose();
       gl.deleteTexture(texture);
     },
