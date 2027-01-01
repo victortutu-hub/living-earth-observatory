@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2322D3EE' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%2322D3EE' fill-opacity='.35'/%3E%3C/svg%3E" />
   <script>if (/[?&]entry=/.test(location.search)) document.documentElement.className = 'cv2-entry'; /* COS-V2-22: the entrance from the first page: black from the first picture on */</script>
   <title>Living Cosmos v2 · the Sun among its neighbours (local, not published)</title>
   <style>
@@ -156,6 +157,8 @@
       #cv2SkyBar > div { width: 100%; flex-wrap: nowrap; gap: 6px; } #cv2SkyBar.cv2-two > div { display: grid; grid-template-columns: 1fr 1fr; } #cv2LightCard summary { cursor: pointer; } #cv2LightCard { padding: 8px 14px; } #cv2LightCard h2 { margin: 0; } #cv2LightBar { border-radius: 22px; gap: 4px; } #cv2LightBar > div { gap: 6px; }
     }
     @media (max-width: 899px) and (max-height: 500px) { #cv2SkyBar.cv2-two > div { display: flex; } body:not(.cv2-light-playing) .cv2-light-said { display: none; } .cv2-light-playing .cv2-light-said { flex: 1; } #cv2LightBar .cv2-light-staged { white-space: nowrap; padding: 0 8px; } body:has(#cv2Top .cv2-menu:not([hidden])) #cv2Bar { visibility: hidden; transition: none; } #cv2LightBar { flex-direction: row; width: calc(100% - 24px); padding: 6px 10px; } #cv2LightBar label { flex: 1; min-width: 120px; } #cv2LightBar > div { flex-wrap: nowrap; } #cv2LightBar .cv2-pill { white-space: nowrap; } }
+    /* COS-V2-24: the names beside a finger that covers several stars (finger-choice.js) */
+    #cv2Choice { position: fixed; box-sizing: border-box; width: 264px; padding: 4px; border-radius: 14px; background: rgba(11, 13, 26, 0.96); border: 1px solid rgba(255, 210, 122, 0.5); z-index: 14; } .cv2-choice { width: 100%; height: 48px; margin: 0; padding: 0 12px 0 8px; box-sizing: border-box; border: 0; border-radius: 10px; background: none; color: #eef1ff; font-size: 15px; display: flex; align-items: center; gap: 10px; text-align: left; cursor: pointer; } .cv2-choice:active { background: rgba(238, 241, 255, 0.14); } .cv2-choice-number { flex: none; width: 20px; text-align: center; font-size: 13px; font-weight: 600; color: #ffd27a; } .cv2-choice-name { flex: 1; min-width: 0; line-height: 18px; overflow-wrap: anywhere; } .cv2-choice small { flex: none; font-size: 12px; color: #b9bfdc; } .cv2-choice-more { justify-content: center; font-size: 13px; color: #b9bfdc; }
     #cv2LightCard details[hidden], #cv2LightCard p[hidden] { display: none; } #cv2LightCard summary { min-height: 28px; line-height: 28px; color: #eef1ff; cursor: pointer; }
     @media (max-width: 899px) { /* COS-V2-21: a finger needs 44 px */
       .cv2-pill { min-width: 44px; } #cv2SourcesText a { display: inline-block; padding: 13px 0; margin: -13px 0; }
@@ -258,6 +261,7 @@
   <link rel="modulepreload" href="./src/cosmos-v2/app/flight-player.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/search.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/legend.js">
+  <link rel="modulepreload" href="./src/cosmos-v2/app/finger-choice.js">
   <link rel="modulepreload" href="./src/cosmos-v2/app/menus.js">
   <link rel="modulepreload" href="./src/cosmos-v2/engine/picking.js">
   <link rel="modulepreload" href="./src/cosmos-v2/engine/aim.js">

@@ -1,0 +1,35 @@
+# COS-V2-24: rules for the public server, for Living Cosmos (docs/cosmos-v2-launch.md, step 1).
+#
+# THIS IS NOT AN .htaccess FILE. Do not upload it and do not replace anything with it.
+# Where: cPanel > File Manager > public_html > .htaccess (Settings > "Show Hidden Files") > first DOWNLOAD a copy, then Edit.
+# How:   paste the block below, from "BEGIN Living Cosmos" to "END Living Cosmos", at the very END of the file, after the last line that is there.
+#        Delete nothing, change nothing above it. To take it back: delete this block only.
+
+# BEGIN Living Cosmos (COS-V2-24)
+<IfModule mod_mime.c>
+  # the data are plain bytes; ".gz.bin" is unpacked by the page itself, so the server must not announce it as compressed
+  AddType application/octet-stream .bin
+  RemoveEncoding .gz
+</IfModule>
+<IfModule mod_setenvif.c>
+  # never compress a .bin: it would break the reading of parts (HTTP Range) and gain nothing
+  SetEnvIf Request_URI "\.bin$" no-gzip dont-vary
+  SetEnvIf Request_URI "\.bin$" no-brotli
+</IfModule>
+<IfModule mod_headers.c>
+  # the name holds the hash of the content, so such a file never changes: keep it for a year
+  <FilesMatch "\.[0-9a-f]{16}\.(gz\.)?bin$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # the lists of the data are asked for again at every visit (.js, .mjs and .html already have this rule in the file)
+  <FilesMatch "^files\.json$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # the facts beside the code of the page, the same
+  <If "%{REQUEST_URI} =~ m#^/src/cosmos-v2/data/.*\.json$#">
+    Header set Cache-Control "no-cache"
+  </If>
+</IfModule>
+# END Living Cosmos
+
+# Range (206) needs no rule: the server answers it already (checked on 1 January 2027 on a .bin of the site).

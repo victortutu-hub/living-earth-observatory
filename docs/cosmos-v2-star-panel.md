@@ -41,7 +41,7 @@ The legend no longer stands on the screen: all of it is in "Help", "How to read 
 
 **Two things are said once (COS-V2-23).** At the start: "Drag to look around. Click a star to see what we know about it." ("Tap" for a finger). The first sentence goes when the view was turned, all of it when a first star is opened or at its cross. "Sharp: well measured. Soft: less sure.", with the two signs, comes beside the panel of the first star opened, and not beside the second. Only that they were seen is kept (`localStorage`, `living-cosmos:hint-done` and `living-cosmos:signs-seen`); where nothing can be kept they come again. Neither comes over a link to be filmed.
 
-## Choosing a star (COS-V2-23)
+## Choosing a star (COS-V2-23, the finger in COS-V2-24)
 
 The star under the mouse has four corners and its name before the press. Which star is meant (`engine/aim.js`): of those within 12 px of the mouse, or 22 px of a finger (a circle of 44), the near one wins, a bright one or one with a name a little sooner. Before, the brightest within 8 px won, wherever it stood.
 
@@ -52,7 +52,25 @@ Measured with 30 presses near stars with names, up to 6 px beside the star for a
 | mouse, before | 24 | 6 | 0 |
 | mouse, now | 28 | 2 | 0 |
 | finger, before | 6 | 15 | 9 |
-| finger, now | 12 | 18 | 0 |
+| finger, COS-V2-23 | 12 | 18 | 0 |
+
+**A finger (COS-V2-24).** Around 600 stars with names are on a phone screen at once, so a fingertip nearly always covers several. Measured again on 1 January 2027 before the change: 9 right, 20 another star, 1 nothing.
+Now a wrong star is not opened; the page asks:
+
+- one star under the finger, or one at least 2.5 mag (10 times) brighter than all the others and at most 10 px from the middle of the touch: it opens;
+- otherwise three names beside the finger (`app/finger-choice.js`), rows of 48 px, each star with the four corners and its number. Order: near, bright, with a name. "More stars here" shows the next ones, nine at most. A touch outside, Esc or a move of the camera closes the list;
+- a star without a name: the end of its Gaia number, or its HIP number, and the distance.
+
+The same 30 presses (`run-clearer.mjs --part hits --way finger`), Edge emulating a phone:
+
+| screen, error of the finger | opened directly | among the first three names | after "More stars here" | wrong star | nothing |
+| --- | --- | --- | --- | --- | --- |
+| 390 x 844, even up to 16 px | 2 | 23 | 5 | 0 | 0 |
+| 360 x 640, even up to 16 px | 1 | 19 | 9 | 1 | 0 |
+| 390 x 844, normal, 6 px | 2 | 27 | 1 | 0 | 0 |
+
+The target was 27 of 30 opened directly or in the list. It is met with the normal error (29), and with "More stars here" in every case (30, 29, 30); with the even error the first three names alone give 25 and 20.
+About 12,000 computed presses say why: three names cannot pass about 84 % with that error, six reach 97 %. Not measured with a real finger. The mouse is as before (28, 2, 0).
 
 A finger still opens another star more often than the one meant: on a small screen many stars stand closer to each other than a fingertip is wide. The search finds a star for sure. On a phone a tap in the upper part of the screen used to open the panel and close it at once; that is corrected.
 

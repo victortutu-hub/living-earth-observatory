@@ -336,6 +336,59 @@ figures above. Per star, the HIP number, the value, its error, the quality flag
 and the reference code of XHIP (with the bibcodes of its `refs` table) are in
 `counts.xhip` of `cosmos-motion.json`.
 
+## Living Cosmos v2 Data (COS-V2)
+
+The data of the page Living Cosmos (v2) are distributed under the terms of their
+sources, separately from the licence of this repository. Use on luminomorphism.ro
+is **non-commercial**. All of them were selected, converted and packed by the
+tools in `tools/cosmos-v2/`; where values are computed by us, the page says so.
+
+Licence stated by the source:
+
+- Gaia DR4 (stars, magnitudes, colours, parallaxes, velocities, BP/RP spectra, the
+  summed light of the sky), and the Gaia Catalogue of Nearby Stars (Gaia EDR3):
+  **CC BY-NC 3.0 IGO** (https://www.cosmos.esa.int/web/gaia-users/license).
+  “This work has made use of data from the European Space Agency (ESA) mission
+  Gaia (https://www.cosmos.esa.int/gaia), processed by the Gaia Data Processing and
+  Analysis Consortium (DPAC).” The spectra were calibrated with GaiaXPy, the
+  library of the Gaia consortium (Montegriffo et al. 2026, arXiv:2612.03817).
+- Hipparcos: ESA 1997, The Hipparcos and Tycho Catalogues, ESA SP-1200,
+  **CC BY-NC 3.0 IGO**, “Credit: ESA”.
+- Dust: Edenhofer, G. et al. 2024, A&A 685, A82, map at
+  doi:10.5281/zenodo.8187943, **CC BY 4.0**. Adapted: the posterior mean resampled
+  to a grid of 192 cells a side, and the extinction to each star, by
+  `tools/cosmos_dust/`. Extinction curve: Zhang, X., Green, G. & Rix, H.-W. 2023,
+  doi:10.5281/zenodo.7692680 (record 7811871), **CC BY 4.0**.
+- Constellation lines: Marc van der Sluys, ConstellationLines,
+  doi:10.5281/zenodo.10401591, **CC BY 4.0**. Adapted: matched with the stars of
+  Gaia and Hipparcos.
+- Star names: IAU Catalog of Star Names (IAU-CSN), IAU Working Group on Star Names,
+  Creative Commons Attribution.
+- Spectra of very bright stars: CALSPEC, Space Telescope Science Institute
+  (Bohlin, Hubeny & Rauch 2020, AJ 160, 21); “Unless otherwise specifically
+  stated, no claim to copyright is being asserted by STScI”. Based on observations
+  made with the NASA/ESA Hubble Space Telescope.
+- Planets: “This research has made use of the NASA Exoplanet Archive, which is
+  operated by the California Institute of Technology, under contract with the
+  National Aeronautics and Space Administration under the Exoplanet Exploration
+  Program.”
+- three.js r185, MIT License (`lib/three@0.185.1/LICENSE`).
+
+No licence found in the source, or its terms could not be read; cited, and used
+as scientific data with attribution:
+
+- Tables read from VizieR (CDS, Strasbourg): van Leeuwen 2007 (I/311); Kervella et
+  al. 2016 (A&A 594, A107); Kostjuk 2002 (IV/27A); Bright Star Catalogue, Hoffleit
+  & Warren 1991 (V/50); borders of the constellations, Roman 1987 (VI/42); XHIP,
+  Anderson & Francis 2012 (V/137D); Gliese & Jahreiss 1991 (V/70A).
+- Priors of the statistical distances: Malhan, K. & Bailer-Jones, C. A. L. 2026,
+  arXiv:2612.23146.
+- Colour and temperature relation of dwarf stars: E. Mamajek, version 2022.04.16
+  (Pecaut & Mamajek 2013, ApJS 208, 9). Members of the Ursa Major group: Mamajek et
+  al. 2010.
+- The absolute magnitude of the Sun in G: Casagrande et al. 2021, MNRAS 507, 2684
+  (a cited value).
+
 ## Bundled Earth Surface Texture
 
 - `assets/blue-marble-ng-4096x2048.jpg`: NASA Blue Marble: Next Generation

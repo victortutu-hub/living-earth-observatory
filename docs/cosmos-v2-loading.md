@@ -94,7 +94,14 @@ said. A visit never mixes two lists (`app/data-files.js`).
 **Parts asked for with Range are not kept reliably.** Edge used parts that lie apart in a file again (5.7 kB of 1.76 MB asked anew). Sixteen parts that follow each other in one file were sent again to 70 % or more,
 also when cut at 1,024 or 4,096 bytes. So all the opening needs is in files read whole. The depths beyond 100 pc and the measured values of a star still use Range and may be sent again.
 
+## A file in parts (COS-V2-24)
+
+An entry of `files.json` may have `parts: [{ file, bytes }]`: the page asks the part that holds the bytes, or two when they lie across a cut. Only the public package uses it: `star-raw.bin` (397 MB) goes out in three, cut between records, so that no archive passes 200 MB.
+
 ## What the server must send (at the launch)
+
+The rules to add, ready to paste: `tools/cosmos-v2/launch-server-rules.txt`.
+
 
 | Path | Headers |
 |---|---|

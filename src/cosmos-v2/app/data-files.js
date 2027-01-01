@@ -35,6 +35,12 @@ export function createDataFiles({ base, read, range = fetchRange, onRefused = ()
       try { const out = await one(entry(await ready(), name), true); used = true; return out; } catch (e2) { throw Object.assign(new Error(`${name}: ${e2.message}`), { status: e2.status }); }
     }
   }
+  /** COS-V2-24: a file may be kept in parts (files.json: parts [{ file, bytes }], in order; the archives of the launch stay small): the same range, asked of the part or the parts that hold it. */
+  async function cut(e, start, end, options) {
+    if (!e.parts) return range(new URL(e.file, base), start, end, options); const got = []; let at = 0;
+    for (const p of e.parts) { const a = Math.max(start, at); const b = Math.min(end, at + p.bytes); if (a < b) got.push(await range(new URL(p.file, base), a - at, b - at, options)); at += p.bytes; }
+    if (got.length === 1) return got[0]; const out = new Uint8Array(end - start); let n = 0; for (const g of got) { out.set(new Uint8Array(g), n); n += g.byteLength; } return out.buffer;
+  }
   const statusOf = (e) => e.status ?? e.cause?.status;
   const early = new Map(); // COS-V2-22: asked for ahead, each given to the first who asks for it
   async function whole(name) {
@@ -52,7 +58,7 @@ export function createDataFiles({ base, read, range = fetchRange, onRefused = ()
     get ranges() { return refused === null ? null : !refused; },
     async range(name, start, end) {
       if (refused) throw new RangeRefused(name);
-      try { const out = await from(name, (e, retried) => { if (end > e.bytes) throw new Error(`${name}: asked for bytes past its end`); return range(new URL(e.file, base), start, end, retried ? { cache: 'reload' } : {}); }); refused = false; return out; } catch (e) {
+      try { const out = await from(name, (e, retried) => { if (end > e.bytes) throw new Error(`${name}: asked for bytes past its end`); return cut(e, start, end, retried ? { cache: 'reload' } : {}); }); refused = false; return out; } catch (e) {
         if (e instanceof RangeRefused) { const first = refused !== true; refused = true; if (first) onRefused(e); } throw e;
       }
     },

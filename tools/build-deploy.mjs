@@ -337,7 +337,7 @@ export function checkImportGraph(files, pages = DEPLOY_PAGES, { exclude = DEPLOY
       && files.has(resolveFrom(page, mapBare(importMapOf(text(page)), d.specifier))));
     if (!elsewhere) errors.push(`declared exception ${d.specifier} (${d.importer}) resolves on no deployed page`);
   }
-  return { ok: errors.length === 0, errors, exceptions: [...new Set(exceptions)], edges, modules: modules.size, importMapTargets: mapped, computedDynamicImports: computed };
+  return { ok: errors.length === 0, errors, exceptions: [...new Set(exceptions)], edges, modules: modules.size, reached: [...modules].sort(), importMapTargets: mapped, computedDynamicImports: computed };
 }
 
 // ---------------------------------------------------------------- git / previous snapshot

@@ -68,13 +68,15 @@ The 84 ms frame is of the first page: its large textures for the gates go to the
 
 ## The launch, step by step
 
+Done on the branch `launch-cosmos` (COS-V2-24); what is uploaded and when: `docs/cosmos-v2-launch.md`. On `main` the page keeps its name and its data in `tmp/`; the public name, the public place of the data and the robots line are put in by the package (`tools/cosmos-v2/launch-files.mjs`).
+
 1. **`index.html`**: the three insertions of `INSERTIONS` in `tools/cosmos-v2/build-entry-page.mjs`:
    - before `</head>`: `<link rel="stylesheet" href="./src/cosmos-v2/entry/entry.css">`
    - before `<a href="#manifesto" class="scroll-cue"`: the button `#cosmosEnter`
    - before `</body>`: `<script type="module" src="./src/cosmos-v2/entry/portal-entry.js"></script>`
 2. **`src/config/observatory-registry.js`**, `living-cosmos`: it is a `futureObservatory` with `status: 'research'`. It becomes an observatory with its status, `route`, sources and a description of what there is. The card of the Atlas then opens the page by a link; no change in `src/atlas/` or `src/gateway/` is needed for the entrance.
 3. **`tools/build-deploy.mjs`**: the page goes into `DEPLOY_ROOTS`; out of `DEPLOY_EXCLUDE` go `src/cosmos-v2/`, `living-cosmos-v2.html` and `lib/three@0.185.1/build/three.webgpu.js`.
-4. **The data** leave `tmp/` for their public place: `DATA` in `src/cosmos-v2/app/config.js`, with the headers of `docs/cosmos-v2-loading.md`.
+4. **The data** leave `tmp/` for their public place: `PUBLISHED` in `src/cosmos-v2/app/config.js`, the only place that says it, with the headers of `docs/cosmos-v2-loading.md`.
 5. **If the page gets another name**: `PAGE` in `portal-entry.js`, and the tests that name it.
 6. **Tests that hold the opposite today**: `cos-v2-10-app` ("linked from nowhere"), `cos-v2-15-loading` ("it stays local"), `cos-v2-22-entry` (`index.html` without `cosmos-v2`), `cos01`, `cos02`.
 7. Afterwards `build-entry-page.mjs` and the probe page have no more use (the tool would refuse nothing, but would insert twice).

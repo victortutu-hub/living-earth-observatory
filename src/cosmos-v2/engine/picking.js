@@ -59,7 +59,7 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   }
   const pickAt = (x, y) => { const hit = pickStar({ ...frame(), x, y }); return choose(hit && lit(hit.k) ? hit.k : null); };
   // COS-V2-23: the star a press means (aim.js), for the app: { k, x, y, mag } or null; finger: a target of 44 px.
-  const aim = createAim({ stars, frame }); const starAt = (x, y, { finger = false, named } = {}) => { const s = aim.at(x, y, { rule: finger ? AIM.finger : AIM.mouse, named }); return s && lit(s.k) ? s : null; };
+  const aim = createAim({ stars, frame }); const starAt = (x, y, { finger = false, named } = {}) => { const s = aim.at(x, y, { rule: finger ? AIM.finger : AIM.mouse, named }); return s && lit(s.k) ? s : null; }; const fingerAt = (x, y, { named } = {}) => aim.finger(x, y, { named, lit });
   if (listen) canvas.addEventListener('click', (ev) => { pickAt(ev.clientX, ev.clientY); });
   async function select(arg) {
     if (arg === null) return choose(null);
@@ -103,7 +103,7 @@ export function createPicking({ r, stars, canvas, width, height, view: firstView
   return {
     /** COS-V2-13: the entry of a star not from Gaia, or null; the record of what its values lack. */
     nonGaiaAt: (k) => { const b = blockOf(k); return byPlace.get(`${b}:${k - stars.blocks[b].first}`) ?? null; }, incompleteOf, blockOf,
-    choose, select, pickAt, aim, starAt, lookAt, keyOf, emptySpot, drawRings, box, layer,
+    choose, select, pickAt, aim, starAt, fingerAt, lookAt, keyOf, emptySpot, drawRings, box, layer,
     /** For the captures: the brightest drawn star with a large known uncertainty and a clear colour (select.js brightestDiffuse). */
     findDiffuse: (opts = {}) => brightestDiffuse({ ...frame(), ...opts }),
     /** COS-V2-08b, for the captures: the brightest drawn star whose dust matches (select.js brightestWithDust: minAg, flag). */
