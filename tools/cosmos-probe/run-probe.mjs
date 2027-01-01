@@ -1,5 +1,5 @@
 // COS-V2-02: runs the WebGPU probe (lab/cosmos-webgpu-probe.html) in Edge and Chrome on this desktop, and measures the page
-// living-cosmos.html of today at 100 pc by the same rule (render + wait for the GPU). Local only, explicitly invoked.
+// living-cosmos-v1.html of today at 100 pc by the same rule (render + wait for the GPU). Local only, explicitly invoked.
 //
 // Usage: node tools/cosmos-probe/run-probe.mjs [--browsers edge,chrome] [--no-captures] [--port 8798]
 // Writes tmp/cos-v2-02/results.json and the captures tmp/cos-v2-02/*.png. Starts its own static server and its own browser
@@ -574,11 +574,11 @@ async function main() {
           for (const r of probe.results) console.log(`  ${backend} ${String(r.count).padStart(9)}${r.stress ? ' stress' : ' real  '}  frame ${r.wall.median.toFixed(2)} / ${r.wall.p95.toFixed(2)} ms  GPU ${r.gpu ? `${r.gpu.median.toFixed(2)} / ${r.gpu.p95.toFixed(2)}` : '–'} ms`);
           if (name === WANT[0] && backend === 'webgpu') await b.capture(path.join(OUT, `${name}-webgpu-measured-view.png`));
         }
-        await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html`);
+        await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v1.html`);
         await b.waitFor('Boolean(window.LUMINOMORPHISM_COSMOS?.scene)', 120000);
         const page = await b.evaluate(PAGE_MEASURE);
         entry.page = { ...stats(page.times), info: page.info, size: page.size };
-        console.log(`  living-cosmos.html (today, WebGL, full frame) ${page.info.points} points: ${entry.page.median.toFixed(2)} / ${entry.page.p95.toFixed(2)} ms`);
+        console.log(`  living-cosmos-v1.html (today, WebGL, full frame) ${page.info.points} points: ${entry.page.median.toFixed(2)} / ${entry.page.p95.toFixed(2)} ms`);
         if (name === WANT[0] && !process.argv.includes('--no-captures')) {
           for (const [file, params] of [['sky-100pc-near-sun', { view: 'near' }], ['sky-100pc-from-100pc', { view: 'edge' }], ['sky-100pc-overview', { view: 'overview' }], ['stress-5M-overview', { view: 'overview', count: '5000000' }]]) {
             await b.goto(probeUrl({ backend: 'webgpu', panel: '0', ...params }));

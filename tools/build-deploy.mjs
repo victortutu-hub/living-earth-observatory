@@ -31,10 +31,11 @@ import { collectSpecifiers, collectFromHtml, readAttribute, tokenize, DEV_ONLY_I
 export const DEPLOY_ROOTS = Object.freeze([
   'src', 'styles', 'lib', 'sw.js', 'index.html', 'earth-eonet-relief.html',
   'living-himalaya.html', 'living-protein.html', 'living-sun.html',
-  'living-cosmos-v2.html', // COS-V2-24: shipped as living-cosmos.html (tools/cosmos-v2/launch-files.mjs); its data travel apart (docs/cosmos-v2-launch.md)
+  'living-cosmos.html', // Living Cosmos v2, byte for byte the public page (COS-V2-26); its data travel apart (docs/cosmos-v2-launch.md)
   'assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts',
 ]);
 export const DEPLOY_PAGES = Object.freeze(DEPLOY_ROOTS.filter((root) => root.endsWith('.html')));
+const V1_ONLY = ['app', 'figures', 'hr-view', 'ids', 'panel', 'pick', 'scene'].map((n) => `src/cosmos/cosmos-${n}.js`).concat('styles/cosmos.css');
 /**
  * DEPLOY-PREP-01: files under the deployed roots that are never shipped, as long as no shipped page imports them
  * (checkImportGraph stops the build if one does). A prefix ends in '/', anything else is one exact path.
@@ -42,6 +43,11 @@ export const DEPLOY_PAGES = Object.freeze(DEPLOY_ROOTS.filter((root) => root.end
 export const DEPLOY_EXCLUDE = Object.freeze([
   Object.freeze({ match: 'src/lab/', reason: 'lab probes (COS-V2-02, COS-V2-03): local measurements, no public page' }),
   Object.freeze({ match: 'lab/', reason: 'lab pages (not a deployed root; listed so the rule holds if one is ever added)' }),
+  // COS-V2-26: v1 of Living Cosmos. Living Cosmos v2 uses ten modules of src/cosmos/; these are the others, and the page and the style sheet of v1
+  Object.freeze({ match: 'living-cosmos-v1.html', reason: 'the page of v1, kept for local comparison (not a deployed root; listed so the rule holds if it is ever added)' }),
+  ...V1_ONLY.map((match) => Object.freeze({ match, reason: 'only the page of v1 uses it, and that page is not published' })),
+  // The data of Living Cosmos (670 MB) go to the site once, in archives of their own: an archive of the code never holds them
+  Object.freeze({ match: 'assets/cosmos-v2/', reason: 'the data of Living Cosmos, already on the site (not a deployed root; listed so the rule holds if it is ever added)' }),
 ]);
 export const isExcluded = (name, exclude = DEPLOY_EXCLUDE) => exclude.some(({ match }) => (match.endsWith('/') ? name.startsWith(match) : name === match));
 /** @param {{path: string}[]} entries  @returns {{kept: object[], excluded: object[]}} */
@@ -116,6 +122,22 @@ export function contentProblems(entries) {
       problems.push(`\\r in text file: ${name}`);
     }
   }
+  return problems;
+}
+
+/**
+ * COS-V2-26: what the archive must hold of Living Cosmos, and what it must not: the public page is v2, reads its data from their public place, and the first page has the entrance. A list of problems.
+ * @param {Map<string, Buffer>} files
+ */
+export function publicPageProblems(files) {
+  const problems = []; const text = (name) => files.get(name)?.toString('utf8') ?? ''; const page = text('living-cosmos.html'); const first = text('index.html');
+  if (!page.includes('id="cv2Stage"') || !page.includes('./src/cosmos-v2/app/main.js')) problems.push('living-cosmos.html is not Living Cosmos v2');
+  if (page.includes('cosmosStage') || /src\/cosmos\/cosmos-app\.js|styles\/cosmos\.css/.test(page)) problems.push('living-cosmos.html is the page of v1');
+  if (/name="robots"[^>]*noindex/.test(page)) problems.push('living-cosmos.html asks not to be listed');
+  if (/\.\/tmp\//.test(page) || !page.includes('./assets/cosmos-v2/stars/files.json') || !text('src/cosmos-v2/app/config.js').includes("const PUBLISHED = 'assets/cosmos-v2/';")) problems.push('Living Cosmos does not read its data from assets/cosmos-v2/');
+  for (const [what, part] of [['the button', 'id="cosmosEnter"'], ['its style sheet', './src/cosmos-v2/entry/entry.css'], ['its script', './src/cosmos-v2/entry/portal-entry.js']]) if (!first.includes(part)) problems.push(`index.html has no entrance into Living Cosmos (${what})`);
+  if (!text('src/cosmos-v2/entry/portal-entry.js').includes("'../../../living-cosmos.html'")) problems.push('the entrance does not open living-cosmos.html');
+  for (const name of files.keys()) if (/^(tmp|assets\/cosmos(-v2)?)\//.test(name) || isExcluded(name)) problems.push(`${name} must not be in the archive`);
   return problems;
 }
 
@@ -404,8 +426,7 @@ export function parseArgs(argv) {
 
 // ---------------------------------------------------------------- main
 
-async function main(argv) {
-  const { PUBLIC_PAGE, SOURCE_PAGE, publicFiles } = await import('./cosmos-v2/launch-files.mjs'); // at run time: that file imports this one
+function main(argv) {
   const root = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
   const { name, outDir: outArg, previous: previousArg } = parseArgs(argv);
   const outDir = path.resolve(root, outArg);
@@ -427,16 +448,13 @@ async function main(argv) {
   for (const file of drift.eolOnly) console.log(`EOL-only working-tree difference, shipping HEAD blob (LF): ${file}`);
   if (drift.mismatch.length) throw new Error(`working tree differs from HEAD in content: ${drift.mismatch.join(', ')}`);
 
-  // COS-V2-24: Living Cosmos gets its public name and the public place of its data; compared with the working tree above, before the change
-  const shipped = publicFiles(new Map(entries.map((entry) => [entry.path, entry.data])), { indexed: true });
-  entries.splice(0, entries.length, ...[...shipped].map(([file, data]) => ({ path: file, data })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)));
-  const pages = DEPLOY_PAGES.map((page) => (page === SOURCE_PAGE ? PUBLIC_PAGE : page));
+  const wrong = publicPageProblems(new Map(entries.map((entry) => [entry.path, entry.data]))); if (wrong.length) throw new Error(wrong.join('; '));
 
   for (const entry of entries) { entry.hash = sha256(entry.data); entry.size = entry.data.length; }
   const files = new Map(entries.map((entry) => [entry.path, entry.data]));
 
   // Regula 2
-  const graph = checkImportGraph(files, pages);
+  const graph = checkImportGraph(files);
   console.log(`Regula 2 (import graph): ${DEPLOY_PAGES.length} pages, ${graph.modules} modules, ${graph.edges} resolved imports, ${graph.importMapTargets} import-map entries, computed dynamic imports skipped=${graph.computedDynamicImports}`);
   for (const exception of graph.exceptions) console.log(`  exception: ${exception}`);
   for (const error of graph.errors) console.error(`  ERROR: ${error}`);
@@ -495,5 +513,5 @@ function readZipNames(buffer) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).catch((error) => { console.error(`build-deploy failed: ${error.message}`); process.exitCode = 1; }); // not awaited here: launch-files.mjs imports this module back
+  try { main(process.argv.slice(2)); } catch (error) { console.error(`build-deploy failed: ${error.message}`); process.exitCode = 1; }
 }

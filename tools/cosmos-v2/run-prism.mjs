@@ -24,7 +24,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const PORT = Number(arg('port', 8776)); const PART = arg('part', ''); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }); const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
 const STARS = [['proxima', 'Proxima Centauri'], ['spectrum-planets', arg('host', 'Wolf 1061')], ['sirius', 'Sirius'], ['mira', 'Mira'], ['zet-sge', 'zet Sge']];
 const SCREENS = { desktop: [1920, 1080, false], phone: [390, 844, true], 'phone-turned': [844, 390, true] };
-const url = (params) => `http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams(params)}`;
+const url = (params) => `http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams(params)}`;
 async function openApp(b, params = {}) {
   b.consoleLines.length = 0; await b.goto(url(params)); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
   if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;

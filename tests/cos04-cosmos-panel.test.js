@@ -16,7 +16,7 @@ import { TRAVEL, arrivalDistance, arrivalView, travelMs, travelPose } from '../s
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));
 const meta = JSON.parse(file('assets/cosmos/cosmos-meta.json')); const names = JSON.parse(file('assets/cosmos/cosmos-names.json'));
 const full = createCosmosData(meta, file('assets/cosmos/stars-100pc.bin'), names);
-const html = file('living-cosmos.html').toString();
+const html = file('living-cosmos-v1.html').toString();
 const relation = meta.temperature.relation.points;
 const facts = (name) => { const i = full.byName(name); return starFacts(full.starAt(i), full.entryAt(i), i, relation); };
 const entry = (name) => full.entryAt(full.byName(name));

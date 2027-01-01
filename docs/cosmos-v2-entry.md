@@ -15,7 +15,7 @@ The approved pictures: `docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg
 
 No phase was moved by more than 0.2 s from the approved ones.
 
-**The handover** is made on black. The frame (`living-cosmos-v2.html?embedded=atlas&entry=<mode>`) lies over the first page and comes in from second 2. Under its cover the real scene is drawn for the same moment; once it is on the screen the cover goes.
+**The handover** is made on black. The frame (`living-cosmos.html?embedded=atlas&entry=<mode>`) lies over the first page and comes in from second 2. Under its cover the real scene is drawn for the same moment; once it is on the screen the cover goes.
 
 **The time stands still** at 3.05 s until every file the scene needs has come: a thin line under "You are here" shows how much. After 10 s it says how many MB have come and offers "Go straight in". A late frame or a hidden tab counts as 0.1 s at most, so the time never jumps.
 
@@ -29,7 +29,7 @@ No phase was moved by more than 0.2 s from the approved ones.
 | the next ones | the same path in 2 s, plus the start of the page (session key `living-cosmos:entry-seen`; a storage that refuses: the whole one) |
 | `prefers-reduced-motion` | no motion: the light goes down, the page comes up |
 | Skip, Esc | the opening view at once, from any moment. COS-V2-25: "Skip" is there from 0.3 s (the first page is dark) to 8.8 s and never over another button: the commands of the page wait until it is gone. Esc works to the end |
-| a direct link to `living-cosmos-v2.html` | no entrance; nothing of `entry/` is read |
+| a direct link to `living-cosmos.html` | no entrance; nothing of `entry/` is read |
 
 **Return** ("← Orbital Atlas", or Back): the page frees the graphics card and says so, the frame goes, the gates are whole, the focus is on the button.
 
@@ -75,7 +75,7 @@ Done on the branch `launch-cosmos` (COS-V2-24); what is uploaded and when: `docs
    - before `<a href="#manifesto" class="scroll-cue"`: the button `#cosmosEnter`
    - before `</body>`: `<script type="module" src="./src/cosmos-v2/entry/portal-entry.js"></script>`
 2. **`src/config/observatory-registry.js`**, `living-cosmos`: it is a `futureObservatory` with `status: 'research'`. It becomes an observatory with its status, `route`, sources and a description of what there is. The card of the Atlas then opens the page by a link; no change in `src/atlas/` or `src/gateway/` is needed for the entrance.
-3. **`tools/build-deploy.mjs`**: the page goes into `DEPLOY_ROOTS`; out of `DEPLOY_EXCLUDE` go `src/cosmos-v2/`, `living-cosmos-v2.html` and `lib/three@0.185.1/build/three.webgpu.js`.
+3. **`tools/build-deploy.mjs`**: the page goes into `DEPLOY_ROOTS`; out of `DEPLOY_EXCLUDE` go `src/cosmos-v2/`, `living-cosmos.html` and `lib/three@0.185.1/build/three.webgpu.js`.
 4. **The data** leave `tmp/` for their public place: `PUBLISHED` in `src/cosmos-v2/app/config.js`, the only place that says it, with the headers of `docs/cosmos-v2-loading.md`.
 5. **If the page gets another name**: `PAGE` in `portal-entry.js`, and the tests that name it.
 6. **Tests that hold the opposite today**: `cos-v2-10-app` ("linked from nowhere"), `cos-v2-15-loading` ("it stays local"), `cos-v2-22-entry` (`index.html` without `cosmos-v2`), `cos01`, `cos02`.

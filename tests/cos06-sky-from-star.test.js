@@ -11,7 +11,7 @@ import { DATA_LIMIT_TEXT, MAP_TEXT, SKY_VIEW, apparentMagnitude, brightestFrom, 
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));
 const meta = JSON.parse(file('assets/cosmos/cosmos-meta.json')); const names = JSON.parse(file('assets/cosmos/cosmos-names.json'));
 const full = createCosmosData(meta, file('assets/cosmos/stars-100pc.bin'), names);
-const html = file('living-cosmos.html').toString(); const css = file('styles/cosmos.css').toString();
+const html = file('living-cosmos-v1.html').toString(); const css = file('styles/cosmos.css').toString();
 const arrays = createStarArrays(full.starCount()); fillStarArrays(arrays, full, 0, arrays.count);
 const place = (i) => { const s = full.starAt(i); return [s.x, s.y, s.z]; };
 const sky = (i, n) => brightestFrom({ positions: full.positions, absG: arrays.absG, count: full.starCount(), host: i, at: place(i), sunAbsG: meta.sun.absG, n });

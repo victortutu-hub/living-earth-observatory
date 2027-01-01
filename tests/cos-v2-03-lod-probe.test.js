@@ -198,7 +198,7 @@ describe('COS-V2-03: choosing the cubes', () => {
 
 describe('COS-V2-03: a lab probe, local data', () => {
   it('is not linked from the public pages, and its data path is only in the lab code', () => {
-    for (const page of ['index.html', 'living-cosmos.html', 'atlas.html']) {
+    for (const page of ['index.html', 'living-cosmos-v1.html', 'atlas.html']) {
       if (!fs.existsSync(new URL(`../${page}`, import.meta.url))) continue;
       const text = file(page); expect(text).not.toContain('cosmos-webgpu-probe'); expect(text).not.toContain('cos-v2-03'); expect(text).not.toContain('probe-lod');
     }

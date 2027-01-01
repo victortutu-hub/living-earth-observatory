@@ -9,7 +9,7 @@ A test by hand, over USB, on an Android phone with Chrome. Nothing is published:
 3. Connect the phone by USB, unlock it, and accept "Allow USB debugging".
 4. In Chrome on the computer open `chrome://inspect/#devices` (in Edge `edge://inspect/#devices`). The phone appears in the list. If it does not, Windows needs the USB driver of the phone's maker.
 5. Press "Port forwarding", write port `8768` and address `localhost:8768`, tick "Enable port forwarding", press "Done". (With `adb` installed, `adb reverse tcp:8768 tcp:8768` does the same.)
-6. In Chrome on the phone open `http://localhost:8768/living-cosmos-v2.html?diag=1`.
+6. In Chrome on the phone open `http://localhost:8768/living-cosmos.html?diag=1`. (COS-V2-26: the server on the computer must be `node tools/dev-server.mjs`, started after that lot.)
 
 It must be `localhost`. At the computer's own address (192.168...) the browser gives no WebGPU, because that address is not secure.
 

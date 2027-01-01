@@ -334,7 +334,7 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
   }),
   futureObservatory({
     id: 'living-cosmos', title: 'Living Cosmos', subtitle: 'Observatory', family: 'cosmic', scale: 'galactic', status: 'development', // COS-V2-24 (was research)
-    route: './living-cosmos-v2.html', // on the site: ./living-cosmos.html (tools/cosmos-v2/launch-files.mjs)
+    route: './living-cosmos.html', // on the site: ./living-cosmos.html (tools/cosmos-v2/launch-files.mjs)
     accent: '99,102,241', secondaryAccent: '34,211,238', provenanceTag: 'cosmos', roadmap: ROADMAP.cosmos,
     description: 'The Sun among its neighbours: 6.2 million stars within 300 parsecs (978 light-years) at the places Gaia DR4 measured, dimmed by a reconstructed map of the dust, with the year their light left. Distances beyond the reach of a good parallax are not shown; flights and the staged light are said to be so.',
     features: ['Stars of Gaia DR4 and Hipparcos', 'Dust map in 3D', 'Light as time', 'The sky from Earth', 'Constellations in depth', 'Hertzsprung-Russell diagram'], representations: ['observed', 'reconstructed', 'physical-model', 'interpretive', 'reported'],

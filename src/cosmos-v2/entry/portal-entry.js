@@ -2,7 +2,7 @@
 // focused, and nothing of the Cosmos page or of its data before a press. NOT DEPLOYED (only on the page that tools/cosmos-v2/build-entry-page.mjs makes).
 import { placeButton } from './place-button.js';
 
-const button = document.getElementById('cosmosEnter'); const hero = document.getElementById('hero'); const HISTORY_KEY = '__lumiCosmosEntry'; const PAGE = new URL('../../../living-cosmos-v2.html', import.meta.url);
+const button = document.getElementById('cosmosEnter'); const hero = document.getElementById('hero'); const HISTORY_KEY = '__lumiCosmosEntry'; const PAGE = new URL('../../../living-cosmos.html', import.meta.url);
 const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 && getComputedStyle(e).display !== 'none' ? { left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY, w: r.width, h: r.height } : null; };
 const union = (l) => ({ left: Math.min(...l.map((r) => r.left)), right: Math.max(...l.map((r) => r.right)), top: Math.min(...l.map((r) => r.top)), bottom: Math.max(...l.map((r) => r.bottom)) });
 /** The words of a label, not the empty sides of its box. */

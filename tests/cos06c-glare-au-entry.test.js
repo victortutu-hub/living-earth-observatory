@@ -19,7 +19,7 @@ const sky = (i, n = 10) => brightestFrom({ positions: full.positions, absG: arra
 const texts = (el) => [el.textContent, ...(el.children || []).flatMap(texts)].filter(Boolean).join(' | ');
 const drawn = (m) => drawnLight(displayLight(m));
 const PROXIMA = 0; const RIGIL = 1; const TOLIMAN = 2; const SIRIUS = 9;
-const html = file('living-cosmos.html').toString(); const app = file('src/cosmos/cosmos-app.js').toString();
+const html = file('living-cosmos-v1.html').toString(); const app = file('src/cosmos/cosmos-app.js').toString();
 
 describe('COS-06c: brightness above magnitude 0, a glare', () => {
   it('the light drawn follows the flux: from Proxima, Rigil Kentaurus clearly first, well above Sirius, Sirius above a magnitude 0 star', () => {

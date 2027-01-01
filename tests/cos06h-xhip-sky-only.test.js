@@ -18,7 +18,7 @@ const json = JSON.parse(file('assets/cosmos/cosmos-motion.json')); const bin = f
 const figures = JSON.parse(file('assets/cosmos/cosmos-figures.json'));
 const full = createCosmosData(meta, file('assets/cosmos/stars-100pc.bin'), names);
 const motion = createCosmosMotion(json, bin, full.starCount());
-const html = file('living-cosmos.html').toString(); const scene = file('src/cosmos/cosmos-scene.js').toString(); const app = file('src/cosmos/cosmos-app.js').toString();
+const html = file('living-cosmos-v1.html').toString(); const scene = file('src/cosmos/cosmos-scene.js').toString(); const app = file('src/cosmos/cosmos-app.js').toString();
 const xhip = json.counts.xhip; const sky = json.counts.skyOnly;
 const row = (i) => xhip.stars.find((r) => r[0] === i);
 const today = (i) => [full.positions[i * 3], full.positions[i * 3 + 1], full.positions[i * 3 + 2]];

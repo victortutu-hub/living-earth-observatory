@@ -322,7 +322,7 @@ async function render() {
     const constant = (name) => { const m = new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`).exec(clipSource); if (!m) throw new Error(`${name} not found in make-clip.mjs`); return m[1]; };
     await b.send('Page.addScriptToEvaluateOnNewDocument', { source: constant('CLOCK') });
     if (VERTICAL) await b.send('Page.addScriptToEvaluateOnNewDocument', { source: constant('DESKTOP_SET').replace('${JSON.stringify(SMALL_QUERY)}', JSON.stringify('(max-width: 760px), (pointer: coarse)')) });
-    await b.send('Page.navigate', { url: 'http://127.0.0.1:8797/living-cosmos.html' });
+    await b.send('Page.navigate', { url: 'http://127.0.0.1:8797/living-cosmos-v1.html' });
     const from = Date.now(); while (!(await b.ev(`Boolean(${A} && window.__clipClock.pending)`).catch(() => false))) { if (Date.now() - from > 60000) throw new Error('the page did not start'); await sleep(10); }
     await b.ev('(window.__clipClock.tick(0), 1)'); await b.ev(`${A}.loaded.then(() => 1)`);
     report.page = await b.ev(`({ scene: ${A}.scene.info, opening: ${A}.opening.mode, stars: document.getElementById('cosmosCount').textContent, webgl2: document.getElementById('cosmosStage').getContext('webgl2') !== null })`);

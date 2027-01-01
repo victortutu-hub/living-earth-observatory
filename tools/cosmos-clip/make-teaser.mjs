@@ -232,7 +232,7 @@ async function openPage(b) {
   await b.send('Emulation.setDeviceMetricsOverride', { width: F.w, height: F.h, deviceScaleFactor: 1, mobile: false });
   await b.send('Emulation.setFocusEmulationEnabled', { enabled: true }); await b.send('Page.bringToFront');
   await b.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
-  await b.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/living-cosmos.html` });
+  await b.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/living-cosmos-v1.html` });
   const from = Date.now(); while (!(await b.ev(`Boolean(${A} && window.__clipClock.pending)`).catch(() => false))) { if (Date.now() - from > 60000) throw new Error('the page did not start'); await sleep(10); }
   await b.ev('(window.__clipClock.tick(0), 1)');
   await b.ev(`${A}.loaded.then(() => 1)`);

@@ -104,10 +104,10 @@ describe('COS-V2-16 the names', () => {
 
 describe('COS-V2-16 the start of the page', () => {
   it('neither the code nor the data of the constellations are asked for at the start', () => {
-    const html = text('living-cosmos-v2.html'); expect(html).not.toMatch(/constellation-mode\.js|constellations\.js|away-star\.js|tmp\/cos-v2-16/); for (const f of ['main', 'start-data', 'star-source', 'star-panel', 'star-bands']) expect(text(`src/cosmos-v2/app/${f}.js`)).not.toMatch(/^import .*(constellation|away-star)/m); expect(text('src/cosmos-v2/app/main.js')).toMatch(/import\('\.\/constellation-mode\.js'\)/);
+    const html = text('living-cosmos.html'); expect(html).not.toMatch(/constellation-mode\.js|constellations\.js|away-star\.js|tmp\/cos-v2-16/); for (const f of ['main', 'start-data', 'star-source', 'star-panel', 'star-bands']) expect(text(`src/cosmos-v2/app/${f}.js`)).not.toMatch(/^import .*(constellation|away-star)/m); expect(text('src/cosmos-v2/app/main.js')).toMatch(/import\('\.\/constellation-mode\.js'\)/);
   });
   it('the lines are credited with their licence, and that we adapted them', () => { const m = text('src/cosmos-v2/app/main.js'); for (const s of ['Constellation lines: Marc van der Sluys', 'https://doi.org/10.5281/zenodo.10401591', 'https://creativecommons.org/licenses/by/4.0/', 'Adapted by us: matched with Gaia and Hipparcos']) expect(m).toContain(s); });
-  it('ships since COS-V2-24; v1 knows nothing of it', () => { for (const f of ['constellation-mode', 'constellations', 'away-star']) expect(isExcluded(`src/cosmos-v2/app/${f}.js`)).toBe(false); for (const f of ['src/cosmos/cosmos-app.js', 'living-cosmos.html']) expect(text(f)).not.toMatch(/constellation-mode|cosmos-v2/); });
+  it('ships since COS-V2-24; v1 knows nothing of it', () => { for (const f of ['constellation-mode', 'constellations', 'away-star']) expect(isExcluded(`src/cosmos-v2/app/${f}.js`)).toBe(false); for (const f of ['src/cosmos/cosmos-app.js', 'living-cosmos-v1.html']) expect(text(f)).not.toMatch(/constellation-mode|cosmos-v2/); });
 });
 
 describe.skipIf(!has)('COS-V2-16 on the local data', () => {

@@ -6,11 +6,13 @@
 // One byte range (bytes=a-b, a-, -n) is answered 206 with Content-Range; a range outside the file 416; no Range header (or
 // several ranges) 200 with the whole file. Nothing is cached (no-store). Paths with a part that starts with a dot (.env, .git,
 // .claude, ...) are never served (404), nor anything outside the root.
+// COS-V2-26: assets/cosmos-v2/ (the public place of the data of Living Cosmos) is answered from the builds in tmp/.
 // The probe runner (tools/cosmos-probe/run-probe.mjs) uses the same server, with its log and a switch that ignores Range.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localData } from './cosmos-v2/data-home.mjs';
 
 export const ROOT = path.resolve(fileURLToPath(new URL('../', import.meta.url)));
 export const DEV_PORT = 8768;
@@ -28,7 +30,7 @@ export function rangeOf(header, size) {
 export function fileOf(root, pathname) {
   let rel; try { rel = decodeURIComponent(pathname).replace(/^\/+/, ''); } catch (_) { return null; }
   if (rel.split(/[\\/]/).some((part) => part.startsWith('.'))) return null;
-  const file = path.resolve(root, rel || 'index.html'); const back = path.relative(root, file);
+  const file = path.resolve(root, localData(root, rel) ?? (rel || 'index.html')); const back = path.relative(root, file);
   if (back.startsWith('..') || path.isAbsolute(back)) return null;
   return { rel, file };
 }

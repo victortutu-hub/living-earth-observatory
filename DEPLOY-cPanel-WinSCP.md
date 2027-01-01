@@ -59,7 +59,7 @@ cPanel sau prin WinSCP Synchronize.
   Căile urcate (aceleași în unealtă, `DEPLOY_ROOTS`):
 
   ```text
-  src styles lib sw.js index.html earth-eonet-relief.html living-himalaya.html living-protein.html living-sun.html living-cosmos-v2.html
+  src styles lib sw.js index.html earth-eonet-relief.html living-himalaya.html living-protein.html living-sun.html living-cosmos.html
   assets/himalaya assets/sky assets/moon assets/earth assets/fonts
   ```
 
@@ -125,11 +125,18 @@ cPanel sau prin WinSCP Synchronize.
 - Restul `assets/` și `vendor/` (fișiere mari) nu intră în arhivă. Le compari separat
   cu serverul (`git ls-tree -r -l HEAD -- assets vendor` față de lista de pe
   server) și le urci doar dacă diferă.
+- **Living Cosmos (COS-V2-26).** Pagina `living-cosmos.html` din repository este chiar cea publică (v2), octet cu
+  octet. Versiunea veche este `living-cosmos-v1.html` și nu se publică: nici ea, nici modulele și stilul numai ale
+  ei nu intră în arhivă. Unealta refuză să scrie arhiva dacă pagina e v1 sau dacă prima pagină nu are intrarea.
+  **Datele, `assets/cosmos-v2/` (670 MB), nu sunt în git și nici în arhivă: sunt deja pe server. Nu le șterge și nu
+  înlocui folderul `assets/`; arhiva se dezarhivează sau se copiază peste ce există.** În staging, Living Cosmos nu
+  își găsește datele și arată un mesaj de eroare: e normal. Nu le copia acolo, n-ar încăpea; pagina se verifică local
+  înainte și pe site după promovare.
 - **Dacă folosești WinSCP Synchronize**, acesta urcă *working tree*-ul, nu
   HEAD. E sigur doar dacă working tree-ul e identic cu HEAD pe căile site-ului:
 
   ```bash
-  git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html living-cosmos-v2.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
+  git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html living-cosmos.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
   ```
 
   Comanda trebuie să nu afișeze nimic. Altfel faci commit sau stash înainte, ori
@@ -159,7 +166,7 @@ Din LOT 106 verificarea e automată în `tools/build-deploy.mjs`, pe fiecare pag
 ### Regula 3 — întâi staging pe server, apoi producția
 
 1. **Backup în afara site-ului:** în cPanel → File Manager, copiază `src/`,
-   `styles/`, `assets/himalaya/`, `assets/sky/`, `assets/moon/`, `assets/earth/`, `assets/fonts/`, `lib/` (cele care există deja), cele 5 HTML-uri (`index.html`, `earth-eonet-relief.html`, `living-himalaya.html`, `living-protein.html`, `living-sun.html`) și `sw.js` în
+   `styles/`, `assets/himalaya/`, `assets/sky/`, `assets/moon/`, `assets/earth/`, `assets/fonts/`, `lib/` (cele care există deja), cele 6 HTML-uri (`index.html`, `earth-eonet-relief.html`, `living-himalaya.html`, `living-protein.html`, `living-sun.html`, `living-cosmos.html`) și `sw.js` în
    `/home/luminomorphism/deploy-backups/<lot>-<AAAALLZZ>/`. Nu pune backup-ul
    în `public_html`.
 
@@ -186,8 +193,8 @@ fiecare pas începe doar după ce precedentul s-a terminat și a fost verificat)
 - **Verificare vizuală pe telefon și „da” explicit** de la autor; fără „da” nu se promovează nimic.
 - **Promovarea în producție** (copiere pe server din staging peste `public_html`, vezi Regula 4):
   `lib/`, `src/`, `styles/`, fiecare fișier din `assets/himalaya/`, `assets/sky/`, `assets/moon/`,
-  `assets/earth/`, `assets/fonts/` și cele 6 fișiere de pagină: `index.html`, `earth-eonet-relief.html`,
-  `living-himalaya.html`, `living-protein.html`, `living-sun.html`, `sw.js`.
+  `assets/earth/`, `assets/fonts/` și cele 7 fișiere de pagină: `index.html`, `earth-eonet-relief.html`,
+  `living-himalaya.html`, `living-protein.html`, `living-sun.html`, `living-cosmos.html`, `sw.js`.
 - **Re-hash pe producție ÎNAINTE de ștergerea staging-ului:** agregatul și numărul de fișiere identice
   cu manifestul.
 - **Abia apoi ștergerea staging-ului**, definitivă (fără Coș), și verificarea că `.trash` e gol
@@ -210,7 +217,7 @@ site-ul (fără `Ctrl+Shift+R`) că pagina e cea nouă.
 
 - Fiecare fișier din manifest, cerut de pe site cu `cache: 'no-store'`, are
   hash-ul din manifest.
-- Earth, Atlas, Himalaya, Protein și Sun se încarcă de la adresele de producție, cu aceleași
+- Earth, Atlas, Himalaya, Protein, Sun și Living Cosmos se încarcă de la adresele de producție, cu aceleași
   criterii ca la staging.
 - Proxy: `GET /nasaproxy/nasa-proxy?source=gdacs|gvp|firms` răspunde `200`.
 - Ștergi `_staging-<lot>/` și toate arhivele `.zip` din `public_html`, fiindcă
@@ -334,7 +341,7 @@ Setează exact așa:
     și noi.
   - ❌ **Delete files** — **LASĂ DEBIFAT.** Foarte important: așa NU șterge
     de pe server fișiere care nu există local (ex. `nasaproxy/`, aplicația
-    proxy, alte fișiere puse direct pe server).
+    proxy, datele Living Cosmos din `assets/cosmos-v2/`, alte fișiere puse direct pe server).
   - ✅ **Use same options next time** (reține setările pentru data viitoare)
 
 ### Masca de excludere (ca să nu urci gunoaie sau secrete)

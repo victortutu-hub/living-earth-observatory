@@ -1,4 +1,4 @@
-// COS-V2-10: runs the v2 app skeleton (living-cosmos-v2.html) in Edge on this desktop, for the captures next to the approved mockup and
+// COS-V2-10: runs the v2 app skeleton (living-cosmos.html) in Edge on this desktop, for the captures next to the approved mockup and
 // the frame times. Local only, explicitly invoked.
 //
 // Usage: node tools/cosmos-v2/run-app.mjs [--port 8774] [--no-times] [--no-captures] [--reps 1]
@@ -59,7 +59,7 @@ export async function openEdge(profile = path.join(OUT, 'profile-edge'), more = 
   };
 }
 
-const appUrl = (params) => `http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams(params)}`;
+const appUrl = (params) => `http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams(params)}`;
 const waitReady = `window.__cosmosV2 ? window.__cosmosV2.ready.then((s) => JSON.parse(JSON.stringify(s))) : null`;
 async function openApp(b, params) {
   b.consoleLines.length = 0; await b.goto(appUrl(params));

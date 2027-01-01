@@ -1,41 +1,15 @@
-// COS-V2-24: which files the public page Living Cosmos is made of, and what is different in them on the public site. Used by launch-pack.mjs (the archives) and, at the launch of the entrance, by
-// tools/build-deploy.mjs. Pure, but for the reading of the data. Local only, explicitly invoked.
+// COS-V2-24: which files the public page Living Cosmos is made of, and its data as they go to the site. Used by launch-pack.mjs. Pure, but for the reading of the data. Local only, explicitly invoked.
+// COS-V2-26: the page in the repository is the public one, byte for byte; nothing is changed in it on the way any more.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { checkImportGraph } from '../build-deploy.mjs';
 import { tokenize } from '../check-import-urls.mjs';
+import { DATA_FOLDERS, DATA_HOME } from './data-home.mjs';
 
-/** The public address of the page; in the repository that name is still the page of v1, which is never shipped. */
-export const SOURCE_PAGE = 'living-cosmos-v2.html'; export const PUBLIC_PAGE = 'living-cosmos.html';
-/** Where the data are on the site: config.js PUBLISHED gets this; nothing else knows it. */
-export const DATA_HOME = 'assets/cosmos-v2/';
-/** The folders of DATA_HOME and the builds they come from, each with its own files.json. */
-export const DATA_FOLDERS = Object.freeze({ stars: 'tmp/cos-v2-15/data', constellations: 'tmp/cos-v2-16/data', diagram: 'tmp/cos-v2-17/data', sky: 'tmp/cos-v2-19/data', names: 'tmp/cos-v2-20/data' });
-const NOINDEX = '  <meta name="robots" content="noindex">\n';
-/** What changes in a file on the way to the site: [what is there exactly once, what takes its place]. */
-export const CHANGES = Object.freeze({
-  [SOURCE_PAGE]: [
-    ['<title>Living Cosmos v2 · the Sun among its neighbours (local, not published)</title>', '<title>Living Cosmos · the Sun among its neighbours</title>'],
-    ['./tmp/cos-v2-15/data/files.json', `./${DATA_HOME}stars/files.json`],
-    [' Local only: not linked from any page, not in the deploy archive (tools/build-deploy.mjs).', ''],
-  ],
-  'src/cosmos-v2/app/config.js': [['const PUBLISHED = null;', `const PUBLISHED = '${DATA_HOME}';`]],
-  'src/config/observatory-registry.js': [[`'./${SOURCE_PAGE}'`, `'./${PUBLIC_PAGE}'`, { may: true }]], // the files of before the launch do not have it
-  'src/cosmos-v2/entry/portal-entry.js': [[`'../../../${SOURCE_PAGE}'`, `'../../../${PUBLIC_PAGE}'`]],
-});
-/** files: Map path -> Buffer, as in the repository. Returns the same as they are on the site. indexed: search engines may list the page (from stage 2 on). */
-export function publicFiles(files, { indexed = false } = {}) {
-  const out = new Map();
-  for (const [name, data] of files) {
-    if (name === PUBLIC_PAGE) continue; // the page of v1
-    let text = null; for (const [from, to, { may = false } = {}] of CHANGES[name] ?? []) { text ??= data.toString('utf8'); const n = text.split(from).length - 1; if (may && n === 0) continue; if (n !== 1) throw new Error(`${name}: "${from.slice(0, 60)}" is there ${n} times, not once`); text = text.replace(from, () => to); }
-    if (name === SOURCE_PAGE) { if (text.split(NOINDEX).length !== 2) throw new Error(`${name}: the robots line is not there once`); if (indexed) text = text.replace(NOINDEX, ''); }
-    out.set(name === SOURCE_PAGE ? PUBLIC_PAGE : name, text === null ? data : Buffer.from(text, 'utf8'));
-  }
-  return out;
-}
+export { DATA_FOLDERS, DATA_HOME };
+export const PUBLIC_PAGE = 'living-cosmos.html';
 /** new URL('<a file>', import.meta.url) of anything but a module: what a module reads from beside itself. */
 function besides(source) {
   const t = tokenize(source); const found = []; t.forEach((x, i) => { if (x.type === 'word' && x.value === 'URL' && t[i - 1]?.value === 'new' && t[i + 2]?.type === 'string' && t[i + 3]?.value === ',' && t[i + 4]?.value === 'import' && /\.[a-z0-9]+$/.test(t[i + 2].value) && !/\.(m?js|html|md)$/.test(t[i + 2].value)) found.push(t[i + 2].value); }); return found;
@@ -51,24 +25,12 @@ export function filesOfPage(files, page = PUBLIC_PAGE) {
   return [...names].sort();
 }
 /**
- * What the entrance changes on the site. now: the deployed files of the branch; was: those of main; both as publicFiles gives them. online: Map path -> SHA-256 of what stage 1 put there.
- * Returns { fresh: what is uploaded, back: what puts the files of before in their place, added: files that were not on the site }. What main has of Living Cosmos is on the site only if stage 1 put it there.
- * page: the page whose files must all be there afterwards.
- */
-export function entranceFiles({ now, was, online, hash, page = 'index.html' }) {
-  const there = (n) => online.has(n) || (was.has(n) && !n.startsWith('src/cosmos-v2/')); const fresh = new Map(); const back = new Map(); const added = [];
-  for (const [n, data] of now) { if (online.has(n) ? online.get(n) === hash(data) : there(n) && was.get(n).equals(data)) continue; fresh.set(n, data); if (there(n)) back.set(n, was.get(n)); else added.push(n); }
-  const graph = checkImportGraph(now, [page], { exclude: [] }); const css = [...now.get(page).toString('utf8').matchAll(/<link rel="stylesheet" href="\.\/([^"?]+)/g)].map((m) => m[1]); for (const n of [...graph.reached, ...css]) if (!there(n) && !fresh.has(n)) throw new Error(`${n}: ${page} asks for it and it would not be on the site`);
-  for (const [n, d] of back) if (online.has(n) && online.get(n) !== hash(d)) throw new Error(`${n}: what stage 1 put there is not what main gives`);
-  return { fresh, back, added };
-}
-/**
- * COS-V2-25: what a newer page changes on the site after stage 1. now: Map path -> Buffer, the files of the page (launch-pack.mjs first()); online: Map path -> Buffer, those stage 1 put there (7-page.zip).
- * Returns { fresh: what is uploaded, back: the files of stage 1 it takes the place of, added, unused: files of before that nothing asks for any more (they stay) }. The lists of the data must be the same: the data are not uploaded again.
+ * What a newer version changes on the site. now: Map path -> Buffer, the files as they will be; online: Map path -> Buffer, those that are there.
+ * Returns { fresh: what is uploaded, back: the files it takes the place of, added, unused: files of before that nothing asks for any more (they stay) }. The lists of the data must be the same: the data are not uploaded again.
  */
 export function updateFiles({ now, online }) {
   const fresh = new Map(); const back = new Map(); const added = []; for (const [n, data] of now) { const old = online.get(n); if (old?.equals(data)) continue; if (n.startsWith(DATA_HOME) && n.endsWith('/files.json')) throw new Error(`${n}: the data changed: an update of the page cannot bring them`); fresh.set(n, data); if (old) back.set(n, old); else added.push(n); }
-  if (!fresh.size) throw new Error('nothing changed since stage 1'); return { fresh, back, added, unused: [...online.keys()].filter((n) => !now.has(n)) };
+  if (!fresh.size) throw new Error('nothing changed'); return { fresh, back, added, unused: [...online.keys()].filter((n) => !now.has(n)) };
 }
 /** The part of NOTICE.md about the data of the page, as a text of its own beside the data. */
 export function noticeOf(md) { const m = /## Living Cosmos v2 Data \(COS-V2\)\n[\s\S]*?(?=\n## )/.exec(md.replace(/\r\n/g, '\n')); if (!m) throw new Error('NOTICE.md: the part about Living Cosmos v2 is not there'); return `${m[0].trimEnd()}\n`; }

@@ -1,7 +1,7 @@
 // COS-V2-24: writes the archives of the launch of Living Cosmos in releases/cosmos-v2-launch/ (git ignored), for cPanel. Nothing is uploaded. docs/cosmos-v2-launch.md says what is done with them.
 //   node tools/cosmos-v2/launch-pack.mjs --stage 1            the page and its data, with no link from any page (on main)
-//   node tools/cosmos-v2/launch-pack.mjs --stage 2            the entrance from the first page (on the branch launch-cosmos); also the archive that takes it back
-//   node tools/cosmos-v2/launch-pack.mjs --stage update       COS-V2-25: what changed in the page since stage 1 (on main), and the archive that takes it back, its files taken from 7-page.zip
+//   node tools/cosmos-v2/launch-pack.mjs --stage 3 --name 9-front-page --since <commit>     COS-V2-26: the deployed files that changed since that commit, which the site has; and the archive that takes them back, its files
+//                                                             read from the site itself (GET only, --base <address>). It stops when the site has anything else than that commit. (Stages 2 and update were made by COS-V2-25.)
 //   --out <folder>   another folder; an archive that exists is never overwritten
 // The code comes from git HEAD (LF), never from the working tree; the data from tmp/, only what their files.json name, each checked against the hash in its name.
 // Beside each archive: <name>.zip.sha256. For launch-check.mjs: stage-<n>.manifest.json (path, bytes, SHA-256, samples of the large files; was: the SHA-256 of the file it takes the place of; needs: files that must be on the site before).
@@ -9,9 +9,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DEPLOY_EXCLUDE, DEPLOY_ROOTS, buildZip, isExcluded, readHeadFiles, sha256, zipLayout } from '../build-deploy.mjs';
+import { DEPLOY_ROOTS, buildZip, isExcluded, readHeadFiles, sha256, zipLayout } from '../build-deploy.mjs';
 import { readZipEntries } from '../lib/zip-read.mjs';
-import { ARCHIVES, DATA_HOME, SOURCE_PAGE, archiveOf, entranceFiles, filesOfPage, noticeOf, publicData, publicFiles, updateFiles } from './launch-files.mjs';
+import { ARCHIVES, DATA_HOME, PUBLIC_PAGE, archiveOf, filesOfPage, noticeOf, publicData, updateFiles } from './launch-files.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = path.resolve(ROOT, arg('out', 'releases/cosmos-v2-launch')); export const MOST = 200 * 1024 * 1024; const LARGE = 2 * 1024 * 1024; const SAMPLE = 65536; const AT_ONCE = 3;
@@ -31,7 +31,7 @@ function save(stage, archives, more = {}) {
 }
 function clean() { const s = git('status', '--porcelain', '--untracked-files=no'); if (s.trim()) throw new Error(`the working tree differs from HEAD:\n${s}`); }
 function first() {
-  clean(); const site = publicFiles(headFiles(['src', 'lib', SOURCE_PAGE])); const names = filesOfPage(site); const app = new Map(names.map((n) => [n, site.get(n)])); const { lists } = publicData(ROOT); // every file of the data is checked here
+  clean(); const site = headFiles(['src', 'lib', PUBLIC_PAGE]); const names = filesOfPage(site); const app = new Map(names.map((n) => [n, site.get(n)])); const { lists } = publicData(ROOT); // every file of the data is checked here
   for (const [n, b] of lists) app.set(n, b); app.set(`${DATA_HOME}NOTICE.txt`, Buffer.from(noticeOf(headFiles(['NOTICE.md']).get('NOTICE.md').toString('utf8')))); return app;
 }
 async function stage1() {
@@ -42,22 +42,20 @@ async function stage1() {
   save(1, [...made.map((m) => m), write('7-page', app)]);
 }
 const manifestOf = (stage) => JSON.parse(fs.readFileSync(path.join(OUT, `stage-${stage}.manifest.json`), 'utf8'));
-/** COS-V2-25: only what differs from the page stage 1 put there; the way back is that page, out of its own archive. */
-function update() {
-  const name = '7-page.zip'; const zip = fs.readFileSync(path.join(OUT, name)); const there = manifestOf('1'); if (sha256(zip) !== there.archives.find((a) => a.archive === name).sha256) throw new Error(`${name}: not the one of stage 1`); const online = readZipEntries(zip); for (const f of there.files.filter((x) => x.archive === name)) if (sha256(online.get(f.path)) !== f.sha256) throw new Error(`${f.path}: not as stage 1 has it`);
-  const { fresh, back, added, unused } = updateFiles({ now: first(), online }); const out = [write('7-page-update', fresh), write('7-page-update-BACK', back)]; for (const f of out[0].files) if (back.has(f.path)) f.was = sha256(back.get(f.path)); save('update', [out[0]]);
-  console.log(`taken back by 7-page-update-BACK.zip (${out[1].bytes} bytes): ${[...back.keys()].join(', ')}\nnew files: ${added.join(', ') || 'none'}\nno longer asked for, they stay: ${unused.join(', ') || 'none'}`);
-}
-/** What the entrance changes on the site: the files of the branch that are neither those of main nor already there from stage 1; and the archive that puts the files of before back. */
-function stage2() {
-  clean(); const base = arg('base', 'main'); const deployed = (files) => new Map([...files].filter(([n]) => !isExcluded(n))); const now = deployed(publicFiles(headFiles(DEPLOY_ROOTS), { indexed: true }));
-  const names = git('ls-tree', '-r', '--name-only', base, '--', ...DEPLOY_ROOTS).split('\n').filter(Boolean); const before = new Map(); for (const n of names) { const r = spawnSync('git', ['-c', 'core.autocrlf=false', 'show', `${base}:${n}`], { cwd: ROOT, maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`git show ${base}:${n}`); before.set(n, r.stdout); }
-  const was = publicFiles(before); const newer = fs.existsSync(path.join(OUT, 'stage-update.manifest.json')) ? manifestOf('update').files : []; const online = new Map([...manifestOf('1').files, ...newer].map((f) => [f.path, f.sha256])); // COS-V2-25: the update goes up before the entrance
-  const { fresh, back, added } = entranceFiles({ now, was, online, hash: sha256 });
-  for (const e of DEPLOY_EXCLUDE) if ([...fresh.keys()].some((n) => n === e.match)) throw new Error(e.match); const out = [write('8-entrance', fresh), write('8-entrance-BACK', back)]; for (const f of out[0].files) if (back.has(f.path)) f.was = sha256(back.get(f.path)); save(2, [out[0]], { needs: newer.filter((f) => !fresh.has(f.path)).map(({ path: p, bytes, sha256: s }) => ({ path: p, bytes, sha256: s })) }); console.log(`also in the update: ${newer.filter((f) => fresh.has(f.path)).map((f) => f.path).join(', ') || 'none'}`); console.log(`taken back by 8-entrance-BACK.zip (${out[1].bytes} bytes): ${[...back.keys()].join(', ')}\nnew files that may stay: ${added.join(', ')}`);
+/** The links to style sheets of a page: path -> what follows the "?". */
+const sheets = (html) => new Map([...html.toString('utf8').matchAll(/<link rel="stylesheet" href="\.\/([^"?]+)(?:\?([^"]*))?"/g)].map((m) => [m[1], m[2] ?? null]));
+/** COS-V2-26: what changed since a commit the site has, and the way back, taken from the site as it is now. */
+async function since(stage, name, commit) {
+  clean(); const base = arg('base', 'https://luminomorphism.ro').replace(/\/$/, ''); const head = headFiles(DEPLOY_ROOTS); const old = (n) => { const r = spawnSync('git', ['-c', 'core.autocrlf=false', 'show', `${commit}:${n}`], { cwd: ROOT, maxBuffer: 1 << 28 }); return r.status === 0 ? r.stdout : null; };
+  const names = git('diff', '--name-only', commit, 'HEAD', '--', ...DEPLOY_ROOTS).split('\n').filter((n) => n && !isExcluded(n)); const gone = names.filter((n) => !head.has(n)); if (gone.length) throw new Error(`no longer deployed: ${gone.join(', ')}`); const online = new Map();
+  for (const n of names) { const r = await fetch(`${base}/${n.split('/').map(encodeURIComponent).join('/')}`, { cache: 'no-store' }); const is = old(n); if (r.status === 404 && !is) continue; const data = Buffer.from(await r.arrayBuffer()); if (r.status !== 200 || !is?.equals(data)) throw new Error(`${n}: the site (status ${r.status}, ${data.length} bytes) does not have the file of ${commit}`); online.set(n, data); }
+  const { fresh, back, added } = updateFiles({ now: new Map(names.map((n) => [n, head.get(n)])), online });
+  for (const [page, html] of head) if (/^[^/]+\.html$/.test(page)) { const before = sheets(old(page) ?? ''); for (const [css, v] of sheets(html)) if (back.has(css) && before.has(css) && before.get(css) === v) throw new Error(`${page}: ${css} changed and its ?v= did not (browsers keep a style sheet for 7 days)`); }
+  const out = [write(name, fresh), write(`${name}-BACK`, back)]; for (const f of out[0].files) if (back.has(f.path)) f.was = sha256(back.get(f.path)); const needs = new Map(['update', '2'].flatMap((s) => manifestOf(s).files).filter((f) => !fresh.has(f.path)).map(({ path: p, bytes, sha256: s }) => [p, { path: p, bytes, sha256: s }]));
+  save(stage, [out[0]], { since: git('rev-parse', commit).trim(), needs: [...needs.values()] }); console.log(`taken back by ${name}-BACK.zip (${out[1].bytes} bytes, ${out[1].unzipped} unzipped), its files read from ${base}: ${[...back.keys()].join(', ')}\nnew files: ${added.join(', ') || 'none'}`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(OUT, { recursive: true }); const part = arg('part');
   if (part !== null) { const { entries } = publicData(ROOT, { check: false }); console.log(JSON.stringify(write(ARCHIVES[part], new Map(entries.filter((e) => archiveOf(e) === ARCHIVES[part]).map((e) => [e.path, e.read()]))))); }
-  else if (arg('stage') === '1') await stage1(); else if (arg('stage') === '2') stage2(); else if (arg('stage') === 'update') update(); else { console.error('--stage 1 | update | 2'); process.exitCode = 1; }
+  else if (arg('stage') === '1') await stage1(); else if (arg('since') && arg('name') && /^[3-9]$/.test(arg('stage', ''))) await since(arg('stage'), arg('name'), arg('since')); else { console.error('--stage 1, or --stage <3..9> --name <archive> --since <commit>'); process.exitCode = 1; }
 }

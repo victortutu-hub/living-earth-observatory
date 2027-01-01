@@ -30,7 +30,7 @@ const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -
 const HIDE_V2 = '#cv2Head,#cv2Top,#cv2Light,#cv2Look,#cv2Sources,#cv2Legend,#cv2Bar,#cv2Rings,#cv2RingLabels,#cv2Annotations,#cv2Status{visibility:hidden!important}';
 
 async function openApp(b, params) {
-  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ ...params, ...EXTRA })}`);
+  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams({ ...params, ...EXTRA })}`);
   let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
   if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`);
   return s;

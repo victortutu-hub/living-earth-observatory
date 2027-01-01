@@ -13,7 +13,7 @@ const meta = JSON.parse(file('assets/cosmos/cosmos-meta.json'));
 const full = createCosmosData(meta, file('assets/cosmos/stars-100pc.bin'), JSON.parse(file('assets/cosmos/cosmos-names.json')));
 const arrays = createStarArrays(full.starCount()); fillStarArrays(arrays, full, 0, arrays.count);
 const counts = countDiagram(arrays, meta.sun.absG);
-const html = file('living-cosmos.html').toString();
+const html = file('living-cosmos-v1.html').toString();
 const star = (name) => full.starAt(full.byName(name));
 
 describe('COS-03: who is on the diagram', () => {

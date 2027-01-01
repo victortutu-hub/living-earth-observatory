@@ -1,7 +1,7 @@
 // COS-V2-10: where the v2 app reads its data.
 // Locally: the builds in tmp/ (not versioned, not published), served by any static server of the repository root (tools/dev-server.mjs: it answers HTTP ranges with 206, which the level
 // format needs). COS-V2-24: on the public site: one folder. THE ONE PLACE to change is PUBLISHED; the launch package (tools/cosmos-v2/launch-files.mjs) writes it there, the repository keeps null.
-const PUBLISHED = null;
+const PUBLISHED = 'assets/cosmos-v2/';
 /** name: the folder in PUBLISHED (null: not published); local: where the build stands here, from the root. */
 const at = (name, local) => (PUBLISHED === null ? new URL(`../../../${local}`, import.meta.url) : name && new URL(`../../../${PUBLISHED}${name}/`, import.meta.url));
 export const DATA = Object.freeze({

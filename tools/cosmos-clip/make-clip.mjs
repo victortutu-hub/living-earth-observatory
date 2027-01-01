@@ -251,7 +251,7 @@ async function render() {
     await b.send('Emulation.setFocusEmulationEnabled', { enabled: true }); await b.send('Page.bringToFront');
     await b.send('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
     if (VERTICAL) await b.send('Page.addScriptToEvaluateOnNewDocument', { source: DESKTOP_SET });
-    await b.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/living-cosmos.html` });
+    await b.send('Page.navigate', { url: `http://127.0.0.1:${PORT}/living-cosmos-v1.html` });
     const from = Date.now(); while (!(await b.ev(`Boolean(${A} && window.__clipClock.pending)`).catch(() => false))) { if (Date.now() - from > 60000) throw new Error('the page did not start'); await sleep(10); }
     await b.ev('(window.__clipClock.tick(0), 1)'); // the first picture at once: the guard of the opening (1.5 s, real time) is called off
     await b.ev(`${A}.loaded.then(() => 1)`);

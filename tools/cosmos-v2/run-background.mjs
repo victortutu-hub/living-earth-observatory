@@ -1,5 +1,5 @@
 // COS-V2-11: runs Living Cosmos v2 with its background in Edge on this desktop (local only, explicitly invoked), and Living Cosmos v1
-// (living-cosmos.html, only captured, never changed) for the comparison. Its own static server (--port, default 8775) and its own Edge
+// (living-cosmos-v1.html, only captured, never changed) for the comparison. Its own static server (--port, default 8775) and its own Edge
 // (DevTools 9494, a profile in tmp/cos-v2-11/); it stops only those. Writes tmp/cos-v2-11/run/ (captures, results.json).
 //   conservation  every combination of tiers in the page: the flux of the stars drawn + the background against the total
 //   legend        the words without and with ?debug=1
@@ -23,7 +23,7 @@ const COMBOS = [['100', [100]], ['100-200', [100, 200]], ['100-200-300', [100, 2
 const ALL_COMBOS = Array.from({ length: 8 }, (_, m) => [100, 200, 300].filter((_, i) => m & (1 << i)));
 const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
 
-const appUrl = (params) => `http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams(params)}`;
+const appUrl = (params) => `http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams(params)}`;
 async function openApp(b, params) {
   b.consoleLines.length = 0; await b.goto(appUrl(params));
   let s = null; for (let k = 0; k < 600 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(500); }
@@ -35,7 +35,7 @@ async function openApp(b, params) {
 async function openV1(b) {
   await b.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   for (let attempt = 1; attempt <= 2; attempt += 1) {
-    b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html`);
+    b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v1.html`);
     let done = false; for (let k = 0; k < 480 && !done; k += 1) { done = await b.evaluate('Boolean(window.LUMINOMORPHISM_COSMOS?.opening?.done && window.LUMINOMORPHISM_COSMOS?.camera)'); if (!done) await sleep(250); }
     if (done) { await sleep(2500); return b.evaluate(json('window.LUMINOMORPHISM_COSMOS.camera')); }
   }
@@ -112,8 +112,8 @@ async function main() {
       await b.size(3860, 1140);
       for (const key of ['sun100', 'centre']) {
         const page = `<!DOCTYPE html><html><body style="margin:0;background:#222;display:flex;gap:20px;font:14px system-ui;color:#ddd">`
-          + `<figure style="margin:0"><img src="/tmp/cos-v2-11/run/${path.basename(results.compare[key].v1)}" width="1920" height="1080"><figcaption>v1 (living-cosmos.html)</figcaption></figure>`
-          + `<figure style="margin:0"><img src="/tmp/cos-v2-11/run/v2-${key}-100.png" width="1920" height="1080"><figcaption>v2 (living-cosmos-v2.html), tier 100 pc, the same camera</figcaption></figure></body></html>`;
+          + `<figure style="margin:0"><img src="/tmp/cos-v2-11/run/${path.basename(results.compare[key].v1)}" width="1920" height="1080"><figcaption>v1 (living-cosmos-v1.html)</figcaption></figure>`
+          + `<figure style="margin:0"><img src="/tmp/cos-v2-11/run/v2-${key}-100.png" width="1920" height="1080"><figcaption>v2 (living-cosmos.html), tier 100 pc, the same camera</figcaption></figure></body></html>`;
         fs.writeFileSync(path.join(OUT, `side-${key}.html`), page);
         await b.goto(`http://127.0.0.1:${PORT}/tmp/cos-v2-11/run/side-${key}.html`); await sleep(900);
         results.compare[key].side = await cap(`side-v1-v2-${key}`);

@@ -10,7 +10,7 @@ import { FIGURES_IN_TIME } from '../tools/build-cosmos.mjs';
 const file = (name) => fs.readFileSync(new URL(`../${name}`, import.meta.url));
 const figures = JSON.parse(file('assets/cosmos/cosmos-figures.json'));
 const json = JSON.parse(file('assets/cosmos/cosmos-motion.json'));
-const html = file('living-cosmos.html').toString();
+const html = file('living-cosmos-v1.html').toString();
 const ESCAPE_KIND = 'radial velocity probably wrong: faster than the escape speed of the Galaxy';
 const NO_PM_KIND = 'no proper motion measured';
 

@@ -45,7 +45,7 @@ describe('COS-V2-22 the session, reduced motion, the film', () => {
 });
 
 describe('COS-V2-22 Skip, the return, what fails', () => {
-  const page = text('src/cosmos-v2/entry/page-entry.js'); const host = text('src/cosmos-v2/entry/step-back.js'); const html = text('living-cosmos-v2.html'); const main = text('src/cosmos-v2/app/main.js');
+  const page = text('src/cosmos-v2/entry/page-entry.js'); const host = text('src/cosmos-v2/entry/step-back.js'); const html = text('living-cosmos.html'); const main = text('src/cosmos-v2/app/main.js');
   it('every way out goes through the one end', () => { expect(page.match(/scene\.end\(/g)).toHaveLength(1); for (const r of ['played', 'light', 'failed', 'no frames']) expect(page).toContain(`finish('${r}')`); expect(page).toMatch(/skip\('button'\)/); expect(page).toMatch(/skip\('Esc'\)/); expect(page).toMatch(/skip\('host'\)/); });
   it('COS-V2-25: “Skip” goes before the commands come, in the whole entrance and in the short one, and they wait for it', () => {
     expect(ENTRY.skipOut).toBeLessThan(ENTRY.controls[0]); expect(pageAt(ENTRY.skipOut).controls).toBe(0); expect(shortPlayed(ENTRY.skipOut)).toBeLessThan(shortPlayed(ENTRY.controls[0]));
@@ -81,7 +81,7 @@ describe('COS-V2-22 the probe page', () => {
 });
 
 describe('COS-V2-22 the four corrections', () => {
-  const html = text('living-cosmos-v2.html'); const main = text('src/cosmos-v2/app/main.js');
+  const html = text('living-cosmos.html'); const main = text('src/cosmos-v2/app/main.js');
   it('the frame of the focus waits for a key, and is still there for the keyboard', () => { expect(html).toMatch(/\.cv2-keys :focus-visible/); expect(main).toMatch(/\['keydown', true\], \['pointerdown', false\]/); });
   it('a small screen names 10 and 100 pc', () => { expect(NARROW_LABELS_PC).toEqual([10, 100]); });
   it('a label does not cross a ring', () => {

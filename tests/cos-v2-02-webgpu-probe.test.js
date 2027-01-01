@@ -69,7 +69,7 @@ describe('COS-V2-02: lib/ and the page', () => {
     expect(importSpecifiers("// import 'https://example.org/x.js';\nimport { a } from './a.js';")).toEqual(['./a.js']);
   });
   it('is a lab page: not linked from the public pages', () => {
-    for (const page of ['index.html', 'living-cosmos.html', 'living-sun.html', 'earth-eonet-relief.html', 'living-protein.html']) {
+    for (const page of ['index.html', 'living-cosmos-v1.html', 'living-sun.html', 'earth-eonet-relief.html', 'living-protein.html']) {
       if (!fs.existsSync(new URL(`../${page}`, import.meta.url))) continue;
       expect(file(page).toString()).not.toContain('cosmos-webgpu-probe');
     }

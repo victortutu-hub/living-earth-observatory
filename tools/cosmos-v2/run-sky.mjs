@@ -17,7 +17,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const PORT = Number(arg('port', 8787)); const PART = arg('part', ''); const BACKEND = arg('backend', 'webgpu'); const ONLY = arg('only', 'Proxima Centauri,Sirius,Vega,TRAPPIST-1').split(','); const TAG = BACKEND === 'webgl2' ? '-webgl2' : ''; const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`; const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 async function openApp(b, params = {}) {
-  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ opening: '0', ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
+  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams({ opening: '0', ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
   if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;
 }
 const app = (b, expr) => b.evaluate(json(`window.__cosmosV2.${expr}`)); const page = (b, expr) => b.evaluate(json(expr)); const sky = (b) => app(b, 'skyState()');

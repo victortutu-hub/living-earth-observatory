@@ -20,7 +20,7 @@ const OVERLAY = { before: 'tmp/cos-v2-15/before', fixed: 'tmp/cos-v2-15/before-f
 const NETS = { free: null, 50: { mbps: 50, ms: 40 }, 20: { mbps: 20, ms: 60 }, 4: { mbps: 4, ms: 100 } }; const SCREENS = { desktop: [1920, 1080, {}], phone: [390, 844, { mobile: true, scale: 2 }] };
 const screens = arg('screen', 'desktop,phone').split(','); const nets = arg('net', '50,20').split(',');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const median = (a) => a.slice().sort((x, y) => x - y)[Math.floor((a.length - 1) / 2)];
-const server = await createLaunchServer({ root: ROOT, port: PORT, overlay: OVERLAY ? [['/src/', path.join(ROOT, OVERLAY)], ['/living-cosmos-v2.html', path.join(ROOT, OVERLAY)]] : [] });
+const server = await createLaunchServer({ root: ROOT, port: PORT, overlay: OVERLAY ? [['/src/', path.join(ROOT, OVERLAY)], ['/living-cosmos.html', path.join(ROOT, OVERLAY)]] : [] });
 const b = await openEdge(path.join(os.tmpdir(), `cos-v2-15-edge-${arg('devtools')}`)) /* on the disk of the system, as a visitor's cache is: on a hard disk the cache itself held starts up for seconds */; // An empty cache: a name of this computer never used before (<name>.localhost), so nothing of it can be in the cache; DevTools' own clearing of the cache hung now and then.
 let base = ''; let visits = 0; const fresh = () => { visits += 1; base = `http://v${Date.now().toString(36)}${visits}.localhost:${PORT}`; }; fresh();
 
@@ -38,7 +38,7 @@ async function answers() { for (let k = 0, good = 0; k < 100 && good < 3; k += 1
 /** Opens the page (empty: nothing in the cache nor in the session); answers when its view is complete and at rest. */
 async function visit(params = {}, { empty = true, screen = 'desktop', rate = null, before = null, rest = true } = {}) {
   const [w, h, o] = SCREENS[screen]; await b.size(w, h, o); if (empty) fresh(); await throttle(null); await b.goto(`${base}/tmp/cos-v2-15/blank.html`); await b.evaluate('sessionStorage.clear()');
-  await answers(); await throttle(rate); net = new Map(); b.consoleLines.length = 0; before?.(); await b.send('Page.navigate', { url: `${base}/living-cosmos-v2.html?${new URLSearchParams(params)}` });
+  await answers(); await throttle(rate); net = new Map(); b.consoleLines.length = 0; before?.(); await b.send('Page.navigate', { url: `${base}/living-cosmos.html?${new URLSearchParams(params)}` });
   let s = null; for (let k = 0; k < 600 && !s; k += 1) { await sleep(100); try { s = await b.evaluate('window.__cosmosV2 && location.pathname.endsWith("v2.html") ? window.__cosmosV2.ready.then((s) => ({ status: s.status, error: s.error, backend: s.backend, notes: s.notes, opening: s.opening, firstFrameMs: s.firstFrameMs, origin: performance.timeOrigin })) : null'); } catch (e) { if (!/context|navigat/i.test(e.message)) throw e; } }
   if (!s) throw new Error('the app did not start'); if (s.status === 'error') throw new Error(s.error); if (rest) s.calm = await b.evaluate('window.__cosmosV2.calm()'); await sleep(300);
   s.opening = await b.evaluate('window.__cosmosV2.state.opening'); s.files = await b.evaluate('window.__cosmosV2.files ? JSON.parse(JSON.stringify(window.__cosmosV2.files())) : null'); s.console = b.consoleLines.slice(); return { s, list: [...net.values()] };

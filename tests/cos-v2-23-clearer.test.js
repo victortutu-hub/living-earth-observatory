@@ -12,7 +12,7 @@ import { bytesOf, cardWords, createFrameLog } from '../src/cosmos-v2/app/diag.js
 import { ENTRY, stepBack } from '../src/cosmos-v2/entry/entry-path.js';
 import { APART, placeButton } from '../src/cosmos-v2/entry/place-button.js';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url)); const text = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8'); const html = text('living-cosmos-v2.html'); const main = text('src/cosmos-v2/app/main.js');
+const ROOT = fileURLToPath(new URL('../', import.meta.url)); const text = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8'); const html = text('living-cosmos.html'); const main = text('src/cosmos-v2/app/main.js');
 const files = (d) => fs.readdirSync(path.join(ROOT, d)).filter((f) => f.endsWith('.js')).map((f) => `${d}/${f}`);
 
 describe('COS-V2-23 the distances in light-years', () => {

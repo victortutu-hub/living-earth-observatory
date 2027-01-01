@@ -18,7 +18,7 @@ const PORT = Number(arg('port', 8787)); const PART = arg('part', ''); const SIZE
 const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
 async function openApp(b, params = {}, { fresh = false } = {}) {
   if (fresh) { await b.goto(`http://127.0.0.1:${PORT}/src/cosmos-v2/data/interface-facts.json`); await b.evaluate("for (const k of ['living-cosmos:signs-seen', 'living-cosmos:hint-done']) localStorage.removeItem(k)"); } // from a page without the app, which could write it again
-  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ opening: '0', ...(BACKEND ? { backend: BACKEND } : {}), ...params })}`);
+  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams({ opening: '0', ...(BACKEND ? { backend: BACKEND } : {}), ...params })}`);
   let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); } if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;
 }
 const app = (b, expr) => b.evaluate(json(`window.__cosmosV2.${expr}`)); const page = (b, expr) => b.evaluate(json(expr)); const until = async (b, expr, ms = 30000) => { for (let t = 0; t < ms; t += 50) { if (await b.evaluate(expr)) return true; await sleep(50); } return false; };

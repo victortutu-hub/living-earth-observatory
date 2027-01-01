@@ -54,7 +54,7 @@ adds most of them; 39 more are found by their place (one Hipparcos star within 2
 
 Changed in v2: 1,599 of the 24,290 linked stars down to G 10 (473 too bright, 1,112 bluer than the table, 14 without a BP−RP), 834 of them among the stars drawn in depth; and 23 stars of the sky that Gaia lacks.
 
-**v1 (`living-cosmos.html`) follows the same rule since COS-V2-17b** (`assets/cosmos/cosmos-star-colour.json`, built by `tools/cosmos-v2/build-v1-colour.mjs`; it names the data it belongs to by their sha256, and without it v1 shows its old colours). 312 of its stars change: 294 too bright (the temperature differs by more than 5 % for 105, by more than 10 % for 55), 16 drawn grey, 2 without BP−RP.
+**v1 (`living-cosmos-v1.html`) follows the same rule since COS-V2-17b** (`assets/cosmos/cosmos-star-colour.json`, built by `tools/cosmos-v2/build-v1-colour.mjs`; it names the data it belongs to by their sha256, and without it v1 shows its old colours). 312 of its stars change: 294 too bright (the temperature differs by more than 5 % for 105, by more than 10 % for 55), 16 drawn grey, 2 without BP−RP.
 
 ## Beyond the ends of the table (COS-V2-17b, v2)
 

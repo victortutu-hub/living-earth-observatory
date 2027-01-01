@@ -20,7 +20,7 @@ const entry = (name, text) => { const data = Buffer.from(text); return { path: n
 
 describe('LOT 106: what is deployed', () => {
   it('the six pages, living-sun.html and (COS-V2-24) Living Cosmos included, plus sw.js, src, styles, lib and the hashed asset folders', () => {
-    expect(DEPLOY_PAGES).toEqual(['index.html', 'earth-eonet-relief.html', 'living-himalaya.html', 'living-protein.html', 'living-sun.html', 'living-cosmos-v2.html']);
+    expect(DEPLOY_PAGES).toEqual(['index.html', 'earth-eonet-relief.html', 'living-himalaya.html', 'living-protein.html', 'living-sun.html', 'living-cosmos.html']);
     expect(DEPLOY_ROOTS).toContain('living-sun.html');
     expect(DEPLOY_ROOTS).toEqual(['src', 'styles', 'lib', 'sw.js', ...DEPLOY_PAGES, 'assets/himalaya', 'assets/sky', 'assets/moon', 'assets/earth', 'assets/fonts']);
     expect(DEPLOY_ROOTS.some((root) => root === 'vendor' || root === 'assets' || root.startsWith('dev'))).toBe(false);
@@ -161,9 +161,8 @@ describe('LOT 106: never overwrites', () => {
 });
 
 describe('DEPLOY-PREP-01: lab files stay out of the archive (since COS-V2-24 the WebGPU build of three ships with Living Cosmos)', () => {
-  it('lists the exclusions explicitly: src/lab/ and lab/', () => {
-    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/']); // COS-V2-24: Living Cosmos v2 and its build of three are shipped
-    expect(DEPLOY_EXCLUDE.every((e) => e.reason.length > 10)).toBe(true);
+  it('lists the exclusions explicitly: the lab, and (COS-V2-26) what only v1 of Living Cosmos uses, and its data', () => {
+    expect(DEPLOY_EXCLUDE.map((e) => e.match)).toEqual(['src/lab/', 'lab/', 'living-cosmos-v1.html', ...['app', 'figures', 'hr-view', 'ids', 'panel', 'pick', 'scene'].map((n) => `src/cosmos/cosmos-${n}.js`), 'styles/cosmos.css', 'assets/cosmos-v2/']);
   });
 
   it('matches a prefix by its start and a file exactly, nothing else', () => {
@@ -173,7 +172,7 @@ describe('DEPLOY-PREP-01: lab files stay out of the archive (since COS-V2-24 the
     expect(isExcluded('lib/three@0.185.1/build/three.module.js')).toBe(false);
     expect(isExcluded('lib/three@0.185.1/build/three.webgpu.js.map')).toBe(false);
     expect(isExcluded('src/labels.js')).toBe(false);
-    expect(isExcluded('src/cosmos/cosmos-app.js')).toBe(false);
+    expect(isExcluded('src/cosmos/cosmos-app.js')).toBe(true); expect(isExcluded('src/cosmos/cosmos-data.js')).toBe(false); // COS-V2-26
     const { kept, excluded } = splitExcluded([{ path: 'src/a.js' }, { path: 'src/lab/x.js' }, { path: 'lab/y.html' }]);
     expect(kept.map((e) => e.path)).toEqual(['src/a.js']); expect(excluded.map((e) => e.path)).toEqual(['src/lab/x.js', 'lab/y.html']);
   });
@@ -196,7 +195,7 @@ describe('DEPLOY-PREP-01: lab files stay out of the archive (since COS-V2-24 the
 
   it('the repository: no deployed page reaches an excluded file, and the deployed roots hold some (the rule is not empty)', () => {
     const root = fileURLToPath(new URL('../', import.meta.url));
-    const { kept, excluded } = splitExcluded(readHeadFiles(root));
+    const { kept, excluded } = splitExcluded(DEPLOY_ROOTS.flatMap(function walk(n) { const p = path.join(root, n); return fs.statSync(p).isDirectory() ? fs.readdirSync(p).flatMap((c) => walk(`${n}/${c}`)) : [{ path: n, data: fs.readFileSync(p) }]; })); // COS-V2-26: the working tree, so that the gate before a commit checks what will be committed
     expect(excluded.length).toBeGreaterThan(0);
     expect(excluded.every((e) => isExcluded(e.path))).toBe(true);
     const graph = checkImportGraph(new Map(kept.map((e) => [e.path, e.data])));

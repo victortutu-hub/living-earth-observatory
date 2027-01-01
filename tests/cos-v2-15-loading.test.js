@@ -113,7 +113,7 @@ describe('COS-V2-15 the stars of the first tier alone', () => {
 });
 
 describe('COS-V2-15 the marks, the messages, the start', () => {
-  const main = text('src/cosmos-v2/app/main.js'); const page = text('living-cosmos-v2.html');
+  const main = text('src/cosmos-v2/app/main.js'); const page = text('living-cosmos.html');
   it('the ring means a missing measurement and nothing else: the Sun and the chosen star have four corners, which the legend explains', () => { expect(main.match(/ corners\(ctx, chosen\.x/g)).toHaveLength(1); expect(main).toMatch(/sunMark\(ctx, /); expect(text('src/cosmos-v2/app/sun-mark.js')).toMatch(/ corners\(ctx, sun\.x/); expect(main).not.toMatch(/ctx\.arc\([^)]*\); ctx\.stroke\(\)/); const t = legendTexts({ dustMode: 'camera' }); expect(t.rows.map((r) => r.kind)).toEqual(['sharp', 'soft', 'ring', 'corners']); expect(t.rows[2].text).toMatch(/measurement is missing/); expect(t.rows[3].text).toMatch(/Sun, or the star you chose/); });
   it('“Through a dark cloud” is not in the menu; its flight is kept', () => { expect(page).not.toMatch(/dark cloud</); expect(main).toMatch(/name === 'cloud'/); expect(fs.existsSync(at('src/cosmos-v2/data/dark-cloud.json'))).toBe(true); });
   it('the large message only when no sky was drawn', () => { expect(main.match(/The sky could not be drawn/g)).toHaveLength(1); expect(main).toMatch(/if \(state\.skyDrawn\) \{ state\.status = 'ready'; tell\(/); });

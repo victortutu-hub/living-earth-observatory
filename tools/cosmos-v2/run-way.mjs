@@ -16,10 +16,10 @@ const PORT = Number(arg('port', 8786)); const BACKEND = arg('backend', 'webgpu')
 export const MOMENTS = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
 export const NEAR = ['Proxima Centauri', 'Sirius', 'Epsilon Eridani', 'Procyon', 'Tau Ceti', 'Altair', 'Vega', 'Fomalhaut', 'Arcturus', 'Aldebaran'];
 
-const overlay = VERSION === 'before' ? [['/src/', path.join(OUT, 'before')], ['/living-cosmos-v2.html', path.join(OUT, 'before')]] : [];
+const overlay = VERSION === 'before' ? [['/src/', path.join(OUT, 'before')], ['/living-cosmos.html', path.join(OUT, 'before')]] : [];
 const server = await createLaunchServer({ root: ROOT, port: PORT, overlay }); const b = await openEdge(path.join(OUT, `profile-edge-${arg('devtools')}`)); const page = (e) => b.evaluate(`Promise.resolve(${e}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`);
 async function open(params = {}) {
-  await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ opening: '0', ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await page('window.__cosmosV2 ? window.__cosmosV2.ready : null'); if (!s) await sleep(200); } if (!s || s.status === 'error') throw new Error(`the page: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;
+  await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams({ opening: '0', ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await page('window.__cosmosV2 ? window.__cosmosV2.ready : null'); if (!s) await sleep(200); } if (!s || s.status === 'error') throw new Error(`the page: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;
 }
 /** In the page: the way measured at every moment from the view it has now. The light the sky draws a star with is the shader's own number; that it is right is shown apart, by part handover: the whole light of the picture is the same before and after the flight takes the stars over. */
 const CHECK = `async (moments) => {

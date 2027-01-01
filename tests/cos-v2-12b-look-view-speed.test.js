@@ -56,7 +56,7 @@ describe('COS-V2-12b: the dust after moves and loads (2)', () => {
 
 describe('COS-V2-12b: ?light=legacy is gone (3)', () => {
   it('no code, style or word of it is left; the probe keeps its own light under its own name', () => {
-    for (const f of ['living-cosmos-v2.html', ...['app', 'engine'].flatMap((d) => fs.readdirSync(path.join(ROOT, 'src/cosmos-v2', d)).map((x) => `src/cosmos-v2/${d}/${x}`))]) expect(read(f)).not.toMatch(/legacy|cv2Fog|dustContrast|screenLightOfG/);
+    for (const f of ['living-cosmos.html', ...['app', 'engine'].flatMap((d) => fs.readdirSync(path.join(ROOT, 'src/cosmos-v2', d)).map((x) => `src/cosmos-v2/${d}/${x}`))]) expect(read(f)).not.toMatch(/legacy|cv2Fog|dustContrast|screenLightOfG/);
     for (const f of ['lod.js', 'session.js']) expect(read(`src/cosmos-v2/engine/${f}`)).toMatch(/light = 'compressed'/);
   });
 });
@@ -72,7 +72,7 @@ describe('COS-V2-12b: the whole sphere in the view (4)', () => {
     let last = 450; const step = []; for (let k = 1; k <= 100; k += 1) { const d = distanceAt(450, 1351, k / 100); expect(d).toBeGreaterThanOrEqual(last); step.push(Math.log(d / last)); last = d; }
     expect(last).toBe(1351); expect(step[0]).toBeLessThan(step[50] / 50); expect(step[99]).toBeLessThan(step[50] / 50); expect(distanceAt(450, 1351, -1)).toBe(450); expect(FLIGHT_MS).toBeLessThan(3000);
   });
-  it('the page has the button (COS-V2-21: in the menu "Explore") and follows prefers-reduced-motion', () => { expect(read('living-cosmos-v2.html')).toMatch(/id="cv2Whole"(?:(?!hidden)[^>])*>(?:<[^>]*>)*See it from outside</); expect(read('src/cosmos-v2/app/main.js')).toMatch(/prefers-reduced-motion: reduce/); });
+  it('the page has the button (COS-V2-21: in the menu "Explore") and follows prefers-reduced-motion', () => { expect(read('living-cosmos.html')).toMatch(/id="cv2Whole"(?:(?!hidden)[^>])*>(?:<[^>]*>)*See it from outside</); expect(read('src/cosmos-v2/app/main.js')).toMatch(/prefers-reduced-motion: reduce/); });
   it.skipIf(!has('run/whole.json'))('in the browser: it goes back on its own, not after the visitor moved it, then only by the button; at once with reduced motion', () => {
     const w = json('run/whole.json'); for (const [k, pc] of [['100', 100], ['100-200', 200], ['100-200-300', 300]]) { expect(w.steps[k].dist).toBeCloseTo(wholeDistance(pc, LENS), 6); expect(w.steps[k].drawn.missing).toBe(0); }
     expect(w.steps['100-200-midway']).toBeGreaterThan(w.steps['100'].dist); expect(w.steps['100-200-midway']).toBeLessThan(w.steps['100-200'].dist);

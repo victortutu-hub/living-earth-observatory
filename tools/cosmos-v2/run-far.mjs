@@ -11,7 +11,7 @@ import { createLaunchServer } from './launch-server.mjs';
 import { openEdge } from './run-app.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; }; const TMP = path.join(ROOT, 'tmp', 'cos-v2-25'); const PORT = Number(arg('port', 8791)); const PART = arg('part', 'menu'); const SIZE = arg('size', '1920x1080'); const TAG = arg('tag', ''); const BACKEND = arg('backend', '');
-const [W, H] = SIZE.split('x').map(Number); const PHONE = Math.min(W, H) < 500; const name = (n) => [n, TAG, BACKEND, SIZE].filter(Boolean).join('-'); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }); const PAGE = arg('page', 'living-cosmos-v2.html');
+const [W, H] = SIZE.split('x').map(Number); const PHONE = Math.min(W, H) < 500; const name = (n) => [n, TAG, BACKEND, SIZE].filter(Boolean).join('-'); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); }); const PAGE = arg('page', 'living-cosmos.html');
 const FAR = "({ button: document.getElementById('cv2FarNow').textContent, label: document.getElementById('cv2FarButton').getAttribute('aria-label'), caption: document.getElementById('cv2Caption').textContent, rows: [...document.querySelectorAll('.cv2-tier')].map((e) => [e.querySelector('.cv2-words').textContent, e.getAttribute('aria-pressed')]), notes: [...document.querySelectorAll('#cv2Note p')].map((e) => e.textContent) })";
 
 const PARTS = {

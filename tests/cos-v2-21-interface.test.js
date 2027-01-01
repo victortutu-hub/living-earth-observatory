@@ -9,7 +9,7 @@ import { YEAR_VIEW, followed, markFrames, yearDistance, yearRadius } from '../sr
 import { uncertainWords } from '../src/cosmos-v2/app/star-bands.js';
 import { FACTS_FILE, interfaceFacts } from '../tools/cosmos-v2/build-interface-facts.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url)); const at = (p) => path.join(ROOT, p); const text = (p) => fs.readFileSync(at(p), 'utf8'); const html = text('living-cosmos-v2.html');
+const ROOT = fileURLToPath(new URL('../', import.meta.url)); const at = (p) => path.join(ROOT, p); const text = (p) => fs.readFileSync(at(p), 'utf8'); const html = text('living-cosmos.html');
 
 /** A page small enough to be read here: elements in a tree, events that go down (capture) and up, one focus. */
 function smallPage() {

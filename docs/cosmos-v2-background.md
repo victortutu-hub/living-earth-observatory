@@ -162,7 +162,7 @@ of 786,432, and the light missing is 6·10^-8 of the sky.
 | WebGL2 | 100+200 | 9.20 / 11.15 (6.37) | 9.00 / 9.76 | 9.25 / 11.36 (6.33) | 9.00 / 9.65 |
 | WebGL2 | 100+200+300 | 11.60 / 12.71 (7.60) | 11.50 / 12.40 | 11.50 / 13.06 (7.63) | 11.40 / 12.25 |
 
-- v1 (`living-cosmos.html`, only captured) against v2, from the camera of v1 near the Sun (100 pc) and turned towards the galactic
+- v1 (`living-cosmos-v1.html`, only captured) against v2, from the camera of v1 near the Sun (100 pc) and turned towards the galactic
   centre: the band has the same place and orientation, the dark dust lanes are in the same places (in v2 they come from the data); the
   v2 Milky Way is much brighter and warmer than the dimmed ESA image of v1, close to saturation at the bulge; v2 has none of the v1
   controls (views, search, count).

@@ -102,6 +102,6 @@ describe('COS-04c: in the page', () => {
 
   it('on a phone a star beyond its set is listed, not opened; the source of the year is said', async () => {
     const { p, app } = await ready({ small: true }); p.$('cosmosSearch').value = ids.at(300000); p.$('cosmosSearch').fire('input'); await settle(); const row = p.$('cosmosSuggestions').children[0]; expect(row.children[1].textContent).toContain('load all the stars first'); p.$('cosmosSearch').fire('keydown', { key: 'Enter' }); expect(app.chosen).toBeNull(); app.destroy();
-    const html = file('living-cosmos.html').toString(); expect(html).toContain('Discovery year as listed in the NASA Exoplanet Archive'); expect(html + file('src/cosmos/cosmos-star.js')).not.toContain('Unnamed star');
+    const html = file('living-cosmos-v1.html').toString(); expect(html).toContain('Discovery year as listed in the NASA Exoplanet Archive'); expect(html + file('src/cosmos/cosmos-star.js')).not.toContain('Unnamed star');
   });
 });

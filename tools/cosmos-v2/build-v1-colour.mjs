@@ -1,4 +1,4 @@
-// COS-V2-17b: the stars of v1 (living-cosmos.html) whose BP-RP of Gaia DR4 cannot be used, with their B-V of Hipparcos: assets/cosmos/cosmos-star-colour.json.
+// COS-V2-17b: the stars of v1 (living-cosmos-v1.html) whose BP-RP of Gaia DR4 cannot be used, with their B-V of Hipparcos: assets/cosmos/cosmos-star-colour.json.
 // The rule is that of both versions (src/cosmos/cosmos-colour.js colourChoice); the links and the values are those of build-star-colour.mjs (tmp/cos-v2-17/star-colour.json), run first.
 // A file of its own, bound by sha256 to the stars-100pc.bin whose indices it uses: no other data file of v1 changes. Local only, explicitly invoked:
 //   node tools/cosmos-v2/build-v1-colour.mjs

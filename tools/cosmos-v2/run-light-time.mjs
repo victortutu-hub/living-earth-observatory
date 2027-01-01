@@ -16,7 +16,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const PORT = Number(arg('port', 8787)); const PART = arg('part', ''); const BACKEND = arg('backend', 'webgpu'); const TIERS = arg('tiers', '100'); const DEPTH = TIERS.split(',').at(-1); const TAG = BACKEND === 'webgl2' ? '-webgl2' : ''; const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const json = (expr) => `Promise.resolve(${expr}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`;
 async function openApp(b, params = {}) {
-  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos-v2.html?${new URLSearchParams({ opening: '0', tiers: TIERS, ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
+  b.consoleLines.length = 0; await b.goto(`http://127.0.0.1:${PORT}/living-cosmos.html?${new URLSearchParams({ opening: '0', tiers: TIERS, ...(BACKEND === 'webgl2' ? { backend: 'webgl2' } : {}), ...params })}`); let s = null; for (let k = 0; k < 300 && !s; k += 1) { s = await b.evaluate(json('window.__cosmosV2 ? window.__cosmosV2.ready : null')); if (!s) await sleep(200); }
   if (!s || s.status === 'error') throw new Error(`the app failed: ${s?.error ?? 'no answer'} ${b.consoleLines.join(' | ')}`); return s;
 }
 const app = (b, expr) => b.evaluate(json(`window.__cosmosV2.${expr}`)); const page = (b, expr) => b.evaluate(json(expr)); const state = (b) => app(b, 'lightState()');

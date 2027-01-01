@@ -17,7 +17,7 @@ const json = JSON.parse(file('assets/cosmos/cosmos-figures.json'));
 const full = createCosmosData(meta, file('assets/cosmos/stars-100pc.bin'), names);
 const motion = createCosmosMotion(JSON.parse(file('assets/cosmos/cosmos-motion.json')), file('assets/cosmos/cosmos-motion.bin'), full.starCount());
 const set = createFigures(json);
-const html = file('living-cosmos.html').toString(); const notice = file('NOTICE.md').toString();
+const html = file('living-cosmos-v1.html').toString(); const notice = file('NOTICE.md').toString();
 const figure = (id) => json.figures.find((f) => f.id === id);
 const title = (i) => starTitle(full.entryAt(i))?.text;
 const tick = async (p, n = 1) => { await new Promise((r) => { setTimeout(r, 0); }); for (let k = 0; k < n; k += 1) p.tick(); };
