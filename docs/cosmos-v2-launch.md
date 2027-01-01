@@ -1,6 +1,11 @@
-# Lansarea Living Cosmos, pas cu pas (COS-V2-24)
+# Lansarea Living Cosmos, pas cu pas (COS-V2-24, COS-V2-25)
 
-Două etape. **Etapa 1:** pagina e online la `https://luminomorphism.ro/living-cosmos.html`, fără nicio legătură spre ea și ascunsă de motoarele de căutare. **Etapa 2:** intrarea de pe prima pagină.
+| | Stare |
+| --- | --- |
+| **Etapa 1:** pagina, la `https://luminomorphism.ro/living-cosmos.html`, fără legătură spre ea și ascunsă de motoarele de căutare | **făcută pe 1 ianuarie 2027** (179 de fișiere, 0 diferențe) |
+| **Actualizarea paginii:** „How far” și „Skip” | de urcat, **prima** |
+| **Etapa 2:** intrarea de pe prima pagină | de urcat, **după actualizare** |
+
 Arhivele sunt pe disc, în `releases/cosmos-v2-launch/`. Comenzile se dau în folderul proiectului.
 
 | Arhivă | De urcat | Dezarhivată | Ce are |
@@ -12,12 +17,12 @@ Arhivele sunt pe disc, în `releases/cosmos-v2-launch/`. Comenzile se dau în fo
 | `5-data-values-c.zip` | 92,7 MB | 132,5 MB | partea 3 |
 | `6-data-gaia-numbers.zip` | 105,4 MB | 144,4 MB | numerele Gaia |
 | `7-page.zip` | 1,2 MB | 4,7 MB | pagina, codul, listele `files.json`, licențele; **ultima** |
-| `8-entrance.zip` | 0,07 MB | 0,24 MB | etapa 2: intrarea |
-| `8-entrance-BACK.zip` | 0,06 MB | 0,21 MB | drumul înapoi din etapa 2 |
-
+| `7-page-update.zip`, `8-entrance.zip`, fiecare cu `-BACK` | în manifest | în manifest | `stage-update.manifest.json`, `stage-2.manifest.json` |
 Lângă fiecare e `<nume>.zip.sha256`. Verificare pe disc, în Git Bash: `cd releases/cosmos-v2-launch && sha256sum -c *.sha256`.
 
-## Etapa 1
+## Etapa 1 (făcută pe 1 ianuarie 2027)
+
+Pașii rămân aici pentru o refacere. După actualizare, `--stage 1` arată ca diferite fișierele schimbate de ea: atunci se folosește `--stage update`.
 
 1. **Verifică site-ul (nu scrie nimic):** `node tools/cosmos-v2/launch-check.mjs --before --stage 1`. Trebuie să se termine cu `PASS: nothing on the site would change`. Dacă scrie `STOP`, nu urca nimic.
 2. **Regulile serverului.** cPanel → File Manager → `public_html` → Settings → „Show Hidden Files”. Descarcă întâi o copie a fișierului `.htaccess`. Apoi Edit și lipește **la sfârșit** blocul din `tools/cosmos-v2/launch-server-rules.txt`, de la `# BEGIN` la `# END`. Nu șterge nimic.
@@ -34,11 +39,24 @@ Lângă fiecare e `<nume>.zip.sha256`. Verificare pe disc, în Git Bash: `cd rel
 
 **Înapoi din etapa 1:** șterge `living-cosmos.html`. Datele din `assets/cosmos-v2/` pot rămâne sau se șterg, ca să eliberezi 667 MB. Nimic altceva de pe site nu le folosește. Nu șterge `src/core/` și nici `lib/`: le folosesc și celelalte pagini.
 
+## Actualizarea paginii
+
+Datele nu se schimbă și nu se reîncarcă.
+
+1. `node tools/cosmos-v2/launch-check.mjs --before --stage update`. Trebuie `PASS: only the files named above would change, and the way back has them`. La `STOP`, nu urca.
+2. Urcă `7-page-update.zip` în `public_html`, Extract, apoi șterge arhiva definitiv.
+3. `node tools/cosmos-v2/launch-check.mjs --stage update`. Trebuie `PASS`.
+4. Deschide `https://luminomorphism.ro/living-cosmos.html`, apasă „How far” și alege 978. După descărcare, butonul trebuie să arate „978 light-years”.
+
+Ce se schimbă: fișierele din `stage-update.manifest.json`.
+
+**Înapoi din actualizare:** urcă `7-page-update-BACK.zip` în `public_html` și Extract. Verificare: `node tools/cosmos-v2/launch-check.mjs --stage 1` trebuie să dea din nou `179 files checked, 0 with something wrong`. Dacă etapa 2 e deja pe site, întâi se dă înapoi etapa 2.
+
 ## Etapa 2
 
-Numai după ce pagina din etapa 1 merge bine.
+Numai după actualizarea paginii.
 
-1. `node tools/cosmos-v2/launch-check.mjs --before --stage 2`. Trebuie `PASS: only the files named above would change, and the way back has them`. La `STOP`, site-ul are alte fișiere decât cele știute: nu urca.
+1. `node tools/cosmos-v2/launch-check.mjs --before --stage 2`. Trebuie `PASS: only the files named above would change, and the way back has them`. La `STOP`, nu urca: site-ul are alte fișiere decât cele știute sau actualizarea nu e încă acolo (`NOT THERE YET`).
 2. Urcă `8-entrance.zip` în `public_html`, Extract, apoi șterge arhiva definitiv.
 3. `node tools/cosmos-v2/launch-check.mjs --stage 2`. Trebuie `PASS`.
 4. Pe prima pagină: „Living Cosmos · Step back”, apoi „← Orbital Atlas”. Uită-te și la Earth, Himalaya, Protein și Sun.
@@ -46,7 +64,7 @@ Numai după ce pagina din etapa 1 merge bine.
 
 Ce se schimbă: `index.html`, `living-cosmos.html` (motoarele de căutare o pot lista), `src/config/observatory-registry.js`, `src/config/source-registry.js`, `src/gateway/portal-renderer.js`, `src/gateway/portal-assets.js`, `src/gateway/adapters/texture-adapter.js`. Fișiere noi: patru în `src/cosmos-v2/entry/`.
 
-**Înapoi din etapa 2:** urcă `8-entrance-BACK.zip` în `public_html` și Extract. Pune la loc exact cele șapte fișiere de mai sus. Cele patru noi pot rămâne: nu le mai cere nimeni. Pagina din etapa 1 rămâne online.
+**Înapoi din etapa 2:** urcă `8-entrance-BACK.zip` în `public_html` și Extract. Pune la loc exact cele șapte fișiere de mai sus. Cele patru noi pot rămâne: nu le mai cere nimeni. Pagina rămâne online, cu actualizarea ei. Verificare: `node tools/cosmos-v2/launch-check.mjs --before --stage 2` dă din nou `PASS`.
 
 ## Spațiul
 
@@ -77,6 +95,6 @@ Cât ține fiecare adâncime (**calculat** din numărul de stele și octeții fi
 - Datele au o singură adresă publică, `assets/cosmos-v2/`: `DATA_HOME` în `tools/cosmos-v2/launch-files.mjs`, scris de pachet în `config.js`. Ca să o schimbi, modifici acel loc și refaci arhivele.
 - În repository `living-cosmos.html` e încă pagina v1. Ea nu e în nicio arhivă; v2 primește numele acesta numai în pachet.
 - Atlasul arată Living Cosmos „In development”, ca Living Sun, până la proba pe un telefon real și măsurători.
-- Arhivele se refac cu `node tools/cosmos-v2/launch-pack.mjs --stage 1` pe `main` și `--stage 2` pe `launch-cosmos`. Cele existente nu se suprascriu.
+- Arhivele se refac cu `node tools/cosmos-v2/launch-pack.mjs --stage update` pe `main`, apoi `--stage 2` pe `launch-cosmos` (`--stage 1` a făcut arhivele 1–7, aflate acum pe site: nu se refac, din ele se ia drumul înapoi al actualizării). Cele existente nu se suprascriu.
 - **`delivery-01` se publică după etapa 2**, refăcută peste ea. Amândouă schimbă `portal-renderer.js`, `portal-assets.js`, `texture-adapter.js` și `tools/build-deploy.mjs`; urcată acum, așa cum e, ar strica intrarea.
 - Licențele: `NOTICE.md` și `assets/cosmos-v2/NOTICE.txt`. Datele Gaia și Hipparcos sunt numai pentru folosire necomercială.

@@ -62,6 +62,14 @@ export function entranceFiles({ now, was, online, hash, page = 'index.html' }) {
   for (const [n, d] of back) if (online.has(n) && online.get(n) !== hash(d)) throw new Error(`${n}: what stage 1 put there is not what main gives`);
   return { fresh, back, added };
 }
+/**
+ * COS-V2-25: what a newer page changes on the site after stage 1. now: Map path -> Buffer, the files of the page (launch-pack.mjs first()); online: Map path -> Buffer, those stage 1 put there (7-page.zip).
+ * Returns { fresh: what is uploaded, back: the files of stage 1 it takes the place of, added, unused: files of before that nothing asks for any more (they stay) }. The lists of the data must be the same: the data are not uploaded again.
+ */
+export function updateFiles({ now, online }) {
+  const fresh = new Map(); const back = new Map(); const added = []; for (const [n, data] of now) { const old = online.get(n); if (old?.equals(data)) continue; if (n.startsWith(DATA_HOME) && n.endsWith('/files.json')) throw new Error(`${n}: the data changed: an update of the page cannot bring them`); fresh.set(n, data); if (old) back.set(n, old); else added.push(n); }
+  if (!fresh.size) throw new Error('nothing changed since stage 1'); return { fresh, back, added, unused: [...online.keys()].filter((n) => !now.has(n)) };
+}
 /** The part of NOTICE.md about the data of the page, as a text of its own beside the data. */
 export function noticeOf(md) { const m = /## Living Cosmos v2 Data \(COS-V2\)\n[\s\S]*?(?=\n## )/.exec(md.replace(/\r\n/g, '\n')); if (!m) throw new Error('NOTICE.md: the part about Living Cosmos v2 is not there'); return `${m[0].trimEnd()}\n`; }
 

@@ -55,7 +55,7 @@ Since COS-V2-15 it is not in a menu; the code and `?flight=cloud` are kept.
 The page starts with "Find a star", "Help" and "Display" above, and "Watch", "Explore" and "How far" below (`app/menus.js`; the pictures that were approved are in `docs/design/cosmos-v2/`). The names of COS-V2-21 were Journeys (Watch), Depth (How far), View (Display and Help), The whole sphere (See it from outside). The links to be filmed did not change.
 
 - **Distances are in light-years first**, computed from the parsecs (`app/rings.js`, `lyOf`, 3.26156): 326, 652, 978. The parsecs stand small beside them; "About this depth" and "How was this computed?" keep parsecs.
-- **"How far" gives the real download** of each depth, counted from the lists of the data when the menu opens; nothing once it is here.
+- **"How far" gives the real download** of each choice, counted from the lists of the data when the menu opens; nothing once it is here. COS-V2-25: a choice is every star out to there (978 light-years brings 326–652 too). Nothing changes on the screen until the background made for it and all its stars are here; until then the button keeps the old distance. If something cannot be loaded, the message names what is missing and the sky stays as it was. Checked by `tools/cosmos-v2/run-far.mjs`.
 - **"Every star here, as one sphere"** is true while the depths on follow each other from the Sun. With one between them off the line says "Every star of the depths that are on, seen from outside" (`sphereWords`).
 
 - **One menu at a time.** It closes with Esc, with a press outside (which then chooses no star), when the focus goes on to another control, and when something is chosen. The focus goes back to the button that opened it. The look and the exposure leave Display open: they are set, not chosen.
@@ -113,3 +113,16 @@ out whole intervals and 95 % rise to 21 ms with 300 pc on; so it is not built in
 
 `run-motion.mjs --part <times | profile | writes | samelight | flights | film | look | ui | opening | phone>`: captures in `tmp/cos-v2-14/`, numbers in `tmp/cos-v2-14/run/`. `build-gaia-index.py` builds the index of
 the Gaia numbers, `build-calspec.py` the two spectra of CALSPEC.
+
+## Every depth at once: what it costs (COS-V2-25)
+
+`run-far.mjs --part frames --vsync` (`--phone978 --size 390x844` for the phone), GTX 1650, 1 January 2027, the camera round the whole sphere. Times in ms; the frame is the time from one picture to the next. Without `--vsync` the medians are within 3 ms of these.
+
+| Size | To | Stars drawn one by one | Blocks drawn as one light | Budget | Graphics card | Frame, still (median / 95 %) | Frame, turning (median / 95 %) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1920 × 1080 | 652 ly | 3,017,985 | 256 | 1,500,000 | 5.8 | 9.3 / 11.0 | 11.0 / 12.8 |
+| 1920 × 1080 | 978 ly | 1,350,000 | 2,127 | 1,350,000 | 6.4 | 10.1 / 11.8 | 12.9 / 14.7 |
+| 390 × 844 at 2x | 652 ly | 3,017,825 | 256 | 1,500,000 | 8.5 | 11.8 / 13.5 | 20.8 / 25.1 |
+| 390 × 844 at 2x, not offered | 978 ly | 300,000 | 2,169 | 300,000 | 3.7 | 7.5 / 11.3 | 28.5 / 32.3 |
+
+The phone is emulated on the same computer, so a real one is slower. At 978 light-years it falls to the least number of stars (`BUDGET_MIN`) and still takes 28.5 ms while turning, with the graphics card at 3.7 ms: the stars are not what is slow there, and what is was not looked for. 978 stays "desktop only" there, and the menu says so.

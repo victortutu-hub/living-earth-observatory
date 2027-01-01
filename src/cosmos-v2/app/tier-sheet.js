@@ -20,7 +20,7 @@ export function sheetSections(facts, i) {
     { title: 'Sources', parts: [`ESA Gaia DR4; the bright stars it lacks from Hipparcos; distances from the parallax: Malhan & Bailer-Jones 2026; dust: Edenhofer et al. 2024. Every number on this sheet was computed from the data of the tier on ${day}.`] },
   ];
 }
-/** host: where the sheet goes; facts: tier-facts.json; tiers(): [{ pc, on, available, reason }]; toggle(i): switches a tier on or off. */
+/** host: where the sheet goes; facts: tier-facts.json; tiers(): tier-strip.js tierButtons; toggle(i): the stars out to depth i (COS-V2-25). */
 export function createTierSheet({ host = document.body, facts, tiers, toggle, onToggle = () => {} }) {
   const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) if (k === 'class') e.className = v; else e.setAttribute(k, v); e.append(...kids); return e; };
   const handle = el('button', { class: 'cv2-handle', type: 'button', 'aria-label': 'Make the drawer taller', 'aria-expanded': 'false' }); const title = el('h2', { id: 'cv2SheetTitle', tabindex: '-1' }); const tabs = el('div', { class: 'cv2-sheet-tabs', role: 'group', 'aria-label': 'Which depth' }); const body = el('div', { class: 'cv2-sheet-body', tabindex: '0', role: 'region', 'aria-label': 'About this depth' }); const foot = el('div', { class: 'cv2-sheet-foot' });
@@ -30,8 +30,8 @@ export function createTierSheet({ host = document.body, facts, tiers, toggle, on
     const t = tiers()[i]; title.textContent = `${i ? 'Going deeper' : 'The nearest depth'}: ${t.pc} parsecs`;
     tabs.replaceChildren(...tiers().map((x, k) => { const b = el('button', { class: 'cv2-tab', type: 'button', 'aria-pressed': String(k === i) }, `${x.pc} pc`); b.addEventListener('click', () => { i = k; draw(); tabs.children[k].focus(); }); return b; }));
     body.replaceChildren(...sheetSections(facts, i).map((s) => el('div', { class: 'cv2-sheet-part' }, el('h3', { class: 'cv2-caps' }, s.title), s.list ? el('ul', {}, ...s.list.map((x) => el('li', {}, x))) : el('p', {}, ...s.parts.map((p) => (typeof p === 'string' ? p : el('strong', {}, p.strong)))))));
-    const add = el('button', { class: `cv2-pill${t.on ? '' : ' cv2-pill-full'}`, type: 'button', ...(t.available ? {} : { disabled: '' }) }, t.on ? 'Remove this tier' : 'Add this tier'); add.addEventListener('click', () => { toggle(i); draw(); foot.firstChild.focus(); }); const no = el('button', { class: 'cv2-pill', type: 'button' }, 'Close'); no.addEventListener('click', close);
-    foot.replaceChildren(add, no, ...(t.available ? [] : [el('p', {}, t.reason)]));
+    const at = [...foot.children].indexOf(document.activeElement); const idle = t.chosen || t.pending; const add = el('button', { class: `cv2-pill${idle ? '' : ' cv2-pill-full'}`, type: 'button', ...(t.available ? {} : { disabled: '' }), ...(idle ? { 'aria-disabled': 'true' } : {}) }, t.pending ? 'Loading these stars…' : t.chosen ? `The stars go to ${t.label}` : `Show the stars out to ${t.label}`); add.addEventListener('click', () => { if (!idle) toggle(i); }); const no = el('button', { class: 'cv2-pill', type: 'button' }, 'Close'); no.addEventListener('click', close);
+    foot.replaceChildren(add, no, ...(t.available ? [] : [el('p', {}, t.reason)])); if (at >= 0) foot.children[at]?.focus({ preventScroll: true });
   }
   box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }); drawer(box, handle, close);
   return { box, open(which) { i = which; back = document.activeElement; box.hidden = false; draw(); body.scrollTop = 0; title.focus({ preventScroll: true }); onToggle(true); }, close, refresh() { if (!box.hidden) draw(); }, get openAt() { return box.hidden ? null : i; } };

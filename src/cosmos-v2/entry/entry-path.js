@@ -4,8 +4,8 @@
 import { createLightTime, smooth } from '../app/light-time.js';
 
 /** Seconds. The phases of the approved mockup (docs/design/cosmos-v2/entry-living-cosmos-2026-12-30.jpg). COS-V2-23: everything of the first page but the gates is dark at `textsOut`, and the gates begin to get smaller at
- * `goes`: before, they left their shape behind them, dark, in the lines and the light of a page that was still there, and passed over their own names. */
-export const ENTRY = Object.freeze({ end: 9.6, away: 2.45, textsOut: 0.3, goes: 0.25, proteinOut: Object.freeze([0.35, 1.25]), sun: 2, shown: 0.3, grow: 3.05, grown: 7.55, controls: Object.freeze([9.1, 9.5]), here: Object.freeze([2.15, 2.6, 3.05, 3.45]) });
+ * `goes` (COS-V2-25: `skipOut`: "Skip" goes, before the commands come where it stands): before, they left their shape behind them, dark, in the lines and the light of a page that was still there, and passed over their own names. */
+export const ENTRY = Object.freeze({ end: 9.6, away: 2.45, textsOut: 0.3, goes: 0.25, proteinOut: Object.freeze([0.35, 1.25]), sun: 2, shown: 0.3, grow: 3.05, grown: 7.55, skipOut: 8.8, controls: Object.freeze([9.1, 9.5]), here: Object.freeze([2.15, 2.6, 3.05, 3.45]) });
 /** How much smaller the gates get: e^-depth, about a hundredth: the Earth becomes a point. */
 const AWAY_DEPTH = 4.6;
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
