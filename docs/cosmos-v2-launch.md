@@ -17,7 +17,11 @@ Arhivele sunt pe disc, în `releases/cosmos-v2-launch/`. Comenzile se dau în fo
 | `5-data-values-c.zip` | 92,7 MB | 132,5 MB | partea 3 |
 | `6-data-gaia-numbers.zip` | 105,4 MB | 144,4 MB | numerele Gaia |
 | `7-page.zip` | 1,2 MB | 4,7 MB | pagina, codul, listele `files.json`, licențele; **ultima** |
-| `7-page-update.zip`, `8-entrance.zip`, fiecare cu `-BACK` | în manifest | în manifest | `stage-update.manifest.json`, `stage-2.manifest.json` |
+| `7-page-update.zip` | 70 KB | 208 KB | actualizarea paginii: 7 fișiere |
+| `7-page-update-BACK.zip` | 67 KB | 199 KB | întoarcerea ei: aceleași 7 fișiere, ca în `7-page.zip` |
+| `8-entrance.zip` | 69 KB | 245 KB | intrarea de pe prima pagină: 11 fișiere, după actualizare |
+| `8-entrance-BACK.zip` | 56 KB | 210 KB | întoarcerea ei: cele 7 fișiere care erau pe site |
+
 Lângă fiecare e `<nume>.zip.sha256`. Verificare pe disc, în Git Bash: `cd releases/cosmos-v2-launch && sha256sum -c *.sha256`.
 
 ## Etapa 1 (făcută pe 1 ianuarie 2027)
@@ -48,7 +52,7 @@ Datele nu se schimbă și nu se reîncarcă.
 3. `node tools/cosmos-v2/launch-check.mjs --stage update`. Trebuie `PASS`.
 4. Deschide `https://luminomorphism.ro/living-cosmos.html`, apasă „How far” și alege 978. După descărcare, butonul trebuie să arate „978 light-years”.
 
-Ce se schimbă: fișierele din `stage-update.manifest.json`.
+Ce se schimbă: `main.js`, `tier-sheet.js`, `tier-strip.js` din `src/cosmos-v2/app/`, `levels.js`, `session.js` din `src/cosmos-v2/engine/`, `entry-path.js`, `page-entry.js` din `src/cosmos-v2/entry/`. Niciunul nu este și în `8-entrance.zip`.
 
 **Înapoi din actualizare:** urcă `7-page-update-BACK.zip` în `public_html` și Extract. Verificare: `node tools/cosmos-v2/launch-check.mjs --stage 1` trebuie să dea din nou `179 files checked, 0 with something wrong`. Dacă etapa 2 e deja pe site, întâi se dă înapoi etapa 2.
 
@@ -59,7 +63,7 @@ Numai după actualizarea paginii.
 1. `node tools/cosmos-v2/launch-check.mjs --before --stage 2`. Trebuie `PASS: only the files named above would change, and the way back has them`. La `STOP`, nu urca: site-ul are alte fișiere decât cele știute sau actualizarea nu e încă acolo (`NOT THERE YET`).
 2. Urcă `8-entrance.zip` în `public_html`, Extract, apoi șterge arhiva definitiv.
 3. `node tools/cosmos-v2/launch-check.mjs --stage 2`. Trebuie `PASS`.
-4. Pe prima pagină: „Living Cosmos · Step back”, apoi „← Orbital Atlas”. Uită-te și la Earth, Himalaya, Protein și Sun.
+4. Pe prima pagină: „Living Cosmos · Step back”, apoi „← Orbital Atlas”. Uită-te și la Earth, Himalaya, Protein și Sun. Dacă Sun scrie „delayed” sau „unavailable”, așteaptă: sursa a răspuns târziu sau a refuzat prea multe cereri (429), iar pagina încearcă singură din nou.
 5. După ce ești mulțumit, ramura `launch-cosmos` trebuie unită în `main`. **Altfel, următorul deploy făcut din `main` scoate intrarea de pe site.**
 
 Ce se schimbă: `index.html`, `living-cosmos.html` (motoarele de căutare o pot lista), `src/config/observatory-registry.js`, `src/config/source-registry.js`, `src/gateway/portal-renderer.js`, `src/gateway/portal-assets.js`, `src/gateway/adapters/texture-adapter.js`. Fișiere noi: patru în `src/cosmos-v2/entry/`.
