@@ -3,7 +3,7 @@
 //   node tools/cosmos-v2/launch-pack.mjs --stage 2            the entrance from the first page (on the branch launch-cosmos); also the archive that takes it back
 //   --out <folder>   another folder; an archive that exists is never overwritten
 // The code comes from git HEAD (LF), never from the working tree; the data from tmp/, only what their files.json name, each checked against the hash in its name.
-// Beside each archive: <name>.zip.sha256. For launch-check.mjs: stage-<n>.manifest.json (path, bytes, SHA-256, and samples of the large files).
+// Beside each archive: <name>.zip.sha256. For launch-check.mjs: stage-<n>.manifest.json (path, bytes, SHA-256, samples of the large files; was: the SHA-256 of the file it takes the place of).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -46,7 +46,7 @@ function stage2() {
   const names = git('ls-tree', '-r', '--name-only', base, '--', ...DEPLOY_ROOTS).split('\n').filter(Boolean); const before = new Map(); for (const n of names) { const r = spawnSync('git', ['-c', 'core.autocrlf=false', 'show', `${base}:${n}`], { cwd: ROOT, maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`git show ${base}:${n}`); before.set(n, r.stdout); }
   const was = publicFiles(before); const there = JSON.parse(fs.readFileSync(path.join(OUT, 'stage-1.manifest.json'), 'utf8')); const online = new Map(there.files.map((f) => [f.path, f.sha256]));
   const { fresh, back, added } = entranceFiles({ now, was, online, hash: sha256 });
-  for (const e of DEPLOY_EXCLUDE) if ([...fresh.keys()].some((n) => n === e.match)) throw new Error(e.match); const out = [write('8-entrance', fresh), write('8-entrance-BACK', back)]; save(2, [out[0]]); console.log(`taken back by 8-entrance-BACK.zip (${out[1].bytes} bytes): ${[...back.keys()].join(', ')}\nnew files that may stay: ${added.join(', ')}`);
+  for (const e of DEPLOY_EXCLUDE) if ([...fresh.keys()].some((n) => n === e.match)) throw new Error(e.match); const out = [write('8-entrance', fresh), write('8-entrance-BACK', back)]; for (const f of out[0].files) if (back.has(f.path)) f.was = sha256(back.get(f.path)); save(2, [out[0]]); console.log(`taken back by 8-entrance-BACK.zip (${out[1].bytes} bytes): ${[...back.keys()].join(', ')}\nnew files that may stay: ${added.join(', ')}`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   fs.mkdirSync(OUT, { recursive: true }); const part = arg('part');

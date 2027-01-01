@@ -11,7 +11,7 @@ import { INITIAL_SOURCE_STATUS, SOURCE_DEFINITIONS } from '../src/config/source-
 import { OBSERVATORY_REGISTRY } from '../src/config/observatory-registry.js';
 import { createTextureAdapter } from '../src/gateway/adapters/texture-adapter.js';
 import { ARCHIVES, CHANGES, CUT, DATA_FOLDERS, DATA_HOME, PUBLIC_PAGE, SOURCE_PAGE, archiveOf, entranceFiles, filesOfPage, noticeOf, publicData, publicFiles } from '../tools/cosmos-v2/launch-files.mjs';
-import { asks, wrongWith } from '../tools/cosmos-v2/launch-check.mjs';
+import { asks, beforeIs, wrongWith } from '../tools/cosmos-v2/launch-check.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url)); const text = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'); const star = (k, x, y, mag, ring = false) => ({ k, x, y, mag, ring });
 
@@ -88,5 +88,6 @@ describe('COS-V2-24 the check after the upload', () => {
   const body = Buffer.from('0123456789abcdef'); const sha = (b) => createHash('sha256').update(b).digest('hex'); const f = { path: 'assets/cosmos-v2/stars/a.0123456789abcdef.bin', bytes: 16, sha256: sha(body) }; const good = { 'cache-control': 'public, max-age=31536000, immutable', 'content-type': 'application/octet-stream' }; const r = (status, h, b = body) => ({ status, headers: new Headers(h), body: b });
   it('good answers pass', () => { expect(wrongWith(f, r(200, good))).toEqual([]); expect(wrongWith(f, r(206, { ...good, 'content-range': 'bytes 0-3/16' }, body.subarray(0, 4)), { start: 0, end: 4, sha256: sha(body.subarray(0, 4)) })).toEqual([]); expect(wrongWith({ path: 'living-cosmos.html', bytes: 16, sha256: sha(body) }, r(200, { 'cache-control': 'no-cache' }))).toEqual([]); });
   it('each thing that is wrong is said', () => { expect(wrongWith(f, r(404, {}))[0]).toMatch(/404/); expect(wrongWith(f, r(200, { ...good, 'content-encoding': 'br' }))[0]).toMatch(/compressed/); expect(wrongWith(f, r(200, {}))[0]).toMatch(/Cache-Control/); expect(wrongWith(f, r(200, good, Buffer.from('x')))[0]).toMatch(/SHA-256/); expect(wrongWith(f, r(200, good), { start: 0, end: 4, sha256: '' })[0]).toMatch(/200 instead of 206/); expect(wrongWith({ path: 'a.js', bytes: 16, sha256: sha(body) }, r(200, { 'cache-control': 'max-age=99' }))[0]).toMatch(/Cache-Control/); });
+  it('before the upload: what would change is known, or the upload stops', () => { const g = { ...f, was: 'w' }; expect([beforeIs(f, 404), beforeIs(f, 200, f.sha256), beforeIs(f, 200, 'x'), beforeIs(f, 503), beforeIs(g, 200, 'w'), beforeIs(g, 200, 'x')]).toEqual(['new', 'same', 'DIFFERENT', 'status 503', 'replaced', 'DIFFERENT']); expect(beforeIs(g, 404)).toMatch(/^MISSING/); });
   it('a large file is asked for by samples, a small one whole', () => { expect(asks({ path: 'x.bin', bytes: 9e6, samples: [1, 2, 3] })).toEqual([1, 2, 3]); expect(asks({ ...f, bytes: 17 })).toEqual([null, { start: 0, end: 16 }]); expect(asks(f)).toEqual([null]); expect(asks({ path: 'a.js', bytes: 5 })).toEqual([null]); });
 });
