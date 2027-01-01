@@ -10,7 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEPLOY_EXCLUDE, DEPLOY_ROOTS, buildZip, isExcluded, readHeadFiles, sha256, zipLayout } from '../build-deploy.mjs';
 import { readZipEntries } from '../lib/zip-read.mjs';
-import { ARCHIVES, DATA_HOME, PUBLIC_PAGE, SOURCE_PAGE, archiveOf, filesOfPage, noticeOf, publicData, publicFiles } from './launch-files.mjs';
+import { ARCHIVES, DATA_HOME, SOURCE_PAGE, archiveOf, entranceFiles, filesOfPage, noticeOf, publicData, publicFiles } from './launch-files.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
 const OUT = path.resolve(ROOT, arg('out', 'releases/cosmos-v2-launch')); export const MOST = 200 * 1024 * 1024; const LARGE = 2 * 1024 * 1024; const SAMPLE = 65536; const AT_ONCE = 3;
@@ -45,9 +45,7 @@ function stage2() {
   clean(); const base = arg('base', 'main'); const deployed = (files) => new Map([...files].filter(([n]) => !isExcluded(n))); const now = deployed(publicFiles(headFiles(DEPLOY_ROOTS), { indexed: true }));
   const names = git('ls-tree', '-r', '--name-only', base, '--', ...DEPLOY_ROOTS).split('\n').filter(Boolean); const before = new Map(); for (const n of names) { const r = spawnSync('git', ['-c', 'core.autocrlf=false', 'show', `${base}:${n}`], { cwd: ROOT, maxBuffer: 1 << 28 }); if (r.status !== 0) throw new Error(`git show ${base}:${n}`); before.set(n, r.stdout); }
   const was = publicFiles(before); const there = JSON.parse(fs.readFileSync(path.join(OUT, 'stage-1.manifest.json'), 'utf8')); const online = new Map(there.files.map((f) => [f.path, f.sha256]));
-  const fresh = new Map(); const back = new Map(); const added = [];
-  for (const [n, data] of now) { if (online.get(n) === sha256(data) || was.get(n)?.equals(data)) continue; fresh.set(n, data); if (n === PUBLIC_PAGE || (was.has(n) && !(n.startsWith('src/cosmos-v2/') && !online.has(n)))) back.set(n, was.get(n)); else added.push(n); }
-  for (const [n, d] of back) if (online.has(n) && online.get(n) !== sha256(d)) throw new Error(`${n}: what stage 1 put there is not what ${base} gives`);
+  const { fresh, back, added } = entranceFiles({ now, was, online, hash: sha256 });
   for (const e of DEPLOY_EXCLUDE) if ([...fresh.keys()].some((n) => n === e.match)) throw new Error(e.match); const out = [write('8-entrance', fresh), write('8-entrance-BACK', back)]; save(2, [out[0]]); console.log(`taken back by 8-entrance-BACK.zip (${out[1].bytes} bytes): ${[...back.keys()].join(', ')}\nnew files that may stay: ${added.join(', ')}`);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
