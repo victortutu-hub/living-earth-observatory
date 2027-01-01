@@ -214,15 +214,20 @@ export function createLevelLoader({ index, fetchRange, fetchWhole, onLight, onRe
     stats,
     have,
     /** Brings the cubes to what they want (Map block -> { stars, light }; the near block: all its stars, its pack holds only it). */
-    async ensure(wants) {
+    /** COS-V2-25: still() false: no other range is asked for (the visitor chose something else); most: how many ranges may fail before the rest is given up (what came is kept, then the first failure is thrown, with the cubes that failed (blocks), and whether nothing at all came (none)). Without them, as before. */
+    async ensure(wants, { still = () => true, most = null } = {}) {
       if (mode === 'unknown') mode = known() ?? 'unknown'; const list = planRanges(blocks, have, wants);
       if (!list.length) return { requests: 0 };
       const before = stats.requests;
       // One range at a time until an answer tells whether the server honours Range.
       let i = 0; while (mode === 'unknown' && i < list.length) { await one(list[i]); i += 1; }
       const rest = list.slice(i);
-      if (mode === 'whole') { for (const r of rest) await fromWhole(r); return { requests: stats.requests - before }; }
+      if (mode === 'whole') { for (const r of rest) { if (!still()) break; await fromWhole(r); } return { requests: stats.requests - before }; }
       let next = 0;
+      if (most !== null) {
+        const failed = []; const lost = []; await Promise.all(Array.from({ length: Math.min(concurrency, rest.length) }, async () => { while (next < rest.length && failed.length < most && still()) { const r = rest[next]; next += 1; try { await one(r); } catch (e) { failed.push(e); lost.push(r.block); } } }));
+        if (failed.length) throw Object.assign(new Error(failed[0].message, { cause: failed[0] }), { blocks: lost, none: stats.requests === before }); return { requests: stats.requests - before };
+      }
       await Promise.all(Array.from({ length: Math.min(concurrency, rest.length) }, async () => { while (next < rest.length) { const r = rest[next]; next += 1; await one(r); } }));
       return { requests: stats.requests - before };
     },

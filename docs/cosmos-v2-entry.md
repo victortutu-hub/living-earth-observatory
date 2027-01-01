@@ -28,7 +28,7 @@ No phase was moved by more than 0.2 s from the approved ones.
 | first of the session | the whole one, 9.6 s |
 | the next ones | the same path in 2 s, plus the start of the page (session key `living-cosmos:entry-seen`; a storage that refuses: the whole one) |
 | `prefers-reduced-motion` | no motion: the light goes down, the page comes up |
-| Skip, Esc | the opening view at once, from any moment |
+| Skip, Esc | the opening view at once, from any moment. COS-V2-25: "Skip" is there from 0.3 s (the first page is dark) to 8.8 s and never over another button: the commands of the page wait until it is gone. Esc works to the end |
 | a direct link to `living-cosmos-v2.html` | no entrance; nothing of `entry/` is read |
 
 **Return** ("← Orbital Atlas", or Back): the page frees the graphics card and says so, the frame goes, the gates are whole, the focus is on the button.

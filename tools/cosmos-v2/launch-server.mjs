@@ -5,7 +5,7 @@
 //   - a file whose name holds the hash of its content (name.<16 hex>.ext) may be kept for a year (immutable), any other is asked for again
 //     (no-cache) and answered 304 when its ETag is the same;
 //   - one byte range: 206; ranges are never compressed. noRange: every range is answered 200 with the whole file.
-// fail: a pattern; the paths it matches are answered 503.
+// fail: a pattern; the paths it matches are answered 503. refuse: [{ file, start, end }]: a range that touches one of these parts is answered 503 (COS-V2-25).
 // overlay: [[prefix of the path, folder]]: these paths come from another folder (the version before this lot, tmp/cos-v2-15/before).
 import fs from 'node:fs';
 import http from 'node:http';
@@ -24,6 +24,7 @@ export function createLaunchServer({ root = ROOT, port, host = '127.0.0.1', over
     const { file, rel } = found; const ext = path.extname(file).toLowerCase(); const etag = `"${st.size.toString(16)}-${Math.round(st.mtimeMs).toString(16)}"`;
     const headers = { 'content-type': TYPES[ext] ?? 'application/octet-stream', etag, 'cache-control': HASHED.test(rel) ? 'public, max-age=31536000, immutable' : 'no-cache', 'accept-ranges': server.noRange ? 'none' : 'bytes' };
     const note = (status, bytes) => log.push({ path: rel, range: req.headers.range ?? null, status, bytes }); const r = server.noRange ? null : rangeOf(req.headers.range, st.size);
+    if (r && server.refuse?.some((x) => rel.endsWith(x.file) && r.start < x.end && r.end >= x.start)) { res.writeHead(503); res.end(); note(503, 0); return; }
     if (r?.unsatisfiable) { res.writeHead(416, { ...headers, 'content-range': `bytes */${st.size}` }); res.end(); note(416, 0); return; }
     if (r) { res.writeHead(206, { ...headers, 'content-range': `bytes ${r.start}-${r.end}/${st.size}`, 'content-length': r.end - r.start + 1 }); const s = fs.createReadStream(file, { start: r.start, end: r.end }); s.pipe(res); res.on('close', () => s.destroy()); note(206, r.end - r.start + 1); return; }
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers); res.end(); note(304, 0); return; }
@@ -33,6 +34,6 @@ export function createLaunchServer({ root = ROOT, port, host = '127.0.0.1', over
     }
     res.writeHead(200, { ...headers, 'content-length': st.size }); const s = fs.createReadStream(file); s.pipe(res); res.on('close', () => s.destroy()); note(200, st.size);
   });
-  Object.assign(server, { log, noRange: false, fail: null, overlay });
+  Object.assign(server, { log, noRange: false, fail: null, refuse: null, overlay });
   return new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, () => resolve(server)); });
 }

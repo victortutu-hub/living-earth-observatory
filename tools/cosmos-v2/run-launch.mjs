@@ -1,6 +1,7 @@
 // COS-V2-24: tries the archives of the launch as the public site will serve them: they are unpacked into an empty folder in tmp/ and served from there alone (launch-server.mjs), then played in Edge on this
 // desktop. Every answer of the server that is not good, and every request to another site, is reported. Local only, explicitly invoked; stops only its own server and its own Edge.
 //   node tools/cosmos-v2/run-launch.mjs --unpack 1,2 --site tmp/cos-v2-24/site [--under <folder with the site of today>]     unpacks the archives of these stages (releases/cosmos-v2-launch), over a copy of that site
+//   --unpack 7-page-update.zip,8-entrance-BACK.zip --into: these archives over the site as it is, as Extract does in cPanel (COS-V2-25)   --out <folder> (default tmp/cos-v2-24)
 //   node tools/cosmos-v2/run-launch.mjs --play <depths | modes | webgl2 | portal | others> --site <folder> --port 8790 --devtools 9500
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,14 +11,15 @@ import { sha256 } from '../build-deploy.mjs';
 import { createLaunchServer } from './launch-server.mjs';
 import { openEdge } from './run-app.mjs';
 
-const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; }; const SITE = path.resolve(ROOT, arg('site', 'tmp/cos-v2-24/site')); const OUT = path.join(ROOT, 'tmp', 'cos-v2-24'); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const ROOT = path.resolve(fileURLToPath(new URL('../../', import.meta.url))); const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; }; const SITE = path.resolve(ROOT, arg('site', 'tmp/cos-v2-24/site')); const OUT = path.resolve(ROOT, arg('out', 'tmp/cos-v2-24')); const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+function into(archives) { const dir = path.resolve(ROOT, arg('from', 'releases/cosmos-v2-launch')); for (const a of archives) { const zip = fs.readFileSync(path.join(dir, a)); if (!fs.readFileSync(path.join(dir, `${a}.sha256`), 'utf8').startsWith(sha256(zip))) throw new Error(`${a}: another SHA-256`); const files = readZipEntries(zip); for (const [name, data] of files) { const to = path.join(SITE, name); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, data); } console.log(`${a}: ${files.size} files over ${SITE}`); } }
 function unpack(stages) {
   if (fs.existsSync(SITE) && fs.readdirSync(SITE).length) throw new Error(`${SITE} is not empty`); fs.mkdirSync(SITE, { recursive: true }); if (arg('under')) fs.cpSync(path.resolve(ROOT, arg('under')), SITE, { recursive: true });
   const dir = path.resolve(ROOT, arg('from', 'releases/cosmos-v2-launch')); for (const s of stages) { const m = JSON.parse(fs.readFileSync(path.join(dir, `stage-${s}.manifest.json`), 'utf8')); for (const a of m.archives) { const zip = fs.readFileSync(path.join(dir, a.archive)); if (sha256(zip) !== a.sha256) throw new Error(`${a.archive}: another SHA-256`); for (const [name, data] of readZipEntries(zip)) { const to = path.join(SITE, name); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, data); } } }
   let bytes = 0; let n = 0; for (const f of fs.readdirSync(SITE, { recursive: true })) { const st = fs.statSync(path.join(SITE, String(f))); if (st.isFile()) { bytes += st.size; n += 1; } } console.log(`${SITE}: ${n} files, ${bytes} bytes`);
 }
 async function play(name) {
-  const PORT = Number(arg('port', 8790)); const server = await createLaunchServer({ root: SITE, port: PORT }); const b = await openEdge(path.join(OUT, `profile-${arg('devtools', '9497')}`), ['--disable-background-networking', '--disable-sync', '--disable-features=msEdgeIdentityFeatures,OptimizationHints,Translate,CalculateNativeWinOcclusion']);
+  const PORT = Number(arg('port', 8790)); const server = await createLaunchServer({ root: SITE, port: PORT }); const b = await openEdge(arg('profile', path.join(OUT, `profile-${arg('devtools', '9497')}`)), ['--disable-background-networking', '--disable-sync', '--disable-features=msEdgeIdentityFeatures,OptimizationHints,Translate,CalculateNativeWinOcclusion']);
   const here = `http://127.0.0.1:${PORT}/`; const away = new Set(); const failed = []; await b.send('Network.enable'); b.on('Network.requestWillBeSent', (e) => { const u = e.request.url; if (/^(https?|wss?):/.test(u) && !u.startsWith(here)) away.add(new URL(u).origin); }); const names = new Map(); b.on('Network.requestWillBeSent', (e) => { names.set(e.requestId, `${e.request.url.split('/').pop()} ${e.request.headers.Range ?? ''}`); }); b.on('Network.loadingFailed', (e) => { if (!e.canceled) failed.push(`${e.errorText} ${names.get(e.requestId) ?? ''}`); });
   const page = (x) => b.evaluate(`Promise.resolve(${x}).then((v) => JSON.parse(JSON.stringify(v ?? null)))`); const app = (x) => page(`window.__cosmosV2.${x}`); const until = async (x, what, ms = 30000) => { for (let t = 0; t < ms; t += 100) { if (await b.evaluate(x)) return; await sleep(100); } throw new Error(`it did not come: ${what}`); };
   const shot = async (n) => fs.writeFileSync(path.join(OUT, 'captures', `launch-${arg('tag', 'site')}-${n}.png`), Buffer.from((await b.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); fs.mkdirSync(path.join(OUT, 'captures'), { recursive: true });
@@ -49,4 +51,4 @@ async function play(name) {
   out.bad = server.log.filter((x) => x.status >= 400); out.away = [...away]; out.failed = [...new Set(failed)]; out.requests = server.log.length; out.console = b.consoleLines.slice(); out.asked = [...new Set(server.log.map((x) => x.path))].sort(); b.close(); server.close();
   fs.writeFileSync(path.join(OUT, `launch-${arg('tag', 'site')}-${name}.json`), JSON.stringify(out, null, 1)); const { asked, ...rest } = out; console.log(JSON.stringify(rest, null, 1)); process.exit(error ? 1 : 0);
 }
-if (arg('unpack')) unpack(arg('unpack').split(',')); else await play(arg('play', 'depths'));
+if (arg('unpack') && process.argv.includes('--into')) into(arg('unpack').split(',')); else if (arg('unpack')) unpack(arg('unpack').split(',')); else await play(arg('play', 'depths'));

@@ -47,6 +47,10 @@ describe('COS-V2-22 the session, reduced motion, the film', () => {
 describe('COS-V2-22 Skip, the return, what fails', () => {
   const page = text('src/cosmos-v2/entry/page-entry.js'); const host = text('src/cosmos-v2/entry/step-back.js'); const html = text('living-cosmos-v2.html'); const main = text('src/cosmos-v2/app/main.js');
   it('every way out goes through the one end', () => { expect(page.match(/scene\.end\(/g)).toHaveLength(1); for (const r of ['played', 'light', 'failed', 'no frames']) expect(page).toContain(`finish('${r}')`); expect(page).toMatch(/skip\('button'\)/); expect(page).toMatch(/skip\('Esc'\)/); expect(page).toMatch(/skip\('host'\)/); });
+  it('COS-V2-25: “Skip” goes before the commands come, in the whole entrance and in the short one, and they wait for it', () => {
+    expect(ENTRY.skipOut).toBeLessThan(ENTRY.controls[0]); expect(pageAt(ENTRY.skipOut).controls).toBe(0); expect(shortPlayed(ENTRY.skipOut)).toBeLessThan(shortPlayed(ENTRY.controls[0]));
+    expect(page).toMatch(/free \? p\.controls\.toFixed\(3\) : '0'/); expect(page).toMatch(/skipGoes\(\(\) => \{ body\.classList\.remove\('cv2-entering'\)/); expect(host).toMatch(/step === 'controls'\) skipGoes\(\)/); expect(host).toMatch(/skipper\.style\.visibility = 'hidden'/);
+  });
   it('messages are heard only from this site and from the other half', () => { for (const f of [page, host, text('src/cosmos-v2/entry/return.js')]) { expect(f).toMatch(/e\.origin !== location\.origin/); expect(f).toMatch(/e\.source !== /); expect(f).not.toMatch(/postMessage\([^;]*'\*'\)/); } });
   it('the return frees the graphics card before it says so', async () => {
     const heard = []; const on = {}; const el = () => ({ setAttribute() {}, addEventListener() {}, prepend() {}, append() {} }); const parent = { postMessage: (m) => heard.push(m.step) };

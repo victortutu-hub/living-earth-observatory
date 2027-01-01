@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { DEPLOY_EXCLUDE, DEPLOY_ROOTS, checkImportGraph, isExcluded, splitExcluded } from '../tools/build-deploy.mjs';
 import { TIERS_PC, allOn, cubeDistances, cubeState, tierOfDistance, tiersOfCube } from '../src/cosmos-v2/engine/tiers.js';
 import { cameraFrame, chooseLevels, levelsOf } from '../src/cosmos-v2/engine/lod-math.js';
-import { DEFAULT_ON, DESKTOP_ONLY, forScreen, stripCaption, tierButtons, toggleTier } from '../src/cosmos-v2/app/tier-strip.js';
+import { DEFAULT_ON, DESKTOP_ONLY, chooseReach, forScreen, layerWords, reachOf, stripCaption, tierButtons } from '../src/cosmos-v2/app/tier-strip.js';
 import { BASE_RINGS_PC, LY_PER_PC, decimalYear, lightLeftYear, ringLabel, ringsFor, ringsOnScreen, yearWords } from '../src/cosmos-v2/app/rings.js';
 import { DATA } from '../src/cosmos-v2/app/config.js';
 
@@ -88,17 +88,21 @@ describe('COS-V2-10 the tiers as shells, each on or off', () => {
     expect(c.mandatory).toBeGreaterThanOrEqual(50000); expect(c.overBudget).toBe(true);
   });
 
-  it('the strip: 100 pc on at the start; each tier switches; 300 pc only on a wide screen, and the button says why', () => {
+  it('the strip: 100 pc on at the start; a choice is every star out to there; 300 pc only on a wide screen, and the button says why', () => {
     expect(DEFAULT_ON).toEqual([true, false, false]);
     expect(tierButtons(DEFAULT_ON).map((b) => [b.label, b.on, b.available])).toEqual([['326 light-years', true, true], ['652 light-years', false, true], ['978 light-years', false, true]]);
-    let on = DEFAULT_ON.slice();
-    on = toggleTier(on, 1).on; expect(on).toEqual([true, true, false]);
-    on = toggleTier(on, 2).on; expect(on).toEqual([true, true, true]);
-    on = toggleTier(on, 0).on; expect(on).toEqual([false, true, true]);
+    // COS-V2-25: from any state, the same choice gives the same depths, and never a gap
+    for (const from of [DEFAULT_ON, [true, true, false], [true, true, true], [true, false, true], [false, true, false]]) {
+      expect(chooseReach(from, 2).on).toEqual([true, true, true]); expect(chooseReach(from, 1).on).toEqual([true, true, false]); expect(chooseReach(from, 0).on).toEqual([true, false, false]);
+    }
+    expect([[true, false, false], [true, true, true], [true, false, true], [false, false, false]].map(reachOf)).toEqual([0, 2, -1, -1]);
+    expect(tierButtons([true, true, true]).map((b) => b.chosen)).toEqual([false, false, true]); expect(tierButtons([true, false, true]).some((b) => b.chosen)).toBe(false);
+    expect(tierButtons(DEFAULT_ON, { wanted: [true, true, true] }).map((b) => [b.chosen, b.pending])).toEqual([[true, false], [false, false], [false, true]]);
+    expect(layerWords([false, true, true])).toBe('between 326 and 652 light-years and between 652 and 978 light-years'); expect(layerWords([true, false, false])).toBe('within 326 light-years');
     const narrow = tierButtons([true, true, true], { narrow: true });
     expect(narrow[2]).toMatchObject({ on: false, available: false, note: 'desktop only', reason: DESKTOP_ONLY[2] });
     expect(narrow[2].reason).toMatch(/desktop/);
-    const refused = toggleTier([true, false, false], 2, { narrow: true });
+    const refused = chooseReach([true, false, false], 2, { narrow: true });
     expect(refused.on).toEqual([true, false, false]); expect(refused.refused).toBe(DESKTOP_ONLY[2]);
     expect(forScreen([true, true, true], { narrow: true })).toEqual([true, true, false]);
     expect(forScreen([true, true, true])).toEqual([true, true, true]);
