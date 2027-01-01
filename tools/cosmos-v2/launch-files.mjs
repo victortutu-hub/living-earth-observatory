@@ -49,6 +49,18 @@ export function filesOfPage(files, page = PUBLIC_PAGE) {
   for (const n of names) if (!files.has(n)) throw new Error(`${n} is asked for and is not there`); for (const n of names) if (/^(dev|tests|tools|tmp|docs)\//.test(n) || /(^|\/)\.env/.test(n)) throw new Error(`${n} must not be published`);
   return [...names].sort();
 }
+/**
+ * What the entrance changes on the site. now: the deployed files of the branch; was: those of main; both as publicFiles gives them. online: Map path -> SHA-256 of what stage 1 put there.
+ * Returns { fresh: what is uploaded, back: what puts the files of before in their place, added: files that were not on the site }. What main has of Living Cosmos is on the site only if stage 1 put it there.
+ * page: the page whose files must all be there afterwards.
+ */
+export function entranceFiles({ now, was, online, hash, page = 'index.html' }) {
+  const there = (n) => online.has(n) || (was.has(n) && !n.startsWith('src/cosmos-v2/')); const fresh = new Map(); const back = new Map(); const added = [];
+  for (const [n, data] of now) { if (online.has(n) ? online.get(n) === hash(data) : there(n) && was.get(n).equals(data)) continue; fresh.set(n, data); if (there(n)) back.set(n, was.get(n)); else added.push(n); }
+  const graph = checkImportGraph(now, [page], { exclude: [] }); const css = [...now.get(page).toString('utf8').matchAll(/<link rel="stylesheet" href="\.\/([^"?]+)/g)].map((m) => m[1]); for (const n of [...graph.reached, ...css]) if (!there(n) && !fresh.has(n)) throw new Error(`${n}: ${page} asks for it and it would not be on the site`);
+  for (const [n, d] of back) if (online.has(n) && online.get(n) !== hash(d)) throw new Error(`${n}: what stage 1 put there is not what main gives`);
+  return { fresh, back, added };
+}
 /** The part of NOTICE.md about the data of the page, as a text of its own beside the data. */
 export function noticeOf(md) { const m = /## Living Cosmos v2 Data \(COS-V2\)\n[\s\S]*?(?=\n## )/.exec(md.replace(/\r\n/g, '\n')); if (!m) throw new Error('NOTICE.md: the part about Living Cosmos v2 is not there'); return `${m[0].trimEnd()}\n`; }
 

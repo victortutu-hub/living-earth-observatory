@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { AIM, DIRECT, OFFER_MOST, fingerMeant } from '../src/cosmos-v2/engine/aim.js';
 import { CLEAR_PX, LIST_W_PX, ROW_PX, createFingerChoice, marksOf, placeList, shortName } from '../src/cosmos-v2/app/finger-choice.js';
 import { FILES_FORMAT, createDataFiles } from '../src/cosmos-v2/app/data-files.js';
-import { ARCHIVES, CHANGES, CUT, DATA_FOLDERS, DATA_HOME, PUBLIC_PAGE, SOURCE_PAGE, archiveOf, filesOfPage, noticeOf, publicData, publicFiles } from '../tools/cosmos-v2/launch-files.mjs';
+import { ARCHIVES, CHANGES, CUT, DATA_FOLDERS, DATA_HOME, PUBLIC_PAGE, SOURCE_PAGE, archiveOf, entranceFiles, filesOfPage, noticeOf, publicData, publicFiles } from '../tools/cosmos-v2/launch-files.mjs';
 import { asks, wrongWith } from '../tools/cosmos-v2/launch-check.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url)); const text = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8'); const star = (k, x, y, mag, ring = false) => ({ k, x, y, mag, ring });
@@ -61,6 +61,14 @@ describe('COS-V2-24 the files of the public page', () => {
     const size = Object.fromEntries(ARCHIVES.map((a) => [a, 0])); for (const e of entries) { size[archiveOf(e)] += e.bytes; expect(e.path).toMatch(/\.[0-9a-f]{16}\.(gz\.)?bin$/); } for (const a of ARCHIVES) { expect(size[a]).toBeGreaterThan(0); expect(size[a]).toBeLessThan(200e6); } expect(new Set(entries.map((e) => e.path)).size).toBe(entries.length);
     for (const [folder, from] of Object.entries(DATA_FOLDERS)) { const named = new Set(Object.values(JSON.parse(text(`${from}/files.json`)).files).map((e) => e.file)); expect(fs.readdirSync(path.join(ROOT, from)).filter((f) => f !== 'files.json' && !named.has(f)), folder).toEqual([]); }
   });
+});
+
+describe('COS-V2-24 the package of the entrance', () => {
+  const sha = (b) => createHash('sha256').update(b).digest('hex'); const m = (o) => new Map(Object.entries(o).map(([k, v]) => [k, Buffer.from(v)])); const first = '<link rel="stylesheet" href="./src/cosmos-v2/entry/entry.css"><script type="module" src="./src/cosmos-v2/entry/portal-entry.js"></script>';
+  const was = m({ 'index.html': 'old', 'src/a.js': 'a', 'src/r.js': 'r1', 'src/cosmos-v2/entry/entry.css': 'c', 'src/cosmos-v2/entry/portal-entry.js': '', 'src/cosmos-v2/app/main.js': 'm', [PUBLIC_PAGE]: 'noindex' }); const online = new Map([['src/cosmos-v2/app/main.js', sha('m')], [PUBLIC_PAGE, sha('noindex')]]); const now = new Map([...was, ...m({ 'index.html': first, 'src/r.js': 'r2', [PUBLIC_PAGE]: 'indexed' })]);
+  it('what main has of Living Cosmos and stage 1 did not upload goes up with the entrance, though it did not change', () => { const p = entranceFiles({ now, was, online, hash: sha }); expect([...p.fresh.keys()].sort()).toEqual(['index.html', PUBLIC_PAGE, 'src/cosmos-v2/entry/entry.css', 'src/cosmos-v2/entry/portal-entry.js', 'src/r.js']); expect(p.added).toEqual(['src/cosmos-v2/entry/entry.css', 'src/cosmos-v2/entry/portal-entry.js']); });
+  it('the way back holds the files of before, and only those that were on the site', () => { const { back } = entranceFiles({ now, was, online, hash: sha }); expect(Object.fromEntries([...back].map(([k, v]) => [k, v.toString()]))).toEqual({ 'index.html': 'old', 'src/r.js': 'r1', [PUBLIC_PAGE]: 'noindex' }); });
+  it('stops when stage 1 was made from other files', () => { expect(() => entranceFiles({ now, was, online: new Map([...online, [PUBLIC_PAGE, 'x']]), hash: sha })).toThrow(/stage 1/); });
 });
 
 describe('COS-V2-24 the check after the upload', () => {
