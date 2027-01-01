@@ -59,7 +59,7 @@ cPanel sau prin WinSCP Synchronize.
   Căile urcate (aceleași în unealtă, `DEPLOY_ROOTS`):
 
   ```text
-  src styles lib sw.js index.html earth-eonet-relief.html living-himalaya.html living-protein.html living-sun.html
+  src styles lib sw.js index.html earth-eonet-relief.html living-himalaya.html living-protein.html living-sun.html living-cosmos-v2.html
   assets/himalaya assets/sky assets/moon assets/earth assets/fonts
   ```
 
@@ -129,7 +129,7 @@ cPanel sau prin WinSCP Synchronize.
   HEAD. E sigur doar dacă working tree-ul e identic cu HEAD pe căile site-ului:
 
   ```bash
-  git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
+  git status --porcelain -- src styles index.html earth-eonet-relief.html living-protein.html living-himalaya.html living-sun.html living-cosmos-v2.html sw.js assets/himalaya assets/sky assets/moon assets/earth assets/fonts lib
   ```
 
   Comanda trebuie să nu afișeze nimic. Altfel faci commit sau stash înainte, ori

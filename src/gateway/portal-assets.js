@@ -129,6 +129,11 @@ export function createPortalAssets({ gl, dataBroker, atlasStatus, slots, canvas 
       });
     },
 
+    /** COS-V2-24: on while nothing is drawn; off: what came meanwhile is uploaded. */
+    holdUploads(on) {
+      adapters.forEach((adapter) => adapter.holdUploads(on));
+    },
+
     scheduleDeferredLoads() {
       adapters.forEach((adapter) => {
         prefetchCleanups.push(applyPrefetchPolicy(adapter, {

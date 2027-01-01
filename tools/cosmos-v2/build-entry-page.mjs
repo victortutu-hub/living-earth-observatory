@@ -11,9 +11,9 @@ export const INSERTIONS = Object.freeze([
   { before: '</body>', line: '<script type="module" src="./src/cosmos-v2/entry/portal-entry.js"></script>' },
 ]);
 export const OUT = 'cosmos-entry-probe.html';
-/** index.html with the insertions; each place must be there exactly once. */
+/** index.html with the insertions; each place must be there exactly once. Since the launch they are in index.html already: then it is the page itself. */
 export function entryPage(html) {
-  const eol = html.includes('\r\n') ? '\r\n' : '\n'; let out = html;
+  if (INSERTIONS.every(({ line }) => html.includes(line))) return html; const eol = html.includes('\r\n') ? '\r\n' : '\n'; let out = html;
   for (const { before, line } of INSERTIONS) { if (out.split(before).length !== 2) throw new Error(`index.html: ${before} is there ${out.split(before).length - 1} times, not once`); out = out.replace(before, () => `${line}${eol}${before}`); } return out;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

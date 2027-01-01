@@ -70,9 +70,9 @@ describe('COS-V2-22 the button on the first page', () => {
 
 describe('COS-V2-22 the probe page', () => {
   const index = text('index.html');
-  it('is index.html with three insertions and nothing else', () => { let back = entryPage(index); for (const { line } of INSERTIONS) { expect(back.split(line)).toHaveLength(2); back = back.replace(new RegExp(`${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r?\\n`), ''); } expect(back).toBe(index); expect(index).not.toMatch(/cosmos-v2/); });
+  it('index.html has the three insertions once each, and nothing else of Living Cosmos (COS-V2-24); made again it stays the same', () => { expect(entryPage(index)).toBe(index); let back = index; for (const { line } of INSERTIONS) { expect(back.split(line)).toHaveLength(2); back = back.replace(new RegExp(`${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\r?\\n`), ''); } expect(back).not.toMatch(/cosmos-v2|cosmosEnter/); expect(entryPage(back).replace(/\r\n/g, '\n')).toBe(index.replace(/\r\n/g, '\n')); });
   it('says so when a place is missing', () => { expect(() => entryPage('<html></html>')).toThrow(/not once/); });
-  it('is ignored by git and is not deployed', () => { expect(text('.gitignore')).toContain(`/${OUT}`); expect(DEPLOY_ROOTS).not.toContain(OUT); expect(isExcluded('src/cosmos-v2/entry/portal-entry.js')).toBe(true); });
+  it('is ignored by git and is not deployed; the entrance is (COS-V2-24)', () => { expect(text('.gitignore')).toContain(`/${OUT}`); expect(DEPLOY_ROOTS).not.toContain(OUT); expect(isExcluded('src/cosmos-v2/entry/portal-entry.js')).toBe(false); });
   it('its script, loaded with the page, brings nothing of the Cosmos page', () => { const s = text('src/cosmos-v2/entry/portal-entry.js'); expect([...s.matchAll(/^import .*?from '([^']+)'/gm)].map((m) => m[1])).toEqual(['./place-button.js']); });
 });
 

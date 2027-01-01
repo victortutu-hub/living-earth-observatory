@@ -136,7 +136,7 @@ describe('LOT 62: the constellation from the registry', () => {
     expect(sun).toMatchObject({ live: true, label: { text: 'Living Sun' } });
     expect(constellationLayout().points.find((p) => p.id === 'living-sun')).toMatchObject({ live: false, label: null });
     const line = composeCaption({ beat: SCENARIO.beats[6], recordedAt: new Date(), observatories: changed }).line;
-    expect(line).toBe('4 observed · 7 in research · 1 planned');
+    expect(line).toBe('4 observed · 1 in development · 6 in research · 1 planned');
   });
 });
 

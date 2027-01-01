@@ -117,8 +117,8 @@ describe('COS-V2-14 the search and the spectra', () => {
   });
 });
 
-describe('COS-V2-14 stays local, and v1 as it was', () => {
-  it('the new files are out of the deploy archive; the page is not indexed', () => { for (const f of ['app/flights.js', 'app/flight-player.js', 'app/search.js', 'data/dark-cloud.json', 'engine/glide.js', 'engine/star-groups.js']) expect(isExcluded(`src/cosmos-v2/${f}`)).toBe(true); expect(isExcluded('living-cosmos-v2.html')).toBe(true); expect(text('living-cosmos-v2.html')).toContain('content="noindex"'); });
+describe('COS-V2-14 shipped since COS-V2-24, and v1 as it was', () => {
+  it('the new files are in the deploy archive; the page here is not indexed (the package takes the line out)', () => { for (const f of ['app/flights.js', 'app/flight-player.js', 'app/search.js', 'data/dark-cloud.json', 'engine/glide.js', 'engine/star-groups.js']) expect(isExcluded(`src/cosmos-v2/${f}`)).toBe(false); expect(isExcluded('living-cosmos-v2.html')).toBe(false); expect(text('living-cosmos-v2.html')).toContain('content="noindex"'); });
   it('v1 knows nothing of v2: v2 imports its modules, never the other way', () => { for (const f of fs.readdirSync(at('src/cosmos')).filter((x) => x.endsWith('.js'))) expect(text(`src/cosmos/${f}`)).not.toMatch(/cosmos-v2/); expect(text('living-cosmos.html')).not.toMatch(/cosmos-v2/); expect(text('src/cosmos-v2/app/flights.js')).toMatch(/from '\.\.\/\.\.\/cosmos\/cosmos-travel\.js'/); });
   it('the words on the screen', () => { const m = text('src/cosmos-v2/app/main.js'); expect(text('living-cosmos-v2.html')).toContain('Real stars, staged camera'); expect(m).toMatch(/createFlightPlayer/); expect(text('living-cosmos-v2.html')).toContain('Look back at the Sun'); });
 });

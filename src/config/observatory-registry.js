@@ -119,7 +119,23 @@ const ROADMAP = Object.freeze({
   ocean: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Static current field and one documented story' }),
   cell: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Cell frame and Living Protein bridge' }),
   brain: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Atlas and neuron-scale MVP' }),
-  cosmos: Object.freeze({ progress: 0, stage: 'Research mapped', next: 'Local stellar neighborhood, not a universe simulator' }),
+  // COS-V2-24: the page is public; in development until it was tried on a real phone and measured as the other observatories are.
+  cosmos: roadmapFromCriteria({
+    stage: 'Development: the stars within 300 pc from Gaia DR4, the dust between them, each value with its source',
+    next: 'A check on a real phone, then the measured runs',
+    criteria: [
+      { id: 'traceable-stars', label: 'Stars at their measured places, each value with its source and error', done: true,
+        evidence: 'src/cosmos-v2/app/star-source.js, star-panel.js, data-files.js · tests cos-v2-13-panel, cos-v2-15-loading' },
+      { id: 'dust', label: 'Dimming and reddening by the dust between the camera and each star (WebGPU; the line of the Sun on WebGL2, said on the page)', done: true,
+        evidence: 'src/cosmos-v2/engine/dust-gpu.js, dust-grid.js · docs/cosmos-dust-validation.md' },
+      { id: 'light-time', label: 'Light as time and the sky from Earth', done: true,
+        evidence: 'src/cosmos-v2/app/light-mode.js, src/cosmos-v2/engine/sky-maps.js · tests cos-v2-19-sky, cos-v2-20-light-time' },
+      { id: 'entrance', label: 'Entrance from the first page and the way back', done: true,
+        evidence: 'src/cosmos-v2/entry/ · tests cos-v2-22-entry, cos-v2-23-clearer' },
+      { id: 'mobile', label: 'Mobile layout checked on a real phone', done: false },
+      { id: 'measured-performance', label: 'Measured performance', done: false },
+    ],
+  }),
   network: Object.freeze({ progress: 0, stage: 'Planned', next: 'Static topology and curated measurement story' }),
   // Unfrozen 2026-11-15 (Gate 2 closed). Lot 1: peak list, Earth markers, enter/return, scene without terrain.
   // Lot 16: stage and next threshold up to date (production: deploy-himalaya-9); progress computed from the criteria below.
@@ -317,10 +333,12 @@ export const OBSERVATORY_REGISTRY = Object.freeze([
     features: ['Neural atlas', 'Connectivity evidence', 'Neuron-scale MVP'], representations: ['observed', 'reconstructed', 'interpretive', 'fallback'],
   }),
   futureObservatory({
-    id: 'living-cosmos', title: 'Living Cosmos', subtitle: 'Observatory', family: 'cosmic', scale: 'galactic', status: 'research',
+    id: 'living-cosmos', title: 'Living Cosmos', subtitle: 'Observatory', family: 'cosmic', scale: 'galactic', status: 'development', // COS-V2-24 (was research)
+    route: './living-cosmos-v2.html', // on the site: ./living-cosmos.html (tools/cosmos-v2/launch-files.mjs)
     accent: '99,102,241', secondaryAccent: '34,211,238', provenanceTag: 'cosmos', roadmap: ROADMAP.cosmos,
-    description: 'A local-cosmos observatory for stellar neighborhoods, Gaia-scale context and exoplanet stories, not a generic universe simulator.',
-    features: ['Local stellar neighborhood', 'Gaia-scale context', 'Exoplanet stories'], representations: ['observed', 'reconstructed', 'physical-model', 'interpretive', 'fallback'],
+    description: 'The Sun among its neighbours: 6.2 million stars within 300 parsecs (978 light-years) at the places Gaia DR4 measured, dimmed by a reconstructed map of the dust, with the year their light left. Distances beyond the reach of a good parallax are not shown; flights and the staged light are said to be so.',
+    features: ['Stars of Gaia DR4 and Hipparcos', 'Dust map in 3D', 'Light as time', 'The sky from Earth', 'Constellations in depth', 'Hertzsprung-Russell diagram'], representations: ['observed', 'reconstructed', 'physical-model', 'interpretive', 'reported'],
+    sources: ['cosmosGaiaDr4', 'cosmosHipparcos', 'cosmosDust', 'cosmosExoplanets'],
   }),
   futureObservatory({
     id: 'network-pulse', title: 'Network Pulse', subtitle: 'Observatory', family: 'computational', scale: 'global-network', scaleAxis: 'network', conceptualScale: 'autonomous-systems', status: 'planned',
