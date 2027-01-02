@@ -1,11 +1,11 @@
-# Lansarea Living Cosmos, pas cu pas (COS-V2-24, COS-V2-25, COS-V2-26)
+# Lansarea Living Cosmos, pas cu pas (COS-V2-24, COS-V2-25, COS-V2-26, OPS-01)
 
 | | Stare |
 | --- | --- |
 | **Etapa 1:** pagina, la `https://luminomorphism.ro/living-cosmos.html`, fără legătură spre ea și ascunsă de motoarele de căutare | **făcută pe 1 ianuarie 2027** (179 de fișiere, 0 diferențe) |
 | **Actualizarea paginii:** „How far” și „Skip” | **făcută pe 1 ianuarie 2027** (7 fișiere) |
 | **Etapa 2:** intrarea de pe prima pagină | **făcută pe 1 ianuarie 2027** (11 fișiere); toate cele 18 fișiere ale celor două arhive verificate prin SHA-256 |
-| **Etapa 3:** așezarea primei pagini pe ecrane joase | **de urcat**, când hotărăști tu |
+| **Etapa 3:** așezarea primei pagini pe ecrane joase | **făcută pe 1 ianuarie 2027**; 8 din 8 fișiere verificate pe site prin SHA-256 |
 
 Arhivele sunt pe disc, în `releases/cosmos-v2-launch/`. Comenzile se dau în folderul proiectului.
 
@@ -46,9 +46,9 @@ Pașii rămân aici pentru o refacere. Fiecare pachet de după ea schimbă câte
 
 **Înapoi din etapa 1:** șterge `living-cosmos.html`. Datele din `assets/cosmos-v2/` pot rămâne sau se șterg, ca să eliberezi 667 MB. Nimic altceva de pe site nu le folosește. Nu șterge `src/core/` și nici `lib/`: le folosesc și celelalte pagini.
 
-## Etapa 3: așezarea primei pagini
+## Etapa 3: așezarea primei pagini (făcută pe 1 ianuarie 2027)
 
-De urcat. Nu schimbă datele și nici pagina Living Cosmos.
+Pașii rămân aici pentru o refacere. Nu schimbă datele și nici pagina Living Cosmos.
 
 1. `node tools/cosmos-v2/launch-check.mjs --before --stage 3`. Trebuie `PASS: only the files named above would change, and the way back has them`. La `STOP`, nu urca.
 2. Urcă `9-front-page.zip` în `public_html`, Extract, apoi șterge arhiva definitiv.
@@ -88,16 +88,9 @@ Ce se schimbă: `index.html`, `living-cosmos.html` (motoarele de căutare o pot 
 
 ## Spațiul
 
-Contul: 1,95 GB (aproximativ 1997 MiB), 575 ocupați la 1 ianuarie 2027. Etapa 1 adaugă 640 MiB, etapa 2 sub 0,1 MiB.
+Contul: 1,95 GB (aproximativ 1997 MiB). Etapa 1 a adăugat 640 MiB, etapele 2 și 3 împreună sub 0,1 MiB. După ele: **~780 MiB liberi**.
 
-| | Liber |
-| --- | --- |
-| după etapa 1, cu cache-ul proxy-ului ca azi | ~780 MiB |
-| după etapa 1 sau 2, cu cache-ul plin (900 MiB) | **~70 MiB**, dacă azi are tot cei 190 MiB măsurați la 17 decembrie 2026 |
-
-**Sub 200 MiB liberi, deci limita cache-ului trebuie micșorată.** Nu e urgent la încărcare: cache-ul crește treptat. Uită-te în cPanel cât are azi folderul `proxy-cache`. Spațiul liber la cache plin este acea cifră minus aproximativ 118 MiB, deci trec de 200 numai dacă are deja peste 318.
-
-Limitele de azi: 300 MB dale Helioviewer, 300 MB cadre, 100 MB FIRMS, 2 × 100 MB câmpuri (vânt, curenți). Propunerea: cele două limite Helioviewer la 150 MB fiecare, într-un lot separat (`nasa-proxy-server.js` nu e atins aici). Atunci rămân ~370 MiB. Cealaltă cale, 300 pc mai târziu, ar elibera ~397 MB, dar cere refacerea datelor: stelele sunt împărțite pe regiuni ale cerului, nu pe adâncimi.
+Cache-ul proxy-ului crește treptat. Cu limitele de până acum ar fi rămas ~70 MiB, sau mai puțin: FIRMS, EONET și GDACS nu aveau nicio limită. OPS-01 micșorează limitele, iar atunci rămân **cel puțin ~306 MiB**. Intră în vigoare abia după ce noul `nasa-proxy-server.js` e urcat și aplicația Node e repornită. Calculul, pașii și întoarcerea: `docs/proxy-cache-limits.md`.
 
 Cât ține fiecare adâncime (**calculat** din numărul de stele și octeții fiecăreia; fișierele nu se pot separa):
 

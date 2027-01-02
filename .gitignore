@@ -51,6 +51,7 @@ docs/*
 !docs/cosmos-v2-entry.md
 !docs/cosmos-v2-phone-test.md
 !docs/cosmos-v2-launch.md
+!docs/proxy-cache-limits.md
 !docs/design/
 docs/design/*
 !docs/design/cosmos-v2/

@@ -350,13 +350,17 @@ La **Synchronize → butonul „Transfer settings..." → câmpul „File mask"*
 lipește exact:
 
 ```
-| .env; .env.*; .git/; .gitignore; LICENSE; .claude/; .agents/; .codex-analysis/; .codex-validation/; _deploy_cpanel/; proxy-cache/; tmp/; exports/; releases/; Up/; Back Up/; docs/; tools/; nasa-proxy-server.js; *.md; *.pdf; *.docx; *.zip
+| .env; .env.*; .git/; .gitignore; LICENSE; .claude/; .agents/; .codex-analysis/; .codex-validation/; _deploy_cpanel/; proxy-cache/; tmp/; exports/; releases/; Up/; Back Up/; docs/; tools/; nasa-proxy-server.js; living-cosmos-v1.html; *.md; *.pdf; *.docx; *.zip
 ```
 
 Ce face: urcă tot site-ul (`index.html`, `earth-eonet-relief.html`,
 `living-protein.html`, `living-himalaya.html`, `sw.js`, `src/`, `assets/`, `styles/`, `vendor/`, `lib/`),
 dar **NU** urcă `.env` (are secrete!), folderul `.git`, documentația,
-arhivele zip, folderele de dev și `nasa-proxy-server.js`.
+arhivele zip, folderele de dev, `nasa-proxy-server.js` și `living-cosmos-v1.html`
+(pagina veche Living Cosmos, păstrată numai pentru comparații locale).
+
+> Dacă ai masca salvată deja în WinSCP (și în „Keep Remote Directory up to Date”), înlocuiește-o
+> acolo cu cea de mai sus: WinSCP nu citește acest fișier.
 
 > ⚠️ Masca exclude `LICENSE` și `*.md` în orice folder, deci și licențele din `lib/`
 > (`lib/*/LICENSE`, `lib/satellite.js@6.0.2/LICENSE.md`). Pentru `lib/` folosești
@@ -569,6 +573,9 @@ Dacă pe server există și un fișier `.env` lângă proxy, variabilele din cPa
 au prioritate (proxy-ul completează din `.env` doar ce lipsește).
 
 ### Pași de înlocuire a fișierului de pe server
+
+> Pentru limitele cache-ului (OPS-01) folosește pașii din `docs/proxy-cache-limits.md`: acolo fișierul de pe
+> server se descarcă și se compară înainte de înlocuire.
 
 1. Local, înainte: `npm run verify:f0`, `npm run check:proxy-node18`,
    `npm run smoke:proxy-node18` — toate cu exit 0.
