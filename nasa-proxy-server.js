@@ -127,6 +127,10 @@ const CACHE_TTL = {
 };
 
 const CACHE_DIR = path.join(__dirname, 'proxy-cache');
+// OPS-01: EONET, GDACS si FIRMS live au un fisier pe combinatie de parametri; impreuna, cel mult atat.
+const LIVE_CACHE_LIMITS = Object.freeze({ maxFiles: 500, maxBytes: 60 * 1024 * 1024 });
+const LIVE_CACHE_FILE = /^(?:eonet|gdacs|firms)_[0-9a-f]{32}\.json$/; // nu si firms_day_*, care are limita ei
+const LEFTOVER_TEMP_MS = 60 * 60 * 1000; // un .tmp mai vechi: scriere intrerupta de oprirea procesului
 const UPSTREAM_TIMEOUT_MS = 12000;
 // FIRMS "world" poate avea ~40 MB; 64 MB e plasa de siguranta, nu o tinta.
 const MAX_UPSTREAM_BYTES = positiveIntegerEnv('PROXY_MAX_UPSTREAM_BYTES', 64 * 1024 * 1024);
@@ -525,7 +529,7 @@ const FIELD_DAY_DEFAULTS = Object.freeze({
     notPublishedTtlMs: 6 * 60 * 60 * 1000,
     memoryEntries: 8,              // per strat
     diskMaxFiles: 400,
-    diskMaxBytes: 100 * 1024 * 1024,
+    diskMaxBytes: 60 * 1024 * 1024, // OPS-01: 400 de zile x cel mult ~0,14 MB = 56 MB, deci nu taie nimic
     spacingMs: 61 * 1000,          // o cerere de 612 puncte ~ limita pe minut
     maxPending: 3,                 // cereri in asteptare (inca nepornite)
     hourBudget: 3000,              // apeluri Open-Meteo pe ora (ponderat)
@@ -690,32 +694,93 @@ function createMemoryLru(limit) {
     };
 }
 
-/** Pastreaza cel mult maxFiles / maxBytes fisiere `<prefix>*.json`; sterge intai cele mai vechi (mtime). */
-function pruneCacheDirectory(directory, prefix, { maxFiles, maxBytes }) {
-    let files;
-    try {
-        files = fs.readdirSync(directory)
-            .filter(name => name.startsWith(prefix) && name.endsWith('.json'))
-            .map(name => {
-                const filePath = path.join(directory, name);
-                const stat = fs.statSync(filePath);
-                return { filePath, size: stat.size, mtimeMs: stat.mtimeMs };
-            })
-            .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    } catch {
-        return 0;
-    }
+/**
+ * OPS-01: ce se sterge dintr-un cache peste limita. Raman cele mai noi (mtime = scrierea), cat incap
+ * in maxFiles / maxBytes; restul pleaca, cele mai vechi primele. Un fisier mai mare decat toata limita
+ * pleaca singur, fara sa le scoata pe celelalte.
+ */
+function filesOverLimit(files, { maxFiles, maxBytes }) {
+    const over = [];
     let count = 0;
     let bytes = 0;
-    let removed = 0;
-    for (const file of files) {
+    for (const file of [...files].sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+        if (file.size > maxBytes) { over.push(file); continue; }
         count += 1;
         bytes += file.size;
-        if (count > maxFiles || bytes > maxBytes) {
-            try { fs.unlinkSync(file.filePath); removed += 1; } catch { /* ignorat */ }
+        if (count > maxFiles || bytes > maxBytes) over.push(file);
+    }
+    return over.reverse();
+}
+
+/** Fisierul, daca mai exista (alt proces il poate sterge intre timp); altfel null. */
+function cacheFile(directory, name) {
+    const filePath = path.join(directory, name);
+    try {
+        const stat = fs.statSync(filePath);
+        return { filePath, size: stat.size, mtimeMs: stat.mtimeMs };
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Sterge fisierele date; o stergere esuata se scrie in jurnal si nu opreste nimic (se reincearca la
+ * curatarea urmatoare). Cache-ul se citeste intreg, sincron (readFileSync), deci in acest proces nicio
+ * stergere nu cade in mijlocul unei citiri; un fisier rescris dupa masurare ramane.
+ */
+function removeCacheFiles(files) {
+    let removed = 0;
+    let failed = null;
+    for (const file of files) {
+        try {
+            if (fs.statSync(file.filePath).mtimeMs !== file.mtimeMs) continue;
+            fs.unlinkSync(file.filePath);
+            removed += 1;
+        } catch (err) {
+            if (err.code !== 'ENOENT') failed = err;
         }
     }
+    if (failed) console.warn('[proxy] cache cleanup: a file could not be deleted:', failed.code || failed.message);
     return removed;
+}
+
+function pruneFiles(directory, matches, limits) {
+    let names;
+    try { names = fs.readdirSync(directory); } catch { return 0; }
+    return removeCacheFiles(filesOverLimit(names.filter(matches).map(name => cacheFile(directory, name)).filter(Boolean), limits));
+}
+
+/** Pastreaza cel mult maxFiles / maxBytes fisiere `<prefix>*.json`; sterge intai cele mai vechi (mtime). */
+function pruneCacheDirectory(directory, prefix, limits) {
+    return pruneFiles(directory, name => name.startsWith(prefix) && name.endsWith('.json'), limits);
+}
+
+/** OPS-01: limita comuna a surselor live (EONET, GDACS, FIRMS). */
+function pruneLiveCache(directory, limits = LIVE_CACHE_LIMITS) {
+    return pruneFiles(directory, name => LIVE_CACHE_FILE.test(name), limits);
+}
+
+/**
+ * OPS-01: aceeasi limita la pornire, pentru un cache ramas peste ea (limita micsorata, fara nicio scriere
+ * noua). Masurarea e asincrona, ca serverul sa raspunda intre timp; stopped() o opreste la inchidere.
+ */
+async function pruneFilesAtStart(directory, matches, limits, stopped) {
+    let names;
+    try { names = await fs.promises.readdir(directory); } catch { return 0; }
+    const files = [];
+    const leftovers = [];
+    for (const name of names) {
+        const temp = name.endsWith('.tmp');
+        if (!temp && !matches(name)) continue;
+        if (stopped()) return 0;
+        const filePath = path.join(directory, name);
+        const stat = await fs.promises.stat(filePath).catch(() => null);
+        if (!stat) continue;
+        const file = { filePath, size: stat.size, mtimeMs: stat.mtimeMs };
+        if (!temp) files.push(file);
+        else if (Date.now() - stat.mtimeMs > LEFTOVER_TEMP_MS) leftovers.push(file);
+    }
+    return stopped() ? 0 : removeCacheFiles([...leftovers, ...filesOverLimit(files, limits)]);
 }
 
 /** true daca Accept-Encoding contine gzip cu q > 0 (ex. "gzip, br", nu "gzip;q=0"). */
@@ -1140,12 +1205,14 @@ const HELIOVIEWER_DEFAULTS = Object.freeze({
     maxJsonBytes: 256 * 1024,
     maxTileBytes: 2 * 1024 * 1024,
     timeoutMs: 15000,
-    closestMaxFiles: 2000,
-    headerMaxFiles: 5000,
-    knownMaxFiles: 20000,
+    // OPS-01: fiecare JSON mic ocupa cel putin 4 KiB pe disc, deci si numarul lor conteaza la spatiu.
+    // knownMaxFiles ramane peste closest + frameIndex: o imagine aratata de ele trebuie sa fie cunoscuta.
+    closestMaxFiles: 1000,
+    headerMaxFiles: 2000,
+    knownMaxFiles: 6000,
     tileMaxFiles: 4000,
-    tileMaxBytes: 300 * 1024 * 1024,
-    tilePruneEvery: 20,
+    tileMaxBytes: 150 * 1024 * 1024,   // OPS-01: 300 -> 150 MB
+    tilePruneEvery: 5,                 // dale / cadre scrise intre doua curatari (cat se poate depasi limita)
     // frame (LOT 91): pasul time-lapse-ului, latimile permise, cache.
     frameStepMs: 30 * 60 * 1000,
     frameWidths: Object.freeze([512, 1024]),
@@ -1154,9 +1221,9 @@ const HELIOVIEWER_DEFAULTS = Object.freeze({
     frameSettledAfterMs: 2 * 60 * 60 * 1000,
     frameMaxGapMs: 5 * 60 * 1000,
     frameGapFinalAfterMs: 7 * DAY_MS,   // dupa 7 zile o lipsa SDO nu se mai completeaza
-    frameIndexMaxFiles: 10000,
+    frameIndexMaxFiles: 3000,
     frameMaxFiles: 4000,
-    frameMaxBytes: 300 * 1024 * 1024,
+    frameMaxBytes: 150 * 1024 * 1024,  // OPS-01: 300 -> 150 MB; 24 h cu toate instrumentele, 1024 si 512 px: cel mult ~60 MB
     // Conexiuni (LOT 97): api.helioviewer.org inchide o conexiune dupa 5 s fara cereri
     // (Keep-Alive: timeout=5). Aici se renunta la ea mai devreme.
     keepAliveIdleMs: 3000,
@@ -1490,31 +1557,8 @@ function createConcurrencyGate({ max, maxWaiting }) {
 }
 
 /** Pastreaza cel mult maxFiles / maxBytes dale `*.bin` (cele mai vechi pleaca primele). */
-function pruneHelioviewerTiles(directory, { maxFiles, maxBytes }) {
-    let files;
-    try {
-        files = fs.readdirSync(directory)
-            .filter(name => name.endsWith('.bin'))
-            .map(name => {
-                const filePath = path.join(directory, name);
-                const stat = fs.statSync(filePath);
-                return { filePath, size: stat.size, mtimeMs: stat.mtimeMs };
-            })
-            .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    } catch {
-        return 0;
-    }
-    let count = 0;
-    let bytes = 0;
-    let removed = 0;
-    for (const file of files) {
-        count += 1;
-        bytes += file.size;
-        if (count > maxFiles || bytes > maxBytes) {
-            try { fs.unlinkSync(file.filePath); removed += 1; } catch { /* ignorat */ }
-        }
-    }
-    return removed;
+function pruneHelioviewerTiles(directory, limits) {
+    return pruneFiles(directory, name => name.endsWith('.bin'), limits);
 }
 
 // ---------------------------------------------------------------------
@@ -1587,6 +1631,8 @@ function createProxyServer({
     helioviewer: helioviewerOptions = {},
     swpc: swpcOptions = {},
     prewarmToken = process.env.PREWARM_TOKEN || '',
+    liveCacheLimits = LIVE_CACHE_LIMITS,
+    onStartupCleanup = () => {},
 } = {}) {
     const upstream = {
         cacheDirectory,
@@ -1596,6 +1642,7 @@ function createProxyServer({
         upstreamGet,
         maxUpstreamBytes,
     };
+    const liveCache = { afterWrite: () => pruneLiveCache(cacheDirectory, liveCacheLimits) };
 
     // firms-day (LOT 9): stare per server - buget global spre FIRMS, LRU in
     // memorie, deduplicarea cererilor concurente, disponibilitatea MODIS.
@@ -2372,7 +2419,7 @@ function createProxyServer({
             const decoded = JSON.parse(body);
             if (!decoded || !decoded.events) return null;
             return decoded;
-        });
+        }, liveCache);
         return;
     }
 
@@ -2390,7 +2437,7 @@ function createProxyServer({
             const decoded = JSON.parse(body);
             if (!decoded) return null;
             return decoded;
-        });
+        }, liveCache);
         return;
     }
 
@@ -2418,7 +2465,7 @@ function createProxyServer({
                 return compact;
             });
             return { fires: rows, count: rows.length };
-        });
+        }, liveCache);
         return;
     }
 
@@ -2450,6 +2497,18 @@ function createProxyServer({
 
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ proxyStatus: 'error', proxyError: "Unknown or missing 'source' parameter. Use source=eonet|gdacs|firms|firms-day|wind-day|currents-day|gvp." }));
+    });
+    // OPS-01: un cache ramas peste limita scade la pornire, nu abia la prima scriere.
+    server.once('listening', async () => {
+        const isTile = name => name.endsWith('.bin');
+        let removed = 0;
+        for (const [directory, matches, limits] of [
+            [hvTileDirectory, isTile, { maxFiles: hv.tileMaxFiles, maxBytes: hv.tileMaxBytes }],
+            [hvFrameDirectory, isTile, { maxFiles: hv.frameMaxFiles, maxBytes: hv.frameMaxBytes }],
+            [cacheDirectory, name => LIVE_CACHE_FILE.test(name), liveCacheLimits],
+        ]) removed += await pruneFilesAtStart(directory, matches, limits, () => hvClosed);
+        if (removed) console.log(`[proxy] cache cleanup at start: ${removed} files deleted`);
+        onStartupCleanup(removed);
     });
     // Timerele cozii Open-Meteo apartin serverului: se curata la inchidere.
     server.on('close', () => {
@@ -2496,6 +2555,10 @@ module.exports = {
     firmsDayCachePolicy,
     createUpstreamBudget,
     pruneCacheDirectory,
+    // OPS-01, exported for tests
+    LIVE_CACHE_LIMITS,
+    filesOverLimit,
+    pruneLiveCache,
     // wind-day / currents-day (LOT 11), pure helpers exported for tests
     FIELD_GRID,
     FIELD_DAY_LAYERS,
